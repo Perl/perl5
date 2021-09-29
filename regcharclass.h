@@ -5037,6 +5037,6 @@ character actually occupies.
  * decf96c3a8b90cff4163f9763db5c661d796d9e09e77cd2bb7ec01ccdbe3f854 lib/unicore/mktables
  * a0079d7556b20c2de1fdc3d492797a91b8ec8a06006f94460006185cb6380962 lib/unicore/version
  * 0a6b5ab33bb1026531f816efe81aea1a8ffcd34a27cbea37dd6a70a63d73c844 regen/charset_translations.pl
- * 97462216e45079fff7f4b2fa722376bc5a0f5e9e750b69ad6ddb8fa57f5fb85a regen/regcharclass.pl
+ * 5547df21d05afdc622625988ad30f6fdebc54f5ab5ad953b8094f7db6e3b1de6 regen/regcharclass.pl
  * ea16ffd33f6130e7e38a027c21bdea415a7d96efb3741d7cd731243df769581b regen/regcharclass_multi_char_folds.pl
  * ex: set ro ft=c: */
