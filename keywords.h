@@ -284,5 +284,5 @@
 #define KEY_y			268
 
 /* Generated from:
- * c62898f89dd6a63c0deff80c8c0e1c31656a9fb51fbcb2bd4c71ba6846c73228 regen/keywords.pl
+ * e89fcd7b80e53bb523b60d49014951c1d9f3ec1af9c5f500e4e469a6c6f766bd regen/keywords.pl
  * ex: set ro ft=c: */
