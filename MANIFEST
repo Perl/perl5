@@ -6092,6 +6092,7 @@ regen/embed.pl				Produces {embed,embedvar,proto}.h
 regen/embed_lib.pl			Reads embed.fnc and regen/opcodes
 regen/feature.pl			Generates feature.pm
 regen/genpacksizetables.pl		Generate the size tables for pack/unpack
+regen/gitattributes.pl			Generate the .gitattributes file
 regen/HeaderParser.pm			Module used to parse header files
 regen/keywords.pl			Program to write keywords.h
 regen/lib_cleanup.pl			Generate lib/.gitignore from MANIFEST
