@@ -1,3 +1,30 @@
+/* At compiletime of `my sub` or anon subs, we only see the protocv when we
+ * apply attributes to it. But during runtime of the associated .t test file
+ * in pureperl, it can only see the runtime-cloned CV. Thus, we need this
+ * extra piece of magic to copy the attribute application from the protocv to
+ * the cloned CV so the test can see it.
+ */
+
+static MAGIC *magic_copyattr_clone_cv(pTHX_ SV *ncv, SV *protocv, MAGIC *protomg)
+{
+    SV *attrvalue = MgAUXSV(protomg);
+
+    SV *keysv = newSVpvs_flags("red/", SVs_TEMP);
+    sv_catpvf(keysv, "%" UVxf, PTR2UV(ncv));
+
+    HV *applied_hv = get_hv("main::ATTRIBUTES_APPLIED", GV_ADD);
+    hv_store_ent(applied_hv, keysv, newSVsv(attrvalue), 0);
+
+    return NULL;
+}
+
+static const struct CodeMagicFunctions funcs_copyattr = {
+    .ver = 2,
+    .shape = MGv2s_CODE,
+
+    .clone_cv = &magic_copyattr_clone_cv,
+};
+
 static void
 S_apply_attribute_red(pTHX_
     struct PerlAttributeTarget *target,
@@ -16,6 +43,10 @@ S_apply_attribute_red(pTHX_
             }
             else
                 sv_catpvf(keysv, "%" UVxf, PTR2UV(sv));
+
+            if (SvTYPE(sv) == SVt_PVCV && CvCLONE(sv)) {
+                sv_magicv2_add(sv, (const struct MagicFunctions *)&funcs_copyattr, 0, newSVsv(attrvalue));
+            }
             break;
         }
 
