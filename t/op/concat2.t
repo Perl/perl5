@@ -14,6 +14,7 @@ BEGIN {
 
 use warnings;
 use strict;
+use Config;
 
 # This test is in the file because overload.pm uses concatenation.
 { package o; use overload '""' => sub { $_[0][0] } }
@@ -76,6 +77,34 @@ end
         $s = $~;
     }
     is($s, 'FOOX', 'local $magic_var = "...."');
+}
+
+# Check for wrapping of size calculations on 32-bit systems
+
+{
+    SKIP: {
+        skip "ptrsize not 32-bit", 4
+            if $Config{ptrsize} != 4;
+
+        # Should be same value as in perl.h
+        my $PERL_MULTICONCAT_MAXARG = 64;
+        # slightly more than 1/64th of 4Gb
+        my $n = int(1.01 *((4096/$PERL_MULTICONCAT_MAXARG)*1024*1024));
+
+        my $long = 'x' x $n;
+        my $cmd = 'my $x = "'
+                . join('-', ('$long') x $PERL_MULTICONCAT_MAXARG)
+                . '";';
+        ok(!eval($cmd), "extend x n");
+        like($@, qr/Out of memory during string extend/, "extend x n");
+
+        $long = 'x' x $n;
+        $cmd = '$long = "'
+                . join('-', ('$long') x $PERL_MULTICONCAT_MAXARG)
+                . '";';
+        ok(!eval($cmd), "extend targ x n");
+        like($@, qr/Out of memory during string extend/, "extend targ x n");
+    }
 }
 
 done_testing();

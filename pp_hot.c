@@ -626,6 +626,35 @@ PP(pp_concat)
 }
 
 
+/* Helper for pp_multiconcat: return grow + size*n with overflow checking
+ */
+PERL_STATIC_INLINE STRLEN
+S_add_size_n(STRLEN grow, STRLEN size, UV n)
+{
+#if PTRSIZE < 8
+    if (n > 1) {
+        if (size >= STRLEN_MAX / n)
+            goto bad;
+        size *= n;
+    }
+
+    {
+        STRLEN g = grow + size;
+        if (g < grow)
+            goto bad;
+        return g;
+    }
+
+  bad:
+    /* diag_listed_as: Out of memory during %s extend */
+    Perl_croak_nocontext("Out of memory during string extend");
+    NOT_REACHED; /* NOTREACHED */
+#else
+    return grow + size * n;
+#endif
+}
+
+
 /* pp_multiconcat()
 
 Concatenate one or more args, possibly interleaved with constant string
@@ -833,7 +862,7 @@ PP(pp_multiconcat)
         dst_utf8   |= utf8;
         ASSUME(len < SSize_t_MAX);
         svpv_end->len = utf8 ? -(SSize_t)len : (SSize_t)len;
-        grow += len;
+        grow = S_add_size_n(grow, len, 1);
     }
 
     /* --------------------------------------------------------------
@@ -864,7 +893,7 @@ PP(pp_multiconcat)
                 dst_utf8 |= targ_utf8;
 
             targ_len = SvCUR(targ);
-            grow += targ_len * (targ_count + is_append);
+            grow = S_add_size_n(grow, targ_len, targ_count + is_append);
             goto phase3;
         }
         else if (ckWARN(WARN_UNINITIALIZED))
@@ -962,7 +991,7 @@ PP(pp_multiconcat)
         len = aux[dst_utf8 ? PERL_MULTICONCAT_IX_UTF8_LEN
                            : PERL_MULTICONCAT_IX_PLAIN_LEN].ssize;
         slow_concat = cBOOL(len);
-        grow += len;
+        grow = S_add_size_n(grow, len, 1);
     }
 
     const_lens = aux + PERL_MULTICONCAT_IX_LENGTHS;
