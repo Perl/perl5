@@ -12,16 +12,20 @@ BEGIN {
     set_up_inc('../lib');
 }
 
-plan 4;
+use warnings;
+use strict;
 
 # This test is in the file because overload.pm uses concatenation.
 { package o; use overload '""' => sub { $_[0][0] } }
-$x = bless[chr 256],o::;
-"$x";
-$x->[0] = "\xff";
-$x.= chr 257;
-$x.= chr 257;
-is $x, "\xff\x{101}\x{101}", '.= is not confused by changing utf8ness';
+
+{
+    my $x = bless[chr 256],o::;
+    my $tmp = "$x";
+    $x->[0] = "\xff";
+    $x.= chr 257;
+    $x.= chr 257;
+    is $x, "\xff\x{101}\x{101}", '.= is not confused by changing utf8ness';
+}
 
 # RT #132385
 # in multiconcat, each const TEMP used for overloading should be distinct
@@ -73,3 +77,5 @@ end
     }
     is($s, 'FOOX', 'local $magic_var = "...."');
 }
+
+done_testing();
