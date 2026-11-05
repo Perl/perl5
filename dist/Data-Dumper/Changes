@@ -7,6 +7,11 @@ in use.
 
 Release history: https://metacpan.org/dist/Data-Dumper/releases
 
+2.193 2026-11-18 (cpan + core)
+    - Properly escape literal @ and $ in patterns, along with related fixes.
+    - Clarify the security policy. Dumper output may be eval'ed, but that
+      does not make it a safe technique for production data serialization.
+
 2.192 2025-03-26 (core-only)
     - Use PERL_MAGIC_vstring instead of a literal magic-type character in
       the XS implementation.
