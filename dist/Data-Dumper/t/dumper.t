@@ -1756,6 +1756,7 @@ EOW
 {
   # [CPAN #84569]
   my $dollar = '${\q($)}';
+  my $anchor = '$';
   my $want = <<"EOW";
 #\$VAR1 = [
 #  "\\x{2e18}",
@@ -1763,10 +1764,10 @@ EOW
 #  qr/^\$/,
 #  qr/${dollar}foo/,
 #  qr/\\\$foo/,
-#  qr/$dollar \x{B6} /u,
-#  qr/$dollar \x{203d} /u,
+#  qr/$anchor \x{B6} /u,
+#  qr/$anchor \x{203d} /u,
 #  qr/\\\$ \x{203d} /u,
-#  qr/\\\\$dollar \x{203d} /u,
+#  qr/\\\\$anchor \x{203d} /u,
 #  qr/ \$| \x{203d} /u,
 #  qr/ (\$) \x{203d} /u,
 #  '\xB6'
