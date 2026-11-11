@@ -6,6 +6,7 @@ use Digest::SHA qw(sha256_base64);
 use Text::Wrap qw(wrap);
 use Unicode::Collate;
 use Cwd qw(getcwd);
+use IPC::Open2 qw(open2);
 use feature 'fc';
 $Text::Wrap::columns= 80;
 
@@ -29,6 +30,7 @@ $Text::Wrap::columns= 80;
 #   %s: subject
 #   %x00: print a byte from a hex code
 
+my $ca= '(trailers:key=Co-authored-by,separator=%x00,valueonly)';
 my %field_spec= (
     "an" => "author_name",
     "aN" => "author_name_mm",
@@ -41,6 +43,7 @@ my %field_spec= (
     "H"  => "commit_hash",
     "h"  => "abbrev_hash",
     "s"  => "commit_subject",
+    $ca  => "co_authors_list",
 );
 
 my $Collate= Unicode::Collate->new(level => 1, identical => 1);
@@ -211,6 +214,39 @@ sub finalize_commit_info {
     }
 }
 
+sub co_author_mailmap ($self, $co_author_raw) {
+    state $mm_re= qr/\A\s*(.*?)\s+<([^>]*)>\s*\z/;
+    return unless $co_author_raw =~ $mm_re;
+    state $git = do {
+        my $cwd = getcwd();
+        if ( $self->{source_dir} ) {
+            chdir $self->{source_dir};
+        }
+        my $pid = open2( my $out, my $in, qw( git check-mailmap --stdin ) );
+        chdir $cwd;
+        {
+            pid    => $pid,
+            stdin  => $in,
+            stdout => $out,
+        };
+    };
+
+    my $co_author= {
+        author_name  => $1,
+        author_email => $2,
+    };
+    print { $git->{stdin} } "$co_author_raw\n";
+    my $co_author_mm_raw= $git->{stdout}->getline;
+    $co_author_mm_raw= decode_utf8($co_author_mm_raw);
+    chomp $co_author_mm_raw;
+    $co_author_mm_raw =~ $mm_re
+      or die "panic: unexpected output from `git check-mailmap`: $co_author_mm_raw";
+    $co_author->{author_name_mm}= $1;
+    $co_author->{author_email_mm}= $2;
+
+    return $co_author;
+}
+
 sub read_commit_log {
     my ($self)= @_;
     my $author_info= $self->{author_info}   ||= {};
@@ -285,7 +321,13 @@ sub read_commit_log {
                 (map { ($_ => $commit_info->{$_}) } @author_fields),
             },
         ];
+        my %seen = ( $commit_info->{author_name_mm} => 1 );
         delete @{$commit_info}{@author_fields};
+
+        push $commit_info->{authors}->@*,
+          grep !$seen{ $_->{author_name_mm} }++,
+          map $self->co_author_mailmap($_),
+          split /\0/, $commit_info->{co_authors_list} || "";
 
         my $author_good; # at least one author is not excluded
         for my $author ($commit_info->{authors}->@*) {
