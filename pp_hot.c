@@ -3239,7 +3239,7 @@ PP(pp_aassign)
                     assert(!lastrelem[1] || SvIMMORTAL(lastrelem[1]));
                 }
                 first_discard++;
-                assert(first_discard = lastrelem + 2);
+                assert(first_discard == lastrelem + 2);
 #endif
                 *++lastrelem = &PL_sv_undef;
                 nelems++;
