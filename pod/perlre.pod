@@ -1287,6 +1287,10 @@ would match the same as C</(Y) ( (X) \g3 \g1 )/x>.  This allows you to
 interpolate regexes into larger regexes and not have to worry about the
 capture groups being renumbered.
 
+Relative backreferences count logical capture numbers. Alternatives in a
+branch-reset group reuse those numbers, so C<\g{-1}> immediately after
+C<(?|(a)|(b))> refers to capture 1 from whichever alternative matched.
+It does not count the private capture storage for each alternative.
 
 Inside of a I<new> match you can access the contents of a capture group
 from the most recent previous successful match by using the same
