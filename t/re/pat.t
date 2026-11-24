@@ -38,10 +38,7 @@ run_tests() unless caller;
 sub run_tests {
     {
         'aba' =~ /^(?|(a)(b)?|(c))+$/;
-        {
-            local $::TODO = '$+ reads the highest group even when it is unset';
-            is($+, 'a', 'last defined capture skips an unset higher group');
-        }
+        is($+, 'a', 'last defined capture skips an unset higher group');
         is(scalar(@-), 2, 'capture-start array ends at the defined logical group');
         is(scalar(@{^CAPTURE}), 1, 'capture array skips trailing unset groups');
         'a' =~ /a/;

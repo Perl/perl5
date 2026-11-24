@@ -2609,10 +2609,10 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 
 
 # $+ uses the highest defined logical capture after an iteration skips a group.
-^(?:(a)(b)?)+$	aba	Ty	${\(defined($+) ? $+ : q(undef))}	a
-^(?|(a)(b)?|(c))+$	aba	Ty	${\(defined($+) ? $+ : q(undef))}	a
+^(?:(a)(b)?)+$	aba	y	${\(defined($+) ? $+ : q(undef))}	a
+^(?|(a)(b)?|(c))+$	aba	y	${\(defined($+) ? $+ : q(undef))}	a
 ^(?|(a)(b)?|(c))+$	abc	y	${\(defined($+) ? $+ : q(undef))}	c
-^(?|(a)(b)|(c))+$	cab	Ty	$+	b	-	a later iteration sets the highest logical capture
+^(?|(a)(b)|(c))+$	cab	y	$+	b	-	a later iteration sets the highest logical capture
 ^(?:(a)(b)?)+$	abab	y	$+	b
 ^(a)()$	a	y	<$+>	<>
 ^a$	a	y	${\(defined($+) ? $+ : q(undef))}	undef
