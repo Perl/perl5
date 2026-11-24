@@ -558,11 +558,21 @@ struct regnode_ssc {
     ARG1u_SET((p), (val));                                                    \
 } STMT_END
 
+/* Named recursion predicates identify a physical group. Numbered predicates
+ * identify a logical group, which can have several physical definitions. */
+#define INSUBP_NAMED 0x01
+
 #define INSUBP_CAPTURE(p)                                                     \
     (assert(OP(p) == INSUBP), PREVENT_LVALUE(ARG1u(p)))
 #define INSUBP_CAPTURE_SET(p, val) STMT_START {                               \
     assert(OP(p) == INSUBP);                                                  \
     ARG1u_SET((p), (val));                                                    \
+} STMT_END
+#define INSUBP_IS_NAMED(p)                                                    \
+    (assert(OP(p) == INSUBP), PREVENT_LVALUE((FLAGS(p) & INSUBP_NAMED) != 0))
+#define INSUBP_IS_NAMED_SET(p, val) STMT_START {                              \
+    assert(OP(p) == INSUBP);                                                  \
+    FLAGS(p) = (FLAGS(p) & ~INSUBP_NAMED) | ((val) ? INSUBP_NAMED : 0);       \
 } STMT_END
 
 #define GOSUB_CAPTURE(p)                                                      \
