@@ -495,6 +495,15 @@ Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.
 
+=item *
+
+Quantified C<\R> could split a CRLF pair during backtracking and allow a
+match that should fail.  C<\R> must treat CRLF as a single newline.
+
+Repetition now restores whole iterations when backtracking, keeping each
+CRLF pair intact.  [GH #25085]
+
+
 =back
 
 =head1 Known Problems
