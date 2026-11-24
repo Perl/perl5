@@ -31,14 +31,12 @@ run_tests() unless caller;
 sub run_tests {
     for my $pattern ('(?|(?<a>a)|(?<b>b))(?<end>c)(?(2)Y|N)',
                      '(?|(a)|(b))(c)(?(2)Y|N)') {
-        local $::TODO = 'debug output remaps a logical capture condition';
         fresh_perl_like("use re 'debug'; qr/$pattern/;",
             qr/GROUPP2\s*\(/, {},
             'numbered condition debug output uses the logical number');
     }
     for my $pattern ('(?|(?<a>a)|(?<b>b))(?(2000000000)Y|N)',
                      '(?|(a)|(b))(?(2000000000)Y|N)') {
-        local $::TODO = 'debug output remaps a logical capture condition';
         fresh_perl_like("use re 'debug'; qr/$pattern/;",
             qr/GROUPP2000000000\s*\(/, {},
             'out-of-range condition debug output does not index a capture map');
