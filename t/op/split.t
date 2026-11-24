@@ -34,8 +34,6 @@ our $IS_ASCII;
     );
     for my $case (@cases) {
         my ($name, $subject, $pattern, $limit, $expected) = @$case;
-        local $::TODO = $name eq 'trim empty final capture' ? undef
-            : 'split returns physical branch-reset captures';
         # The map exercises list context without split's direct assignment.
         my @got = map { $_ } split($pattern, $subject, $limit);
         ok(eq_array(\@got, $expected), "$name: logical capture fields");
