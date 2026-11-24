@@ -117,8 +117,6 @@ for  (@folds) {
 # then try every segmentation into single characters and complete folds.
 # Exhaustive enumeration keeps the expected spellings independent of the
 # engine's minimum-width calculation.
-# The lookbehind and trie checks are TODO until the minimum length is fixed.
-my $todo = q[local $::TODO = "GH #25086: overlapping folds inflate the minimum length";];
 my %overlaps;
 for my $left (sort keys %multi_folds) {
     for my $right (sort keys %multi_folds) {
@@ -152,8 +150,8 @@ for my $text (sort keys %overlaps) {
     for my $input (sort keys %spellings) {
         my $subject = join '', map { sprintf '\\x{%X}', ord $_ } split //, $input;
         push @tests,
-            qq[{ $todo like "${subject}a", qr/(?<=$pattern)a/iu, 'overlapping folds: $pattern lookbehind on $subject' }],
-            qq[{ $todo like "$subject", qr/\\A(?:$pattern|zzzzzzzz)\\z/iu, 'overlapping folds: $pattern trie on $subject' }],
+            qq[like "${subject}a", qr/(?<=$pattern)a/iu, 'overlapping folds: $pattern lookbehind on $subject'],
+            qq[like "$subject", qr/\\A(?:$pattern|zzzzzzzz)\\z/iu, 'overlapping folds: $pattern trie on $subject'],
             qq[like "${subject}b", qr/\\A(?:${pattern}b|${pattern}c)\\z/iu, 'overlapping folds: $pattern trie prefix on $subject'];
     }
 }
