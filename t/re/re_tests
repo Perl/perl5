@@ -2620,9 +2620,9 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 
 # (*atomic:...) is another way to write (?>...), not a lookaround, so \K is
 # allowed in it.
-(*atomic:a\K)b	ab	Ty	$-[0]:$+[0]	1:2	-	\K in an alphabetic atomic group
-(*atomic:a\K)*b	aab	Ty	$-[0]:$+[0]	2:3	-	\K in a repeated alphabetic atomic group
-(?>a\K)b	ab	Ty	$-[0]:$+[0]	1:2	-	\K in an atomic group
+(*atomic:a\K)b	ab	y	$-[0]:$+[0]	1:2	-	\K in an alphabetic atomic group
+(*atomic:a\K)*b	aab	y	$-[0]:$+[0]	2:3	-	\K in a repeated alphabetic atomic group
+(?>a\K)b	ab	y	$-[0]:$+[0]	1:2	-	\K in an atomic group
 
 
 # \K moves the start of the match.  Backtracking out of the group that
@@ -2647,9 +2647,9 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 (?>a\K)b|ac	ac	Ty	$-[0]:$+[0]	0:2	-	atomic group with \K, later alternative
 (?:c\K)?x	cx	y	$-[0]:$+[0]	1:2	-	\K in an optional group still applies
 (?:c\K)*x	ccx	y	$-[0]:$+[0]	2:3	-	\K in a starred group still applies
-(?>c\K)x	cx	Ty	$-[0]:$+[0]	1:2	-	\K in an atomic group still applies
+(?>c\K)x	cx	y	$-[0]:$+[0]	1:2	-	\K in an atomic group still applies
 (?:c\K)?+x	cx	y	$-[0]:$+[0]	1:2	-	\K in a possessive group still applies
-(?>a\K)*b	aab	Ty	$-[0]:$+[0]	2:3	-	\K in a repeated atomic group still applies
+(?>a\K)*b	aab	y	$-[0]:$+[0]	2:3	-	\K in a repeated atomic group still applies
 
 # A negative conditional assertion discards a match-start reset made by a
 # named subpattern, whether its else arm or an outer alternative succeeds.
