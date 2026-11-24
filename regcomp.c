@@ -1712,6 +1712,7 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     RExC_have_flattened = false;
     RExC_maxlen = 0;
     RExC_in_lookaround = false;
+    RExC_accept_count = 0;
     RExC_seen_zerolen = *exp == '^' ? -1 : 0;
     RExC_recode_x_to_native = false;
     RExC_in_multi_char_class = false;
@@ -3377,6 +3378,7 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
     I32 num; /* numeric backreferences */
     SV * max_open;  /* Max number of unclosed parens */
     bool was_in_lookaround = RExC_in_lookaround;
+    const U32 accepts_before = RExC_accept_count;
     I32 fake_eval = 0; /* matches paren */
 
     /* The difference between the following variables can be seen with  *
@@ -3511,6 +3513,7 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                 if ( memEQs(start_verb, verb_len,"ACCEPT") ) {
                     op = ACCEPT;
                     internal_argval = RExC_nestroot;
+                    RExC_accept_count++;
                 }
                 break;
             case 'C':  /* (*COMMIT) */
@@ -4765,6 +4768,18 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
             }
 
             reginsert(pRExC_state, node, ret, depth+1);
+            if (RExC_nestroot && RExC_accept_count != accepts_before) {
+                /* An (*ACCEPT) in the body closes the groups around it, and
+                 * can reach any group that has been opened. */
+                SUBPATTERN_FIRST_CAPTURE_SET(REGNODE_p(ret),
+                                            (U16)RExC_nestroot);
+                SUBPATTERN_LAST_CAPTURE_SET(REGNODE_p(ret), U16_MAX);
+            }
+            else if (RExC_npar - 1 > npar_before_regbranch) {
+                SUBPATTERN_FIRST_CAPTURE_SET(REGNODE_p(ret),
+                                            (U16)npar_before_regbranch + 1);
+                SUBPATTERN_LAST_CAPTURE_SET(REGNODE_p(ret), (U16)RExC_npar - 1);
+            }
             if (node != SUSPEND)
                 LOOKBEHIND_MAX_CHARS_SET(REGNODE_p(ret), flag);
             if (! REGTAIL_STUDY(pRExC_state, ret, reg_node(pRExC_state, TAIL)))
@@ -5090,6 +5105,7 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
     I32 min;
     I32 max = REG_INFTY;
     I32 npar_before = RExC_npar-1;
+    const U32 accepts_before = RExC_accept_count;
 
     /* Save the original in case we change the emitted regop to a FAIL. */
     const regnode_offset orig_emit = RExC_emit;
@@ -5297,6 +5313,15 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
             REQUIRE_BRANCHJ(flagp, 0);
         }
         reginsert(pRExC_state, SUSPEND, ret, depth+1);
+        if (RExC_nestroot && RExC_accept_count != accepts_before) {
+            /* As for (?>...) in reg() */
+            SUBPATTERN_FIRST_CAPTURE_SET(REGNODE_p(ret), (U16)RExC_nestroot);
+            SUBPATTERN_LAST_CAPTURE_SET(REGNODE_p(ret), U16_MAX);
+        }
+        else if (npar_after != npar_before) {
+            SUBPATTERN_FIRST_CAPTURE_SET(REGNODE_p(ret), (U16)npar_before + 1);
+            SUBPATTERN_LAST_CAPTURE_SET(REGNODE_p(ret), (U16)npar_after);
+        }
         ender = reg_node(pRExC_state, TAIL);
         if (! REGTAIL(pRExC_state, ret, ender)) {
             REQUIRE_BRANCHJ(flagp, 0);

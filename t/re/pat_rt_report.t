@@ -36,7 +36,6 @@ sub run_tests {
         '' =~ /(?{ 'before' })
                (?(?!(?{ local $::gh25084_value = 'inner'; 'inside' }))
                    X | (?{ push @seen, "$::gh25084_value:$^R" })) /x;
-        local $::TODO = 'restore state set by code in an abandoned assertion';
         is(join(',', @seen) . ":$::gh25084_value", 'outer:before:outer',
            'GH #25084: capture-free negative condition restores local values and $^R');
     }
@@ -46,7 +45,6 @@ sub run_tests {
         my @seen;
         'abc' =~ /^(?:(?{ push @seen, $::gh25084_value })[ab])*?
                   (?=(?{ local $::gh25084_value = 'inner' }))c/x;
-        local $::TODO = 'restore state set by code in an abandoned assertion';
         is("@seen", 'outer outer',
            'GH #25084: a lazy repeat unwinds an assertion it goes back past');
     }
