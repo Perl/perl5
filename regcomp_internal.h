@@ -135,6 +135,7 @@ struct RExC_state_t {
                                            accept */
     I32         seen_zerolen;
     regnode     *end_op;                /* END node in program */
+    U32         accept_count;           /* (*ACCEPT)s parsed so far */
     bool        in_lookaround;
     bool        contains_locale;
     bool        recode_x_to_native;
@@ -223,6 +224,7 @@ struct RExC_state_t {
 #define RExC_total_parens       (pRExC_state->total_par)
 #define RExC_parens_buf_size    (pRExC_state->parens_buf_size)
 #define RExC_nestroot   (pRExC_state->nestroot)
+#define RExC_accept_count       (pRExC_state->accept_count)
 #define RExC_seen_zerolen       (pRExC_state->seen_zerolen)
 #define RExC_utf8       (pRExC_state->utf8)
 #define RExC_uni_semantics      (pRExC_state->uni_semantics)
