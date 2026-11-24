@@ -4,7 +4,7 @@ use strict;
 use warnings;
 use Carp;
 
-our $VERSION = '1.53';
+our $VERSION = '1.54';
 
 require XSLoader;
 
