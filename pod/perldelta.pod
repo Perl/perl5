@@ -495,6 +495,16 @@ Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.
 
+=item *
+
+A lookbehind containing an atomic group could succeed or fail incorrectly
+depending on earlier matches.  The assertion must always end at the
+position where it was entered.
+
+The matcher now preserves that position across atomic groups, so an
+earlier match cannot change the lookbehind result.  [GH #25081]
+
+
 =back
 
 =head1 Known Problems

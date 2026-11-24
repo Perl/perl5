@@ -94,14 +94,8 @@ sub run_tests {
               '"bc"', '(?<=(?>a)|bc)\\z', 'match' ],
         );
 
-        my %todo = map { $_ => 1 } (
-            'variable lookbehind rejects an early atomic endpoint',
-            'negative variable lookbehind rejects an early endpoint',
-        );
-
         for my $case (@cases) {
             my ($name, $subject, $pattern, $expected) = @$case;
-            local $::TODO = $todo{$name} ? 'keep the lookbehind boundary across atomic groups' : undef;
             my $program = <<"END_PROGRAM";
 "" =~ /x?y?/;
 print(($subject =~ /$pattern/) ? "match\\n" : "no match\\n");
