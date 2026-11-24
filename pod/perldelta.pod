@@ -516,6 +516,14 @@ Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.
 
+=item *
+
+An alternation containing an all-empty group could lose later enclosing
+alternatives during compilation.  For example,
+C<a(?:|(?:)(?:))|\N> missed C<b> or skipped the leftmost match in C<xa>.
+Collapsing the empty group now preserves the enclosing alternatives.
+
+
 =back
 
 =head1 Known Problems

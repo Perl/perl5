@@ -2634,17 +2634,17 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 
 # GH #25083: preserve enclosing alternatives
 \A(?:(?:(?:)(?:)|)|a)\z	a	y	$&	a	-	nested empty alternatives preserve the outer literal
-a(?:|(?:)(?:))|b	b	Tyb	$&	b	-	enclosing literal alternative remains reachable
-a(?:|(?:)(?:))|\N	b	Tyb	$&	b	-	nonliteral outer alternative remains reachable
-a(?:|(?:)(?:))|\N	xa	Ty	$-[0],$+[0]	0,1	-	nonliteral alternative preserves the leftmost match
+a(?:|(?:)(?:))|b	b	y	$&	b	-	enclosing literal alternative remains reachable
+a(?:|(?:)(?:))|\N	b	y	$&	b	-	nonliteral outer alternative remains reachable
+a(?:|(?:)(?:))|\N	xa	y	$-[0],$+[0]	0,1	-	nonliteral alternative preserves the leftmost match
 (?:k|(?:|(?:)a))+	x	y	$-[0],$+[0]	0,0	-	nested empty alternative does not corrupt the regex program
-(?:a(?:|(?:)(?:))|\N)	x	Tyb	$&	x	-	nested enclosing nonliteral alternative
-z|a(?:|(?:)(?:))|\N	x	Tyb	$&	x	-	empty group in a middle alternative
-a(?:|(?:)(?:))|b|c	c	Tyb	$&	c	-	enclosing literal alternatives remain reachable
-(?:a(?:|(?:)(?:))|b|c)d	cd	Tyb	$&	cd	-	enclosing alternatives retain their continuation
-a(?:|(?:)(?:))|(\N)	x	Ty	$1	x	-	enclosing capturing alternative remains reachable
-a(?:|(?:)(?:))|\x{100}	\x{100}	Tyb	$&	\x{100}	-	enclosing wide alternative remains reachable
-(?i)a(?:|(?:)(?:))|\N	b	Tyb	$&	b	-	folded prefix preserves enclosing alternatives
+(?:a(?:|(?:)(?:))|\N)	x	y	$&	x	-	nested enclosing nonliteral alternative
+z|a(?:|(?:)(?:))|\N	x	y	$&	x	-	empty group in a middle alternative
+a(?:|(?:)(?:))|b|c	c	y	$&	c	-	enclosing literal alternatives remain reachable
+(?:a(?:|(?:)(?:))|b|c)d	cd	y	$&	cd	-	enclosing alternatives retain their continuation
+a(?:|(?:)(?:))|(\N)	x	y	$1	x	-	enclosing capturing alternative remains reachable
+a(?:|(?:)(?:))|\x{100}	\x{100}	y	$&	\x{100}	-	enclosing wide alternative remains reachable
+(?i)a(?:|(?:)(?:))|\N	b	y	$&	b	-	folded prefix preserves enclosing alternatives
 
 
 # Keep these lines at the end of the file
