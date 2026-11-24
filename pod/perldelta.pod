@@ -495,6 +495,15 @@ Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.
 
+=item *
+
+A named backreference to an unset capture could incorrectly cause a later
+match attempt to fail after backtracking set that capture.  For example,
+C<< "a" =~ /(|(?<g>))(()a)*\k<g>/ >> matched an empty string instead of
+C<a>.  Numbered backreferences with branch-reset groups could have the
+same problem.  These failures are no longer cached as if they were
+independent of capture state. [GH #25102]
+
 =back
 
 =head1 Known Problems
