@@ -366,6 +366,12 @@ manager will later use a regex to expand these into links.
 
 =item *
 
+Numbered capture conditions and numbered recursion conditions now use
+logical capture numbers across branch-reset alternatives. Named recursion
+conditions continue to distinguish the individual named definitions.
+
+=item *
+
 XXX
 
 =back
