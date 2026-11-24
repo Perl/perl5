@@ -2327,7 +2327,24 @@ Perl_study_chunk(pTHX_
                                     OP(startbranch)= NOTHING;
                                     NEXT_OFF_set(startbranch,
                                                  tail - startbranch);
-                                    for ( opt = startbranch + 1; opt < tail ; opt++ )
+                                    /* `scan` currently points at whatever
+                                     * comes after this branch sequence, so we
+                                     * can optimize everything before `scan`
+                                     * away.  The "demq." comment at the start
+                                     * of the TRIE detection logic explains
+                                     * where `scan` points.  It may be
+                                     * tempting to think we should use `tail`
+                                     * here instead of `scan`, but that would
+                                     * be wrong as `tail` follows TAIL links
+                                     * and may point outside of the current
+                                     * alternation entirely, so we could
+                                     * optimize away far too much.  Consider
+                                     * something like (?:foo|(?:|(?:))|bop)X,
+                                     * the `tail` for the inner, all-empty
+                                     * alternation will be "X", not the branch
+                                     * for "bop".
+                                     */
+                                    for ( opt = startbranch + 1; opt < scan ; opt++ )
                                         OP(opt)= OPTIMIZED;
                                 }
                             }
