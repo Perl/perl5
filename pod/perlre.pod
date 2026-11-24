@@ -1767,6 +1767,8 @@ On those releases, both names below refer to the same capture.
 Starting in Perl 5.37.8, the regex engine distinguishes these captures
 by name even though they share a number. In the example above, C<$+{a}>
 contains C<"12"> and C<$+{b}> is undefined.
+Both definitions use logical capture number 1, so C<$1> contains C<12>.
+Named backreferences and named subroutine calls distinguish C<a> from C<b>.
 
 =item Lookaround Assertions
 X<look-around assertion> X<lookaround assertion> X<look-around> X<lookaround>
