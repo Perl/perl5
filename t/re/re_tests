@@ -2595,26 +2595,26 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 
 
 # GH #25086: overlapping folds must not overestimate the minimum length
-/\A\x{3A9}\x{390}\z/iu	\x{3A9}\x{1FD3}	Tyb	$&	\x{3A9}\x{1FD3}	-	folded literal accepts an equivalent character
-/\A(?:\x{390}|\x{390}a)\z/iu	\x{1FD3}	TybB	$&	\x{1FD3}	-	folded trie accepts its shorter alternative
+/\A\x{3A9}\x{390}\z/iu	\x{3A9}\x{1FD3}	y	$&	\x{3A9}\x{1FD3}	-	folded literal accepts an equivalent character
+/\A(?:\x{390}|\x{390}a)\z/iu	\x{1FD3}	y	$&	\x{1FD3}	-	folded trie accepts its shorter alternative
 /(?<=\x{3A9}\x{1FD3})a/u	\x{3A9}\x{1FD3}a	y	$&	a
-/(?<=\x{3A9}\x{1FD3})a/iu	\x{3A9}\x{1FD3}a	Tyb	$&	a
-/(?<=\x{3A9}\x{1FD3})a/iu	\x{3C9}\x{390}a	Tyb	$&	a
+/(?<=\x{3A9}\x{1FD3})a/iu	\x{3A9}\x{1FD3}a	y	$&	a
+/(?<=\x{3A9}\x{1FD3})a/iu	\x{3C9}\x{390}a	y	$&	a
 /(?<=\x{3A9}\x{1FD3})a/iu	\x{3C9}\x{3B9}\x{308}\x{301}a	y	$&	a
-/(?<=\x{3C9}\x{3B9}\x{308}\x{301})a/iu	\x{3A9}\x{1FD3}a	Tyb	$&	a
-/(?<=\x{1FF3}\x{308}\x{301})a/iu	\x{3A9}\x{1FD3}a	Tyb	$&	a
+/(?<=\x{3C9}\x{3B9}\x{308}\x{301})a/iu	\x{3A9}\x{1FD3}a	y	$&	a
+/(?<=\x{1FF3}\x{308}\x{301})a/iu	\x{3A9}\x{1FD3}a	y	$&	a
 /(?<=\x{3A9}\x{1FD3})a/iu	\x{1FF3}\x{308}\x{301}a	y	$&	a
-/(?<=\x{3A9}\x{1FD3})a/iaa	\x{3A9}\x{1FD3}a	Tyb	$&	a
-/(?<!\x{3A9}\x{1FD3})a/iu	\x{3A9}\x{1FD3}a	Tn	-	-
+/(?<=\x{3A9}\x{1FD3})a/iaa	\x{3A9}\x{1FD3}a	y	$&	a
+/(?<!\x{3A9}\x{1FD3})a/iu	\x{3A9}\x{1FD3}a	n	-	-
 /(?<!\x{3A9}\x{1FD3})a/iu	\x{3A9}a	y	$&	a
-/(?<=\x{3A9}\x{1FD3}|bbbb)a/iu	\x{3A9}\x{1FD3}a	Tyb	$&	a
-/(?<=bbbb|\x{3A9}\x{1FD3})a/iu	\x{3A9}\x{1FD3}a	Tyb	$&	a
-/\A(?:\x{3A9}\x{1FD3}|bbbb)\z/iu	\x{3A9}\x{1FD3}	Tyb	$&	\x{3A9}\x{1FD3}
-/\A(?:bbbb|\x{3A9}\x{1FD3})\z/iu	\x{3A9}\x{1FD3}	Tyb	$&	\x{3A9}\x{1FD3}
-/\A(?:\x{3A9}\x{1FD3}b|\x{3A9}\x{1FD3}c)\z/iu	\x{3A9}\x{1FD3}b	Tyb	$&	\x{3A9}\x{1FD3}b
-/\A(?:\x{3A9}\x{1FD3}b|\x{3A9}\x{1FD3}c)\z/iu	\x{3A9}\x{1FD3}c	Tyb	$&	\x{3A9}\x{1FD3}c
-/(?<=\x{3A9}\x{1FD3}b|\x{3A9}\x{1FD3}c)a/iu	\x{3A9}\x{1FD3}ca	Tyb	$&	a
-/(?<=\x{3A9}\x{1FD3}\x{3A9}\x{1FD3})a/iu	\x{3A9}\x{1FD3}\x{3A9}\x{1FD3}a	Tyb	$&	a
+/(?<=\x{3A9}\x{1FD3}|bbbb)a/iu	\x{3A9}\x{1FD3}a	y	$&	a
+/(?<=bbbb|\x{3A9}\x{1FD3})a/iu	\x{3A9}\x{1FD3}a	y	$&	a
+/\A(?:\x{3A9}\x{1FD3}|bbbb)\z/iu	\x{3A9}\x{1FD3}	y	$&	\x{3A9}\x{1FD3}
+/\A(?:bbbb|\x{3A9}\x{1FD3})\z/iu	\x{3A9}\x{1FD3}	y	$&	\x{3A9}\x{1FD3}
+/\A(?:\x{3A9}\x{1FD3}b|\x{3A9}\x{1FD3}c)\z/iu	\x{3A9}\x{1FD3}b	y	$&	\x{3A9}\x{1FD3}b
+/\A(?:\x{3A9}\x{1FD3}b|\x{3A9}\x{1FD3}c)\z/iu	\x{3A9}\x{1FD3}c	y	$&	\x{3A9}\x{1FD3}c
+/(?<=\x{3A9}\x{1FD3}b|\x{3A9}\x{1FD3}c)a/iu	\x{3A9}\x{1FD3}ca	y	$&	a
+/(?<=\x{3A9}\x{1FD3}\x{3A9}\x{1FD3})a/iu	\x{3A9}\x{1FD3}\x{3A9}\x{1FD3}a	y	$&	a
 /(?<=ss)a/iaa	\x{1E9E}a	n	-	-
 /(?<=ss)a/iu	\x{1E9E}a	y	$&	a
 
