@@ -2362,9 +2362,9 @@ efgcd|(?:abx|aby)\d	zzaby4	y	$&	aby4	-	extracted prefix in the final branch
 # by backtracking control verbs.  Keep both failing and successful paths here
 # to ensure that this protection does not disable prefix extraction itself.
 (?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	n	-	-	-	(Don't) flatten *THEN
-(?:(?:)(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	Tn	-	-	-	leading NOTHING must not hide an attached trie
+(?:(?:)(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	n	-	-	-	leading NOTHING must not hide an attached trie
 (?:(?:)(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	ab	y	$&	ab	-	leading NOTHING preserves the successful SKIP path
-(?:)(?:a(*THEN)b|a)|a	a	Tyb	$&	a	-	leading NOTHING preserves the outer THEN alternative
+(?:)(?:a(*THEN)b|a)|a	a	y	$&	a	-	leading NOTHING preserves the outer THEN alternative
 (?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	ab	y	$&	ab	-	extracted one-character prefix, successful SKIP path
 (?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	ac	n	-	-	-	extracted one-character prefix, SKIP blocks alternatives
 (?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	xy	y	$&	xy	-	sibling THEN path remains reachable

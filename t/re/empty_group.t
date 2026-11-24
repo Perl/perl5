@@ -242,18 +242,6 @@ for my $case (@cases) {
                 my $regex = eval { compile_pattern($pattern, $limit) };
                 my $label = "$name, $insertion, $mode_name, upgrade=$upgrade";
 
-                # GH #25083: an empty group in front of a trie that control
-                # verbs protect hides that protection, so (*SKIP) no longer
-                # stops the match on the first subject.
-                my $todo;
-                if ($name =~ /^protected trie with \w+ prefix (first|in middle)\z/) {
-                    my $before_trie = $1 eq 'first' ? 1 : 5;
-                    $todo = 'GH #25083'
-                        if $insertion =~ / at (?:boundary $before_trie|all boundaries)\z/
-                        && $insertion !~ /\A(?:a\{0\}|\(\?#\))/
-                        && !(defined $limit && $limit < 0);
-                }
-
                 if (!defined $regex) {
                     fail("$label compiles");
                     diag("Pattern: $pattern\n$@");
@@ -261,7 +249,6 @@ for my $case (@cases) {
                 }
 
                 for my $i (0 .. $#targets) {
-                    local $::TODO = $i == 0 ? $todo : undef;
                     is(match_spans($regex, $targets[$i]), $expected[$i],
                        "$label, subject $i")
                         or diag("Original: $original\nInjected: $pattern");
