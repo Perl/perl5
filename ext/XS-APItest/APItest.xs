@@ -200,6 +200,9 @@ START_MY_CXT
 
 #include "APItest_magicv2.inc"
 
+/* C code helpers for rpp.xs */
+#include "APItest_rpp.inc"
+
 /* indirect functions to test the [pa]MY_CXT macros */
 
 int
@@ -1048,3 +1051,5 @@ INCLUDE: APItest_savestack.xs
 INCLUDE: APItest_vstring.xs
 
 INCLUDE: APItest_magicv2.xs
+
+INCLUDE: APItest_rpp.xs
