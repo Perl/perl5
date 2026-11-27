@@ -42,6 +42,9 @@ foreach my ($pat, $thing) (
     ok($o && ! $o->{stclass_match}, "stclass_match: no $thing");
 }
 
+$o = re::optimization(qr/(?#huh)[ab]/);
+ok($o->{stclass_match}, "stclass_match: comments are fine");
+
 # To allow legible __END__ strings without doubling up on backslashes,
 # escaped characters are decoded by this function.
 # Permitted escapes are: \x{HEX}, \N{U+HEX}, \r, \n, \t.
@@ -127,7 +130,7 @@ while (<DATA>) {
 
 # Test UTF8CACHE invalidation
 foreach my ($pat, $str) (
-   () # Tests will be added alongside eligible start classes in subsequent commits
+    '[ac]' => 'c'
 ) {
     foreach my $cache (1, -1) {
         local ${^UTF8CACHE} = $cache;
@@ -145,4 +148,39 @@ foreach my ($pat, $str) (
 done_testing();
 
 __END__
-# Tests will be added alongside eligible start classes in subsequent commits
+# Single character ANYOF* and derivatives
+[ac]	\x{100}c\x{101}\x{102}a\x{103}	utf8	1	1-2,4-5	-	ANYOFM[ac]
+[ac]	\x{100}ca	utf8	1	1-2,2-3	-	ANYOFM[ac]
+[ac]	caca	native	1	0-1,1-2,2-3,3-4	-	ANYOFM[ac]
+[ac]	none	native	1	-	-	ANYOFM[ac]
+[ac]	none	utf8	1	-	-	ANYOFM[ac]
+[\x{100}\x{200}]	a\x{100}b\x{200}	utf8	1	1-2,3-4	-	^ANYOFHr\[0100 0200\]	the lead bytes printed differ in UTF-EBCDIC
+[^x]	xxy	native	1	2-3	-	NEXACTb[x]
+[^x]	x\x{100}x	utf8	1	1-2	-	NEXACTb[x]
+[^x]	xxx	native	1	-	-	NEXACTb[x]
+[^x]	xxx	utf8	1	-	-	NEXACTb[x]
+\p{Greek}	abc\x{3B1}d	utf8	1	3-4	-	^ANYOF\[	the full list changes with the Unicode version
+\p{Greek}	\x{3B2}\x{3B3}	utf8	1	0-1,1-2	-	^ANYOF\[
+[^\x00-\xff]	ab\x{100}c\x{10400}d	utf8	1	2-3,4-5	-	^ANYOFH\[0100-INFTY\]	ANYOFH
+[^\x00-\xff]	\x{FFFD}	utf8	1	0-1	-	^ANYOFH\[0100-INFTY\] 
+[^\x00-\xff]	abc	native	1	-	-	^ANYOFH\[0100-INFTY\]
+[^\x00-\xff]	abc	utf8	1	-	-	^ANYOFH\[0100-INFTY\]
+[\x{1000}\x{1100}]	a\x{1000}\x{1001}\x{1100}	utf8	1	1-2,3-4	-	^ANYOFHb\[1000 1100\]	ANYOFHb
+[\x{1000}\x{1100}]	\x{1001}\x{10FF}	utf8	1	-	-	^ANYOFHb\[1000 1100\]	same lead byte, not in the class
+[\x{1000}\x{1100}]	abc	native	1	-	-	^ANYOFHb\[1000 1100\]
+[\x{3000}\x{3002}]	a\x{3000}b\x{3001}\x{3002}	utf8	1	1-2,4-5	-	^ANYOFHs\[3000 3002\]	ANYOFHs
+[\x{3000}\x{3002}]	\x{3001}	utf8	1	-	-	^ANYOFHs\[3000 3002\]
+[\x{100}\x{102}]	\x{101}\x{100}x\x{102}	utf8	1	1-2,3-4	-	ANYOFHbbm[0100 0102]	ANYOFHbbm
+[\x{100}\x{102}]	\x{101}\x{103}	utf8	1	-	-	ANYOFHbbm[0100 0102]
+[ab]	xaby	native	1	1-2,2-3	-	ANYOFR[ab]	ANYOFR
+[ab]	\x{100}b	utf8	1	1-2	-	ANYOFR[ab]
+[ab]	cde	native	1	-	-	ANYOFR[ab]
+[\x{100}-\x{11F}]	a\x{100}\x{11F}\x{120}	utf8	1	1-2,2-3	-	^ANYOFRb\[0100-011F\]	ANYOFRb: one lead byte in UTF-8 and in UTF-EBCDIC
+[\x{100}-\x{11F}]	\x{120}\N{U+FF}	utf8	1	-	-	^ANYOFRb\[0100-011F\] 
+[^ac]	acb	native	1	2-3	-	NANYOFM[ac]	NANYOFM
+[^ac]	ca\x{100}	utf8	1	2-3	-	NANYOFM[ac]
+[^ac]	caca	native	1	-	-	NANYOFM[ac]
+[\s!]	a\N{U+A0}!b	native	1	2-3	-	^ANYOFD\[	ANYOFD; /d rules: NBSP is \s only in UTF-8
+[\s!]	a\N{U+A0}!b	utf8	1	1-2,2-3	-	^ANYOFD\[
+[\s!]	x\x{3000} y	utf8	1	1-2,2-3	-	^ANYOFD\[
+[\s!]	a\tb	native	1	1-2	-	^ANYOFD\[
