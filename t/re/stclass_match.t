@@ -184,3 +184,24 @@ __END__
 [\s!]	a\N{U+A0}!b	utf8	1	1-2,2-3	-	^ANYOFD\[
 [\s!]	x\x{3000} y	utf8	1	1-2,2-3	-	^ANYOFD\[
 [\s!]	a\tb	native	1	1-2	-	^ANYOFD\[
+# Single character POSIX* and derivatives
+\d	ab1c22	native	1	2-3,4-5,5-6	-	POSIXU[\d]
+\d	\x{100}\x{663}5	utf8	1	1-2,2-3	-	POSIXU[\d]
+\w	a\N{U+E9}	native	1	0-1	-	POSIXD[\w]	/d rules: \xE9 is not a word character
+\w	a\N{U+E9}	utf8	1	0-1,1-2	-	POSIXD[\w]
+\w	\x{100} b	utf8	1	0-1,2-3	-	POSIXD[\w]
+\v	a\x{0B}b\N{U+85}	native	1	1-2,3-4	-	POSIXU[\v]
+\v	a\x{0B}b\N{U+85}	utf8	1	1-2,3-4	-	POSIXU[\v]
+\v	\x{2028}x\n	utf8	1	0-1,2-3	-	POSIXU[\v]
+(?a)\w	a\N{U+E9}	native	1	0-1	-	POSIXA[\w]	/a: \N{U+E9} is not a word character
+(?a)\w	a\N{U+E9}	utf8	1	0-1	-	POSIXA[\w]
+(?a)\w	\x{100}1	utf8	1	1-2	-	POSIXA[\w]
+(?a)\W	ab\N{U+E9}c	native	1	2-3	-	NPOSIXA[\w]
+(?a)\W	ab\N{U+E9}c	utf8	1	2-3	-	NPOSIXA[\w]
+(?a)\W	a\x{100}b	utf8	1	1-2	-	NPOSIXA[\w]
+\W	ab\N{U+E9}c	native	1	2-3	-	NPOSIXD[\w]	/d rules: \N{U+E9} is a word character only in UTF-8
+\W	ab\N{U+E9}c	utf8	1	-	-	NPOSIXD[\w]
+\W	a!b	utf8	1	1-2	-	NPOSIXD[\w]
+\D	1a2\x{663}b	utf8	1	1-2,4-5	-	NPOSIXU[\d]
+\D	1\N{U+E9}2	native	1	1-2	-	NPOSIXU[\d]
+\D	1	native	1	-	-	NPOSIXU[\d]

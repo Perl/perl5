@@ -2427,6 +2427,12 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
                 case ANYOFM:
                 case NANYOFM:
                 case NEXACTb:
+                case POSIXA:
+                case POSIXD:
+                case POSIXU:
+                case NPOSIXA:
+                case NPOSIXD:
+                case NPOSIXU:
                     assert(REGNODE_SIMPLE(OP(stclass)));
                     whole_match = (stclass == first);
                     break;
