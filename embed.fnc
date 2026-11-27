@@ -6293,6 +6293,14 @@ ERSW	|I32	|regrepeat	|NN regexp *prog			\
 				|NZ I32 max
 ERS	|bool	|regtry 	|NN regmatch_info *reginfo		\
 				|NN char **startposp
+ES	|I32	|re_stclass_match					\
+				|NN REGEXP * const rx			\
+				|NN char *stringarg			\
+				|NN char *strend			\
+				|NN char *strbeg			\
+				|const SSize_t minend			\
+				|NN SV *sv				\
+				|const U32 flags
 ES	|bool	|to_byte_substr |NN regexp *prog
 ES	|void	|to_utf8_substr |NN regexp *prog
 EWi	|void	|unwind_paren	|NN regexp *rex 			\

@@ -2402,6 +2402,32 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     if (RExC_rx->intflags & PREGf_ANCH)
         RExC_rx->extflags |= RXf_IS_ANCHORED;
 
+    /* If there is a stclass, is it capable of finding the entire match by itself? */
+    if (RE_OPTIMIZE_STCLASS_MATCH && RExC_rxi->regstclass && RExC_rx->nparens == 0
+            && !( RExC_seen & (REG_GPOS_SEEN|REG_RECURSE_SEEN|
+                               REG_VERBARG_SEEN|REG_CUTGROUP_SEEN) )
+    ) {
+        const regnode * const first = RExC_rxi->program + 1;
+        const regnode * const next = regnext((regnode *) first);
+        const regnode * const stclass = RExC_rxi->regstclass;
+        bool whole_match = false;
+
+        if (next && OP(next) == END) {
+            switch (OP(stclass)) {
+                /* The next commit will add functionality here. */
+                default:
+                    break;
+            }
+        }
+
+        if (whole_match) {
+            assert(minlen > 0);
+            SV * const no_stclass_match = get_sv(RE_NO_STCLASS_MATCH, 0);
+            if (!(no_stclass_match && SvTRUE(no_stclass_match)))
+                RExC_rx->intflags |= PREGf_STCLASS_MATCH;
+        }
+    }
+
 
     {
         /* this is used to identify "special" patterns that might result

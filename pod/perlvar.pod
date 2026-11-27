@@ -1567,6 +1567,16 @@ Under normal situations this variable should be of no interest to you.
 
 This variable was added in Perl v5.10.0.
 
+=item ${^RE_NO_STCLASS_MATCH}
+X<${^RE_NO_STCLASS_MATCH}>
+
+If true, the I<stclass_match> optimization will not be used. Eligible
+single regnode patterns will undergo the full pattern matching process,
+rather than being matched more quickly using the start class alone.
+This is intended for testing and debugging purposes only.
+
+This variable was added in Perl v5.46.0.
+
 =back
 
 =head2 Variables related to filehandles
