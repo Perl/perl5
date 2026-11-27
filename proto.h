@@ -16194,6 +16194,12 @@ S_study_add_repeat(const SSize_t base, const SSize_t width, const SSize_t count)
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;               \
     } STMT_END
 
+# define PERL_ARGS_ASSERT_RE_STCLASS_MATCH      \
+     STMT_START { Perl_assert_aTHX; assert(rx); assert(stringarg);  \
+                  assert(strend); assert(strbeg); assert(sv);       \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;              \
+    } STMT_END
+
 # define PERL_ARGS_ASSERT_REG_CHECK_NAMED_BUFF_MATCHED \
      STMT_START { assert(rex); assert(scan); } STMT_END
 
@@ -16373,6 +16379,14 @@ S_isWB(pTHX_ WB_enum previous, WB_enum before, WB_enum after, const U8 * const s
         Perl_attribute_nonnull(pTHX_5)
         Perl_attribute_nonnull(pTHX_6)
         __attribute__warn_unused_result__;
+static I32
+S_re_stclass_match(pTHX_ REGEXP * const rx, char *stringarg, char *strend, char *strbeg, const SSize_t minend, SV *sv, const U32 flags)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2)
+        Perl_attribute_nonnull(pTHX_3)
+        Perl_attribute_nonnull(pTHX_4)
+        Perl_attribute_nonnull(pTHX_6);
 static I32
 S_reg_check_named_buff_matched(const regexp *rex, const regnode *scan)
         Perl_attribute_nonnull(1)
