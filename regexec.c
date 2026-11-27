@@ -4232,6 +4232,8 @@ S_re_stclass_match(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
             /* S_find_byclass has found a valid starting point, so it
              * should be safe to use UTF8SKIP rather than UTF8_SAFE_SKIP */
             e = s + (utf8_target ? UTF8SKIP(s) : 1);
+            if (OP(stclass) == LNBREAK && *s == '\r' && e < send && *e == '\n')
+                e++;
         }
 
         assert(e > s && e <= reginfo->strend);

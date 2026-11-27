@@ -2434,6 +2434,8 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
                 case NPOSIXD:
                 case NPOSIXU:
                     assert(REGNODE_SIMPLE(OP(stclass)));
+                    /* FALLTHROUGH */
+                case LNBREAK: /* Matches 1 or 2 chars */
                     whole_match = (stclass == first);
                     break;
                 default:

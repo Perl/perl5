@@ -130,7 +130,7 @@ while (<DATA>) {
 
 # Test UTF8CACHE invalidation
 foreach my ($pat, $str) (
-    '[ac]' => 'c'
+    '[ac]' => 'c', '\R', => "\r\n"
 ) {
     foreach my $cache (1, -1) {
         local ${^UTF8CACHE} = $cache;
@@ -205,3 +205,11 @@ __END__
 \D	1a2\x{663}b	utf8	1	1-2,4-5	-	NPOSIXU[\d]
 \D	1\N{U+E9}2	native	1	1-2	-	NPOSIXU[\d]
 \D	1	native	1	-	-	NPOSIXU[\d]
+# LNBREAK
+\R	a\r\nb\rc\nd\x{0B}e\N{U+85}f	native	1	1-3,4-5,6-7,8-9,10-11	-	LNBREAK
+\R	a\r\nb\rc\nd\x{0B}e\N{U+85}f\x{2028}	utf8	1	1-3,4-5,6-7,8-9,10-11,12-13	-	LNBREAK
+\R	x\r\n	utf8	1	1-3	-	LNBREAK
+\R	x\r	native	1	1-2	-	LNBREAK	\r at the end of the subject
+\R	\x{2028}\r\n\N{U+85}	utf8	1	0-1,1-3,3-4	-	LNBREAK
+\R	\r\n	native	1	1-2	1	LNBREAK	from between \r and \n
+\R	\x{100}\r\n	utf8	1	2-3	2	LNBREAK	LNBREAK after wide char
