@@ -176,7 +176,7 @@ typedef struct regexp_internal {
 #define PREGf_USE_RE_EVAL	0x00000020 /* compiled with "use re 'eval'" */
 /* these used to be extflags, but are now intflags */
 #define PREGf_NOSCAN            0x00000040
-                                /* spare */
+#define PREGf_STCLASS_MATCH     0x00000080 /* stclass *is* the full match */
 #define PREGf_GPOS_SEEN         0x00000100
 #define PREGf_GPOS_FLOAT        0x00000200
 
@@ -1763,6 +1763,7 @@ typedef struct reg_ac_data_ reg_ac_data;
 #define RE_TRIE_MAXBUF_INIT 655360
 #define RE_TRIE_MAXBUF_NAME "\022E_TRIE_MAXBUF"
 #define RE_TRIE_PREFER_LONG_NAME "\022E_TRIE_PREFER_LONG"
+#define RE_NO_STCLASS_MATCH "\022E_NO_STCLASS_MATCH"
 #define RE_DEBUG_FLAGS "\022E_DEBUG_FLAGS"
 
 #define RE_COMPILE_RECURSION_INIT 1000

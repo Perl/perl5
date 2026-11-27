@@ -2581,8 +2581,9 @@ S_scan_repeated_uv_blocks(const U8 *p, const U8 *end, const U8 *last_start,
     return p;
 }
 
-/* We know what class REx starts with.  Try to find this position... */
-/* if reginfo->intuit, its a dryrun */
+/* We know what class REx starts with.  Try to find this position...
+ * if reginfo->intuit, it's either a dryrun for re_intuit_start or an
+ * attempt to find stclass-is-the-whole-match for re_stclass_match. */
 /* annoyingly all the vars in this routine have different names from their counterparts
    in regmatch. /grrr */
 static char *
@@ -4153,6 +4154,141 @@ S_reg_set_capture_string(pTHX_ REGEXP * const rx,
     }
 }
 
+/* For patterns that compile to a single regnode AND also have that
+ * regnode as their stclass, finding a valid start position effectively
+ * also means that the match has been successfully executed.
+ * This helper function handles such patterns, avoiding the need to
+ * execute the compiled regex.
+ * It is marked 'noinline' in an attempt to stop perturbation of
+ * Perl_regexec_flags if the compiler would otherwise try to inline. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static I32
+S_re_stclass_match(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
+              char *strbeg, SSize_t minend, SV *sv, U32 flags)
+{
+    PERL_ARGS_ASSERT_RE_STCLASS_MATCH;
+    DECLARE_AND_GET_RE_DEBUG_FLAGS;
+    PERL_UNUSED_VAR(minend);
+
+    struct regexp *const prog = ReANY(rx);
+    assert((prog->intflags
+            & (PREGf_STCLASS_MATCH|PREGf_ANCH|PREGf_GPOS_SEEN|PREGf_SKIP))
+            == PREGf_STCLASS_MATCH);
+    assert(!(prog->nparens));
+
+    const SSize_t minlen = prog->minlen;
+    assert(minend <= minlen);
+
+    const bool utf8_target = cBOOL(DO_UTF8(sv));
+    char *s = stringarg;
+
+    DEBUG_EXECUTE_r(
+        debug_start_match(rx, utf8_target, stringarg, strend,
+            "Matching");
+    );
+
+    if (UNLIKELY(s + minlen > strend || s < strbeg)) {
+        DEBUG_EXECUTE_r(
+            re_printf(
+                    "Regex match can't succeed, so not even tried\n");
+        );
+        return 0;
+    }
+
+    regmatch_info reginfo_buf __attribute__uninitialized__;
+    regmatch_info *const reginfo = &reginfo_buf;
+
+#if defined(DEBUGGING) || defined(PERL_POISON)
+    /* Struct members: till, ganch, info_aux, info_aux_eval, and warned
+     * are all untouched by S_find_byclass. cutpoint is pertinent to
+     * PREGf_SKIP cases, which do not reach this function.
+     *
+     * Poison to help flag any future changes that require additional
+     * initialization here. */
+    PoisonNew(reginfo, 1, regmatch_info);
+#endif
+    /* Just enough setup for S_find_byclass() */
+    reginfo->prog = rx;
+    reginfo->strbeg = strbeg;
+    reginfo->strend = strend;
+    reginfo->sv = sv;
+    reginfo->stclass_end = NULL;
+    reginfo->intuit = 1;
+    reginfo->is_utf8_pat = cBOOL(RX_UTF8(rx));
+    reginfo->is_utf8_target = utf8_target;
+
+    /* Note: At the time of addition, RXf_USE_INTUIT does not get set
+     *       on any eligible patterns. It could in the future, if common
+     *       anchors *within* TRIE words are made available for use. */
+    if (UNLIKELY((prog->extflags & RXf_USE_INTUIT) && !(flags & REXEC_CHECKED))) {
+        s = re_intuit_start(rx, sv, strbeg, s, strend, flags, NULL);
+        if (!s)
+            return 0;
+    }
+
+    RXp_MATCH_TAINTED_off(prog);
+    RXp_MATCH_UTF8_set(prog, utf8_target);
+
+    RXi_GET_DECL(prog, progi);
+    const regnode * const stclass = progi->regstclass;
+    assert(stclass);
+    assert(minlen == 1 || (minlen > 1
+                            && (REGNODE_TYPE(OP(stclass)) == EXACT
+                            || REGNODE_TYPE(OP(stclass)) == TRIE)));
+
+    DEBUG_EXECUTE_r({
+        SV * const prop = sv_newmortal();
+        regprop(prog, prop, stclass, reginfo, NULL);
+        {
+            RE_PV_QUOTED_DECL(quoted,utf8_target,PERL_DEBUG_PAD_ZERO(1),
+                s,strend-s,PL_dump_re_max_len);
+            re_printf(
+                "Matching stclass %.*s against %s (%d bytes)\n",
+                (int)SvCUR(prop), SvPVX_const(prop),
+                 quoted, (int)(strend - s));
+        }
+    });
+
+    s = find_byclass(prog, stclass, s, strend, reginfo);
+
+    if (s) {
+        /* Fetch variables back out of reginfo, avoiding register spillage
+         * around the find_byclass() call */
+        char *rbeg = (char*)reginfo->strbeg;
+        char *rend = (char*)reginfo->strend;
+        char * e = reginfo->stclass_end;
+        const bool utf8 = reginfo->is_utf8_target;
+
+        if (!e) {
+            const char * const send = reginfo->strend;
+            e = s + (utf8 ? UTF8_SAFE_SKIP(s, send) : 1);
+        }
+
+        assert(e > s && e <= rend);
+
+        DEBUG_EXECUTE_r(re_printf(
+            "    Start class is the whole pattern\n"
+            "%sMatch successful!%s\n",
+            PL_colors[4], PL_colors[5]));
+
+        RXp_LASTPAREN(prog) = RXp_LASTCLOSEPAREN(prog) = 0;
+        CLOSE_ANY_CAPTURE(prog, 0, s - rbeg, e - rbeg);
+
+        if ( !(flags & REXEC_NOT_FIRST) )
+            S_reg_set_capture_string(aTHX_ reginfo->prog,
+                                     rbeg, rend,
+                                     reginfo->sv, flags, utf8);
+        return 1;
+    }
+
+    DEBUG_EXECUTE_r(re_printf("Contradicts stclass... [re_stclass_match]\n"));
+    DEBUG_EXECUTE_r(re_printf("%sMatch failed%s\n", PL_colors[4], PL_colors[5]));
+
+    return 0;
+}
+
 /*
  - regexec_flags - match a regexp against a string
  */
@@ -4174,6 +4310,15 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     PERL_ARGS_ASSERT_REGEXEC_FLAGS;
 
     struct regexp *const prog = ReANY(rx);
+    /* Be paranoid... */
+    if (UNLIKELY(prog == NULL)) {
+        croak("NULL regexp parameter");
+    }
+    prog->offs_utf8_valid = FALSE;
+
+    if (UNLIKELY(prog->intflags & PREGf_STCLASS_MATCH) && minend <= prog->minlen)
+        return re_stclass_match(rx, stringarg, strend, strbeg, minend, sv, flags);
+
     char *s;
     regnode *c;
     char *startpos;
@@ -4193,12 +4338,6 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     DECLARE_AND_GET_RE_DEBUG_FLAGS;
 
     PERL_UNUSED_ARG(data);
-    /* Be paranoid... */
-    if (prog == NULL) {
-        croak("NULL regexp parameter");
-    }
-
-    prog->offs_utf8_valid = FALSE;
 
     DEBUG_EXECUTE_r(
         debug_start_match(rx, utf8_target, stringarg, strend,

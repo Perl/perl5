@@ -1553,6 +1553,22 @@ even when the C<re 'debug'> module is loaded.  See L<re> for details.
 
 This variable was added in Perl v5.10.0.
 
+=item ${^RE_NO_STCLASS_MATCH}
+X<${^RE_NO_STCLASS_MATCH}>
+
+The I<stclass_match> optimization shortcuts the complete regex matching
+process for simple patterns for which finding a valid start position
+also means completing the match. It is enabled by default.
+
+If this variable has a I<true> value when a pattern is compiled, the
+resulting regex will not receive the flag indicating that the shortcut
+can be taken. Changing this variable at runtime will have no effect
+upon patterns that have already been compiled.
+
+This is intended for testing and debugging purposes only.
+
+This variable was added in Perl v5.46.0.
+
 =item ${^RE_TRIE_MAXBUF}
 X<${^RE_TRIE_MAXBUF}>
 

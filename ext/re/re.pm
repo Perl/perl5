@@ -909,6 +909,12 @@ be the first character of any match.
 
 TODO: explain the representations.
 
+=item stclass_match
+
+A boolean, C<TRUE> if the pattern has a start class that is effectively
+capable of completing the match by itself. The regex engine could then
+skip executing the full matching process.
+
 =back
 
 =back
