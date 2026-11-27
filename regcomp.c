@@ -2414,7 +2414,22 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
 
         if (next && OP(next) == END) {
             switch (OP(stclass)) {
-                /* The next commit will add functionality here. */
+                /* Nodes matching exactly one character */
+                case ANYOF:
+                case ANYOFD:
+                case ANYOFH:
+                case ANYOFHb:
+                case ANYOFHr:
+                case ANYOFHs:
+                case ANYOFR:
+                case ANYOFRb:
+                case ANYOFHbbm:
+                case ANYOFM:
+                case NANYOFM:
+                case NEXACTb:
+                    assert(REGNODE_SIMPLE(OP(stclass)));
+                    whole_match = (stclass == first);
+                    break;
                 default:
                     break;
             }
