@@ -4264,6 +4264,8 @@ S_re_stclass_match(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
         if (!e) {
             const char * const send = reginfo->strend;
             e = s + (utf8 ? UTF8_SAFE_SKIP(s, send) : 1);
+            if (OP(stclass) == LNBREAK && *s == '\r' && e < send && *e == '\n')
+                e++;
         }
 
         assert(e > s && e <= rend);
