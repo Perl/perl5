@@ -130,7 +130,7 @@ while (<DATA>) {
 
 # Test UTF8CACHE invalidation
 foreach my ($pat, $str) (
-    '[ac]' => 'c', '\R', => "\r\n"
+    '[ac]' => 'c', '\R', => "\r\n", '(?iu)ss' => "\N{U+DF}"
 ) {
     foreach my $cache (1, -1) {
         local ${^UTF8CACHE} = $cache;
@@ -213,3 +213,30 @@ __END__
 \R	\x{2028}\r\n\N{U+85}	utf8	1	0-1,1-3,3-4	-	LNBREAK
 \R	\r\n	native	1	1-2	1	LNBREAK	from between \r and \n
 \R	\x{100}\r\n	utf8	1	2-3	2	LNBREAK	LNBREAK after wide char
+#Folded matches, lengths may vary
+(?iu)ss	sS\x{1E9E}	utf8	1	0-2,2-3	-	EXACTFUP <ss>
+(?iu)ss	\N{U+DF}xSSy\N{U+DF}	native	1	0-1,2-4,5-6	-	EXACTFUP <ss>
+(?iu)ss	\N{U+DF}xSSy\N{U+DF}	utf8	1	0-1,2-4,5-6	-	EXACTFUP <ss>
+(?iu)\N{U+DF}	x\x{1E9E}y	utf8	1	1-2	-	EXACTFUP <ss>
+(?iu)\N{U+DF}	xSsy\N{U+DF}	native	1	1-3,4-5	-	EXACTFUP <ss>
+(?iu)\N{U+DF}	xSsy\N{U+DF}	utf8	1	1-3,4-5	-	EXACTFUP <ss>
+(?iu)\x{FB06}	aSTb	native	1	1-3	-	EXACTFU <st>
+(?iu)\x{FB06}	aSTb	utf8	1	1-3	-	EXACTFU <st>
+(?iu)st	a\x{FB06}bST	utf8	1	1-2,3-5	-	EXACTFU <st>
+(?iu)st	\x{FB05}	utf8	1	0-1	-	EXACTFU <st>
+(?iu)k	a\x{212A}bK	utf8	1	1-2,3-4	-	EXACTFU <k>
+(?i)ss	x\N{U+DF}	native	1	-	-	EXACTF <ss>	/d rules: ss matches \xDF only in UTF-8
+(?i)ss	x\N{U+DF}ySS	native	1	3-5	-	EXACTF <ss>
+(?i)ss	x\N{U+DF}ySS	utf8	1	1-2,3-5	-	EXACTF <ss>
+(?i)abc	abcABC	native	3	0-3,3-6	-	EXACTFU <abc>
+(?i)abc	abcABC	utf8	3	0-3,3-6	-	EXACTFU <abc>
+(?i)abc	\x{100}xAbCy	utf8	3	2-5	-	EXACTFU <abc>
+(?iaa)st	aST\x{FB06}st	utf8	2	1-3,4-6	-	EXACTFAA <st>	/aa: no ASCII/non-ASCII folds
+(?iaa)st	\x{17F}t	utf8	2	-	-	EXACTFAA <st>
+(?iaa)st	sT	native	2	0-2	-	EXACTFAA <st>
+(?iaa)\N{U+DF}	ss\N{U+DF}	native	1	2-3	-	^EXACTFAA_NO_TRIE <
+(?iaa)\N{U+DF}	ss\N{U+DF}	utf8	1	2-3	-	^EXACTFAA_NO_TRIE <
+(?iaa)\N{U+DF}	x\x{1E9E}	utf8	1	1-2	-	^EXACTFAA_NO_TRIE <
+(?iaa)\N{U+DF}	SS	native	1	-	-	^EXACTFAA_NO_TRIE <
+(?i)\x{100}	a\x{101}\x{100}	utf8	1	1-2,2-3	-	EXACTFU_REQ8 <\x{101}>	can only match UTF-8
+(?i)\x{100}	abc	native	1	-	-	EXACTFU_REQ8 <\x{101}>

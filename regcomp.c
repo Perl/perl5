@@ -2436,6 +2436,13 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
                     assert(REGNODE_SIMPLE(OP(stclass)));
                     /* FALLTHROUGH */
                 case LNBREAK: /* Matches 1 or 2 chars */
+                /* Folded nodes: find_byclass identifies the length */
+                case EXACTF:
+                case EXACTFU:
+                case EXACTFAA:
+                case EXACTFAA_NO_TRIE:
+                case EXACTFUP:
+                case EXACTFU_REQ8:
                     whole_match = (stclass == first);
                     break;
                 default:

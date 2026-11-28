@@ -2876,7 +2876,8 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
 
                 /* Check that the rest of the node matches */
                 if (   (ln == 1 || folder(aTHX_ s + 1, pat_string + 1, ln - 1))
-                    && (reginfo->intuit || regtry(reginfo, &s)) )
+                    && (reginfo->intuit ? (reginfo->stclass_end = (char*)(s+ln), true)
+                                        : regtry(reginfo, &s)) )
                 {
                     goto got_it;
                 }
@@ -2900,7 +2901,8 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                     }
 
                     if (   (ln == 1 || folder(aTHX_ s + 1, pat_string + 1, ln - 1))
-                        && (reginfo->intuit || regtry(reginfo, &s)) )
+                        && (reginfo->intuit ? (reginfo->stclass_end = (char*)(s+ln), true)
+                                            : regtry(reginfo, &s)) )
                     {
                         goto got_it;
                     }
@@ -2912,7 +2914,8 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                 while (s <= e) {
                     if (    (*(U8*)s == c1 || *(U8*)s == c2)
                         && (ln == 1 || folder(aTHX_ s + 1, pat_string + 1, ln - 1))
-                        && (reginfo->intuit || regtry(reginfo, &s)) )
+                        && (reginfo->intuit ? (reginfo->stclass_end = (char*)(s+ln), true)
+                                            : regtry(reginfo, &s)) )
                     {
                         goto got_it;
                     }
@@ -3021,7 +3024,8 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                 if (   foldEQ_utf8_flags(s, &my_strend, 0,  utf8_target,
                                          pat_string, NULL, ln, is_utf8_pat,
                                          utf8_fold_flags)
-                    && (reginfo->intuit || regtry(reginfo, &s)) )
+                    && (reginfo->intuit ? (reginfo->stclass_end = my_strend, true)
+                                        : regtry(reginfo, &s)) )
                 {
                     goto got_it;
                 }
