@@ -602,7 +602,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, STRLEN klen,
                     Safefree(key);
 
                 if (return_svp) {
-                    return entry ? (void *) &HeVAL(entry) : NULL;
+                    return (void *) &HeVAL(entry);
                 }
                 return (void *) entry;
             }
@@ -1132,7 +1132,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, STRLEN klen,
     }
 
     if (return_svp) {
-        return entry ? (void *) &HeVAL(entry) : NULL;
+        return (void *) &HeVAL(entry);
     }
     return (void *) entry;
 }
