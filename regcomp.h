@@ -1629,6 +1629,7 @@ enum trie_flags {
     TRIE_FOLD_NATIVE = 8,
     TRIE_FOLD_UNICODE = 16,
     TRIE_CP_NO_LATIN1_WORDS = 32, /* every trie word has a codepoint > 255 */
+    TRIE_STCLASS_MATCH = 64, /* AHO-CORASICK is able to do the match itself */
     TRIE_FOLD_MASK = TRIE_FOLD_NATIVE | TRIE_FOLD_UNICODE
 };
 
@@ -1654,7 +1655,7 @@ struct reg_trie_data_ {
     U32             statecount;      /* Build only - number of states in the states array 
                                         (including the unused zero state) */
     U32             wordcount;       /* Build only */
-    U8              prop_flags;      /* TRIE_CP_* and TRIE_FOLD_* bit mask */
+    U8              prop_flags;      /* TRIE_CP_*, TRIE_FOLD_*, TRIE_STCLASS_MATCH bit mask */
     U16             before_paren;
     U16             after_paren;
 #ifdef DEBUGGING
