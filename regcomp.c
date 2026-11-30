@@ -2445,6 +2445,33 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
                 case EXACTFU_REQ8:
                     whole_match = (stclass == first);
                     break;
+                case AHOCORASICK:
+                    {
+                        /* Can only shortcut if AHO-CORASICK is guaranteed
+                         * to find the correct match, so no word can be a
+                         * prefix of another word. */
+                        const reg_ac_data * const ac = (reg_ac_data *)
+                            RExC_rxi->data->data[TRIE_DATA_SLOT(stclass)];
+                        const reg_trie_data * const trie = (reg_trie_data *)
+                            RExC_rxi->data->data[ac->trie];
+                        if (
+                            REGNODE_TYPE(OP(first)) == TRIE
+                            && TRIE_DATA_SLOT(first) == ac->trie
+                            && TRIE_LITERAL_TYPE(first) == EXACT
+                            && (trie->prop_flags & TRIE_STCLASS_MATCH)
+                        ) {
+                            /* TRIE_STCLASS_MATCH should mean these are true */
+                            assert(!TRIE_IS_FOLDED(trie));
+                            assert(!trie->jump);
+                            assert(trie->startstate == 1);
+                            assert(!trie->prefixlen_octets);
+                            assert(!trie->prefixlen_chars);
+                            assert(trie->minlen > 0);
+
+                            whole_match = true;
+                        }
+                    }
+                    break;
                 default:
                     break;
             }

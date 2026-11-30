@@ -128,9 +128,19 @@ while (<DATA>) {
     ok($str !~ /$pat/g || $offsets ne '-', "$comment   no further match")
 }
 
+# AHO-CORASICK start classes should only be eligible if they can find the
+# same match that the full TRIE match would.
+foreach my $trie ('abc|ab|xy', 'ab|abc|xy', '(?i:foo|bar)', '(?iaa:foo|bar)'
+) {
+    $o = re::optimization(eval "qr/$trie/");
+    like($o->{stclass}, qr/AHOCORASICK/, "$trie has AHO-CORASICK stclass");
+    ok(!$o->{stclass_match}, "$trie - but ineligible for stclass_match");
+}
+
 # Test UTF8CACHE invalidation
 foreach my ($pat, $str) (
-    '[ac]' => 'c', '\R', => "\r\n", '(?iu)ss' => "\N{U+DF}"
+    '[ac]' => 'c', '\R', => "\r\n", '(?iu)ss' => "\N{U+DF}",
+    'fooA|barB' => 'barB'
 ) {
     foreach my $cache (1, -1) {
         local ${^UTF8CACHE} = $cache;
@@ -240,3 +250,23 @@ __END__
 (?iaa)\N{U+DF}	SS	native	1	-	-	^EXACTFAA_NO_TRIE <
 (?i)\x{100}	a\x{101}\x{100}	utf8	1	1-2,2-3	-	EXACTFU_REQ8 <\x{101}>	can only match UTF-8
 (?i)\x{100}	abc	native	1	-	-	EXACTFU_REQ8 <\x{101}>
+# AHO-CORASICK - which needs to capture the correct end position for the match
+fooA|barB	AAAAAAAAAbarB	utf8	4	9-13	-	AHOCORASICK-EXACT	AC-EXACT, utf8
+fooA|barB	barB	native	4	0-4	-	AHOCORASICK-EXACT	AC-EXACT, native
+fooA|barB	barB	utf8	4	0-4	-	AHOCORASICK-EXACT
+fooA|barB	\x{100}\x{100}\x{100}\x{100}\x{100}barB	utf8	4	5-9	-	AHOCORASICK-EXACT	wide prefix
+fooA|barB	xxfooAyybarB	utf8	4	2-6,8-12	-	AHOCORASICK-EXACT
+fooA|barB	ABABABABABABABABABABABABABABABABbarB	native	4	32-36	-	AHOCORASICK-EXACT	after a repeated run
+fooA|barB	ABABABABABABABABABABABABABABABABbarB	utf8	4	32-36	-	AHOCORASICK-EXACT
+fooA|barB	nothing	native	4	-	-	AHOCORASICK-EXACT
+fooA|barB	nothing	utf8	4	-	-	AHOCORASICK-EXACT
+bcd|abcdef	xabcdef	native	3	1-7	-	AHOCORASICK-EXACT	a word that starts earlier ends later
+bcd|abcdef	xabcdef	utf8	3	1-7	-	AHOCORASICK-EXACT
+bcd|abcdef	abcdeabcdef	native	3	1-4,5-11	-	AHOCORASICK-EXACT
+bcd|abcdef	\x{100}\x{100}abcdeabcdef	utf8	3	3-6,7-13	-	AHOCORASICK-EXACT
+bcd|abcdef	bcbcd	utf8	3	2-5	-	AHOCORASICK-EXACT
+bcd|abcdeX	xabcdef	native	3	2-5	-	AHOCORASICK-EXACT
+bcd|abcdeX	xabcdef	utf8	3	2-5	-	AHOCORASICK-EXACT
+\x{100}\x{101}|\x{102}	a\x{100}\x{101}\x{102}\x{102}	utf8	1	1-3,3-4,4-5	-	AHOCORASICK-EXACT
+caf\xB6|na\xB6ve	Un caf\x{B6} na\x{B6}ve	native	4	3-7,8-13	-	AHOCORASICK-EXACT	\xB6 has the same code in Latin-1, CP1047 and CP037
+caf\xB6|na\xB6ve	Un caf\x{B6} na\x{B6}ve	utf8	4	3-7,8-13	-	AHOCORASICK-EXACT

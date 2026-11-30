@@ -1716,10 +1716,17 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
         U32 state;
         U32 prev;
 
+        /* If there are no previous states, AHO-CORASICK would be able to
+         * find the correct match by itself - and will later be setup
+         * to do so if entire pattern consists of this single TRIE node. */
+        bool stclass_can_match = !(trie->jump); /* More than a TRIE pattern */
+
         for (word = 1; word <= trie->wordcount; word++) {
             prev = 0;
-            if (trie->wordinfo[word].prev)
+            if (trie->wordinfo[word].prev) {
+                stclass_can_match = false;
                 continue;
+            }
             state = trie->wordinfo[word].u.accept;
             while (state) {
                 state = prev_states[state];
@@ -1730,7 +1737,12 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
                     break;
             }
             trie->wordinfo[word].prev = prev;
+            if (prev)
+                stclass_can_match = false;
         }
+        if (stclass_can_match)
+            trie->prop_flags |= TRIE_STCLASS_MATCH;
+
         if (!TRIE_IS_FOLDED(trie)) {
             /* Repurpose the per-word accept slot to store UTF-8 octet
              * lengths now that we have finished building acceptance chains.

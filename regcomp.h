@@ -1629,6 +1629,7 @@ enum trie_flags {
     TRIE_FOLD_NATIVE = 8,
     TRIE_FOLD_UNICODE = 16,
     TRIE_CP_NO_LATIN1_WORDS = 32, /* every trie word has a codepoint > 255 */
+    TRIE_STCLASS_MATCH = 64, /* AHO-CORASICK is able to do the match itself */
     TRIE_FOLD_MASK = TRIE_FOLD_NATIVE | TRIE_FOLD_UNICODE
 };
 

@@ -3656,6 +3656,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                 points = points_heap;
             }
 
+            const U8 * const repeat_last_start = MIN((U8*)last_start, (U8*)strend - 1);
             /* this is the Aho-Corasick algorithm modified a touch
                to include special handling for long "unknown char" sequences.
                The basic idea being that we use AC as long as we are dealing
@@ -3737,7 +3738,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                                      * rejected octet at uc. */
                                     uc = (U8 *)S_scan_repeated_uv_blocks(
                                         uc, (U8*)strend,
-                                        MIN((U8*)last_start, (U8*)strend - 1),
+                                        repeat_last_start,
                                         start_map, start_mask, utf8_target);
                                     pointpos = 0;
                                     continue;
@@ -3770,6 +3771,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                         if (!leftmost || lpos < leftmost) {
                             DEBUG_r(accepted_word = word);
                             leftmost = lpos;
+                            reginfo->stclass_end = (char *) uc;
                         }
                         if (base == 0) break;
 
@@ -3887,6 +3889,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                     if (!leftmost || lpos < leftmost) {
                         DEBUG_r(accepted_word = aho->states[ state ].wordnum);
                         leftmost = lpos;
+                        reginfo->stclass_end = (char *) uc;
                     }
                 }
                 if (leftmost) {
