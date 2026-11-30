@@ -1015,14 +1015,40 @@ p	|void	|boot_core_mro
 p	|void	|boot_core_PerlIO
 : Used in perl.c
 p	|void	|boot_core_UNIVERSAL
+Rdp	|OP *	|build_array_element					\
+				|NN OP *target				\
+				|NN OP *selector
+Rdp	|OP *	|build_binary_expression				\
+				|I32 operation				\
+				|NN OP *lhs				\
+				|NN OP *rhs
 dp	|OP *	|build_function_invocation				\
 				|I32 flags				\
 				|NN OP *code				\
 				|NULLOK OP *arguments
+Rdp	|OP *	|build_hash_element					\
+				|NN OP *target				\
+				|NN OP *selector
 p	|OP *	|build_infix_plugin					\
 				|NN OP *lhs				\
 				|NN OP *rhs				\
 				|NN void *tokendata
+Rdp	|OP *	|build_list_slice					\
+				|I32 operation				\
+				|NN OP *target				\
+				|NN OP *selector
+Rdp	|OP *	|build_list_slice_array 				\
+				|NN OP *target				\
+				|NN OP *selector
+Rdp	|OP *	|build_list_slice_hash					\
+				|NN OP *target				\
+				|NN OP *selector
+Rdp	|OP *	|build_list_slice_kv_array				\
+				|NN OP *target				\
+				|NN OP *selector
+Rdp	|OP *	|build_list_slice_kv_hash				\
+				|NN OP *target				\
+				|NN OP *selector
 dp	|OP *	|build_method_invocation				\
 				|NN OP *target				\
 				|NN OP *method				\
@@ -1030,6 +1056,9 @@ dp	|OP *	|build_method_invocation				\
 dp	|OP *	|build_method_invocation_arguments			\
 				|NN OP *target				\
 				|NULLOK OP *arguments
+Rdp	|OP *	|build_range	|I32 flags				\
+				|NN OP *lhs				\
+				|NN OP *rhs
 EXp	|const char *|byte_dump_string_ 				\
 				|NULLOK const U8 * const start		\
 				|const STRLEN len			\
@@ -1542,11 +1571,6 @@ MTp	|int	|get_extended_os_errno
 p	|void	|get_hash_seed	|NN unsigned char * const seed_buffer
 AOdp	|HV *	|get_hv 	|NN const char *name			\
 				|I32 flags
-DPRp	|const char *|get_no_modify
-DPRp	|U32 *	|get_opargs
-ADPRdp	|char **|get_op_descs
-ADPRdp	|char **|get_op_names
-CDPRp	|PPADDR_t *|get_ppaddr
 ERXp	|SV *	|get_prop_definition					\
 				|const int table_index
 ERTXp	|const char * const *|get_prop_values				\
@@ -2751,6 +2775,9 @@ Adp	|OP *	|op_sibling_splice					\
 				|NULLOK OP *start			\
 				|int del_count				\
 				|NULLOK OP *insert
+Qp	|U8	|optimize_invariant_class				\
+				|NN SV *cp_list 			\
+				|NN regnode *node
 px	|OP *	|op_unscope	|NULLOK OP *o
 ARdpx	|OP *	|op_wrap_finally|NN OP *block				\
 				|NN OP *finally
@@ -4185,8 +4212,6 @@ ATdmp	|bool	|utf8_to_uv	|SPTR const U8 * const s		\
 				|EPTRge const U8 * const e		\
 				|NN UV *cp_p				\
 				|NULLOK Size_t *advance_p
-ADbdp	|UV	|utf8_to_uvchr	|NN const U8 *s 			\
-				|NULLOK STRLEN *retlen
 ABMdip	|UV	|utf8_to_uvchr_buf					\
 				|SPTR const U8 *s			\
 				|EPTRge const U8 *send			\

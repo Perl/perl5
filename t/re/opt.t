@@ -281,9 +281,9 @@ abc(*ACCEPT)xyz	3	0+abc	-	-
 (?:foo|bar|(?:baz|bop|bing)|zoop)	3	-	-	stclass=AHOCORASICK-EXACT	flattened multiple branches
 (?:(?:frog|fan)|fog)|(?:farce|(?:forge|flambe))	3	0+f	-	-	flattened multiple, deeper branches
 
-(?:(?:cat|dog|fish)|bird)x	4	-	3:4+x	-	flattened trie, trailing literal floats
-(?:(?:(?:a|b)|(?:c|d))|(?:(?:e|f)|(?:g|h)))z	2	1+z	-	-	single-char trie, trailing literal anchored
-(?:(?:(?:aa|ab|ac)|(?:ba|bb|bc))|(?:(?:ca|cb|cc)|(?:da|db|dc)))e	3	2+e	-	-	two-char trie, trailing literal anchored
+(?:(?:cat|dog|fish)|bird)x	4	-	3:4+x	stclass=AHOCORASICK-EXACT	flattened trie, trailing literal floats
+(?:(?:(?:a|b)|(?:c|d))|(?:(?:e|f)|(?:g|h)))z	2	1+z	-	stclass=AHOCORASICK-EXACT	single-char trie, trailing literal anchored
+(?:(?:(?:aa|ab|ac)|(?:ba|bb|bc))|(?:(?:ca|cb|cc)|(?:da|db|dc)))e	3	2+e	-	stclass=AHOCORASICK-EXACT	two-char trie, trailing literal anchored
 
 # Nested branches that should not be flattened
 (?:(?:(?:|x)|(?:|y))|(?:(?:|z)|w))q	1	-	0:1+q	-	empty alternatives; prefix is zero-width, literal floats
@@ -294,3 +294,8 @@ abc(*ACCEPT)xyz	3	0+abc	-	-
 \R+foo	4	-	1+foo	skip,stclass=LNBREAK	\R+ start class with PLUS and floating substr
 
 \A(?=a*)[0-9]a	2	1+a	-	noscan,anchor SBOL,stclass=~^ANYOF\[0-9\]	nullable lookahead does not restrict the start class
+
+# Synthetic start classes can be optimized
+[01]*[23]	1	-	-	stclass=ANYOFM[0-3]	ANYOF can become an ANYOFM
+[01]*[24]	1	-	-	stclass=ANYOF[0124]	ANYOF remains when ANYOFM unviable
+(?l)[[:digit:]]?x	1	-	0:1+x	stclass=ANYOFPOSIXL[x\d]	No ANYOFM when locale matters

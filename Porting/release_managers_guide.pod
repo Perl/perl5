@@ -236,7 +236,9 @@ It will live forever (along with Perl), so make it a good one.
 During the testing phase of the release you have created, you will be
 asked to compare the installed files with a previous install. Save yourself
 some time on release day, and have a (clean) install of the previous
-version ready.
+version ready. Alternatively, you may wish to use the script
+F<Porting/compare-perl-install-files> to download and install the previous
+version at the time of comparison.
 
 =head3 Email account subscribed to perl5-porters
 
@@ -1233,6 +1235,12 @@ previous is 5.10.0:
  $ find . -type f | sort > /tmp/f2
  $ diff -u /tmp/f[12]
 
+Alternatively, you may wish to use F<Porting/compare-perl-install-files> which
+builds and installs two versions and then performs a process similar to the one
+above:
+
+ $ Porting/compare-perl-install-files 5.LAST /path/to/perl-5.X.Y.tar.xz
+
 =head4 Disable C<local::lib> if it's turned on
 
 If you're using C<local::lib>, you should reset your environment before
@@ -1246,7 +1254,7 @@ performing these actions:
 
 Bootstrap the CPAN client on the clean install:
 
- $ bin/cpan
+ $ PERL_MM_USE_DEFAULT=1 bin/cpan -T
 
 =for checklist skip RC MAINT BLEAD-FINAL
 
@@ -1254,7 +1262,7 @@ Bootstrap the CPAN client on the clean install:
 
 Bootstrap the CPAN client on the clean install:
 
- $ bin/cpan5.X.Y
+ $ PERL_MM_USE_DEFAULT=1 bin/cpan5.X.Y -T
 
 =for checklist skip BLEAD-POINT
 
@@ -1263,8 +1271,7 @@ Bootstrap the CPAN client on the clean install:
 Try installing a popular CPAN module that's reasonably complex and that
 has dependencies; for example:
 
- CPAN> install Inline::C
- CPAN> quit
+ $ PERL_MM_USE_DEFAULT=1 bin/cpan -i Inline::C
 
 Check that your perl can run this:
 
@@ -1278,8 +1285,7 @@ Check that your perl can run this:
 Try installing a popular CPAN module that's reasonably complex and that
 has dependencies; for example:
 
- CPAN> install Inline::C
- CPAN> quit
+ $ PERL_MM_USE_DEFAULT=1 bin/cpan5.X.Y -i Inline::C
 
 Check that your perl can run this:
 

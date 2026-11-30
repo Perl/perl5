@@ -6729,6 +6729,11 @@ Perl_sv_magicv2_add(pTHX_ SV *sv, const struct MagicFunctions *funcs, U32 flags,
                 goto bad_shape;
             break;
 
+        case MGv2s_CODE:
+            if (svt != SVt_PVCV)
+                goto bad_shape;
+            break;
+
         case MGv2s_SCALARVALUE:
             if (svt > SVt_PVMG && svt != SVt_PVLV && svt != SVt_REGEXP)
                 goto bad_shape;
@@ -9727,7 +9732,7 @@ because one of them is C<NaN>, though overloads can extend that.
 
 C<sv_numcmp> always performs 'get' magic.
 
-<sv_numcmp_flags> accepts these flags:
+C<sv_numcmp_flags> accepts these flags:
 
 =over
 
@@ -18165,7 +18170,7 @@ Perl_init_constants(pTHX)
     SvREFCNT(&PL_sv_zero)	= SvREFCNT_IMMORTAL;
     SvFLAGS(&PL_sv_zero)	= SVt_PVNV|SVf_READONLY|SVf_PROTECT
                                   |SVp_IOK|SVf_IOK|SVp_NOK|SVf_NOK
-                                  |SVp_POK|SVf_POK
+                                  |SVp_POK
                                   |SVs_PADTMP;
 
     SvPV_set(&PL_sv_no, (char*)PL_No);

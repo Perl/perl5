@@ -4892,6 +4892,68 @@ Perl_block_end(pTHX_ I32 floor, OP *seq)
     return retval;
 }
 
+/* The build_* helpers below need explicit ordering of parser operations.
+ * Functions such as scalar(), list(), and ref() can emit diagnostics or
+ * change parser state. C does not specify argument evaluation order, so
+ * nesting such calls in separate arguments can change diagnostic order
+ * or line attribution between builds.
+ *
+ * Keep the ordering explicit inside each helper as well as at its call
+ * sites. For example:
+ *
+ *     lhs = scalar(lhs);
+ *     rhs = scalar(rhs);
+ *     return newBINOP(operation, 0, lhs, rhs);
+ *
+ * Do not fold those scalar() calls into newBINOP()'s arguments.
+ * t/porting/parser_order.t checks known helpers for this pattern.
+ */
+
+/*
+=for apidoc build_array_element
+
+    build_array_element($target, $selector);
+
+Builds an array element op for C<$array[$index]> or C<$term-E<gt>[$index]>.
+The target is prepared by the caller before the selector receives scalar
+context.
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_array_element(pTHX_ OP *target, OP *selector)
+{
+    PERL_ARGS_ASSERT_BUILD_ARRAY_ELEMENT;
+
+    return newBINOP(OP_AELEM, 0, target, scalar(selector));
+}
+
+/*
+=for apidoc build_binary_expression
+
+Builds a binary expression, applying scalar context to the operands from
+left to right. For C<OP_REPEAT>, only the right operand receives scalar
+context here.
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_binary_expression(pTHX_ I32 operation, OP *lhs, OP *rhs)
+{
+    PERL_ARGS_ASSERT_BUILD_BINARY_EXPRESSION;
+
+    if (operation != OP_REPEAT)
+        lhs = scalar(lhs);
+    rhs = scalar(rhs);
+    return newBINOP(operation, 0, lhs, rhs);
+}
+
 /*
 =for apidoc build_function_invocation
 
@@ -4913,6 +4975,151 @@ Perl_build_function_invocation (pTHX_ I32 flags, OP *code, OP *arguments)
         flags,
         op_append_elem (OP_LIST, arguments, code)
     );
+}
+
+/*
+=for apidoc build_hash_element
+
+    build_hash_element($target, $selector);
+
+Builds a hash element op for C<$hash{$key}> or C<$term-E<gt>{$key}>.
+The caller prepares the target before this function handles a possible
+multidimensional selector.
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_hash_element(pTHX_ OP *target, OP *selector)
+{
+    PERL_ARGS_ASSERT_BUILD_HASH_ELEMENT;
+
+    return newBINOP(OP_HELEM, 0, target, jmaybe(selector));
+}
+
+/*
+=for apidoc build_list_slice
+
+    build_list_slice(operation, $target, $selector);
+
+Builds an array or hash slice. The selector receives list context before
+the target is converted to the type required by C<operation> and marked
+as a reference.
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_list_slice(pTHX_ I32 operation, OP *target, OP *selector)
+{
+    PERL_ARGS_ASSERT_BUILD_LIST_SLICE;
+
+    selector = list(selector);
+    OP *container = target;
+    if (operation == OP_HSLICE)
+        container = oopsHV(container);
+    else if (operation == OP_KVASLICE)
+        container = oopsAV(container);
+    container = ref(container, operation);
+
+    OP *op = op_prepend_elem(
+        operation,
+        newOP(OP_PUSHMARK, 0),
+        newLISTOP(operation, 0, selector, container)
+    );
+
+    if (op)
+        op->op_private |= target->op_private & OPpSLICEWARNING;
+
+    return op;
+}
+
+/*
+=for apidoc build_list_slice_array
+
+    build_list_slice_array($target, $selector);
+
+Builds a value slice of an array, such as C<@array[@indexes]> or
+C<$term-E<gt>@[@indexes]>.
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_list_slice_array(pTHX_ OP *target, OP *selector)
+{
+    PERL_ARGS_ASSERT_BUILD_LIST_SLICE_ARRAY;
+
+    return build_list_slice(OP_ASLICE, target, selector);
+}
+
+/*
+=for apidoc build_list_slice_hash
+
+    build_list_slice_hash($target, $selector);
+
+Builds a value slice of a hash, such as C<@hash{@keys}> or
+C<$term-E<gt>@{@keys}>.
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_list_slice_hash(pTHX_ OP *target, OP *selector)
+{
+    PERL_ARGS_ASSERT_BUILD_LIST_SLICE_HASH;
+
+    return build_list_slice(OP_HSLICE, target, selector);
+}
+
+/*
+=for apidoc build_list_slice_kv_array
+
+    build_list_slice_kv_array($target, $selector);
+
+Builds a key/value slice of an array, such as C<%array[@indexes]> or
+C<$term-E<gt>%[@indexes]>.
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_list_slice_kv_array(pTHX_ OP *target, OP *selector)
+{
+    PERL_ARGS_ASSERT_BUILD_LIST_SLICE_KV_ARRAY;
+
+    return build_list_slice(OP_KVASLICE, target, selector);
+}
+
+/*
+=for apidoc build_list_slice_kv_hash
+
+    build_list_slice_kv_hash($target, $selector);
+
+Builds a key/value slice of a hash, such as C<%hash{@keys}> or
+C<$term-E<gt>%{@keys}>.
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_list_slice_kv_hash(pTHX_ OP *target, OP *selector)
+{
+    PERL_ARGS_ASSERT_BUILD_LIST_SLICE_KV_HASH;
+
+    return build_list_slice(OP_KVHSLICE, target, selector);
 }
 
 /*
@@ -4998,6 +5205,27 @@ Perl_build_method_invocation_arguments (pTHX_ OP *target, OP *arguments)
         ? op_prepend_elem (OP_LIST, target, arguments)
         : target
         ;
+}
+
+/*
+=for apidoc build_range
+
+Builds a range expression, applying scalar context to its operands from
+left to right before constructing the range op.
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_range(pTHX_ I32 flags, OP *lhs, OP *rhs)
+{
+    PERL_ARGS_ASSERT_BUILD_RANGE;
+
+    lhs = scalar(lhs);
+    rhs = scalar(rhs);
+    return newRANGE(flags, lhs, rhs);
 }
 
 /*
@@ -8859,16 +9087,22 @@ Perl_utilize(pTHX_ int aver, I32 floor, OP *version, OP *idop, OP *arg)
                        ));
     }
 
+    /* newSTATEOP() can clear PL_parser->copline. Sequence these calls
+     * explicitly so their line numbers do not depend on C argument
+     * evaluation order. */
+    OP * const require_state =
+        newSTATEOP(0, NULL, newUNOP(OP_REQUIRE, 0, idop));
+    OP * const version_state = newSTATEOP(0, NULL, veop);
+    OP * const import_state = newSTATEOP(0, NULL, imop);
+
     /* Fake up the BEGIN {}, which does its thing immediately. */
     newATTRSUB(floor,
         newSVOP(OP_CONST, 0, newSVpvs_share("BEGIN")),
         NULL,
         NULL,
         op_append_elem(OP_LINESEQ,
-            op_append_elem(OP_LINESEQ,
-                newSTATEOP(0, NULL, newUNOP(OP_REQUIRE, 0, idop)),
-                newSTATEOP(0, NULL, veop)),
-            newSTATEOP(0, NULL, imop) ));
+            op_append_elem(OP_LINESEQ, require_state, version_state),
+            import_state));
 
     if (use_version) {
         /* Enable the feature bundle that corresponds to the required version. */
@@ -9221,9 +9455,9 @@ Perl_newSLICEOP(pTHX_ I32 flags, OP *subscript, OP *listval)
         if (o) return o;
     }
 
-    return newBINOP(OP_LSLICE, flags,
-            list(op_force_list(subscript)),
-            list(op_force_list(listval)));
+    subscript = list(op_force_list(subscript));
+    listval = list(op_force_list(listval));
+    return newBINOP(OP_LSLICE, flags, subscript, listval);
 }
 
 #define ASSIGN_SCALAR 0
@@ -9441,12 +9675,15 @@ Perl_newASSIGNOP(pTHX_ I32 flags, OP *left, I32 optype, OP *right)
         case OP_ORASSIGN:
         case OP_DORASSIGN:
             right = scalar(right);
-            return newLOGOP(optype, 0,
-                op_lvalue(scalar(left), optype),
-                newBINOP(OP_SASSIGN, OPpASSIGN_BACKWARDS<<8, right, right));
+            left = op_lvalue(scalar(left), optype);
+            o = newBINOP(OP_SASSIGN, OPpASSIGN_BACKWARDS<<8, right, right);
+            return newLOGOP(optype, 0, left, o);
         default:
-            return newBINOP(optype, OPf_STACKED,
-                op_lvalue(scalar(left), optype), scalar(right));
+            /* Validate the target before processing the RHS. An invalid
+             * target suppresses secondary scalar-context diagnostics. */
+            left = op_lvalue(scalar(left), optype);
+            right = scalar(right);
+            return newBINOP(optype, OPf_STACKED, left, right);
     }
 
     if ((assign_type = assignment_type(left)) == ASSIGN_LIST) {
@@ -9614,14 +9851,18 @@ Perl_newASSIGNOP(pTHX_ I32 flags, OP *left, I32 optype, OP *right)
         right = newOP(OP_UNDEF, 0);
     if (right->op_type == OP_READLINE) {
         right->op_flags |= OPf_STACKED;
-        return newBINOP(OP_NULL, flags, op_lvalue(scalar(left), OP_SASSIGN),
-                scalar(right));
+        left = op_lvalue(scalar(left), OP_SASSIGN);
+        right = scalar(right);
+        return newBINOP(OP_NULL, flags, left, right);
     }
     else {
         if(UNLIKELY(OP_TYPE_IS(right, OP_AASSIGN)))
             right = S_maybe_match_count(aTHX_ right);
-        o = newBINOP(OP_SASSIGN, flags,
-            scalar(right), op_lvalue(scalar(left), OP_SASSIGN) );
+        /* Keep target validation ahead of RHS diagnostics, even though
+         * the assignment op stores its children in the reverse order. */
+        left = op_lvalue(scalar(left), OP_SASSIGN);
+        right = scalar(right);
+        o = newBINOP(OP_SASSIGN, flags, right, left);
     }
     return o;
 }
@@ -9912,8 +10153,12 @@ S_new_logop(pTHX_ I32 type, I32 flags, OP** firstp, OP** otherp)
     first = *firstp;
     other = *otherp;
 
-    if (type == OP_XOR)		/* Not short circuit, but here by precedence. */
-        return newBINOP(type, flags, scalar(first), scalar(other));
+    if (type == OP_XOR) {        /* Not short circuit, but here by precedence. */
+        /* Contextualization can emit diagnostics. Keep source order. */
+        first = scalar(first);
+        other = scalar(other);
+        return newBINOP(type, flags, first, other);
+    }
 
     assert((PL_opargs[type] & OA_CLASS_MASK) == OA_LOGOP
         || type == OP_CUSTOM);
@@ -10851,9 +11096,10 @@ Perl_newFOROP(pTHX_ I32 flags, OP *sv, OP *expr, OP *block, OP *cont)
         expr = op_lvalue(op_force_list(expr), OP_GREPSTART);
     }
 
+    expr = list(expr);
+    sv = scalar(sv);
     loop = (LOOP*)op_convert_list(OP_ENTERITER, enteriterflags,
-                                  op_append_elem(OP_LIST, list(expr),
-                                                 scalar(sv)));
+                                  op_append_elem(OP_LIST, expr, sv));
     assert(!loop->op_next);
     /* for my  $x () sets OPpLVAL_INTRO;
      * for our $x () sets OPpOUR_INTRO */
@@ -11490,6 +11736,51 @@ S_already_defined(pTHX_ CV *const cv, OP * const block, OP * const o,
     return;
 }
 
+#define run_codemagics_pre_newcv(cv, block) S_run_codemagics_pre_newcv(aTHX_ cv, block)
+static OP *
+S_run_codemagics_pre_newcv(pTHX_ SV *cv, OP *block)
+{
+    /* We want to run `pre_newcv` triggers in the reverse order from
+     * mg_moremagic iteration order. We'll capture MAGICs into a temporary
+     * AV so we can iterate it backwards.
+     */
+
+    AV *codemagics = NULL;
+
+    for (MAGIC *mg = SvMAGIC(cv); mg; mg = mg->mg_moremagic) {
+        if (MgIsV2(mg) && 
+                MgFUNCS(mg)->shape == MGv2s_CODE &&
+                MgCODEFUNCS(mg)->pre_newcv)
+            av_create_and_push(&codemagics, newSVuv(PTR2UV(mg)));
+    }
+
+    if (!codemagics)
+        return block;
+
+    sv_2mortal((SV *)codemagics);
+
+    UV n_magics = av_count(codemagics);
+    SV **svp = AvARRAY(codemagics);
+    for (UV i = n_magics; i > 0; i--) {
+        MAGIC *mg = INT2PTR(MAGIC *, SvUV(svp[i-1]));
+        block = (*MgCODEFUNCS(mg)->pre_newcv)(aTHX_ (SV *)cv, block, mg);
+    }
+
+    return block;
+}
+
+#define run_codemagics_post_newcv(newcv, compcv)  S_run_codemagics_post_newcv(aTHX_ newcv, compcv)
+static void
+S_run_codemagics_post_newcv(pTHX_ SV *newcv, SV *compcv)
+{
+    for (MAGIC *mg = SvMAGIC(compcv); mg; mg = mg->mg_moremagic) {
+        if (MgIsV2(mg) &&
+                MgFUNCS(mg)->shape == MGv2s_CODE &&
+                MgCODEFUNCS(mg)->post_newcv)
+            (void)(*MgCODEFUNCS(mg)->post_newcv)(aTHX_ newcv, compcv, mg);
+    }
+}
+
 /*
 =for apidoc newMYSUB
 
@@ -11601,6 +11892,8 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
     if (block) {
         if (CvIsMETHOD(PL_compcv))
             block = class_wrap_method_body(block);
+        if (SvMAGIC(PL_compcv))
+            block = run_codemagics_pre_newcv((SV *)PL_compcv, block);
         /* This makes sub {}; work as expected.  */
         if (block->op_type == OP_STUB) {
             const line_t l = PL_parser->copline;
@@ -11848,6 +12141,9 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
             SvREFCNT_dec(oldcv);
         }
     }
+
+    if (PL_compcv && SvMAGIC((SV *)PL_compcv))
+        run_codemagics_post_newcv((SV *)cv, (SV *)PL_compcv);
 
   done:
     if (PL_parser)
@@ -12153,8 +12449,13 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
 
     if (block) {
         assert(PL_parser);
+        /* TODO(leonerd):
+         *   This suggests that class_wrap_method_body might want to just be some CODE magic */
         if (CvIsMETHOD(PL_compcv))
             block = class_wrap_method_body(block);
+        if (SvMAGIC((SV *)PL_compcv))
+            block = run_codemagics_pre_newcv((SV *)PL_compcv, block);
+
         /* This makes sub {}; work as expected.  */
         if (block->op_type == OP_STUB) {
             const line_t l = PL_parser->copline;
@@ -12425,6 +12726,10 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
     }
 
     assert(cv);
+
+    if (PL_compcv && SvMAGIC((SV *)PL_compcv))
+        run_codemagics_post_newcv((SV *)cv, (SV *)PL_compcv);
+
     if (block && has_name) {
         if (PERLDB_SUBLINE && PL_curstash != PL_debstash) {
             SV * const tmpstr = cv_name(cv,NULL,0);
@@ -17765,7 +18070,7 @@ Perl_subsignature_append_named(pTHX_ const char *paramname, PADOFFSET padix, OPC
 
     SV *namesv = newSVpvn_utf8(paramname, strlen(paramname), true);
 
-    for(size_t parami = 0; parami < signature->named_params; parami++) {
+    for(size_t parami = 0; parami < signature->nparams; parami++) {
         struct yy_parser_signature_param *param = signature->params + parami;
 
         if(!param->paramname || !sv_streq(param->paramname, namesv))

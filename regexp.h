@@ -200,7 +200,8 @@ typedef struct regexp {
 
     /* original flags used to compile the pattern, may differ from
      * extflags in various ways */
-    PERL_BITFIELD32 compflags:9;
+    /* MUST be at least as wide as RXf_PMf_FLAGCOPYMASK */
+    PERL_BITFIELD32 compflags:RXf_PMf_SHIFT_NEXT_;
 
     /* Is offs_spare already in use? */
     PERL_BITFIELD32 offs_spare_used:1;
@@ -845,6 +846,14 @@ typedef struct {
     bool is_utf8_pat;    /* regex is utf8 */
     bool is_utf8_target; /* string being matched is utf8 */
     bool warned; /* we have issued a recursion warning; no need for more */
+
+    /* Some state cached between calls to (?{...}) to potentially
+     * make further calls more efficient */
+    CV *caller_cv;       /* who called us: a cached find_runcv(NULL) */
+    CV *last_pushed_cv;  /* most recently called (?{...}) CV */
+    PAD* last_pad;       /* pad used for last (?{...}) execution */
+    /* vars holding private state between MULTICALLs */
+    dMULTICALL;
 } regmatch_info;
 
 

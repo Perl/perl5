@@ -1457,20 +1457,15 @@ subscripted:    gelem subscript_keys[selector]        /* *main::{something} */
                          * provided by the tokeniser */
 			{ $$ = newBINOP(OP_GELEM, 0, $gelem, scalar($selector)); }
 	|	scalar[array] subscript_index[selector]          /* $array[$element] */
-			{ $$ = newBINOP(OP_AELEM, 0, oopsAV($array), scalar($selector));
-			}
+			{ $$ = build_array_element(oopsAV($array), $selector); }
 	|	subscriptable_reference[array_reference] subscript_index[selector]    /* $ref->[..]; $foo{$bar}[..] */
-			{ $$ = newBINOP(OP_AELEM, 0,
-					ref(newAVREF($array_reference),OP_RV2AV),
-					scalar($selector));
-			}
+			{ $$ = build_array_element(
+			      ref(newAVREF($array_reference), OP_RV2AV), $selector); }
 	|	scalar[hash] subscript_keys[selector]    /* $foo{bar();} */
-			{ $$ = newBINOP(OP_HELEM, 0, oopsHV($hash), jmaybe($selector));
-			}
+			{ $$ = build_hash_element(oopsHV($hash), $selector); }
 	|	subscriptable_reference[hash_reference] subscript_keys[selector] /* $foo->[bar]->{baz;} */
-			{ $$ = newBINOP(OP_HELEM, 0,
-					ref(newHVREF($hash_reference),OP_RV2HV),
-					jmaybe($selector)); }
+			{ $$ = build_hash_element(
+			      ref(newHVREF($hash_reference), OP_RV2HV), $selector); }
 	|	/* $subref->(@args); $foo->{bar}(@args) */
 		subscriptable_reference [code_reference]
 		PERLY_PAREN_OPEN
@@ -1506,7 +1501,9 @@ subscripted:    gelem subscript_keys[selector]        /* *main::{something} */
 			{ $$ = newSLICEOP(0, $selector, NULL); }
     ;
 
-/* Binary operators between terms */
+/* Binary operators between terms. Where both operands require scalar
+ * context, process them in source order: scalar() can issue diagnostics
+ * or observe an earlier compile error. */
 termbinop:	term[lhs] PLUGIN_HIGH_OP[op] term[rhs]
 			{ $$ = build_infix_plugin($lhs, $rhs, $op); }
 	|	term[lhs] ASSIGNOP term[rhs]                     /* $x = $y, $x += $y */
@@ -1514,32 +1511,29 @@ termbinop:	term[lhs] PLUGIN_HIGH_OP[op] term[rhs]
 	|	term[lhs] PLUGIN_ASSIGN_OP[op] term[rhs]
 			{ $$ = build_infix_plugin($lhs, $rhs, $op); }
 	|	term[lhs] POWOP term[rhs]                        /* $x ** $y */
-			{ $$ = newBINOP($POWOP, 0, scalar($lhs), scalar($rhs)); }
+			{ $$ = build_binary_expression($POWOP, $lhs, $rhs); }
 	|	term[lhs] PLUGIN_POW_OP[op] term[rhs]
 			{ $$ = build_infix_plugin($lhs, $rhs, $op); }
 	|	term[lhs] MULOP term[rhs]                        /* $x * $y, $x x $y */
-			{   if ($MULOP != OP_REPEAT)
-				scalar($lhs);
-			    $$ = newBINOP($MULOP, 0, $lhs, scalar($rhs));
-			}
+			{ $$ = build_binary_expression($MULOP, $lhs, $rhs); }
 	|	term[lhs] PLUGIN_MUL_OP[op] term[rhs]
 			{ $$ = build_infix_plugin($lhs, $rhs, $op); }
 	|	term[lhs] ADDOP term[rhs]                        /* $x + $y */
-			{ $$ = newBINOP($ADDOP, 0, scalar($lhs), scalar($rhs)); }
+			{ $$ = build_binary_expression($ADDOP, $lhs, $rhs); }
 	|	term[lhs] PLUGIN_ADD_OP[op] term[rhs]
 			{ $$ = build_infix_plugin($lhs, $rhs, $op); }
 	|	term[lhs] SHIFTOP term[rhs]                      /* $x >> $y, $x << $y */
-			{ $$ = newBINOP($SHIFTOP, 0, scalar($lhs), scalar($rhs)); }
+			{ $$ = build_binary_expression($SHIFTOP, $lhs, $rhs); }
 	|	termrelop %prec PREC_LOW               /* $x > $y, etc. */
 			{ $$ = $termrelop; }
 	|	termeqop %prec PREC_LOW                /* $x == $y, $x cmp $y */
 			{ $$ = $termeqop; }
 	|	term[lhs] BITANDOP term[rhs]                     /* $x & $y */
-			{ $$ = newBINOP($BITANDOP, 0, scalar($lhs), scalar($rhs)); }
+			{ $$ = build_binary_expression($BITANDOP, $lhs, $rhs); }
 	|	term[lhs] BITOROP term[rhs]                      /* $x | $y */
-			{ $$ = newBINOP($BITOROP, 0, scalar($lhs), scalar($rhs)); }
+			{ $$ = build_binary_expression($BITOROP, $lhs, $rhs); }
 	|	term[lhs] DOTDOT term[rhs]                       /* $x..$y, $x...$y */
-			{ $$ = newRANGE($DOTDOT, scalar($lhs), scalar($rhs)); }
+			{ $$ = build_range($DOTDOT, $lhs, $rhs); }
 	|	term[lhs] ANDAND term[rhs]                       /* $x && $y */
 			{ $$ = newLOGOP(OP_AND, 0, $lhs, $rhs); }
 	|	term[lhs] PLUGIN_LOGICAL_AND_OP[op] term[rhs]
@@ -1559,7 +1553,7 @@ termbinop:	term[lhs] PLUGIN_HIGH_OP[op] term[rhs]
 termrelop:	relopchain %prec PREC_LOW
 			{ $$ = cmpchain_finish($relopchain); }
 	|	term[lhs] NCRELOP term[rhs]
-			{ $$ = newBINOP($NCRELOP, 0, scalar($lhs), scalar($rhs)); }
+			{ $$ = build_binary_expression($NCRELOP, $lhs, $rhs); }
 	|	termrelop NCRELOP
 			{ yyerror("syntax error"); YYERROR; }
 	|	termrelop CHRELOP
@@ -1577,7 +1571,7 @@ relopchain:	term[lhs] CHRELOP term[rhs]
 termeqop:	eqopchain %prec PREC_LOW
 			{ $$ = cmpchain_finish($eqopchain); }
 	|	term[lhs] NCEQOP term[rhs]
-			{ $$ = newBINOP($NCEQOP, 0, scalar($lhs), scalar($rhs)); }
+			{ $$ = build_binary_expression($NCEQOP, $lhs, $rhs); }
 	|	termeqop NCEQOP
 			{ yyerror("syntax error"); YYERROR; }
 	|	termeqop CHEQOP
@@ -1689,45 +1683,13 @@ term[product]	:	termbinop
 	|       subscripted
 			{ $$ = $subscripted; }
 	|	sliceme subscript_index[selector]                     /* array slice */
-			{ $$ = op_prepend_elem(OP_ASLICE,
-				newOP(OP_PUSHMARK, 0),
-				    newLISTOP(OP_ASLICE, 0,
-					list($selector),
-					ref($sliceme, OP_ASLICE)));
-			  if ($$ && $sliceme)
-			      $$->op_private |=
-				  $sliceme->op_private & OPpSLICEWARNING;
-			}
+			{ $$ = build_list_slice_array($sliceme, $selector); }
 	|	kvslice subscript_index[selector]                 /* array key/value slice */
-			{ $$ = op_prepend_elem(OP_KVASLICE,
-				newOP(OP_PUSHMARK, 0),
-				    newLISTOP(OP_KVASLICE, 0,
-					list($selector),
-					ref(oopsAV($kvslice), OP_KVASLICE)));
-			  if ($$ && $kvslice)
-			      $$->op_private |=
-				  $kvslice->op_private & OPpSLICEWARNING;
-			}
+			{ $$ = build_list_slice_kv_array($kvslice, $selector); }
 	|	sliceme subscript_keys[selector]                 /* @hash{@keys} */
-			{ $$ = op_prepend_elem(OP_HSLICE,
-				newOP(OP_PUSHMARK, 0),
-				    newLISTOP(OP_HSLICE, 0,
-					list($selector),
-					ref(oopsHV($sliceme), OP_HSLICE)));
-			  if ($$ && $sliceme)
-			      $$->op_private |=
-				  $sliceme->op_private & OPpSLICEWARNING;
-			}
+			{ $$ = build_list_slice_hash($sliceme, $selector); }
 	|	kvslice subscript_keys[selector]                 /* %hash{@keys} */
-			{ $$ = op_prepend_elem(OP_KVHSLICE,
-				newOP(OP_PUSHMARK, 0),
-				    newLISTOP(OP_KVHSLICE, 0,
-					list($selector),
-					ref($kvslice, OP_KVHSLICE)));
-			  if ($$ && $kvslice)
-			      $$->op_private |=
-				  $kvslice->op_private & OPpSLICEWARNING;
-			}
+			{ $$ = build_list_slice_kv_hash($kvslice, $selector); }
 	|	THING	%prec PERLY_PAREN_OPEN
 			{ $$ = $THING; }
 	|	/* &foo; */

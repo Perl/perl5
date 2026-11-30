@@ -1459,7 +1459,7 @@ sub parse_config_h {
                 # Enclose known file/path names not already so enclosed
                 # with <...>.  (Some entries in config.h are already
                 # '<path/to/file>')
-                my $file_name_qr = qr! [ \w / ]+ \.
+                my $file_name_qr = qr! [ \w / \- ]+ \.
                                     (?: c | h | xs | p [lm] | pmc | PL
                                         | sh | SH | exe ) \b
                                     !xx;
@@ -1471,7 +1471,7 @@ sub parse_config_h {
                     |
                         INSTALL \b
                 !x;
-                s! (*nlb:[ < \w / ]) ( $file_or_path_name_qr ) !<$1>!gxx;
+                s! (*nlb:[ < \w / \- ]) ( $file_or_path_name_qr ) !<$1>!gxx;
 
                 # Enclose <... file/path names with F<...> (but no double
                 # angle brackets)
@@ -1515,7 +1515,8 @@ sub parse_config_h {
                         # definitely not text) or three uppercase letters in
                         # a row.  Length two ones, like IV, aren't enclosed,
                         # because they often don't look as nice.
-                    | \b \w* (?: _ | [[:upper:]]{3,} ) \w* \b
+                    | \b (?! ANSI \b )
+                        \w* (?: _ | [[:upper:]]{3,} ) \w* \b
                    )
                     (*nla:>)
                  /C<$1>/xg;
@@ -1615,8 +1616,26 @@ sub parse_config_h {
 
             # Symbols of the form I_FOO are for #include files.  They have
             # special usage information
-            if ($name =~ / ^ I_ ( .* ) /x) {
-                my $file = lc $1 . '.h';
+            if ($name eq 'I_SYS_TIME_KERNEL') {
+                # special case: define + include
+                $configs{$name}{usage} = <<~"EOT";
+                    #ifdef $name
+                        #define KERNEL
+                        #include <sys/time.h>
+                    #endif
+                    EOT
+            } elsif ($name =~ / ^ I_ ( .* ) /x) {
+                state %irregular_include_file = (
+                    FP_CLASS     => 'fp_class.h',
+                    GDBMNDBM     => 'gdbm/ndbm.h',
+                    GDBM_NDBM    => 'gdbm-ndbm.h',
+                    MALLOCMALLOC => 'malloc/malloc.h',
+                    SYSMODE      => 'sys/mode.h',
+                    SYSUIO       => 'sys/uio.h',
+                    SYSUTSNAME   => 'sys/utsname.h',
+                );
+                my $file = $irregular_include_file{$1}
+                    // lc($1) =~ tr[_][/]r . '.h';
                 $configs{$name}{usage} = <<~"EOT";
                     #ifdef $name
                         #include <$file>

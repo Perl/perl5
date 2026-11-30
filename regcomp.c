@@ -1282,6 +1282,9 @@ S_ssc_finalize(pTHX_ RExC_state_t *pRExC_state, regnode_ssc *ssc)
 
     assert(is_ANYOF_SYNTHETIC(ssc));
 
+    /* Make sure is clone-safe */
+    ssc->invlist = NULL;
+
     /* The code in this file assumes that all but these flags aren't relevant
      * to the SSC, except SSC_MATCHES_EMPTY_STRING, which should be cleared
      * by the time we reach here */
@@ -1290,13 +1293,19 @@ S_ssc_finalize(pTHX_ RExC_state_t *pRExC_state, regnode_ssc *ssc)
             |ANYOFD_NON_UTF8_MATCHES_ALL_NON_ASCII__shared
             |ANYOF_HAS_EXTRA_RUNTIME_MATCHES)));
 
+    /* Check if a stclass more efficient than ANYOF, such as an ANYOFM,
+     * can be built */
+    if (!ANYOF_FLAGS(ssc) && !RExC_contains_locale
+        && optimize_invariant_class(invlist, (regnode *) ssc) != END)
+    {
+        SvREFCNT_dec_NN(invlist);
+        return;
+    }
+
     populate_anyof_bitmap_from_invlist( (regnode *) ssc, &invlist);
 
     set_ANYOF_arg(pRExC_state, (regnode *) ssc, invlist, NULL, NULL);
     SvREFCNT_dec(invlist);
-
-    /* Make sure is clone-safe */
-    ssc->invlist = NULL;
 
     if (ANYOF_POSIXL_SSC_TEST_ANY_SET(ssc)) {
         ANYOF_FLAGS(ssc) |= ANYOF_MATCHES_POSIXL;
@@ -2343,6 +2352,19 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     if (RExC_rx->minlen < minlen)
         RExC_rx->minlen = minlen;
 
+    /* Pre-compute the number of characters matched by a start class.
+     * For (potential) use by Perl_re_intuit_start. */
+    if (RExC_rxi->regstclass
+        && REGNODE_TYPE(OP(RExC_rxi->regstclass)) == EXACT) {
+        const regnode * const stclass = RExC_rxi->regstclass;
+        const U8 * const str = (U8 *) STRING(stclass);
+        RExC_rxi->regstclass_len = RExC_utf8
+            ? (U8) utf8_distance(str + STR_LEN(stclass), str)
+            : (U8) STR_LEN(stclass);
+    } else {
+        RExC_rxi->regstclass_len = 1;
+    }
+
     if (RExC_seen & REG_RECURSE_SEEN ) {
         RExC_rx->intflags |= PREGf_RECURSE_SEEN;
         Newx(RExC_rx->recurse_locinput, RExC_rx->nparens + 1, char *);
@@ -3074,55 +3096,49 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
     regnode *prev_outer_br = NULL;
     regnode *outer_br  = first_outer_br;
 
+    /* Don't flatten if the outer branch contains capture group(s), as these
+     * may not be correctly reset if the match backtracks.
+     * Note: This is a conservative approach, it may be possible to fix up
+     *       the capture groups with more work. */
+    regnode *last_br = first_outer_br;
+    regnode *next;
+    while ( (next = regnext(last_br)) && OP(next) == BRANCH) {
+        last_br = next;
+    }
+    if (BRANCH_LAST_CAPTURE(last_br) != BRANCH_CAPTURE_FLOOR(first_outer_br))
+        return;
+
     while (outer_br && OP(outer_br) == BRANCH) {
         /* Get next outer BRANCH node - or the tail */
         regnode *outer_successor = regnext(outer_br);
         /* Follow REGNODE_AFTER(outer_br) to see what's inside this BRANCH */
         regnode *first_inner_br = S_content_head(aTHX_ outer_br);
+        regnode *last_inner_br = NULL;
 
-        if (OP(first_inner_br) != BRANCH) { /* Not a nested BRANCH */
-            prev_outer_br = outer_br; outer_br = outer_successor; continue;
+        /* Proceed if there is a nested branch with in-range offsets */
+        if (OP(first_inner_br) == BRANCH && ender - outer_br <= U16_MAX) {
+            /* A set of inner BRANCH regnodes exists. We need the end BRANCH. */
+            last_inner_br = first_inner_br;
+             /* Note: This loop could check if flattening has a good chance of
+              * building bigger tries, but with the anticipated move to 32 bit
+              * offsets, it shouldn't matter. */
+            while (OP(regnext(last_inner_br)) == BRANCH)
+                last_inner_br = regnext(last_inner_br);
+
+            /* It may not be safe to flatten if the regnode following the final
+             * inner BRANCH isn't a TAIL. Flattening is definitely not safe if
+             * the tail doesn't point to the expected outer TAIL. */
+            if(UNLIKELY(OP(regnext(last_inner_br)) != TAIL)
+                                || regnext(regnext(last_inner_br)) != ender)
+                last_inner_br = NULL;
         }
-
-        /* There is a set of inner BRANCH regnodes. Walk them to find the
-         * final one in the chain, checking for conditions (such as empty
-         * branch contents) that could corrupt the regex if flattened. */
-        regnode *last_inner_br = first_inner_br;
-         /* Note: This loop could check if flattening has a good chance of
-         * building bigger tries, or would result in offsets > U16_MAX, but
-         * with the anticipated move to 32 bit offsets, it shouldn't matter.
-         * If this code does create oversized offsets in the meantime, the
-         * surrounding code will reparse using BRANCHJ. */
-        bool unsafe = false;
-        while (1) {
-            regnode *inner_content = S_content_head(aTHX_ last_inner_br);
-            const U8 type = REGNODE_TYPE(OP(inner_content));
-            if (type == NOTHING) { /* Note: OPTIMIZED also has type == NOTHING */
-                unsafe = true; break;
-            }
-
-            if (OP(regnext(last_inner_br)) != BRANCH)
-                break;
-            last_inner_br = regnext(last_inner_br);
-        }
-        if (unsafe) {
-            prev_outer_br = outer_br; outer_br = outer_successor; continue;
-        }
-
-        /* It may not be safe to flatten if the regnode following the final
-         * inner BRANCH isn't a TAIL. Flattening is definitely not safe if
-         * the tail doesn't point to the expected outer TAIL. */
-        regnode *inner_ender = regnext(last_inner_br);
-        if (UNLIKELY(OP(inner_ender) != TAIL) || regnext(inner_ender) != ender) {
+        if (!last_inner_br) {
             prev_outer_br = outer_br; outer_br = outer_successor; continue;
         }
 
         /* By this point, there is an inner BRANCH and it seems safe to
          * flatten it. This is done by manipulating regnode offsets. */
-        const regnode_offset last_inner_off      = REGNODE_OFFSET(last_inner_br);
-        const regnode_offset outer_successor_off = REGNODE_OFFSET(outer_successor);
-        const regnode_offset first_inner_br_off  = REGNODE_OFFSET(first_inner_br);
-        const regnode_offset prev_outer_br_off = (prev_outer_br) ? REGNODE_OFFSET(prev_outer_br) : 0;
+        regnode *inner_ender = regnext(last_inner_br);
 
         /* However, we cannot reliably tell if there is an outer *THEN yet to
          * be parsed, in which case flattening could mess up the matching logic.
@@ -3141,27 +3157,21 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
 #endif
         /* Walk the inner BRANCH regnodes in turn. */
         for (regnode *inner_br = first_inner_br; OP(inner_br) == BRANCH; inner_br = regnext(inner_br)) {
-            regnode *content_tail = S_content_head(aTHX_ inner_br);
-            assert(content_tail);
+            /* In the unlikely event of a branch being completely empty,
+             * we can't skip over NOTHING/OPTMIZED regnodes. */
+            regnode *content_tail = REGNODE_AFTER(inner_br);
 #ifdef DEBUGGING
             regnode *content_head = content_tail;
 #endif
             /* Walk the regnodes within a single inner BRANCH to
              * find the local tail (content_tail). */
-            regnode *nx = regnext(content_tail);
-            while (nx && nx != inner_ender && content_tail != ender) {
+            regnode *nx;
+            while ((nx = regnext(content_tail)) && nx != inner_ender)
                 content_tail = nx;
-                nx = regnext(content_tail);
-            }
-            /* The inner tail shouldn't be an outer regnode. */
-            assert(content_tail != ender);
 
             /* Flatten this inner BRANCH by effectively hoisting the
              * contents to the level of the outer BRANCH. */
-            if (nx == inner_ender) {
-                const regnode_offset tail_off  = REGNODE_OFFSET(content_tail);
-                const regnode_offset ender_off = REGNODE_OFFSET(ender);
-
+            if (LIKELY(nx == inner_ender)) {
                 DEBUG_PARSE_r({
                     if (my_nalt == 1) sv_catpvs(debug_string, "|");
                     /* Not trying exhaustively to find an EXACT to report */
@@ -3173,7 +3183,8 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
                         re_printf("~ EXACT <%.*s> (brnc %" UVuf ") "
                             "attach to TAIL (%" UVuf ")\n",
                             (int) STR_LEN(lbl), STRING(lbl),
-                            (UV) REGNODE_OFFSET(lbl), (UV) ender_off);
+                            (UV) REGNODE_OFFSET(lbl),
+                            (UV) REGNODE_OFFSET(ender));
                         if (my_nalt < 2) {
                             sv_catpvn(debug_string, STRING(lbl), STR_LEN(lbl));
                         }
@@ -3182,7 +3193,8 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
                         re_printf(" ~ route %s tail (%" UVuf
                             ") to ender (%" UVuf ")\n",
                             SvPV_nolen_const(RExC_mysv1),
-                            (UV) tail_off, (UV) ender_off);
+                            (UV) REGNODE_OFFSET(content_tail),
+                            (UV) REGNODE_OFFSET(ender));
                         if (my_nalt < 2) {
                             sv_catsv(debug_string, RExC_mysv1);
                         }
@@ -3193,7 +3205,7 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
                 });
                 /* Point the final regnode within the inner BRANCH to the
                  * common outer TAIL regnode. */
-                NEXT_OFF_set(content_tail, ender_off - tail_off);
+                NEXT_OFF_set(content_tail, ender - content_tail);
             }
         }
 
@@ -3213,23 +3225,69 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
 
         /* Fix up the relevant outer BRANCH regnode */
         if (prev_outer_br) {
-            NEXT_OFF_set(prev_outer_br, first_inner_br_off - prev_outer_br_off);
+            NEXT_OFF_set(prev_outer_br, first_inner_br - prev_outer_br);
             OP(outer_br) = OPTIMIZED;
             NEXT_OFF_set(outer_br, 0);
-        } else {
-            OP(outer_br) = NOTHING;
 
-            const regnode_offset outer_br_off = REGNODE_OFFSET(outer_br);
-            assert(first_inner_br_off >= outer_br_off);
-            NEXT_OFF_set(outer_br, first_inner_br_off - outer_br_off);
+            regnode *detritus = outer_br + NODE_STEP_REGNODE;
+            OP(detritus) = OPTIMIZED;
+            NEXT_OFF_set(detritus, 0);
+        } else {
+             /* Note: the following code depends upon there being no
+              * capture groups in the outer branch. If this function is
+              * revised to enable flattening when they are present, some
+              * revision here may be necessary. */
+            assert(BRANCH_CAPTURE_FLOOR(outer_br)
+                == BRANCH_CAPTURE_FLOOR(first_inner_br));
+            assert(BRANCH_LAST_CAPTURE(outer_br)
+                == BRANCH_LAST_CAPTURE(first_inner_br));
+
+            /* If the size of a BRANCH regnode ever changes, the 1s and 2s
+               below will need updating. */
+            assert(sizeof(tregnode_BRANCH) == 2 * sizeof(regnode));
+
+            /* If we flatten by doing:
+             *     OP(outer_br) = NOTHING;
+             * or
+             *     OP(first_inner_branch) = NOTHING;
+             * that would cause code elsewhere to stop at that regnode
+             * rather than walking the whole flattened branch chain.
+             * That could prevent a valid stclass being identified.
+             *
+             * Instead, the outer_br is repurposed and the inner
+             * branches are moved to overwrite the first_inner_branch. */
+            regnode * const src = REGNODE_AFTER(first_inner_br);
+            regnode * const src_end = regnext(first_inner_br);
+            regnode * const unused = src_end - 2;
+
+            /* Update inner branch regnode offsets so they can be moved */
+            assert(src == first_inner_br + 2);
+            for (regnode *n = src; n < src_end; n = REGNODE_AFTER(n)) {
+                if (NEXT_OFF(n) && n + NEXT_OFF(n) >= src_end) {
+                    NEXT_OFF_set(n, NEXT_OFF(n) + 2);
+                }
+            }
+
+            /* Now move them to overwrite the first inner branch regnore */
+            Move(src, first_inner_br, src_end - src, regnode);
+
+            /* Deal with the now-trailing slack */
+            OP(unused) = OPTIMIZED;
+            NEXT_OFF_set(unused, 0);
+            OP(unused + 1) = OPTIMIZED;
+            NEXT_OFF_set(unused + 1, 0);
+
+            /* Fixup the remaining offsets */
+            if (first_inner_br == last_inner_br) {
+                last_inner_br = outer_br;
+            } else {
+                NEXT_OFF_set(outer_br, src_end - outer_br);
+            }
+            first_inner_br = outer_br;
         }
 
-        regnode *detritus = outer_br + NODE_STEP_REGNODE;
-        OP(detritus) = OPTIMIZED;
-        NEXT_OFF_set(detritus, 0);
-
         /* Fix up the inner branch. */
-        NEXT_OFF_set(last_inner_br, outer_successor_off - last_inner_off);
+        NEXT_OFF_set(last_inner_br, outer_successor - last_inner_br);
 
         /* .. and the inner content tail. */
         OP(inner_ender) = OPTIMIZED; /* inner_ender was likely a TAIL node */
@@ -11641,6 +11699,143 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
     return ret;
 }
 
+#ifdef PERL_RE_BUILD_AUX
+U8
+Perl_optimize_invariant_class(pTHX_ SV *cp_list, regnode *node)
+{
+    PERL_ARGS_ASSERT_OPTIMIZE_INVARIANT_CLASS;
+
+    U8 op = END;
+
+    /* This code started life in S_optimize_regclass and was pulled out
+     * so that synthetic start classes could also benefit. */
+
+    /* See if this can be turned into an ANYOFM node.  Think about the bit
+     * patterns in two different bytes.  In some positions, the bits in
+     * each will be 1; and in other positions both will be 0; and in some
+     * positions the bit will be 1 in one byte, and 0 in the other.  Let
+     * 'n' be the number of positions where the bits differ.  We create a
+     * mask which has exactly 'n' 0 bits, each in a position where the two
+     * bytes differ.  Now take the set of all bytes that when ANDed with
+     * the mask yield the same result.  That set has 2**n elements, and is
+     * representable by just two 8 bit numbers: the result and the mask.
+     * Importantly, matching the set can be vectorized by creating a word
+     * full of the result bytes, and a word full of the mask bytes,
+     * yielding a significant speed up.  Here, see if this node matches
+     * such a set.  As a concrete example consider [01], and the byte
+     * representing '0' which is 0x30 on ASCII machines.  It has the bits
+     * 0011 0000.  Take the mask 1111 1110.  If we AND 0x31 and 0x30 with
+     * that mask we get 0x30.  Any other bytes ANDed yield something else.
+     * So [01], which is a common usage, is optimizable into ANYOFM, and
+     * can benefit from the speed up.  We can only do this on UTF-8
+     * invariant bytes, because they have the same bit patterns under UTF-8
+     * as not. */
+    PERL_UINT_FAST8_T inverted = 0;
+
+    /* Highest possible UTF-8 invariant is 7F on ASCII platforms; FF on
+     * EBCDIC */
+    const PERL_UINT_FAST8_T max_permissible
+                                = nBIT_UMAX(7 + ONE_IF_EBCDIC_ZERO_IF_NOT);
+
+    /* If doesn't fit the criteria for ANYOFM, invert and try again.  If
+     * that works we will instead later generate an NANYOFM, and invert
+     * back when through */
+    if (invlist_highest(cp_list) > max_permissible) {
+        invlist_invert_(cp_list);
+        inverted = 1;
+    }
+
+    if (invlist_highest(cp_list) <= max_permissible) {
+        UV this_start, this_end;
+        UV lowest_cp = UV_MAX;  /* init'ed to suppress compiler warn */
+        U8 bits_differing = 0;
+        Size_t full_cp_count = 0;
+        bool first_time = true;
+
+        /* Go through the bytes and find the bit positions that differ */
+        invlist_iterinit(cp_list);
+        while (invlist_iternext(cp_list, &this_start, &this_end)) {
+            unsigned int i = this_start;
+
+            if (first_time) {
+                if (! UVCHR_IS_INVARIANT(i)) {
+                    goto done_anyofm;
+                }
+
+                first_time = false;
+                lowest_cp = this_start;
+
+                /* We have set up the code point to compare with.  Don't
+                 * compare it with itself */
+                i++;
+            }
+
+            /* Find the bit positions that differ from the lowest code
+             * point in the node.  Keep track of all such positions by
+             * OR'ing */
+            for (; i <= this_end; i++) {
+                if (! UVCHR_IS_INVARIANT(i)) {
+                    goto done_anyofm;
+                }
+                bits_differing  |= i ^ lowest_cp;
+            }
+
+            full_cp_count += this_end - this_start + 1;
+        }
+
+        /* At the end of the loop, we count how many bits differ from the
+         * bits in lowest code point, call the count 'd'.  If the set we
+         * found contains 2**d elements, it is the closure of all code
+         * points that differ only in those bit positions.  To convince
+         * yourself of that, first note that the number in the closure must
+         * be a power of 2, which we test for.  The only way we could have
+         * that count and it be some differing set, is if we got some code
+         * points that don't differ from the lowest code point in any
+         * position, but do differ from each other in some other position.
+         * That means one code point has a 1 in that position, and another
+         * has a 0.  But that would mean that one of them differs from the
+         * lowest code point in that position, which possibility we've
+         * already excluded.  */
+        if (  (inverted || full_cp_count > 1)
+            && full_cp_count == 1U << PL_bitcount[bits_differing])
+        {
+            U8 ANYOFM_mask;
+            if (inverted && full_cp_count == 1) {
+                /* Single excluded invariant byte -> NEXACTb.
+                 * This is common enough (searching for the first byte
+                 * after a long repeating prefix, searching for
+                 * "not a closing delimiter" that it's worth
+                 * specializing for. */
+                op = NEXACTb;
+                OP(node) = op;
+                FLAGS(node) = 0;
+                ARG1u_SET(node, lowest_cp);
+            } else {
+                op = ANYOFM + inverted;
+
+                /* We need to make the bits that differ be 0's */
+                ANYOFM_mask = ~ bits_differing; /* This goes into FLAGS */
+
+                OP(node) = op;
+                ANYOFM_MASK_SET(node, ANYOFM_mask);
+
+                /* The argument is the lowest code point */
+                ARG1u_SET(node, lowest_cp);
+            }
+        }
+
+      done_anyofm:
+        invlist_iterfinish(cp_list);
+    }
+
+    if (inverted) {
+        invlist_invert_(cp_list);
+    }
+
+    return op;
+}
+#endif /* PERL_RE_BUILD_AUX */
+
 static U8
 S_optimize_regclass(pTHX_
                     RExC_state_t *pRExC_state,
@@ -11657,14 +11852,15 @@ S_optimize_regclass(pTHX_
 {
     PERL_ARGS_ASSERT_OPTIMIZE_REGCLASS;
 
-    /* This function exists just to make S_regclass() smaller.  It extracts out
-     * the code that looks for potential optimizations away from a full generic
-     * ANYOF node.  The parameter names are the same as the corresponding
-     * variables in S_regclass.
+    /* This function exists just to make S_regclass() smaller.  It extracts
+     * out the code that looks for potential optimizations away from a full
+     * generic ANYOF node.  The parameter names are the same as the
+     * corresponding variables in S_regclass.
      *
      * It returns the new op (the impossible END one if no optimization found)
      * and sets *ret to any created regnode.  If the new op is sufficiently
-     * like plain ANYOF, it leaves *ret unchanged for allocation in S_regclass.
+     * like plain ANYOF, it leaves *ret unchanged for allocation in
+     * S_regclass.
      *
      * Certain of the parameters may be updated as a result of the changes
      * herein */
@@ -11677,7 +11873,7 @@ S_optimize_regclass(pTHX_
     UV start[MAX_FOLD_FROMS+1] = { 0 }; /* +1 for the folded-to char */
     UV   end[MAX_FOLD_FROMS+1] = { 0 };
     bool single_range = false;
-    UV lowest_cp = 0, highest_cp = 0;
+    UV lowest_cp = 0;
 
     if (cp_list) { /* Count the code points in enough ranges that we would see
                       all the ones possible in any fold in this version of
@@ -11709,8 +11905,6 @@ S_optimize_regclass(pTHX_
 
         /* Use a clearer mnemonic for below */
         lowest_cp = start[0];
-
-        highest_cp = invlist_highest(cp_list);
     }
 
     /* Similarly, for /l posix classes, if both a class and its complement
@@ -11729,16 +11923,16 @@ S_optimize_regclass(pTHX_
         }
 
         /* For well-behaved locales, some classes are subsets of others, so
-         * complementing the subset and including the non-complemented superset
-         * should match everything, like [\D[:alnum:]], and
+         * complementing the subset and including the non-complemented
+         * superset should match everything, like [\D[:alnum:]], and
          * [[:^alpha:][:alnum:]], but some implementations of locales are
          * buggy, and khw thinks its a bad idea to have optimization change
          * behavior, even if it avoids an OS bug in a given case */
 
 #define isSINGLE_BIT_SET(n) isPOWER_OF_2(n)
 
-        /* If is a single posix /l class, can optimize to just that op.  Such a
-         * node will not match anything in the Latin1 range, as that is not
+        /* If is a single posix /l class, can optimize to just that op.  Such
+         * a node will not match anything in the Latin1 range, as that is not
          * determinable until runtime, but will match whatever the class does
          * outside that range.  (Note that some classes won't match anything
          * outside the range, like [:ascii:]) */
@@ -11784,7 +11978,8 @@ S_optimize_regclass(pTHX_
         }
     }
 
-    /* khw can't think of any other possible transformation involving these. */
+    /* khw can't think of any other possible transformation involving these.
+     * */
     if (has_runtime_dependency & HAS_USER_DEFINED_PROPERTY) {
         return END;
     }
@@ -11821,22 +12016,22 @@ S_optimize_regclass(pTHX_
      * join this node with adjacent EXACTish ones, and ANYOF nodes require
      * runtime conversion to code point from UTF-8, which we'd like to avoid.
      *
-     * An EXACTFish node can be generated even if not under /i, and vice versa.
-     * But care must be taken.  An EXACTFish node has to be such that it only
-     * matches precisely the code points in the class, but we want to generate
-     * the least restrictive one that does that, to increase the odds of being
-     * able to join with an adjacent node.  For example, if the class contains
-     * [kK], we have to make it an EXACTFAA node to prevent the KELVIN SIGN
-     * from matching.  Whether we are under /i or not is irrelevant in this
-     * case.  Less obvious is the pattern qr/[\x{02BC}]n/i.  U+02BC is MODIFIER
-     * LETTER APOSTROPHE. That is supposed to match the single character U+0149
-     * LATIN SMALL LETTER N PRECEDED BY APOSTROPHE.  And so even though there
-     * is no simple fold that includes \X{02BC}, there is a multi-char fold
-     * that does, and so the node generated for it must be an EXACTFish one.
-     * On the other hand qr/:/i should generate an EXACT_NF node since the
-     * colon participates in no fold whatsoever, and marking it EXACT_NF
-     * tells the optimizer the target string cannot match unless it has a
-     * colon in it. */
+     * An EXACTFish node can be generated even if not under /i, and vice
+     * versa.  But care must be taken.  An EXACTFish node has to be such that
+     * it only matches precisely the code points in the class, but we want to
+     * generate the least restrictive one that does that, to increase the odds
+     * of being able to join with an adjacent node.  For example, if the class
+     * contains [kK], we have to make it an EXACTFAA node to prevent the
+     * KELVIN SIGN from matching.  Whether we are under /i or not is
+     * irrelevant in this case.  Less obvious is the pattern qr/[\x{02BC}]n/i.
+     * U+02BC is MODIFIER LETTER APOSTROPHE. That is supposed to match the
+     * single character U+0149 LATIN SMALL LETTER N PRECEDED BY APOSTROPHE.
+     * And so even though there is no simple fold that includes \X{02BC},
+     * there is a multi-char fold that does, and so the node generated for it
+     * must be an EXACTFish one.  On the other hand qr/:/i should generate an
+     * EXACT_NF node since the colon participates in no fold whatsoever, and
+     * marking it EXACT_NF tells the optimizer the target string cannot match
+     * unless it has a colon in it. */
     if (   ! posixl
         && ! *invert
 
@@ -11849,10 +12044,10 @@ S_optimize_regclass(pTHX_
         if (partial_cp_count == 1 && ! upper_latin1_only_utf8_matches) {
             if (LOC) {
 
-                /* Here is /l:  Use EXACTL, except if there is a fold not known
-                 * until runtime so shows as only a single code point here.
-                 * For code points above 255, we know which can cause problems
-                 * by having a potential fold to the Latin1 range. */
+                /* Here is /l:  Use EXACTL, except if there is a fold not
+                 * known until runtime so shows as only a single code point
+                 * here.  For code points above 255, we know which can cause
+                 * problems by having a potential fold to the Latin1 range. */
                 if (  ! FOLD
                     || (     lowest_cp > 255
                         && ! is_PROBLEMATIC_LOCALE_FOLD_cp(lowest_cp)))
@@ -11871,15 +12066,15 @@ S_optimize_regclass(pTHX_
 
                 /* Under /i, it gets a little tricky.  A code point that
                  * doesn't participate in a fold should be an EXACT_NF node.
-                 * We know this one isn't the result of a simple fold, or there'd
-                 * be more than one code point in the list, but it could be
-                 * part of a multi-character fold.  In that case we better not
-                 * create an EXACT_NF node, as we would wrongly be telling the
-                 * optimizer that this code point must be in the target string,
-                 * and that is wrong.  This is because if the sequence around
-                 * this code point forms a multi-char fold, what needs to be in
-                 * the string could be the code point that folds to the
-                 * sequence.
+                 * We know this one isn't the result of a simple fold, or
+                 * there'd be more than one code point in the list, but it
+                 * could be part of a multi-character fold.  In that case we
+                 * better not create an EXACT_NF node, as we would wrongly be
+                 * telling the optimizer that this code point must be in the
+                 * target string, and that is wrong.  This is because if the
+                 * sequence around this code point forms a multi-char fold,
+                 * what needs to be in the string could be the code point that
+                 * folds to the sequence.
                  *
                  * This handles the case of below-255 code points, as we have
                  * an easy look up for those.  The next clause handles the
@@ -11948,8 +12143,8 @@ S_optimize_regclass(pTHX_
                     }
                     else {
 
-                        /* Here, the only possible fold lowest_cp participates in
-                         * is with start[1].  /i or not isn't relevant */
+                        /* Here, the only possible fold lowest_cp participates
+                         * in is with start[1].  /i or not isn't relevant */
                         op = EXACTFU;
                     }
 
@@ -11969,139 +12164,161 @@ S_optimize_regclass(pTHX_
                  * of the lowest one is in the always-match list.  This test
                  * quickly excludes most of the false positives when there are
                  * /d UTF-8 depdendent matches.  These are like LATIN CAPITAL
-                 * LETTER A WITH GRAVE matching LATIN SMALL LETTER A WITH GRAVE
-                 * iff the target string is UTF-8.  (We don't have to worry
-                 * above about exceeding the array bounds of PL_fold_latin1[]
-                 * because any code point in 'upper_latin1_only_utf8_matches'
-                 * is below 256.)
+                 * LETTER A WITH GRAVE matching LATIN SMALL LETTER A WITH
+                 * GRAVE iff the target string is UTF-8.  (We don't have to
+                 * worry above about exceeding the array bounds of
+                 * PL_fold_latin1[] because any code point in
+                 * 'upper_latin1_only_utf8_matches' is below 256.)
                  *
                  * EXACTFAA would apply only to pairs (hence exactly 2 code
                  * points) in the ASCII range, so we can't use it here to
                  * artificially restrict the fold domain, so we check if the
                  * class does or does not match some EXACTFish node.  Further,
-                 * if we aren't under /i, and and the folded-to character is
-                 * part of a multi-character fold, we can't do this
-                 * optimization, as the sequence around it could be that
-                 * multi-character fold, and we don't here know the context, so
-                 * we have to assume it is that multi-char fold, to prevent
-                 * potential bugs.
+                 * if we aren't under /i, both:
+                 *  1) the folds of all characters in the class must be
+                 *     included in the class.  Since the class consists of
+                 *     single characters, that means the folds must all be
+                 *     single characters.  If A folds to B which folds to C,
+                 *     the Unicode database skips the intermediate B, and says
+                 *     that A folds to C.  That means the folds of all
+                 *     characters in the class must be the same.
+                 *  2) the fold-to character can't be part of a
+                 *     multi-character fold.  That is if A folds to Z, we
+                 *     can't have anywhere in Unicode another character B,
+                 *     such that B folds to any of
+                 *          C Z
+                 *          Z D
+                 *          C Z D
+                 *     The reason for this as the sequence around Z could be
+                 *     that multi-character fold, and we don't here know the
+                 *     context, so we'd have to assume it is that multi-char
+                 *     fold, to prevent potential bugs.
                  *
-                 * To do the general case, we first find the fold of the lowest
-                 * code point (which may be higher than that lowest unfolded
-                 * one), then find everything that folds to it.  (The data
-                 * structure we have only maps from the folded code points, so
-                 * we have to do the earlier step.) */
+                 * To do the general case, we first find the fold of the
+                 * lowest code point (which may be higher than that lowest
+                 * unfolded one), then find everything that folds to it.  (The
+                 * data structure we have only maps from the folded code
+                 * points, so we have to do the earlier step.) */
 
                 Size_t foldlen;
                 U8 foldbuf[UTF8_MAXBYTES_CASE];
-                UV folded = to_uni_fold_flags_(lowest_cp, foldbuf, &foldlen, 0);
-                U32 first_fold;
-                const U32 * remaining_folds;
-                Size_t folds_to_this_cp_count = inverse_folds_(
+                UV folded = to_uni_fold_flags_(lowest_cp, foldbuf, &foldlen,
+                                               FOLD_FLAGS_FULL);
+                /* Fold can't be multi-char */
+                if (foldlen == UNISKIP(folded)) {
+                    U32 first_fold;
+                    const U32 * remaining_folds;
+                    Size_t folds_to_this_cp_count = inverse_folds_(
                                                             folded,
                                                             &first_fold,
                                                             &remaining_folds);
-                Size_t folds_count = folds_to_this_cp_count + 1;
-                SV * fold_list = new_invlist_(folds_count);
-                unsigned int i;
+                    Size_t folds_count = folds_to_this_cp_count + 1;
+                    SV * fold_list = new_invlist_(folds_count);
+                    unsigned int i;
 
-                /* If there are UTF-8 dependent matches, create a temporary
-                 * list of what this node matches, including them. */
-                SV * all_cp_list = NULL;
-                SV ** use_this_list = &cp_list;
+                    /* If there are UTF-8 dependent matches, create a
+                     * temporary list of what this node matches, including
+                     * them. */
+                    SV * all_cp_list = NULL;
+                    SV ** use_this_list = &cp_list;
 
-                if (upper_latin1_only_utf8_matches) {
-                    all_cp_list = new_invlist_(0);
-                    use_this_list = &all_cp_list;
-                    invlist_union_(cp_list,
-                                   upper_latin1_only_utf8_matches,
-                                   use_this_list);
-                }
-
-                /* Having gotten everything that participates in the fold
-                 * containing the lowest code point, we turn that into an
-                 * inversion list, making sure everything is included. */
-                fold_list = add_cp_to_invlist(fold_list, lowest_cp);
-                fold_list = add_cp_to_invlist(fold_list, folded);
-                if (folds_to_this_cp_count > 0) {
-                    fold_list = add_cp_to_invlist(fold_list, first_fold);
-                    for (i = 0; i + 1 < folds_to_this_cp_count; i++) {
-                        fold_list = add_cp_to_invlist(fold_list,
-                                                    remaining_folds[i]);
+                    if (upper_latin1_only_utf8_matches) {
+                        all_cp_list = new_invlist_(0);
+                        use_this_list = &all_cp_list;
+                        invlist_union_(cp_list,
+                                       upper_latin1_only_utf8_matches,
+                                       use_this_list);
                     }
-                }
 
-                /* If the fold list is identical to what's in this ANYOF node,
-                 * the node can be represented by an EXACTFish one instead */
-                if (invlistEQ_(*use_this_list, fold_list,
-                               0 /* Don't complement */ )
-                ) {
+                    /* Having gotten everything that participates in the fold
+                     * containing the lowest code point, we turn that into an
+                     * inversion list, making sure everything is included. */
+                    fold_list = add_cp_to_invlist(fold_list, lowest_cp);
+                    fold_list = add_cp_to_invlist(fold_list, folded);
+                    if (folds_to_this_cp_count > 0) {
+                        fold_list = add_cp_to_invlist(fold_list, first_fold);
+                        for (i = 0; i + 1 < folds_to_this_cp_count; i++) {
+                            fold_list = add_cp_to_invlist(fold_list,
+                                                          remaining_folds[i]);
+                        }
+                    }
 
-                    /* But, we have to be careful, as mentioned above.  Just
-                     * the right sequence of characters could match this if it
-                     * is part of a multi-character fold.  That IS what we want
-                     * if we are under /i.  But it ISN'T what we want if not
-                     * under /i, as it could match when it shouldn't.  So, when
-                     * we aren't under /i and this character participates in a
-                     * multi-char fold, we don't optimize into an EXACTFish
-                     * node.  So, for each case below we have to check if we
-                     * are folding, and if not, if it is not part of a
-                     * multi-char fold.  */
-                    if (lowest_cp > 255) {    /* Highish code point */
-                        if (FOLD || ! invlist_contains_cp_(
-                                                   PL_InMultiCharFold, folded))
+                    /* If the fold list is identical to what's in this ANYOF
+                     * node, the node can be represented by an EXACTFish one
+                     * instead */
+                    if (invlistEQ_(*use_this_list, fold_list,
+                                   0 /* Don't complement */ )
+                    ) {
+
+                        /* But, we have to be careful, as mentioned above.
+                         * Just the right sequence of characters could match
+                         * this if it is part of a multi-character fold.  That
+                         * IS what we want if we are under /i.  But it ISN'T
+                         * what we want if not under /i, as it could match
+                         * when it shouldn't.  So, when we aren't under /i and
+                         * this character participates in a multi-char fold,
+                         * we don't optimize into an EXACTFish node.  So, for
+                         * each case below we have to check if we are folding,
+                         * and if not, if it is not part of a multi-char fold.
+                         * */
+                        if (lowest_cp > 255) {    /* Highish code point */
+                            if (FOLD || ! invlist_contains_cp_(
+                                                           PL_InMultiCharFold,
+                                                           folded))
+                            {
+                                op = (LOC)
+                                     ? EXACTFLU8
+                                     : (ASCII_FOLD_RESTRICTED)
+                                       ? EXACTFAA
+                                       : EXACTFU_REQ8;
+                                value = folded;
+                            }
+                        }   /* Below, the lowest code point < 256 */
+                        else if (    FOLD
+                                 &&  folded == 's'
+                                 &&  DEPENDS_SEMANTICS)
+                        {   /* An EXACTF node containing a single character
+                               's', can be an EXACTFU if it doesn't get joined
+                               with an adjacent 's' */
+                            op = EXACTFU_S_EDGE;
+                            value = folded;
+                        }
+                        else if (     FOLD
+                                 || ! HAS_NONLATIN1_FOLD_CLOSURE(lowest_cp))
                         {
-                            op = (LOC)
-                                 ? EXACTFLU8
-                                 : (ASCII_FOLD_RESTRICTED)
-                                   ? EXACTFAA
-                                   : EXACTFU_REQ8;
-                            value = folded;
-                        }
-                    }   /* Below, the lowest code point < 256 */
-                    else if (    FOLD
-                             &&  folded == 's'
-                             &&  DEPENDS_SEMANTICS)
-                    {   /* An EXACTF node containing a single character 's',
-                           can be an EXACTFU if it doesn't get joined with an
-                           adjacent 's' */
-                        op = EXACTFU_S_EDGE;
-                        value = folded;
-                    }
-                    else if (     FOLD
-                             || ! HAS_NONLATIN1_FOLD_CLOSURE(lowest_cp))
-                    {
-                        if (upper_latin1_only_utf8_matches) {
-                            op = EXACTF;
+                            if (upper_latin1_only_utf8_matches) {
+                                op = EXACTF;
 
-                            /* We can't use the fold, as that only matches
-                             * under UTF-8 */
-                            value = lowest_cp;
-                        }
-                        else if (     UNLIKELY(lowest_cp == MICRO_SIGN)
-                                 && ! UTF)
-                        {   /* EXACTFUP is a special node for this character */
-                            op = (ASCII_FOLD_RESTRICTED)
-                                 ? EXACTFAA
-                                 : EXACTFUP;
-                            value = MICRO_SIGN;
-                        }
-                        else if (     ASCII_FOLD_RESTRICTED
-                                 && ! isASCII(lowest_cp))
-                        {   /* For ASCII under /iaa, we can use EXACTFU below
-                             */
-                            op = EXACTFAA;
-                            value = folded;
-                        }
-                        else {
-                            op = EXACTFU;
-                            value = folded;
+                                /* We can't use the fold, as that only matches
+                                 * under UTF-8 */
+                                value = lowest_cp;
+                            }
+                            else if (     UNLIKELY(lowest_cp == MICRO_SIGN)
+                                     && ! UTF)
+                            {   /* EXACTFUP is a special node for this
+                                   character */
+                                op = (ASCII_FOLD_RESTRICTED)
+                                     ? EXACTFAA
+                                     : EXACTFUP;
+                                value = MICRO_SIGN;
+                            }
+                            else if (     ASCII_FOLD_RESTRICTED
+                                     && ! isASCII(lowest_cp))
+                            {   /* For ASCII under /iaa, we can use EXACTFU
+                                   below */
+                                op = EXACTFAA;
+                                value = folded;
+                            }
+                            else {
+                                op = EXACTFU;
+                                value = folded;
+                            }
                         }
                     }
+
+                    SvREFCNT_dec_NN(fold_list);
+                    SvREFCNT_dec(all_cp_list);
                 }
-
-                SvREFCNT_dec_NN(fold_list);
-                SvREFCNT_dec(all_cp_list);
             }
         }
 
@@ -12118,10 +12335,11 @@ S_optimize_regclass(pTHX_
 
                 /* This is a kludge to the special casing issues with this
                  * ligature under /aa.  FB05 should fold to FB06, but the call
-                 * above to to_uni_fold_flags_() didn't find this, as it didn't
-                 * use the /aa restriction in order to not miss other folds
-                 * that would be affected.  This is the only instance likely to
-                 * ever be a problem in all of Unicode.  So special case it. */
+                 * above to to_uni_fold_flags_() didn't find this, as it
+                 * didn't use the /aa restriction in order to not miss other
+                 * folds that would be affected.  This is the only instance
+                 * likely to ever be a problem in all of Unicode.  So special
+                 * case it. */
                 if (   value == LATIN_SMALL_LIGATURE_LONG_S_T
                     && ASCII_FOLD_RESTRICTED)
                 {
@@ -12147,137 +12365,22 @@ S_optimize_regclass(pTHX_
     }
 
     if (! has_runtime_dependency) {
-
-        /* See if this can be turned into an ANYOFM node.  Think about the bit
-         * patterns in two different bytes.  In some positions, the bits in
-         * each will be 1; and in other positions both will be 0; and in some
-         * positions the bit will be 1 in one byte, and 0 in the other.  Let
-         * 'n' be the number of positions where the bits differ.  We create a
-         * mask which has exactly 'n' 0 bits, each in a position where the two
-         * bytes differ.  Now take the set of all bytes that when ANDed with
-         * the mask yield the same result.  That set has 2**n elements, and is
-         * representable by just two 8 bit numbers: the result and the mask.
-         * Importantly, matching the set can be vectorized by creating a word
-         * full of the result bytes, and a word full of the mask bytes,
-         * yielding a significant speed up.  Here, see if this node matches
-         * such a set.  As a concrete example consider [01], and the byte
-         * representing '0' which is 0x30 on ASCII machines.  It has the bits
-         * 0011 0000.  Take the mask 1111 1110.  If we AND 0x31 and 0x30 with
-         * that mask we get 0x30.  Any other bytes ANDed yield something else.
-         * So [01], which is a common usage, is optimizable into ANYOFM, and
-         * can benefit from the speed up.  We can only do this on UTF-8
-         * invariant bytes, because they have the same bit patterns under UTF-8
-         * as not. */
-        PERL_UINT_FAST8_T inverted = 0;
-
-        /* Highest possible UTF-8 invariant is 7F on ASCII platforms; FF on
-         * EBCDIC */
-        const PERL_UINT_FAST8_T max_permissible
-                                    = nBIT_UMAX(7 + ONE_IF_EBCDIC_ZERO_IF_NOT);
-
-        /* If doesn't fit the criteria for ANYOFM, invert and try again.  If
-         * that works we will instead later generate an NANYOFM, and invert
-         * back when through */
-        if (highest_cp > max_permissible) {
-            invlist_invert_(cp_list);
-            inverted = 1;
-        }
-
-        if (invlist_highest(cp_list) <= max_permissible) {
-            UV this_start, this_end;
-            UV lowest_cp = UV_MAX;  /* init'ed to suppress compiler warn */
-            U8 bits_differing = 0;
-            Size_t full_cp_count = 0;
-            bool first_time = true;
-
-            /* Go through the bytes and find the bit positions that differ */
-            invlist_iterinit(cp_list);
-            while (invlist_iternext(cp_list, &this_start, &this_end)) {
-                unsigned int i = this_start;
-
-                if (first_time) {
-                    if (! UVCHR_IS_INVARIANT(i)) {
-                        goto done_anyofm;
-                    }
-
-                    first_time = false;
-                    lowest_cp = this_start;
-
-                    /* We have set up the code point to compare with.  Don't
-                     * compare it with itself */
-                    i++;
-                }
-
-                /* Find the bit positions that differ from the lowest code
-                 * point in the node.  Keep track of all such positions by
-                 * OR'ing */
-                for (; i <= this_end; i++) {
-                    if (! UVCHR_IS_INVARIANT(i)) {
-                        goto done_anyofm;
-                    }
-
-                    bits_differing  |= i ^ lowest_cp;
-                }
-
-                full_cp_count += this_end - this_start + 1;
-            }
-
-            /* At the end of the loop, we count how many bits differ from the
-             * bits in lowest code point, call the count 'd'.  If the set we
-             * found contains 2**d elements, it is the closure of all code
-             * points that differ only in those bit positions.  To convince
-             * yourself of that, first note that the number in the closure must
-             * be a power of 2, which we test for.  The only way we could have
-             * that count and it be some differing set, is if we got some code
-             * points that don't differ from the lowest code point in any
-             * position, but do differ from each other in some other position.
-             * That means one code point has a 1 in that position, and another
-             * has a 0.  But that would mean that one of them differs from the
-             * lowest code point in that position, which possibility we've
-             * already excluded.  */
-            if (  (inverted || full_cp_count > 1)
-                && full_cp_count == 1U << PL_bitcount[bits_differing])
-            {
-                U8 ANYOFM_mask;
-
-                if (inverted && full_cp_count == 1) {
-                    /* Single excluded invariant byte -> NEXACTb.
-                     * This is common enough (searching for the first byte
-                     * after a long repeating prefix, searching for
-                     * "not a closing delimiter" that it's worth
-                     * specializing for. */
-                    op = NEXACTb;
-                    *ret = reg1node(pRExC_state, op, lowest_cp);
-                } else {
-                    op = ANYOFM + inverted;
-
-                    /* We need to make the bits that differ be 0's */
-                    ANYOFM_mask = ~ bits_differing; /* This goes into FLAGS */
-
-                    /* The argument is the lowest code point */
-                    *ret = reg1node(pRExC_state, op, lowest_cp);
-                    ANYOFM_MASK_SET(REGNODE_p(*ret), ANYOFM_mask);
-                }
-            }
-
-          done_anyofm:
-            invlist_iterfinish(cp_list);
-        }
-
-        if (inverted) {
-            invlist_invert_(cp_list);
-        }
+        /* See if this can be turned into an ANYOFM node. */
+        struct regnode_1 node;
+        op = optimize_invariant_class(cp_list, (regnode *) &node);
 
         if (op != END) {
+            *ret = reg1node(pRExC_state, op, ARG1u(&node));
+            FLAGS(REGNODE_p(*ret)) = FLAGS(&node);
             return op;
         }
 
-        /* XXX We could create an ANYOFR_LOW node here if we saved above if all
-         * were invariants, it wasn't inverted, and there is a single range.
-         * This would be faster than some of the posix nodes we create below
-         * like /\d/a, but would be twice the size.  Without having actually
-         * measured the gain, khw doesn't think the tradeoff is really worth it
-         * */
+        /* XXX We could create an ANYOFR_LOW node here if we saved above if
+         * all were invariants, it wasn't inverted, and there is a single
+         * range.  This would be faster than some of the posix nodes we create
+         * below like /\d/a, but would be twice the size.  Without having
+         * actually measured the gain, khw doesn't think the tradeoff is
+         * really worth it */
     }
 
     if (! (*anyof_flags & ANYOF_LOCALE_FLAGS)) {
@@ -12285,10 +12388,10 @@ S_optimize_regclass(pTHX_
         SV * intersection = NULL;
         SV* d_invlist = NULL;
 
-        /* See if this matches any of the POSIX classes.  The POSIXA and POSIXD
-         * ones are about the same speed as ANYOF ops, but take less room; the
-         * ones that have above-Latin1 code point matches are somewhat faster
-         * than ANYOF. */
+        /* See if this matches any of the POSIX classes.  The POSIXA and
+         * POSIXD ones are about the same speed as ANYOF ops, but take less
+         * room; the ones that have above-Latin1 code point matches are
+         * somewhat faster than ANYOF. */
 
         for (type = POSIXA; type >= POSIXD; type--) {
             int posix_class;
@@ -12312,8 +12415,8 @@ S_optimize_regclass(pTHX_
                     official_code_points = &PL_XPosix_ptrs[posix_class];
                 }
 
-                /* Skip non-existent classes of this type.  e.g. \v only has an
-                 * entry in PL_XPosix_ptrs */
+                /* Skip non-existent classes of this type.  e.g. \v only has
+                 * an entry in PL_XPosix_ptrs */
                 if (! *official_code_points) {
                     continue;
                 }
@@ -12346,9 +12449,9 @@ S_optimize_regclass(pTHX_
                         d_invlist = invlist_clone(cp_list, NULL);
 
                         /* But under UTF-8 it turns into using /u rules.  Add
-                         * the things it matches under these conditions so that
-                         * we check below that these are identical to what the
-                         * tested class should match */
+                         * the things it matches under these conditions so
+                         * that we check below that these are identical to
+                         * what the tested class should match */
                         if (upper_latin1_only_utf8_matches) {
                             invlist_union_(
                                         d_invlist,
@@ -12382,16 +12485,17 @@ S_optimize_regclass(pTHX_
                          * type, possibly inverted.
                          *
                          * Some of these nodes match a single range of
-                         * characters (or [:alpha:] matches two parallel ranges
-                         * on ASCII platforms).  The array lookup at execution
-                         * time could be replaced by a range check for such
-                         * nodes.  But regnodes are a finite resource, and the
-                         * possible performance boost isn't large, so this
-                         * hasn't been done.  An attempt to use just one node
-                         * (and its inverse) to encompass all such cases was
-                         * made in d62feba66bf43f35d092bb026694f927e9f94d38.
-                         * But the shifting/masking it used ended up being
-                         * slower than the array look up, so it was reverted */
+                         * characters (or [:alpha:] matches two parallel
+                         * ranges on ASCII platforms).  The array lookup at
+                         * execution time could be replaced by a range check
+                         * for such nodes.  But regnodes are a finite
+                         * resource, and the possible performance boost isn't
+                         * large, so this hasn't been done.  An attempt to use
+                         * just one node (and its inverse) to encompass all
+                         * such cases was made in
+                         * d62feba66bf43f35d092bb026694f927e9f94d38.  But the
+                         * shifting/masking it used ended up being slower than
+                         * the array look up, so it was reverted */
                         op = (try_inverted)
                             ? type + NPOSIXA - POSIXA
                             : type;
@@ -12408,12 +12512,13 @@ S_optimize_regclass(pTHX_
         SvREFCNT_dec(intersection);
     }
 
-    /* If it is a single contiguous range, ANYOFR is an efficient regnode, both
-     * in size and speed.  Currently, a 20 bit range base (smallest code point
-     * in the range), and a 12 bit maximum delta are packed into a 32 bit word.
-     * This allows for using it on all of the Unicode code points except for
-     * the highest plane, which is only for private use code points.  khw
-     * doubts that a bigger delta is likely in real world applications */
+    /* If it is a single contiguous range, ANYOFR is an efficient regnode,
+     * both in size and speed.  Currently, a 20 bit range base (smallest code
+     * point in the range), and a 12 bit maximum delta are packed into a 32
+     * bit word.  This allows for using it on all of the Unicode code points
+     * except for the highest plane, which is only for private use code
+     * points.  khw doubts that a bigger delta is likely in real world
+     * applications */
     if (     single_range
         && ! has_runtime_dependency
         &&   *anyof_flags == 0
@@ -12430,16 +12535,16 @@ S_optimize_regclass(pTHX_
         *ret = reg1node(pRExC_state, op,
                         (start[0] | (end[0] - start[0]) << ANYOFR_BASE_BITS));
 
-        /* Place the lowest UTF-8 start byte in the flags field, so as to allow
-         * efficient ruling out at run time of many possible inputs.  */
+        /* Place the lowest UTF-8 start byte in the flags field, so as to
+         * allow efficient ruling out at run time of many possible inputs.  */
         (void) uv_to_utf8(low_utf8, start[0]);
         (void) uv_to_utf8(high_utf8, end[0]);
 
         /* If all code points share the same first byte, this can be an
          * ANYOFRb.  Otherwise store the lowest UTF-8 start byte which can
          * quickly rule out many inputs at run-time without having to compute
-         * the code point from UTF-8.  For EBCDIC, we use I8, as not doing that
-         * transformation would not rule out nearly so many things */
+         * the code point from UTF-8.  For EBCDIC, we use I8, as not doing
+         * that transformation would not rule out nearly so many things */
         if (low_utf8[0] == high_utf8[0]) {
             op = ANYOFRb;
             OP(REGNODE_p(*ret)) = op;
@@ -12464,17 +12569,17 @@ S_optimize_regclass(pTHX_
 
         /* Currently the maximum allowed code point by the system is IV_MAX.
          * Higher ones are reserved for future internal use.  This particular
-         * regnode can be used for higher ones, but we can't calculate the code
-         * point of those.  IV_MAX suffices though, as it will be a large first
-         * byte */
+         * regnode can be used for higher ones, but we can't calculate the
+         * code point of those.  IV_MAX suffices though, as it will be a large
+         * first byte */
         Size_t low_len = uv_to_utf8(low_utf8, MIN(lowest_cp, IV_MAX))
                        - low_utf8;
 
-        /* We store the lowest possible first byte of the UTF-8 representation,
-         * using the flags field.  This allows for quick ruling out of some
-         * inputs without having to convert from UTF-8 to code point.  For
-         * EBCDIC, we use I8, as not doing that transformation would not rule
-         * out nearly so many things */
+        /* We store the lowest possible first byte of the UTF-8
+         * representation, using the flags field.  This allows for quick
+         * ruling out of some inputs without having to convert from UTF-8 to
+         * code point.  For EBCDIC, we use I8, as not doing that
+         * transformation would not rule out nearly so many things */
         *anyof_flags = NATIVE_UTF8_TO_I8(low_utf8[0]);
 
         op = ANYOFH;
@@ -12487,8 +12592,9 @@ S_optimize_regclass(pTHX_
             Size_t high_len = uv_to_utf8(high_utf8, highest_cp) - high_utf8;
 
             /* If the lowest and highest are the same, we can get an exact
-             * first byte instead of just a minimum or even a sequence of exact
-             * leading bytes.  We signal these with different regnodes */
+             * first byte instead of just a minimum or even a sequence of
+             * exact leading bytes.  We signal these with different regnodes
+             * */
             if (low_utf8[0] == high_utf8[0]) {
                 Size_t len = find_first_differing_byte_pos(low_utf8,
                                                            high_utf8,
@@ -12511,9 +12617,11 @@ S_optimize_regclass(pTHX_
                          * non-UTF8 targets.  The internal bitmap would serve
                          * both cases; with some extra code in regexec.c) */
                         op = ANYOFHbbm;
-                        *ret = REGNODE_GUTS(pRExC_state, op, REGNODE_ARG_LEN(op));
+                        *ret = REGNODE_GUTS(pRExC_state, op,
+                                            REGNODE_ARG_LEN(op));
                         FILL_NODE(*ret, op);
-                        FIRST_BYTE((struct regnode_bbm *) REGNODE_p(*ret)) = low_utf8[0],
+                        FIRST_BYTE((struct regnode_bbm *) REGNODE_p(*ret)) =
+                                                                low_utf8[0],
 
                         /* The 64 bit (or 32 on EBCCDIC) map can be looked up
                          * directly based on the continuation byte, without
@@ -12523,7 +12631,7 @@ S_optimize_regclass(pTHX_
 
                             /* The base code point is from the start byte */
                             TWO_BYTE_UTF8_TO_NATIVE(low_utf8[0],
-                                                    UTF8_MIN_CONTINUATION_BYTE),
+                                                  UTF8_MIN_CONTINUATION_BYTE),
 
                             ((struct regnode_bbm *) REGNODE_p(*ret))->bitmap,
                             REGNODE_BBM_BITMAP_LEN);
@@ -12552,12 +12660,12 @@ S_optimize_regclass(pTHX_
             }
             else if (NATIVE_UTF8_TO_I8(high_utf8[0]) <= MAX_ANYOF_HRx_BYTE) {
 
-                /* Here, the high byte is not the same as the low, but is small
-                 * enough that its reasonable to have a loose upper bound,
-                 * which is packed in with the strict lower bound.  See
-                 * comments at the definition of MAX_ANYOF_HRx_BYTE.  On EBCDIC
-                 * platforms, I8 is used.  On ASCII platforms I8 is the same
-                 * thing as UTF-8 */
+                /* Here, the high byte is not the same as the low, but is
+                 * small enough that its reasonable to have a loose upper
+                 * bound, which is packed in with the strict lower bound.  See
+                 * comments at the definition of MAX_ANYOF_HRx_BYTE.  On
+                 * EBCDIC platforms, I8 is used.  On ASCII platforms I8 is the
+                 * same thing as UTF-8 */
 
                 U8 bits = 0;
                 U8 max_range_diff = MAX_ANYOF_HRx_BYTE - *anyof_flags;
@@ -14300,6 +14408,7 @@ Perl_regdupe_internal(pTHX_ REGEXP * const rx, CLONE_PARAMS *param)
 
 
     reti->name_list_idx = ri->name_list_idx;
+    reti->regstclass_len = ri->regstclass_len;
     reti->slc_whilem_seen = ri->slc_whilem_seen;
     reti->slc             = NULL; /* will be alloced if/when needed */
     reti->depth           = 0;

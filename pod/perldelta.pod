@@ -5,15 +5,15 @@
 [ this is a template for a new perldelta file. Any text flagged as XXX needs
 to be processed before release. ]
 
-perldelta - what is new for perl v5.45.5
+perldelta - what is new for perl v5.45.6
 
 =head1 DESCRIPTION
 
-This document describes differences between the 5.45.4 release and the 5.45.5
+This document describes differences between the 5.45.5 release and the 5.45.6
 release.
 
-If you are upgrading from an earlier release such as 5.45.3, first read
-L<perl5454delta>, which describes differences between 5.45.3 and 5.45.4.
+If you are upgrading from an earlier release such as 5.45.4, first read
+L<perl5455delta>, which describes differences between 5.45.4 and 5.45.5.
 
 =head1 Notice
 
@@ -89,40 +89,13 @@ There may well be none in a stable release.
 
 =item *
 
-Case-insensitive literal alternatives such as C<foo|bar|a_word|_qux> can
-compile into a single trie again.  Characters that do not participate in
-Unicode case folding can join neighboring folded literals after the
-optimizer records their fixed substrings.
-L<[GH #19953]|https://github.com/Perl/perl5/issues/19953>
+The I<class> feature's C<:reader> and C<:writer> accessors are now
+implemented in XS for better performance.
+[GH #24187]
 
 =item *
 
-Non-folded trie matching against native byte strings now consumes a
-character's encoded octets in one iteration. This reduces reader bookkeeping
-when the character requires two UTF-8 or UTF-EBCDIC octets.
-
-=item *
-
-The Aho-Corasick regex scanner uses Boyer-Moore-Horspool shift tables to skip
-positions where no literal alternative can start.  It can also skip repeated
-blocks of octets that cannot start an alternative.  These filters apply to
-eligible case-sensitive literals, with separate shift tables for Latin-1 and
-UTF-8 targets.
-
-Eligible case-insensitive literal alternatives use a start-octet map that
-includes their possible folds.  They do not use the shift tables, because
-folding can change encoded lengths.  Locale-dependent folding uses the
-existing scanner.
-
-The scanner also reduces the cost of tracking match positions, especially
-for case-sensitive matching against non-UTF-8 targets, and avoids repeated
-alignment checks while finding a rejected block of octets.
-
-=item *
-
-The C<isa> operator now does a cached lookup of the C<isa> method,
-improving performance when that isa() method happens to be
-C<UNIVERSAL::isa>. [GH #24997]
+XXX
 
 =back
 
@@ -161,6 +134,12 @@ XXX Remove this section if F<Porting/corelist-perldelta.pl> did not add any cont
 L<XXX> has been upgraded from version A.xx to B.yy.
 
 XXX If there was something important to note about this change, include that here.
+
+=item *
+
+L<Fcntl> has been upgraded from version 1.21 to 1.22.
+
+It now provides access to C<O_PATH> on Linux and FreeBSD.
 
 =back
 
@@ -287,26 +266,7 @@ L</Platform Support> section, instead.
 
 =item *
 
-Fix some build noise and technical undefined behaviour with
-C<-Duselongdouble> builds on ARM64:
-
-=over
-
-=item *
-
-C<Configure> would detect C<double> format strings rather than the
-correct C<long double> format string as the format string for NV when NV
-was C<long double>, resulting in C<-Wformat> warnings.
-
-=item *
-
-F<perl.h> would disable C<USE_LONG_DOUBLE> when C<double> and C<long
-double> were the same size leaving NV as C<long double>.  This would
-result in calls to a C library function that expected a C<double>
-pointer being supplied a <long double> pointer, resulting in type
-mismatch warnings.
-
-=back
+XXX
 
 =back
 
@@ -332,25 +292,6 @@ made:
 [ List each test improvement as an =item entry ]
 
 =over 4
-
-=item * t/TEST and t/harness now run generated tests
-
-F<t/TEST> and F<t/harness> are the programs which are the engines underneath
-C<make test> and C<make test_harness>.  Up till now the list of test files that
-they run was composed by examination of F<MANIFEST>.  However in 2020 the test
-files for the Devel-PPPort library (shipped with core in the
-F<dist/Devel-PPPort> directory) were overhauled such that they were composed
-during that library's own build process from data files found underneath that
-directory.  As such they were no longer listed as test files in F<MANIFEST> --
-but F<t/TEST> and F<t/harness> were not updated to account for the possibility
-of generated tests in addition to "MANIFEST-listed" tests.  This was not
-noticed until L<[GH #24855]|https://github.com/Perl/perl5/issues/24855>.
-
-This has been corrected.  Testers will now see F<dist/Devel-PPPort/t/*.t> test
-files being run as part of C<make test> and C<make test_harness>.  In
-addition, F<t/porting/test_testlist.t> now verifies that generated tests are
-being run and more thoroughly exercises the various ways in which running the
-test suite can be triggered.
 
 =item *
 
@@ -405,12 +346,6 @@ L</Modules and Pragmata> section.
 
 XXX
 
-=item macOS (Darwin)
-
-Given GCC 3.3 20030304 (Apple Computer, Inc. build 1435) from the June 2003 GCC
-update or newer, it should be possible to build current Perl on Mac OS X 10.2
-Jaguar (Darwin 6) once again.
-
 =back
 
 =head1 Internal Changes
@@ -423,9 +358,9 @@ well.
 
 =over 4
 
-=item * save_scalar_flags
+=item *
 
-Added a new function analogous to C<save_aelem_flags> and C<save_helem_flags>, to have more control over saving scalars.
+XXX
 
 =back
 
@@ -443,74 +378,13 @@ manager will later use a regex to expand these into links.
 
 =item *
 
-A case-insensitive regex trie no longer accepts a word ending partway through
-an input character's fold. For example, C</s|zoo/iu> no longer matches a
-sharp-s, whose full fold is C<ss>. Later alternatives are tried in order.
+Regex patterns could have been unnecessarily recompiled at runtime due to a
+mismatched comparison of old and new flags.
+[GH #25126]
 
 =item *
 
-A folded regex trie now updates its minimum and maximum lengths independently.
-An alternative which changes both bounds could previously cause a valid
-match to be missed or an assertion failure during Aho-Corasick scanning.
-
-=item *
-
-Case-insensitive trie prefix extraction no longer splits a multi-character
-fold between regex nodes. For example, a UTF-8 flagged C<ssx|sy> pattern
-under C</iu> now matches C<"\x{df}x">.
-
-=item *
-
-A case-insensitive regular expression with a folded literal start class
-could loop indefinitely when searching at the end of a UTF-8 string.
-This could occur on a subsequent C</g> match after a successful match.
-
-[GH #24934]
-
-=item *
-
-L<perlfunc/caller> is better able to identify the correct call site when
-multiple branches of an C<if>/C<elsif>/C<else> chain call the same function.
-
-=item *
-
-L<B::Xref> is able to use line numbers stored within nulled COPs. [GH #7947]
-
-=item *
-
-Perl 5.44.0 introduced some internal changes that broke uses of C<substr> when
-the string argument it is operating on was itself a special lvalue scalar
-created by another C<substr> call. This would cause debugging assertions or
-invalid C<free()> crashes from code that had a structure such as the following
-examples:
-
-    my $ref = \substr($str, $offset);
-    substr($$ref, 0, 1, "replacement");
-
-Z<>
-
-    substr(substr($str, $offset), 0, 1, "replacement");
-
-This bug has now been fixed. [GH #24933]
-
-=item * Properly initialize ${^UTF8CACHE} in new threads
-
-Previously the UTF-8 cache wasn't enabled in new threads, leading to performance issues.
-
-=item *
-
-The C<isa> operator now calls get magic on its left argument before
-checking if that value is a reference and what it is a reference to.
-[GH #24997]
-
-=item *
-
-No longer crashes when using multivariable C<foreach> loops with both
-refaliasing and the C<builtin::indexed> function. [GH #24999]
-
-    foreach my ( $idx, \@arr ) ( builtin::indexed @list_of_arefs ) {
-        say "Array number [$idx] contains <@arr>";
-    }
+XXX
 
 =back
 
@@ -550,7 +424,7 @@ died, add a short obituary here.
 
 XXX Generate this with:
 
-  perl Porting/acknowledgements.pl v5.45.4..HEAD
+  perl Porting/acknowledgements.pl v5.45.5..HEAD
 
 =head1 Reporting Bugs
 

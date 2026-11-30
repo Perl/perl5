@@ -1490,7 +1490,7 @@ code, as described for C<L</mess_sv>>.
 
 __PLAIN_vs_NOCONTEXT_wording__(mess)
 
-C<vmess> is the same as C<mess> except the arguments are a <va_list>.
+C<vmess> is the same as C<mess> except the arguments are a C<va_list>.
 It needs a thread context parameter only when called with the
 C<Perl_> prefix.
 
@@ -3714,70 +3714,6 @@ Perl_set_context(void *t)
 }
 
 #endif /* !PERL_GET_CONTEXT_DEFINED */
-
-/*
-=for apidoc get_op_names
-
-Return a pointer to the array of all the names of the various OPs
-Given an opcode from the enum in F<opcodes.h>, C<PL_op_name[opcode]> returns a
-pointer to a C language string giving its name.
-
-=cut
-
-Deprecated since 5.38
-*/
-
-char **
-Perl_get_op_names(pTHX)
-{
-    PERL_ARGS_ASSERT_GET_OP_NAMES;
-
-    return (char **)PL_op_name;
-}
-
-/*
-=for apidoc get_op_descs
-
-Return a pointer to the array of all the descriptions of the various OPs
-Given an opcode from the enum in F<opcodes.h>, C<PL_op_desc[opcode]> returns a
-pointer to a C language string giving its description.
-
-=cut
-
-Deprecated since 5.38
-*/
-
-char **
-Perl_get_op_descs(pTHX)
-{
-    PERL_ARGS_ASSERT_GET_OP_DESCS;
-
-    return (char **)PL_op_desc;
-}
-
-const char *
-Perl_get_no_modify(pTHX)
-{
-    PERL_ARGS_ASSERT_GET_NO_MODIFY; /* Deprecated since 5.38 */
-
-    return PL_no_modify;
-}
-
-U32 *
-Perl_get_opargs(pTHX)
-{
-    PERL_ARGS_ASSERT_GET_OPARGS;    /* Deprecated since 5.38 */
-
-    return (U32 *)PL_opargs;
-}
-
-PPADDR_t*
-Perl_get_ppaddr(pTHX)
-{
-    PERL_ARGS_ASSERT_GET_PPADDR;    /* Deprecated since 5.38 */
-
-    return (PPADDR_t*)PL_ppaddr;
-}
 
 #ifndef HAS_GETENV_LEN
 char *

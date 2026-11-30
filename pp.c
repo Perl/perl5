@@ -971,6 +971,7 @@ S_do_chomp(pTHX_ SV *retval, SV *sv, bool chomping)
         else if (s && len) {
             s += --len;
             sv_setpvn(retval, s, 1);
+            SvUTF8_off(retval);
             *s = '\0';
             SvCUR_set(sv, len);
             SvUTF8_off(sv);
@@ -8755,11 +8756,12 @@ PP(pp_paramtest)
 PP_wrapped(pp_paramstore, 1, 0)
 {
     dSP;
-    dTARGET;
     SV *value = POPs;
+    SV **padentry = &PAD_SVl(PL_op->op_targ);
 
-    SvPADSTALE_off(TARG);
-    SvSetMagicSV(TARG, value);
+    save_clearsv(padentry);
+    SvPADSTALE_off(*padentry);
+    SvSetMagicSV(*padentry, value);
 
     RETURN;
 }

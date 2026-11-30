@@ -4608,12 +4608,23 @@ where it has parity with the other two forms.
 #  define __has_builtin(x) 0 /* not a clang style compiler */
 #endif
 
+/*
+=for apidoc_section $io_formats
+=for apidoc AmnD||STACK_OFFdf
+
+This symbol defines the format string used for printing a stack offset
+as a signed decimal integer.
+
+=cut
+*/
 #ifdef PERL_STACK_OFFSET_SSIZET
   typedef SSize_t Stack_off_t;
 #  define Stack_off_t_MAX SSize_t_MAX
+#  define STACK_OFFdf "zd"
 #else
   typedef I32 Stack_off_t;
 #  define Stack_off_t_MAX I32_MAX
+#  define STACK_OFFdf I32df
 #endif
 #define PERL_STACK_OFFSET_DEFINED
 
@@ -4862,8 +4873,7 @@ struct Perl_OpDumpContext;
 #endif
 
 #include "sv.h"
-#include "regexp.h"
-#include "util.h"
+#include "perl_util.h"
 #include "form.h"
 #include "gv.h"
 #include "pad.h"
@@ -4872,6 +4882,7 @@ struct Perl_OpDumpContext;
 #include "op.h"
 #include "hv.h"
 #include "cop.h"
+#include "regexp.h"
 #include "av.h"
 #include "mg.h"
 #include "scope.h"

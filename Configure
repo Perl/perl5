@@ -6806,7 +6806,14 @@ set d_cplusplus
 eval $setvar
 
 : is a C symbol defined?
+# These probes use generic declarations to check whether symbols link.
+# Disable builtins to avoid warnings about mismatched function signatures.
 csym='tlook=$1;
+csymflags=;
+case "$gccversion" in
+"") ;;
+*) csymflags="-fno-builtin";;
+esac;
 case "$3" in
 -v) tf=libc.tmp; tdc="";;
 -a) tf=libc.tmp; tdc="[]";;
@@ -6829,13 +6836,13 @@ yes)
 			tval=true;
 		elif $test "$mistrustnm" = compile -o "$mistrustnm" = run; then
 			echo "$extern_C void *$1$tdc; void *(*(p()))$tdc { return &$1; } int main(int argc, char **argv) { if(p() && p() != (void *)argv[0]) return(0); else return(1); }"> try.c;
-			$cc -o try $optimize $ccflags $ldflags try.c >/dev/null 2>&1 $libs && tval=true;
+			$cc -o try $optimize $ccflags $csymflags $ldflags try.c >/dev/null 2>&1 $libs && tval=true;
 			$test "$mistrustnm" = run -a -x try && { $run ./try$_exe >/dev/null 2>&1 || tval=false; };
 			$rm_try;
 		fi;
 	else
 		echo "$extern_C void *$1$tdc; void *(*(p()))$tdc { return &$1; } int main(int argc, char **argv) { if(p() && p() != (void *)argv[0]) return(0); else return(1); }"> try.c;
-		$cc -o try $optimize $ccflags $ldflags try.c $libs >/dev/null 2>&1 && tval=true;
+		$cc -o try $optimize $ccflags $csymflags $ldflags try.c $libs >/dev/null 2>&1 && tval=true;
 		$rm_try;
 	fi;
 	;;
@@ -6937,7 +6944,7 @@ $define)
 #include <stdio.h>
 int main()
 {
-	printf("%d\n", sizeof(long double));
+	printf("%d\n", (int)sizeof(long double));
 }
 EOCP
 	set try
@@ -10862,13 +10869,11 @@ int main()
 #ifdef S_TIMEZONE
 	struct timezone tzp;
 #endif
-	if (foo.tm_sec == foo.tm_sec)
-		exit(0);
+	(void)sizeof(foo.tm_sec);
 #ifdef S_TIMEVAL
-	if (bar.tv_sec == bar.tv_sec)
-		exit(0);
+	(void)sizeof(bar.tv_sec);
 #endif
-	exit(1);
+	exit(0);
 }
 EOCP
 	flags=''
@@ -13370,7 +13375,7 @@ $cat >try.c <<EOCP
 #include <stdlib.h>
 #endif
 int main() {
-	if(O_RDONLY);
+	(void)O_RDONLY;
 #ifdef O_TRUNC
 	exit(0);
 #else
@@ -16648,7 +16653,15 @@ case "$i_sysmman$d_mmap" in
 #include <sys/mman.h>
 void *mmap();
 END
-	if $cc $ccflags -c mmap.c >/dev/null 2>&1; then
+	# Filter out -Werror so deprecation warnings do not break this probe.
+	probe_ccflags=''
+	for flag in $ccflags; do
+		case "$flag" in
+		-Werror|-Werror=*) ;;
+		*) probe_ccflags="$probe_ccflags $flag" ;;
+		esac
+	done
+	if $cc $probe_ccflags -c mmap.c >/dev/null 2>&1; then
 		mmaptype='void *'
 	else
 		mmaptype='caddr_t'
@@ -17299,7 +17312,7 @@ int main(int argc, char **argv) {
 
     fail += checkit(d, "ternary");
 
-    memset(&d, sizeof(d), argv[argc] ? 1 : 0);
+    memset(&d, argv[argc] ? 1 : 0, sizeof(d));
 
     if (d != 0.0) {
 	printf("No - memset doesn't give 0.0\n");
@@ -19123,7 +19136,15 @@ case "$d_shmat" in
 #include <sys/shm.h>
 void *shmat();
 END
-	if $cc $ccflags -c shmat.c >/dev/null 2>&1; then
+	# Filter out -Werror so deprecation warnings do not break this probe.
+	probe_ccflags=''
+	for flag in $ccflags; do
+		case "$flag" in
+		-Werror|-Werror=*) ;;
+		*) probe_ccflags="$probe_ccflags $flag" ;;
+		esac
+	done
+	if $cc $probe_ccflags -c shmat.c >/dev/null 2>&1; then
 		shmattype='void *'
 	else
 		shmattype='char *'
@@ -19932,12 +19953,12 @@ int main() {
 	check(" 1",                                      1LL, 0);
 	check(" 0",                                      0LL, 0);
 	check("-1",                                     -1LL, 0);
-	check("-9223372036854775808", -9223372036854775808LL, 0);
-	check("-9223372036854775808", -9223372036854775808LL, 0);
+	check("-9223372036854775808", (-9223372036854775807LL - 1), 0);
+	check("-9223372036854775808", (-9223372036854775807LL - 1), 0);
 	check(" 9223372036854775807",  9223372036854775807LL, 0);
-	check("-9223372036854775808", -9223372036854775808LL, 0);
+	check("-9223372036854775808", (-9223372036854775807LL - 1), 0);
 	check(" 9223372036854775808",  9223372036854775807LL, ERANGE);
-	check("-9223372036854775809", -9223372036854775808LL, ERANGE);
+	check("-9223372036854775809", (-9223372036854775807LL - 1), ERANGE);
 	if (!bad)
 		printf("ok\n");
 }
@@ -21526,18 +21547,20 @@ $define)
         dtraceobject=$define
         ;;
     ' '|'')
-        $cat >try.c <<EOM
+        dtraceobject=$undef
+        if test "X$bin_ELF" = "X$define"; then
+            $cat >try.c <<EOM
 #include "perldtrace.h"
 int main(void) {
     PERL_LOADED_FILE("dummy");
     return 0;
 }
 EOM
-        dtraceobject=$undef
-        if $cc -c -o try.o $optimize $ccflags try.c \
-                    && $dtrace -G $xnolibs -s ../perldtrace.d try.o >/dev/null 2>&1; then
+            if $cc -c -o try.o $optimize $ccflags try.c \
+                    && $dtrace -G $xnolibs -s ../perldtrace.d try.o; then
                 dtraceobject=$define
-            echo "Your dtrace builds an object file"
+                echo "Your dtrace builds an object file"
+            fi
         fi
         ;;
     *) dtraceobject=$undef ;;

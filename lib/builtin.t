@@ -412,6 +412,23 @@ package FetchStoreCounter {
 
     ok(eq_array(\@output, [qw( [0]=six [1]=seven [2]=eight [3]=nine )] ),
         'foreach + builtin::indexed LIST' );
+
+    undef @output;
+
+    foreach my ( $idx, $val ) ( builtin::indexed reverse qw( zero one two ) ) {
+        push @output, "[$idx]=$val";
+    }
+
+    ok(eq_array(\@output, [qw( [0]=two [1]=one [2]=zero )]),
+        'foreach + builtin::indexed reverse LIST' );
+
+    my $ten = 10;
+    foreach my ( $idx, $val ) ( builtin::indexed $ten ) {
+        $val++;
+    }
+
+    is($ten, 10,
+        'foreach + builtin::indexed creates copies, not aliases' );
 }
 
 # indexed + foreach + refalias (GH#24999)
@@ -425,7 +442,16 @@ package FetchStoreCounter {
     }
 
     ok(eq_array(\@output, ['[0]=<a b c>', '[1]=<d e f>']),
-        'foreach + builtin::indexed + refalias');
+        'foreach + builtin::indexed LIST + refalias');
+
+    my @input = ( [qw( g h i )], [qw( j k l )] );
+    undef @output;
+    foreach my ( $idx, \@arr ) ( builtin::indexed( @input ) ) {
+        push @output, "[$idx]=<@arr>";
+    }
+
+    ok(eq_array(\@output, ['[0]=<g h i>', '[1]=<j k l>']),
+        'foreach + builtin::indexed ARRAY + refalias');
 }
 
 # Vanilla trim tests
@@ -750,6 +776,17 @@ EOS
     tie my %h, 'HekifiedConstantKeys';
     %h = (123 => 456);
     is($h{123}, 456, "Numerical OP_CONST SVs in hash init are created_as_number() when hekified");
+}
+
+# array element counts are numbers, even if that number is zero
+{
+    use builtin qw( created_as_number created_as_string);
+    my @arr;
+    ok(created_as_number(scalar @arr), 'scalar @arr on empty array created_as_number');
+    ok(!created_as_string(scalar @arr), 'scalar @arr on empty array not created_as_string');
+    push @arr, "abcde";
+    ok(created_as_number(scalar @arr), 'scalar @arr on single element array created_as_number');
+    ok(!created_as_string(scalar @arr), 'scalar @arr on single element array not created_as_string');
 }
 
 # vim: tabstop=4 shiftwidth=4 expandtab autoindent softtabstop=4
