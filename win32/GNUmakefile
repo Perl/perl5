@@ -208,8 +208,7 @@ DEFAULT_INC_EXCLUDES_DOT := define
 # set this if you wish to use perl's malloc
 # WARNING: Turning this on/off WILL break binary compatibility with extensions
 # you may have compiled with/without it.  Be prepared to recompile all
-# extensions if you change the default.  Currently, this cannot be enabled
-# if you ask for USE_IMP_SYS above.
+# extensions if you change the default.
 #
 #PERL_MALLOC	:= define
 
@@ -304,10 +303,6 @@ USE_QUADMATH	?= undef
 I_QUADMATH	?= undef
 DEFAULT_INC_EXCLUDES_DOT ?= undef
 USE_NO_REGISTRY	?= undef
-
-ifeq ($(USE_IMP_SYS),define)
-PERL_MALLOC	= undef
-endif
 
 ifeq ($(PERL_MALLOC),undef)
 DEBUG_MSTATS	= undef
