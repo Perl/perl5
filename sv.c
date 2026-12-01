@@ -7062,7 +7062,7 @@ Perl_sv_magicv2_remove_by_funcs(pTHX_ SV *sv, const struct MagicFunctions *funcs
 static bool
 S_filter_mgv2_by_shape(pTHX_ MAGIC *mg, const void *key)
 { 
-    return MgFUNCS(mg)->shape == PTR2IV(key);
+    return MgFUNCS(mg)->shape == (enum MagicShape)PTR2IV(key);
 }
 
 /*
