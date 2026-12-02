@@ -6705,6 +6705,7 @@ t/porting/podcheck.t			Test the POD of shipped modules is well formed
 t/porting/re_context.t			Check assumptions made by save_re_context()
 t/porting/readme.t			Check that all files in Porting/ are mentioned in Porting/README.pod
 t/porting/regen.t			Check that regen.pl doesn't need running
+t/porting/regnode_accessors.t		Check semantic regex node accessor use
 t/porting/ss_dup.t			Check that sv.c:ss_dup handles everything
 t/porting/symbol_visibility.dat		Data file for symbol_visibility.t
 t/porting/symbol_visibility.t		Check that symbols' visibility is correct
