@@ -3205,7 +3205,7 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
                 });
                 /* Point the final regnode within the inner BRANCH to the
                  * common outer TAIL regnode. */
-                NEXT_OFF_set(content_tail, ender - content_tail);
+                REGNODE_NEXT_OFFSET_SET(content_tail, ender - content_tail);
             }
         }
 
@@ -3225,13 +3225,13 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
 
         /* Fix up the relevant outer BRANCH regnode */
         if (prev_outer_br) {
-            NEXT_OFF_set(prev_outer_br, first_inner_br - prev_outer_br);
+            REGNODE_NEXT_OFFSET_SET(prev_outer_br, first_inner_br - prev_outer_br);
             OP(outer_br) = OPTIMIZED;
-            NEXT_OFF_set(outer_br, 0);
+            REGNODE_NEXT_OFFSET_SET(outer_br, 0);
 
             regnode *detritus = outer_br + NODE_STEP_REGNODE;
             OP(detritus) = OPTIMIZED;
-            NEXT_OFF_set(detritus, 0);
+            REGNODE_NEXT_OFFSET_SET(detritus, 0);
         } else {
              /* Note: the following code depends upon there being no
               * capture groups in the outer branch. If this function is
@@ -3263,8 +3263,8 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
             /* Update inner branch regnode offsets so they can be moved */
             assert(src == first_inner_br + 2);
             for (regnode *n = src; n < src_end; n = REGNODE_AFTER(n)) {
-                if (NEXT_OFF(n) && n + NEXT_OFF(n) >= src_end) {
-                    NEXT_OFF_set(n, NEXT_OFF(n) + 2);
+                if (REGNODE_NEXT_OFFSET(n) && n + REGNODE_NEXT_OFFSET(n) >= src_end) {
+                    REGNODE_NEXT_OFFSET_SET(n, REGNODE_NEXT_OFFSET(n) + 2);
                 }
             }
 
@@ -3273,25 +3273,25 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
 
             /* Deal with the now-trailing slack */
             OP(unused) = OPTIMIZED;
-            NEXT_OFF_set(unused, 0);
+            REGNODE_NEXT_OFFSET_SET(unused, 0);
             OP(unused + 1) = OPTIMIZED;
-            NEXT_OFF_set(unused + 1, 0);
+            REGNODE_NEXT_OFFSET_SET(unused + 1, 0);
 
             /* Fixup the remaining offsets */
             if (first_inner_br == last_inner_br) {
                 last_inner_br = outer_br;
             } else {
-                NEXT_OFF_set(outer_br, src_end - outer_br);
+                REGNODE_NEXT_OFFSET_SET(outer_br, src_end - outer_br);
             }
             first_inner_br = outer_br;
         }
 
         /* Fix up the inner branch. */
-        NEXT_OFF_set(last_inner_br, outer_successor - last_inner_br);
+        REGNODE_NEXT_OFFSET_SET(last_inner_br, outer_successor - last_inner_br);
 
         /* .. and the inner content tail. */
         OP(inner_ender) = OPTIMIZED; /* inner_ender was likely a TAIL node */
-        NEXT_OFF_set(inner_ender, 0);
+        REGNODE_NEXT_OFFSET_SET(inner_ender, 0);
 
         /* Ready to go round again. */
         outer_br = first_inner_br;
@@ -4738,13 +4738,13 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                 });
                 OP(br)= NOTHING;
                 if (OP(REGNODE_p(ender)) == TAIL) {
-                    NEXT_OFF_set(br, 0);
+                    REGNODE_NEXT_OFFSET_SET(br, 0);
                     RExC_emit = REGNODE_OFFSET(br) + NODE_STEP_REGNODE;
                 } else {
                     regnode *opt;
                     for ( opt = br + 1; opt < REGNODE_p(ender) ; opt++ )
                         OP(opt)= OPTIMIZED;
-                    NEXT_OFF_set(br, REGNODE_p(ender) - br);
+                    REGNODE_NEXT_OFFSET_SET(br, REGNODE_p(ender) - br);
                 }
             }
         }
@@ -5158,7 +5158,7 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
                                    unconditionally */
                 reginsert(pRExC_state, OPFAIL, orig_emit, depth+1);
                 ckWARNreg(RExC_parse, "Quantifier {n,m} with n > m can't match");
-                NEXT_OFF_set(REGNODE_p(orig_emit),
+                REGNODE_NEXT_OFFSET_SET(REGNODE_p(orig_emit),
                              REGNODE_ARG_LEN(OPFAIL) + NODE_STEP_REGNODE);
                 return ret;
             }
@@ -13473,11 +13473,10 @@ S_reg2node(pTHX_ RExC_state_t *pRExC_state, const U8 op, const U32 arg1, const I
 * That means that on exit 'operand' is the offset of the newly inserted
 * operator, and the original operand has been relocated.
 *
-* IMPORTANT NOTE - it is the *callers* responsibility to correctly
-* set up NEXT_OFF() of the inserted node if needed. Something like this:
+* The caller must set the new node's next link if needed. For example:
 *
 *   reginsert(pRExC, OPFAIL, orig_emit, depth+1);
-*   NEXT_OFF_set(REGNODE_p(orig_emit),
+*   REGNODE_NEXT_OFFSET_SET(REGNODE_p(orig_emit),
 *                REGNODE_ARG_LEN(OPFAIL) + NODE_STEP_REGNODE);
 *
 * ALSO NOTE - FLAGS(newly-inserted-operator) will be set to 0 as well.
@@ -13599,10 +13598,10 @@ S_regtail(pTHX_ RExC_state_t * pRExC_state,
             /* Populate this with something that won't loop and will likely
              * lead to a crash if the caller ignores the failure return, and
              * execution continues */
-            NEXT_OFF_set(REGNODE_p(scan), U16_MAX);
+            REGNODE_NEXT_OFFSET_SET(REGNODE_p(scan), U16_MAX);
             return false;
         }
-        NEXT_OFF_set(REGNODE_p(scan), val - scan);
+        REGNODE_NEXT_OFFSET_SET(REGNODE_p(scan), val - scan);
     }
 
     return true;
@@ -13699,10 +13698,10 @@ S_regtail_study(pTHX_ RExC_state_t *pRExC_state, regnode_offset p,
             /* Populate this with something that won't loop and will likely
              * lead to a crash if the caller ignores the failure return, and
              * execution continues */
-            NEXT_OFF_set(REGNODE_p(scan), U16_MAX);
+            REGNODE_NEXT_OFFSET_SET(REGNODE_p(scan), U16_MAX);
             return false;
         }
-        NEXT_OFF_set(REGNODE_p(scan), val - scan);
+        REGNODE_NEXT_OFFSET_SET(REGNODE_p(scan), val - scan);
     }
 
     return true; /* Was 'return exact' */

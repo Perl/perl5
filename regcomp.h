@@ -1738,12 +1738,9 @@ typedef struct reg_ac_data_ reg_ac_data;
     else                                                                   \
         SHORT_TRIE_DATA_SLOT_set((p), (val));                              \
 } STMT_END
-#define TRIE_NEXT(p) (REGNODE_OFF_BY_ARG(OP(p)) ? ARG1u(p) : NEXT_OFF(p))
+#define TRIE_NEXT(p) REGNODE_NEXT_OFFSET(p)
 #define TRIE_NEXT_set(p, val) STMT_START {                                 \
-    if (REGNODE_OFF_BY_ARG(OP(p)))                                         \
-        ARG1u_SET((p), (val));                                             \
-    else                                                                   \
-        NEXT_OFF_set((p), (val));                                          \
+    REGNODE_NEXT_OFFSET_SET((p), (val));                                   \
 } STMT_END
 
 #define TRIE_ALPHABET_SIZE 256
