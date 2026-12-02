@@ -1958,7 +1958,7 @@ S_one_octet_trie_stclass(pTHX_ RExC_state_t *pRExC_state, const regnode *source)
 #else
         /* Alternative code in case ANYOF turns out to be desirable */
         OP(stclass) = ANYOF;
-        ARG1u_SET(stclass, ANYOF_MATCHES_NONE_OUTSIDE_BITMAP_VALUE);
+        ANYOF_MATCHES_NONE_OUTSIDE_BITMAP_SET(stclass);
 
         populate_anyof_bitmap_from_invlist(stclass, &cp_list);
         assert(! cp_list);
