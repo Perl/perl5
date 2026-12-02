@@ -5290,6 +5290,7 @@ ext/XS-APItest/t/ptr_table.t			Test ptr_table_* APIs
 ext/XS-APItest/t/push.t				XS::APItest extension
 ext/XS-APItest/t/refs.t				Test typemap ref handling
 ext/XS-APItest/t/regex_global_pos.t		Test regex_global_pos functions
+ext/XS-APItest/t/regnode_ltrie.t		Test long trie offset and data accessors
 ext/XS-APItest/t/rmagical.t			XS::APItest extension
 ext/XS-APItest/t/rpp.t				Test rpp_foo() API
 ext/XS-APItest/t/rpp_invoke_xs.t		XS::APItest: test rpp_invoke_xs()
