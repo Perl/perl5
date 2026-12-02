@@ -2964,12 +2964,17 @@ PP(pp_leaveloop)
                 : oldsp;
     gimme = cx->blk_gimme;
 
+    /* Once the list items are removed, the loop's saved stack boundary
+     * must not remain above the value stack used by deferred cleanup.
+     */
+    cx->blk_oldsp = base - PL_stack_base;
     if (gimme == G_VOID)
         rpp_popfree_to_NN(base);
     else
         leave_adjust_stacks(oldsp, base, gimme,
                                 PL_op->op_private & OPpLVALUE ? 3 : 1);
 
+    cx = CX_CUR();
     CX_LEAVE_SCOPE(cx);
     cx_poploop(cx);	/* Stack values are safe: release loop vars ... */
     cx_popblock(cx);
@@ -3296,11 +3301,10 @@ PP(pp_last)
     cx = S_unwind_loop(aTHX);
 
     assert(CxTYPE_is_LOOP(cx));
-    rpp_popfree_to_NN(PL_stack_base
-                + (CxTYPE(cx) == CXt_LOOP_LIST
-                    ?  cx->blk_loop.state_u.stack.basesp
-                    : cx->blk_oldsp
-                ));
+    if (CxTYPE(cx) == CXt_LOOP_LIST)
+        cx->blk_oldsp = cx->blk_loop.state_u.stack.basesp;
+    rpp_popfree_to_NN(PL_stack_base + cx->blk_oldsp);
+    cx = CX_CUR();
 
     TAINT_NOT;
 

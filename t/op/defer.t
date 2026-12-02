@@ -6,10 +6,22 @@ BEGIN {
     set_up_inc('../lib');
 }
 
-plan 36;
+plan 37;
 
 use feature 'defer';
 no warnings 'experimental::defer';
+
+fresh_perl_is(<<'PERL', '1:outer', {}, 'last preserves the loop variable during deferred cleanup');
+use feature 'defer';
+no warnings 'experimental::defer';
+local $_ = 'outer';
+for (1) {
+    defer { print $_ }
+    last;
+}
+print ":$_";
+PERL
+
 
 {
     my $x = "";
