@@ -2052,7 +2052,7 @@ Perl_construct_ahocorasick_from_trie(pTHX_ RExC_state_t *pRExC_state, regnode *s
      * start class.  The constructor runs after prefix extraction.  An
      * accepting root represents an empty alternative, which must be checked
      * at the current position before any prefilter can skip ahead. */
-    if (FLAGS(source) == EXACT && trie->startstate == 1
+    if (TRIE_LITERAL_TYPE(source) == EXACT && trie->startstate == 1
         && !trie->states[1].wordnum
         && !trie->prefixlen_octets && !trie->prefixlen_chars
         && !(trie->prop_flags & TRIE_FOLD_MASK)
@@ -2207,7 +2207,7 @@ Perl_construct_ahocorasick_from_trie(pTHX_ RExC_state_t *pRExC_state, regnode *s
         Safefree(parents);
     }
     else if (TRIE_IS_FOLDED(trie)
-             && FLAGS(source) != EXACTFLU8
+             && TRIE_LITERAL_TYPE(source) != EXACTFLU8
              && trie->startstate == 1 && !trie->states[1].wordnum
              && !trie->prefixlen_octets && !trie->prefixlen_chars)
     {
