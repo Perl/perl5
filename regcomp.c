@@ -11820,7 +11820,7 @@ Perl_optimize_invariant_class(pTHX_ SV *cp_list, regnode *node)
                 ANYOFM_MASK_SET(node, ANYOFM_mask);
 
                 /* The argument is the lowest code point */
-                ARG1u_SET(node, lowest_cp);
+                ANYOFM_MATCH_VALUE_SET(node, lowest_cp);
             }
         }
 
@@ -12374,8 +12374,8 @@ S_optimize_regclass(pTHX_
                 *ret = reg1node(pRExC_state, op, NEXACTb_BYTE(&node));
                 NODE_ALIGN_FILL(REGNODE_p(*ret));
             } else {
-                *ret = reg1node(pRExC_state, op, ARG1u(&node));
-                FLAGS(REGNODE_p(*ret)) = FLAGS(&node);
+                *ret = reg1node(pRExC_state, op, ANYOFM_MATCH_VALUE(&node));
+                ANYOFM_MASK_SET(REGNODE_p(*ret), ANYOFM_MASK(&node));
             }
             return op;
         }
