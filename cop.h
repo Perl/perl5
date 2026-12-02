@@ -897,6 +897,14 @@ struct block_format {
 
 #define CX_LEAVE_SCOPE(cx) LEAVE_SCOPE(cx->blk_oldsaveix)
 
+/* Cleanup can relocate the context stack. Reacquire the current frame in
+ * the caller's writable pointer variable before it is used again.
+ */
+#define CX_LEAVE_SCOPE_AND_REFRESH(cx) STMT_START {                     \
+        CX_LEAVE_SCOPE((cx));                                         \
+        (cx) = CX_CUR();                                              \
+    } STMT_END
+
 #ifdef DEBUGGING
 /* on debugging builds, poison cx afterwards so we know no code
  * uses it - because after doing cxstack_ix--, any ties, exceptions etc
@@ -1487,7 +1495,7 @@ See L<perlcall/LIGHTWEIGHT CALLBACKS>.
     STMT_START {							\
         PERL_CONTEXT *cx;						\
         cx = CX_CUR();					                \
-        CX_LEAVE_SCOPE(cx);                                             \
+        CX_LEAVE_SCOPE_AND_REFRESH(cx);                                 \
         cx_popsub_common(cx);                                           \
         gimme = cx->blk_gimme;                                          \
         PERL_UNUSED_VAR(gimme); /* for API */                           \

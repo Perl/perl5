@@ -4831,7 +4831,7 @@ Here is a typical example of context popping, as found in C<pp_leavesub>
  else
      leave_adjust_stacks(oldsp, oldsp, gimme, 0);
 
- CX_LEAVE_SCOPE(cx);
+ CX_LEAVE_SCOPE_AND_REFRESH(cx);
  cx_popsub(cx);
  cx_popblock(cx);
  retop = cx->blk_sub.retop;
@@ -4883,6 +4883,18 @@ C<CX_LEAVE_SCOPE> itself is safely re-entrant: if only half the savestack
 items have been popped before dying and getting trapped by eval, then the
 C<CX_LEAVE_SCOPE>s in C<dounwind> or C<pp_leaveeval> will continue where
 the first one left off.
+
+Cleanup can run a deferred block or another Perl callback that grows and
+relocates the context stack. A pointer into the old storage must be
+refreshed before it is used again.
+
+=for apidoc Cmh|void|CX_LEAVE_SCOPE_AND_REFRESH|PERL_CONTEXT* cx
+
+C<CX_LEAVE_SCOPE_AND_REFRESH(cx)> performs C<CX_LEAVE_SCOPE(cx)> and then
+assigns C<CX_CUR()> to C<cx>. Use this internal macro when cleaning up the
+current frame. Its argument must be a writable local pointer variable
+holding C<CX_CUR()>. The existing C<CX_LEAVE_SCOPE> macro does not update
+its argument.
 
 The next step is the type-specific context processing; in this case
 C<cx_popsub>. In part, this looks like:

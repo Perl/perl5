@@ -481,6 +481,12 @@ stack boundary is now adjusted before cleanup.
 
 =item *
 
+Recursive calls from C<defer> or C<finally> blocks could relocate the context
+stack during scope cleanup, leaving scope-exit code with a stale pointer.
+Core callers now refresh their context pointers after cleanup.
+
+=item *
+
 XXX
 
 =item *
