@@ -178,6 +178,15 @@ section.
 
 Additionally, the following selected changes have been made:
 
+=head3 L<perlreguts>
+
+The documentation of the core regex engine's internals is now up to date
+and should be complete. Some sections have been rewritten, with diagrams
+and more detailed explanations, especially of the rules for moving from
+one regnode to another. The documentation in F<regcomp.sym> now focuses
+on how to configure regex opcodes and refers readers to L<perlreguts> for
+the finer details.
+
 =head3 L<XXX>
 
 =over 4
@@ -357,6 +366,13 @@ well.
 [ List each change as an =item entry ]
 
 =over 4
+
+=item *
+
+C code in the core regex engine should use semantic wrappers for regnode
+fields, so that regnode layouts can change without changes to their callers.
+A porting test checks this rule. This does not change Perl-level regex
+syntax or matching behavior.
 
 =item *
 
