@@ -866,55 +866,16 @@ require POSIX; POSIX->import(':locale_h');
 
 debug "Scanning for just perl-compatible locales";
 my $category = 'LC_CTYPE';
-my @Locale = find_locales($category);
+my %incompatible_locales;
+my @Locale = find_locales($category, \%incompatible_locales);
 if (! @Locale) {
     $category = 'LC_ALL';
-    @Locale = find_locales($category);
+    @Locale = find_locales($category, \%incompatible_locales);
 }
-debug "Scanning for even incompatible locales";
-my @include_incompatible_locales = find_locales($category,
-                                                'even incompatible locales');
 
-# The locales included in the incompatible list that aren't in the compatible
-# one.
-my @incompatible_locales;
-
-if (@Locale < @include_incompatible_locales) {
-    my %seen;
-    @seen{@Locale} = ();
-
-    foreach my $item (@include_incompatible_locales) {
-        push @incompatible_locales, $item unless exists $seen{$item};
-    }
-
-    # For each bad locale, switch into it to find out why it's incompatible
-    for my $bad_locale (@incompatible_locales) {
-        my @warnings;
-
-        use warnings 'locale';
-
-        local $SIG{__WARN__} = sub {
-            my $warning = $_[0];
-            chomp $warning;
-            push @warnings, ($warning =~ s/\n/\n# /sgr);
-        };
-
-        debug "Trying incompatible $bad_locale";
-        my $ret = setlocale(&POSIX::LC_CTYPE, $bad_locale);
-
-        my $message = "testing of locale '$bad_locale' is skipped";
-        if (@warnings) {
-            skip $message . ":\n# " . join "\n# ", @warnings;
-        }
-        elsif (! $ret) {
-            skip("$message:\n#"
-               . " setlocale(&POSIX::LC_CTYPE, '$bad_locale') failed");
-        }
-        else {
-            fail $message . ", because it is was found to be incompatible with"
-                          . " Perl, but could not discern reason";
-        }
-    }
+foreach my $bad_locale (sort keys %incompatible_locales) {
+    skip join "\n# ", "testing of locale '$bad_locale' is skipped",
+                      $incompatible_locales{$bad_locale};
 }
 
 debug "Locales =\n";
@@ -1106,7 +1067,7 @@ sub report_multi_result {
 }
 
 my $first_locales_test_number = $final_without_setlocale
-                              + 1 + @incompatible_locales;
+                              + 1 + keys %incompatible_locales;
 my $locales_test_number;
 my $not_necessarily_a_problem_test_number;
 my $first_casing_test_number;
