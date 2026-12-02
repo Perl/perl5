@@ -2713,7 +2713,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
       case ANYOFHb_t8_p8:
         {
             /* We know what the first byte of any matched string should be. */
-            U8 first_byte = FIRST_BYTE(c);
+            U8 first_byte = ANYOF_UTF8_FIRST_BYTE(c);
 
             anyofh_list = GET_ANYOFH_INVLIST(prog, c);
             REXEC_FBC_FIND_NEXT_UTF8_BYTE_SCAN(first_byte,
@@ -2728,7 +2728,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
       case ANYOFHbbm_t8_p8:
         {
             /* We know what the first byte of any matched string should be. */
-            U8 first_byte = FIRST_BYTE(c);
+            U8 first_byte = ANYOF_UTF8_FIRST_BYTE(c);
 
             /* And a bitmap defines all the legal 2nd byte matches */
             REXEC_FBC_FIND_NEXT_UTF8_BYTE_SCAN(first_byte,
@@ -2789,7 +2789,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
       case ANYOFRb_t8_pb:
       case ANYOFRb_t8_p8:
         {   /* We know what the first byte of any matched string should be */
-            U8 first_byte = FIRST_BYTE(c);
+            U8 first_byte = ANYOF_UTF8_FIRST_BYTE(c);
 
             REXEC_FBC_FIND_NEXT_UTF8_BYTE_SCAN(first_byte,
                                 withinCOUNT(utf8_to_uv_or_die((U8 *) s,
@@ -8645,7 +8645,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
         case ANYOFHb:
             if (   ! utf8_target
                 ||   NEXTCHR_IS_EOS
-                ||   ANYOF_FLAGS(scan) != (U8) *locinput
+                ||   ANYOF_UTF8_FIRST_BYTE(scan) != (U8) *locinput
                 || ! (anyofh_list = GET_ANYOFH_INVLIST(rex, scan))
                 || ! invlist_contains_cp_(anyofh_list,
                                           utf8_to_uv_or_die((U8 *) locinput,
@@ -8660,7 +8660,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
         case ANYOFHbbm:
             if (   ! utf8_target
                 ||   NEXTCHR_IS_EOS
-                ||   ANYOF_FLAGS(scan) != (U8) locinput[0]
+                ||   ANYOF_UTF8_FIRST_BYTE(scan) != (U8) locinput[0]
                 ||   locinput >= reginfo->strend
                 || ! BITMAP_TEST(( (struct regnode_bbm *) scan)->bitmap,
                                    (U8) locinput[1] & UTF_CONTINUATION_MASK))
@@ -8734,7 +8734,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             }
 
             if (utf8_target) {
-                if (     ANYOF_FLAGS(scan) != (U8) *locinput
+                if (     ANYOF_UTF8_FIRST_BYTE(scan) != (U8) *locinput
                     || ! withinCOUNT(utf8_to_uv_or_die((U8 *) locinput,
                                                 (U8 *) reginfo->strend,
                                                 NULL),
@@ -11517,11 +11517,10 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
         break;
 
       case ANYOFHb_t8:
-        /* we know the first byte must be the FLAGS field */
         anyofh_list = GET_ANYOFH_INVLIST(prog, p);
         while (   hardcount < max
                && scan < this_eol
-               && (U8) *scan == ANYOF_FLAGS(p)
+               && (U8) *scan == ANYOF_UTF8_FIRST_BYTE(p)
                && invlist_contains_cp_(anyofh_list,
                                        utf8_to_uv_or_die((U8 *) scan,
                                                          (U8 *) this_eol,
@@ -11535,7 +11534,7 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
       case ANYOFHbbm_t8:
         while (   hardcount < max
                && scan + 1 < this_eol
-               && (U8) *scan == ANYOF_FLAGS(p)
+               && (U8) *scan == ANYOF_UTF8_FIRST_BYTE(p)
                && BITMAP_TEST(( (struct regnode_bbm *) p)->bitmap,
                                 (U8) scan[1] & UTF_CONTINUATION_MASK))
         {
@@ -11604,7 +11603,7 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
       case ANYOFRb_t8:
         while (   hardcount < max
                && scan < this_eol
-               && (U8) *scan == ANYOF_FLAGS(p)
+               && (U8) *scan == ANYOF_UTF8_FIRST_BYTE(p)
                && withinCOUNT(utf8_to_uv_or_die((U8 *) scan,
                                                 (U8 *) this_eol,
                                                 &advance),

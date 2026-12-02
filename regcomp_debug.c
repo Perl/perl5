@@ -977,7 +977,7 @@ Perl_regprop(pTHX_ const regexp *prog, SV *sv, const regnode *o, const regmatch_
                          ? LOWEST_ANYOF_HRx_BYTE(ANYOF_FLAGS(o))
                          : (op == ANYOFH || op == ANYOFR)
                            ? ANYOF_FLAGS(o)
-                           : FIRST_BYTE(o);
+                           : ANYOF_UTF8_FIRST_BYTE(o);
             U8 highest = (op == ANYOFHr)
                          ? HIGHEST_ANYOF_HRx_BYTE(ANYOF_FLAGS(o))
                          : (op == ANYOFH || op == ANYOFR)

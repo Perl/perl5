@@ -12548,7 +12548,7 @@ S_optimize_regclass(pTHX_
         if (low_utf8[0] == high_utf8[0]) {
             op = ANYOFRb;
             OP(REGNODE_p(*ret)) = op;
-            ANYOF_FLAGS(REGNODE_p(*ret)) = low_utf8[0];
+            ANYOF_UTF8_FIRST_BYTE_SET(REGNODE_p(*ret), low_utf8[0]);
         }
         else {
             ANYOF_FLAGS(REGNODE_p(*ret)) = NATIVE_UTF8_TO_I8(low_utf8[0]);
@@ -12620,8 +12620,7 @@ S_optimize_regclass(pTHX_
                         *ret = REGNODE_GUTS(pRExC_state, op,
                                             REGNODE_ARG_LEN(op));
                         FILL_NODE(*ret, op);
-                        FIRST_BYTE((struct regnode_bbm *) REGNODE_p(*ret)) =
-                                                                low_utf8[0],
+                        ANYOF_UTF8_FIRST_BYTE_SET(REGNODE_p(*ret), low_utf8[0]);
 
                         /* The 64 bit (or 32 on EBCCDIC) map can be looked up
                          * directly based on the continuation byte, without
@@ -13755,7 +13754,7 @@ Perl_get_ANYOFHbbm_contents(pTHX_ const regnode * n)
               &cp_list,
 
               /* The base cp is from the start byte plus a zero continuation */
-              TWO_BYTE_UTF8_TO_NATIVE(FIRST_BYTE((struct regnode_bbm *) n),
+              TWO_BYTE_UTF8_TO_NATIVE(ANYOF_UTF8_FIRST_BYTE(n),
                                       UTF8_MIN_CONTINUATION_BYTE));
     return cp_list;
 }
