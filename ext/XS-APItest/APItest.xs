@@ -243,6 +243,9 @@ int apitest_exception(int);
 bool sv_setsv_cow_hashkey_core(void);
 bool sv_setsv_cow_hashkey_notcore(void);
 
+/* from core.c */
+SV *regnode_ltrie_accessors(pTHX);
+
 static void
 blockhook_csc_start(pTHX_ int full)
 {
