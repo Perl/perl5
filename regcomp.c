@@ -12643,7 +12643,7 @@ S_optimize_regclass(pTHX_
                             TWO_BYTE_UTF8_TO_NATIVE(low_utf8[0],
                                                   UTF8_MIN_CONTINUATION_BYTE),
 
-                            ((struct regnode_bbm *) REGNODE_p(*ret))->bitmap,
+                            ANYOFHBBM_BITMAP(REGNODE_p(*ret)),
                             REGNODE_BBM_BITMAP_LEN);
                         RExC_emit += NODE_STEP_REGNODE + REGNODE_ARG_LEN(op);
                         return op;
@@ -13760,7 +13760,7 @@ Perl_get_ANYOFHbbm_contents(pTHX_ const regnode * n)
 
     SV * cp_list = NULL;
     populate_invlist_from_bitmap(
-              ((struct regnode_bbm *) n)->bitmap,
+              ANYOFHBBM_BITMAP(n),
               REGNODE_BBM_BITMAP_LEN * CHARBITS,
               &cp_list,
 

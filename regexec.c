@@ -2742,7 +2742,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
             /* And a bitmap defines all the legal 2nd byte matches */
             REXEC_FBC_FIND_NEXT_UTF8_BYTE_SCAN(first_byte,
                                (    s < strend
-                                && BITMAP_TEST(((struct regnode_bbm *) c)->bitmap,
+                                && BITMAP_TEST(ANYOFHBBM_BITMAP(c),
                                             (U8) s[1] & UTF_CONTINUATION_MASK)));
         }
         break;
@@ -8704,7 +8704,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                 ||   NEXTCHR_IS_EOS
                 ||   ANYOF_UTF8_FIRST_BYTE(scan) != (U8) locinput[0]
                 ||   locinput >= reginfo->strend
-                || ! BITMAP_TEST(( (struct regnode_bbm *) scan)->bitmap,
+                || ! BITMAP_TEST(ANYOFHBBM_BITMAP(scan),
                                    (U8) locinput[1] & UTF_CONTINUATION_MASK))
             {
                 sayNO;
@@ -11606,7 +11606,7 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
         while (   hardcount < max
                && scan + 1 < this_eol
                && (U8) *scan == ANYOF_UTF8_FIRST_BYTE(p)
-               && BITMAP_TEST(( (struct regnode_bbm *) p)->bitmap,
+               && BITMAP_TEST(ANYOFHBBM_BITMAP(p),
                                 (U8) scan[1] & UTF_CONTINUATION_MASK))
         {
             scan += 2;  /* This node only matches 2-byte UTF-8 */
