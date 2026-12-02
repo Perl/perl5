@@ -12646,10 +12646,9 @@ S_optimize_regclass(pTHX_
                     *ret = REGNODE_GUTS(pRExC_state, op,
                                        REGNODE_ARG_LEN(op) + STR_SZ(len));
                     FILL_NODE(*ret, op);
-                    STR_LEN_U8((struct regnode_anyofhs *) REGNODE_p(*ret))
-                                                                    = len;
+                    ANYOF_UTF8_PREFIX_LEN_SET(REGNODE_p(*ret), len);
                     Copy(low_utf8,  /* Add the common bytes */
-                    ((struct regnode_anyofhs *) REGNODE_p(*ret))->string,
+                    ANYOF_UTF8_PREFIX(REGNODE_p(*ret)),
                        len, U8);
                     RExC_emit = REGNODE_OFFSET(REGNODE_AFTER_varies(REGNODE_p(*ret)));
                     set_ANYOF_arg(pRExC_state, REGNODE_p(*ret), cp_list,
