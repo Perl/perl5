@@ -12524,8 +12524,7 @@ S_optimize_regclass(pTHX_
         &&   *anyof_flags == 0
         &&   start[0] < (1 << ANYOFR_BASE_BITS)
         &&   end[0] - start[0]
-                < ((1U << (sizeof(ARG1u_LOC(NULL))
-                               * CHARBITS - ANYOFR_BASE_BITS))))
+                < (1U << ANYOFR_DELTA_BITS))
 
     {
         U8 low_utf8[UTF8_MAXBYTES+1];
