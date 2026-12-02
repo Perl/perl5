@@ -1512,7 +1512,7 @@ Perl_join_exact(pTHX_ RExC_state_t *pRExC_state, regnode *scan,
     n = REGNODE_AFTER_varies(scan);
     while (n <= stop) {
         OP(n) = OPTIMIZED;
-        FLAGS(n) = 0;
+        NODE_ALIGN_FILL(n);
         REGNODE_NEXT_OFFSET_SET(n, 0);
         n++;
     }
