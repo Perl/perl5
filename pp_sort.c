@@ -999,7 +999,7 @@ PP(pp_sort)
 
             rpp_popfree_to_NN(PL_stack_base);
 
-            CX_LEAVE_SCOPE(cx);
+            CX_LEAVE_SCOPE_AND_REFRESH(cx);
             if (!(flags & OPf_SPECIAL)) {
                 assert(CxTYPE(cx) == CXt_SUB);
                 cx_popsub(cx);
