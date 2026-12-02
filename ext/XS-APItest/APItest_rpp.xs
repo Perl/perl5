@@ -137,8 +137,18 @@ call_rpp_fn(     \
         rpp_replace_1_1(osp[0]);
         break;
 
+    case RPP_REPLACE_1_1_NORC:
+        SvREFCNT_inc(osp[0]); /* compensate for _norc */
+        rpp_replace_1_1_norc(osp[0]);
+        break;
+
     case RPP_REPLACE_2_1:
         rpp_replace_2_1(osp[0]);
+        break;
+
+    case RPP_REPLACE_2_1_NORC:
+        SvREFCNT_inc(osp[0]); /* compensate for _norc */
+        rpp_replace_2_1_norc(osp[0]);
         break;
 
     case RPP_REPLACE_AT:
@@ -154,8 +164,18 @@ call_rpp_fn(     \
         rpp_replace_1_1_NN(osp[0]);
         break;
 
+    case RPP_REPLACE_1_1_NORC_NN:
+        SvREFCNT_inc(osp[0]); /* compensate for _norc */
+        rpp_replace_1_1_norc_NN(osp[0]);
+        break;
+
     case RPP_REPLACE_2_1_NN:
         rpp_replace_2_1_NN(osp[0]);
+        break;
+
+    case RPP_REPLACE_2_1_NORC_NN:
+        SvREFCNT_inc(osp[0]); /* compensate for _norc */
+        rpp_replace_2_1_norc_NN(osp[0]);
         break;
 
     case RPP_REPLACE_1_IMM_NN:

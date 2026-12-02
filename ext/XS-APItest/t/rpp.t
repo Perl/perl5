@@ -100,8 +100,14 @@ my @tests = (
     [ "RPP_REPLACE_1_1",        0, [ "arg0" ],
                                    [ @ebase1, $erc, "arg0",           ] ],
 
+    [ "RPP_REPLACE_1_1_NORC",   0, [ "arg0" ],
+                                   [ @ebase1, $erc_n, "arg0",         ] ],
+
     [ "RPP_REPLACE_2_1",       -1, [ "arg0" ],
                                    [ @ebase2, $erc, "arg0",           ] ],
+
+    [ "RPP_REPLACE_2_1_NORC",  -1, [ "arg0" ],
+                                   [ @ebase2, $erc_n, "arg0",         ] ],
 
     [ "RPP_REPLACE_AT",         0, [ $nbase, "arg0" ],
                                    [ @ebase1, $erc, "arg0",           ] ],
@@ -112,8 +118,14 @@ my @tests = (
     [ "RPP_REPLACE_1_1_NN",     0, [ "arg0" ],
                                    [ @ebase1, $erc, "arg0",           ] ],
 
+    [ "RPP_REPLACE_1_1_NORC_NN",0, [ "arg0" ],
+                                   [ @ebase1, $erc_n, "arg0",         ] ],
+
     [ "RPP_REPLACE_2_1_NN",    -1, [ "arg0" ],
                                    [ @ebase2, $erc, "arg0",           ] ],
+
+    [ "RPP_REPLACE_2_1_NORC_NN",-1,[ "arg0" ],
+                                   [ @ebase2, $erc_n, "arg0",         ] ],
 
     [ "RPP_REPLACE_1_IMM_NN",   0, [],
                                    [ @ebase1, $erc_i, 1,              ] ],

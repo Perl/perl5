@@ -843,17 +843,23 @@ Perl_rpp_push_1_norc(pTHX_ SV *sv)
 =for apidoc      rpp_replace_1_1
 =for apidoc_item rpp_replace_1_1_NN
 =for apidoc_item rpp_replace_1_IMM_NN
+=for apidoc_item rpp_replace_1_1_norc
+=for apidoc_item rpp_replace_1_1_norc_NN
 
 Replace the current top stack item with C<sv>, while suitably adjusting
-reference counts. Equivalent to rpp_popfree_1(); rpp_push_1(sv), but
+reference counts. Equivalent to C<rpp_popfree_1(); rpp_push_1(sv)>, but
 is more efficient and handles both SVs being the same.
 
-The C<_NN> variant assumes that the pointer on the stack to the SV being
+The C<NN> variants assume that the pointer on the stack to the SV being
 freed is non-NULL.
 
-The C<IMM_NN> variant is like the C<_NN> variant, but in addition, assumes
-that the single argument is an immortal such as C<&PL_sv_undef> and, for
-efficiency, will skip incrementing its reference count.
+The C<IMM> variant assumes that the single argument is an immortal such
+as C<&PL_sv_undef> and, for efficiency, will skip incrementing its
+reference count.
+
+The C<norc> variants assume that the single argument has a reference count
+one too high (such as a newly allocated SV) and so doesn't increment its
+reference count. On non-C<PERL_RC_STACK> builds, it mortalises the SV.
 
 =cut
 */
@@ -913,22 +919,67 @@ Perl_rpp_replace_1_IMM_NN(pTHX_ SV *sv)
 #endif
 }
 
+PERL_STATIC_INLINE void
+Perl_rpp_replace_1_1_norc(pTHX_ SV *sv)
+{
+    PERL_ARGS_ASSERT_RPP_REPLACE_1_1_NORC;
+
+    assert(sv);
+#ifdef PERL_RC_STACK
+    assert(rpp_stack_is_rc());
+    SV *oldsv = *PL_stack_sp;
+    *PL_stack_sp = sv;
+    SvREFCNT_dec(oldsv);
+#else
+    *PL_stack_sp = sv;
+    sv_2mortal(sv);
+#endif
+}
+
+
+PERL_STATIC_INLINE void
+Perl_rpp_replace_1_1_norc_NN(pTHX_ SV *sv)
+{
+    PERL_ARGS_ASSERT_RPP_REPLACE_1_1_NORC_NN;
+
+    assert(sv);
+    assert(*PL_stack_sp);
+#ifdef PERL_RC_STACK
+    assert(rpp_stack_is_rc());
+    SV *oldsv = *PL_stack_sp;
+    *PL_stack_sp = sv;
+    SvREFCNT_dec_NN(oldsv);
+#else
+    *PL_stack_sp = sv;
+    sv_2mortal(sv);
+#endif
+}
+
+
+
 
 /*
 =for apidoc      rpp_replace_2_1
 =for apidoc_item rpp_replace_2_1_NN
 =for apidoc_item rpp_replace_2_IMM_NN
+=for apidoc_item rpp_replace_2_1_norc
+=for apidoc_item rpp_replace_2_1_norc_NN
 
-Replace the current top to stacks item with C<sv>, while suitably
+Replace the current top two stacks item with C<sv>, while suitably
 adjusting reference counts. Equivalent to rpp_popfree_2(); rpp_push_1(sv),
 but is more efficient and handles SVs being the same.
 
-The C<_NN> variant assumes that the pointers on the stack to the SVs being
-freed are non-NULL.
+The C<NN> variants assume that the pointer on the stack to the SV being
+freed is non-NULL.
 
-The C<IMM_NN> variant is like the C<_NN> variant, but in addition, assumes
-that the single argument is an immortal such as C<&PL_sv_undef> and, for
-efficiency, will skip incrementing its reference count.
+The C<IMM> variant assumes that the single argument is an immortal such
+as C<&PL_sv_undef> and, for efficiency, will skip incrementing its
+reference count.
+
+The C<norc> variants assume that the single argument has a reference count
+one too high (such as a newly allocated SV) and so doesn't increment its
+reference count. On non-C<PERL_RC_STACK> builds, it mortalises the SV.
+
 =cut
 */
 
@@ -950,6 +1001,28 @@ Perl_rpp_replace_2_1(pTHX_ SV *sv)
     SvREFCNT_dec(oldsv);
 #else
     *--PL_stack_sp = sv;
+#endif
+}
+
+
+PERL_STATIC_INLINE void
+Perl_rpp_replace_2_1_norc(pTHX_ SV *sv)
+{
+    PERL_ARGS_ASSERT_RPP_REPLACE_2_1_NORC;
+
+#ifdef PERL_RC_STACK
+    assert(rpp_stack_is_rc());
+    /* replace PL_stack_sp[-1] first; leave PL_stack_sp[0] in place while
+     * we free [-1], so if an exception occurs, [0] will still be freed.
+     */
+    SV *oldsv = PL_stack_sp[-1];
+    PL_stack_sp[-1] = sv;
+    SvREFCNT_dec(oldsv);
+    oldsv = *PL_stack_sp--;
+    SvREFCNT_dec(oldsv);
+#else
+    *--PL_stack_sp = sv;
+    sv_2mortal(sv);
 #endif
 }
 
@@ -1018,6 +1091,19 @@ Perl_rpp_replace_2_IMM_NN(pTHX_ SV *sv)
 
     assert(sv);
     assert(SvIMMORTAL(sv));
+    rpp_replace_2_1_COMMON(sv);
+}
+
+
+PERL_STATIC_INLINE void
+Perl_rpp_replace_2_1_norc_NN(pTHX_ SV *sv)
+{
+    PERL_ARGS_ASSERT_RPP_REPLACE_2_1_NORC_NN;
+
+    assert(sv);
+#ifndef PERL_RC_STACK
+    sv_2mortal(sv);
+#endif
     rpp_replace_2_1_COMMON(sv);
 }
 
