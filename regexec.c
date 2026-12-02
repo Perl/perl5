@@ -191,8 +191,8 @@ static const char non_utf8_target_but_utf8_required[]
 #define HAS_TEXT(rn) ( IS_EXACT(rn) || REGNODE_TYPE(OP(rn)) == REF )
 
 /*
-  Search for mandatory following text node; for lookahead, the text must
-  follow but for lookbehind (FLAGS(rn) != 0) we skip to the next step.
+  Look for text required at the current position. Inspect a lookahead's
+  operand, and follow a lookbehind's continuation.
 */
 #define FIND_NEXT_IMPT(rn) STMT_START {                                     \
     while (JUMPABLE(rn)) {                                                  \
@@ -204,7 +204,7 @@ static const char non_utf8_target_but_utf8_required[]
         else if (type == IFMATCH)                                           \
             rn = (!IS_LOOKBEHIND(rn)) ? REGNODE_AFTER_type(rn,tregnode_IFMATCH) \
                                   : rn + SUBPATTERN_CONTINUE_OFFSET(rn);                         \
-        else rn += NEXT_OFF(rn);                                            \
+        else rn += REGNODE_NEXT_OFFSET(rn);                                 \
     }                                                                       \
 } STMT_END
 
@@ -10119,7 +10119,7 @@ NULL
                 lastopen = paren;
                 if (paren > maxopenparen)
                     maxopenparen = paren;
-                scan += NEXT_OFF(scan); /* Skip former OPEN. */
+                scan += REGNODE_NEXT_OFFSET(scan); /* Skip former OPEN. */
             }
             ST.A = scan;
             ST.B = next;
