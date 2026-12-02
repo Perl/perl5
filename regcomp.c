@@ -5240,7 +5240,7 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
     else {  /* not SIMPLE */
         const regnode_offset w = reg_node(pRExC_state, WHILEM);
 
-        FLAGS(REGNODE_p(w)) = 0;
+        WHILEM_CACHE_SLOT_SET(REGNODE_p(w), 0);
         if (!  REGTAIL(pRExC_state, ret, w)) {
             REQUIRE_BRANCHJ(flagp, 0);
         }
