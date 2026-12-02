@@ -161,7 +161,8 @@ sub _trylocale ($$$$) { # For use only by other functions in this file!
     my $allow_incompatible = shift;
 
     my $normalized_locale = lc ($locale =~ s/\W//gr);
-    return if ! $locale || grep { $normalized_locale eq lc ($_ =~ s/\W//gr) } @$list;
+    return if ! $locale
+           || grep { $normalized_locale eq lc ($_ =~ s/\W//gr) } @$list;
 
     # This is a toy (pig latin) locale that is not fully implemented on some
     # systems
@@ -180,7 +181,6 @@ sub _trylocale ($$$$) { # For use only by other functions in this file!
         my @bad_locales = $known_bad_locales{$^O}->@*;
         return if grep { $locale eq $_ } @bad_locales;
     }
-
 
     my $badutf8 = 0;
     my $plays_well = 1;
@@ -223,7 +223,8 @@ sub _trylocale ($$$$) { # For use only by other functions in this file!
         my $cur_result = setlocale($category, $locale);
         return unless defined $cur_result;
 
-        # Use filename not return value to survive trip through LC_* environment variables
+        # Use filename not return value to survive trip through LC_*
+        # environment variables
         $cur_result = $locale if $^O eq 'VMS';
 
         no locale;
@@ -836,7 +837,6 @@ sub find_utf8_turkic_locale (;$) {
     return unless @turkics;
     return $turkics[0]
 }
-
 
 # returns full path to the directory containing the current source
 # file, inspired by mauke's Dir::Self
