@@ -646,6 +646,9 @@ struct regnode_ssc {
     FIRST_BYTE(p) = (val);                                                   \
 } STMT_END
 
+#define ANYOFHBBM_BITMAP(p)                                                  \
+    (assert(OP(p) == ANYOFHbbm), ((struct regnode_bbm *)(p))->bitmap)
+
 #define REGEX_SET_INVLIST(p)                                                  \
     (assert(OP(p) == REGEX_SET), ARGp(p))
 #define REGEX_SET_INVLIST_SET(p, val) STMT_START {                            \
