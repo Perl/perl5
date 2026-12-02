@@ -637,6 +637,15 @@ struct regnode_ssc {
     ARG1u_SET((p), (val));                                                    \
 } STMT_END
 
+/* Keep UTF-8 class layouts here so callers do not need structure casts. */
+#define ANYOF_UTF8_FIRST_BYTE(p)                                             \
+    (assert(OP(p) == ANYOFHb || OP(p) == ANYOFHbbm || OP(p) == ANYOFRb),      \
+        PREVENT_LVALUE(FIRST_BYTE(p)))
+#define ANYOF_UTF8_FIRST_BYTE_SET(p, val) STMT_START {                       \
+    assert(OP(p) == ANYOFHb || OP(p) == ANYOFHbbm || OP(p) == ANYOFRb);       \
+    FIRST_BYTE(p) = (val);                                                   \
+} STMT_END
+
 #define REGEX_SET_INVLIST(p)                                                  \
     (assert(OP(p) == REGEX_SET), ARGp(p))
 #define REGEX_SET_INVLIST_SET(p, val) STMT_START {                            \
