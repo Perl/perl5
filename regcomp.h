@@ -646,6 +646,16 @@ struct regnode_ssc {
     FIRST_BYTE(p) = (val);                                                   \
 } STMT_END
 
+#define ANYOF_UTF8_PREFIX(p)                                                 \
+    (assert(OP(p) == ANYOFHs), ((struct regnode_anyofhs *)(p))->string)
+#define ANYOF_UTF8_PREFIX_LEN(p)                                             \
+    (assert(OP(p) == ANYOFHs), PREVENT_LVALUE(STR_LEN_U8(p)))
+#define ANYOF_UTF8_PREFIX_LEN_SET(p, val) STMT_START {                       \
+    assert(OP(p) == ANYOFHs);                                                \
+    assert(inRANGE((val), 0, U8_MAX));                                       \
+    STR_LEN_U8(p) = (val);                                                   \
+} STMT_END
+
 #define ANYOFHBBM_BITMAP(p)                                                  \
     (assert(OP(p) == ANYOFHbbm), ((struct regnode_bbm *)(p))->bitmap)
 
