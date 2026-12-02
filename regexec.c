@@ -3592,7 +3592,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
              * trie cannot be first and is not a candidate for AC conversion.
              * An accepting root denotes an empty alternative; such an
              * alternative already prevents NO_LATIN1_WORDS from being set. */
-            if (!utf8_target && FLAGS(c) == EXACT
+            if (!utf8_target && TRIE_LITERAL_TYPE(c) == EXACT
                 && (trie->prop_flags & TRIE_CP_NO_LATIN1_WORDS)
                 && trie->startstate == 1
                 && !trie->states[1].wordnum
@@ -7712,7 +7712,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                  * had to match.  An original empty alternative would have
                  * prevented NO_LATIN1_WORDS from being set. */
                 if (!utf8_target
-                    && (FLAGS(scan) == EXACT || FLAGS(scan) == EXACT_REQ8)
+                    && (TRIE_LITERAL_TYPE(scan) == EXACT
+                        || TRIE_LITERAL_TYPE(scan) == EXACT_REQ8)
                     && (trie->prop_flags & TRIE_CP_NO_LATIN1_WORDS))
                 {
                     sayNO;
