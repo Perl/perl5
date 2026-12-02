@@ -11819,8 +11819,8 @@ Perl_optimize_invariant_class(pTHX_ SV *cp_list, regnode *node)
                  * specializing for. */
                 op = NEXACTb;
                 OP(node) = op;
-                FLAGS(node) = 0;
-                ARG1u_SET(node, lowest_cp);
+                NODE_ALIGN_FILL(node);
+                NEXACTb_BYTE_SET(node, lowest_cp);
             } else {
                 op = ANYOFM + inverted;
 
@@ -12381,8 +12381,13 @@ S_optimize_regclass(pTHX_
         op = optimize_invariant_class(cp_list, (regnode *) &node);
 
         if (op != END) {
-            *ret = reg1node(pRExC_state, op, ARG1u(&node));
-            FLAGS(REGNODE_p(*ret)) = FLAGS(&node);
+            if (op == NEXACTb) {
+                *ret = reg1node(pRExC_state, op, NEXACTb_BYTE(&node));
+                NODE_ALIGN_FILL(REGNODE_p(*ret));
+            } else {
+                *ret = reg1node(pRExC_state, op, ARG1u(&node));
+                FLAGS(REGNODE_p(*ret)) = FLAGS(&node);
+            }
             return op;
         }
 
