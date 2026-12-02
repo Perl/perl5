@@ -886,6 +886,7 @@ struct regnode_ssc {
     } STMT_END
 
 #define ANYOFR_BASE_BITS    20
+#define ANYOFR_DELTA_BITS   (sizeof(U32) * CHARBITS - ANYOFR_BASE_BITS)
 #define ANYOFRbase(p)   (ARG1u(p) & nBIT_MASK(ANYOFR_BASE_BITS))
 #define ANYOFRdelta(p)  (ARG1u(p) >> ANYOFR_BASE_BITS)
 
