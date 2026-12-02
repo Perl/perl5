@@ -2764,9 +2764,8 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
       case ANYOFHs_t8_p8:
         anyofh_list = GET_ANYOFH_INVLIST(prog, c);
         REXEC_FBC_FIND_NEXT_UTF8_STRING_SCAN(
-                        ((struct regnode_anyofhs *) c)->string,
-                        /* Note FLAGS is the string length in this regnode */
-                        ((struct regnode_anyofhs *) c)->string + STR_LEN_U8(c),
+                        ANYOF_UTF8_PREFIX(c),
+                        ANYOF_UTF8_PREFIX(c) + ANYOF_UTF8_PREFIX_LEN(c),
                         invlist_contains_cp_(anyofh_list,
                                              utf8_to_uv_or_die((U8 *) s,
                                                                (U8 *) strend,
@@ -8732,8 +8731,9 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
         case ANYOFHs:
             if (   ! utf8_target
                 ||   NEXTCHR_IS_EOS
-                ||   loceol - locinput < STR_LEN_U8(scan)
-                ||   memNE(locinput, ((struct regnode_anyofhs *) scan)->string, STR_LEN_U8(scan))
+                ||   loceol - locinput < ANYOF_UTF8_PREFIX_LEN(scan)
+                ||   memNE(locinput, ANYOF_UTF8_PREFIX(scan),
+                           ANYOF_UTF8_PREFIX_LEN(scan))
                 || ! (anyofh_list = GET_ANYOFH_INVLIST(rex, scan))
                 || ! invlist_contains_cp_(anyofh_list,
                                           utf8_to_uv_or_die((U8 *) locinput,
@@ -11635,8 +11635,8 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
       case ANYOFHs_t8:
         anyofh_list = GET_ANYOFH_INVLIST(prog, p);
         while (   hardcount < max
-               && scan + STR_LEN_U8(p) < this_eol
-               && memEQ(scan, ((struct regnode_anyofhs *) p)->string, STR_LEN_U8(p))
+               && scan + ANYOF_UTF8_PREFIX_LEN(p) < this_eol
+               && memEQ(scan, ANYOF_UTF8_PREFIX(p), ANYOF_UTF8_PREFIX_LEN(p))
                && invlist_contains_cp_(anyofh_list,
                                        utf8_to_uv_or_die((U8 *) scan,
                                                          (U8 *) this_eol,

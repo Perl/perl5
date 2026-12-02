@@ -969,8 +969,8 @@ Perl_regprop(pTHX_ const regexp *prog, SV *sv, const regnode *o, const regmatch_
 
         if (op == ANYOFHs) {
             sv_catpvf(sv, " (Leading UTF-8 bytes = %s", 
-                byte_dump_string_((U8 *) ((struct regnode_anyofhs *) o)->string,
-                STR_LEN_U8(o), 1));
+                byte_dump_string_((U8 *) ANYOF_UTF8_PREFIX(o),
+                ANYOF_UTF8_PREFIX_LEN(o), 1));
         }
         else if (REGNODE_TYPE(op) != ANYOF) {
             U8 lowest = op == ANYOFHr
