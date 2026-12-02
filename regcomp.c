@@ -5263,7 +5263,7 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
     }
 
     /* Finish up the CURLY/CURLYX case */
-    FLAGS(REGNODE_p(ret)) = 0;
+    NODE_ALIGN_FILL(REGNODE_p(ret));
 
     CURLY_MIN_REPEAT_SET(REGNODE_p(ret), min);
     CURLY_MAX_REPEAT_SET(REGNODE_p(ret), max);
@@ -13476,7 +13476,7 @@ S_reg2node(pTHX_ RExC_state_t *pRExC_state, const U8 op, const U32 arg1, const I
 *   REGNODE_NEXT_OFFSET_SET(REGNODE_p(orig_emit),
 *                REGNODE_ARG_LEN(OPFAIL) + NODE_STEP_REGNODE);
 *
-* ALSO NOTE - FLAGS(newly-inserted-operator) will be set to 0 as well.
+* The new node's shared header byte starts at zero.
 */
 static void
 S_reginsert(pTHX_ RExC_state_t *pRExC_state, const U8 op,
@@ -13537,7 +13537,7 @@ S_reginsert(pTHX_ RExC_state_t *pRExC_state, const U8 op,
 
     place = REGNODE_p(operand);	/* Op node, where operand used to be. */
     src = place + 1; /* NOT REGNODE_AFTER! */
-    FLAGS(place) = 0;
+    NODE_ALIGN_FILL(place);
     FILL_NODE(operand, op);
 
     /* Zero out any arguments in the new node */
