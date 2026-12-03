@@ -1,5 +1,72 @@
 Revision history for Perl core module Data::Dumper
 
+Entries from 2.183 - 2.192 were reconstructed from Perl core Git history. 
+Their dates are the commit dates of the version bumps, not CPAN release dates.
+Later changes without a version bump are grouped under the version then
+in use.
+
+Release history: https://metacpan.org/dist/Data-Dumper/releases
+
+2.193 2026-11-18 (cpan + core)
+    - Properly escape literal @ and $ in patterns, along with related fixes.
+    - Clarify the security policy. Dumper output may be eval'ed, but that
+      does not make it a safe technique for production data serialization.
+
+2.192 2025-03-26 (core-only)
+    - Use PERL_MAGIC_vstring instead of a literal magic-type character in
+      the XS implementation.
+    - Read v-string text through SvVOK and SvVSTRING rather than accessing
+      MAGIC internals directly. Request the sv_vstring_get compatibility
+      implementation from ppport.h for older Perls.
+
+2.191 2025-01-08 (core-only)
+    - Compare Perl versions numerically after stringifying $], avoiding
+      lexical comparisons and historical floating-point representation
+      differences. Apply the same rules to version-dependent tests.
+    - Fix skip accounting in the sortkeys and quotekeys tests when XS is
+      unavailable. Skip XS-dependent deparse and dumpperl checks instead
+      of calling an unavailable Dumpxs implementation.
+    - Restrict the malformed-UTF-8 regression test in bugs.t to XS. The
+      pure-Perl implementation rejects that input with an exception.
+
+2.190 2024-06-20 (core-only)
+    - Return an empty quoted string immediately from qquote() for undef
+      or an empty string, avoiding uninitialized-value warnings and
+      unnecessary escaping work. Add regression coverage for both inputs.
+    - Skip ASCII-specific qquote() expectations on EBCDIC platforms.
+
+2.189 2023-09-08 (core-only)
+    - Correct the wording of the constructor's variable-name documentation.
+
+2.188 2023-02-22 (core-only)
+    - Include ppport.h in both core and standalone XS builds, with the same
+      requested compatibility helpers. Remove the conditional USE_PPPORT_H
+      compiler definition from Makefile.PL.
+
+2.187 2022-11-05 (core-only)
+    - Declare the dumper object with my in the object-oriented synopsis.
+      Synchronize the documented version and remove the obsolete reminder
+      to update a release date in the POD.
+
+2.186 2022-06-20 (core-only)
+    - Dump native boolean values as !!1 and !!0 in both implementations on
+      Perls that support boolean tracking, preserving their boolean type
+      when the output is evaluated.
+    - Use cBOOL() for the XS glob-name UTF-8 flag conversion.
+    - Synchronize the version number in the POD with the module version.
+
+2.185 2022-06-08 (core-only)
+    - Link the Varname and Terse documentation references to the
+      Configuration Variables or Methods section.
+
+2.184 2021-12-23 (core-only)
+    - Correct EBCDIC control-character quoting in qquote(). Identify controls
+      relative to native SPACE and handle the outlying control character
+      explicitly.
+    - Clarify the XS quoting comments and use portable character fixtures
+      in the quoting and regexp tests.
+
+
 2.183 2021-07-05 NWCLARK
     - No changes from previous dev release.
 

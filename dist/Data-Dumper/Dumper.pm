@@ -30,7 +30,7 @@ our ( $Indent, $Trailingcomma, $Purity, $Pad, $Varname, $Useqq, $Terse, $Freezer
 our ( @ISA, @EXPORT, @EXPORT_OK, $VERSION );
 
 BEGIN {
-    $VERSION = '2.192'; # Don't forget to set version and release
+    $VERSION = '2.193'; # Don't forget to set version and release
                         # date in POD below!
 
     @ISA = qw(Exporter);
@@ -365,16 +365,33 @@ sub _dump {
         else {
           $pat = "$val";
         }
-        $pat =~ s <
-                     (\\.)           # anything backslash escaped
-                   | (\$)(?![)|]|\z) # any unescaped $, except $| $) and end
-                   | /               # any unescaped /
-                  >
-                  {
-                      $1 ? $1
-                          : $2 ? '${\q($)}'
-                          : '\\/'
-                  }gex;
+        # Escape the pattern to make sure it is processed properly if the output
+        # is evalled. This includes handling things like escaping / characters
+        # as we output it as a qr/.../, along with sigils or other entities which
+        # might be misinterpreted.
+        # Note 1: Try to keep the $ anchor exceptions in sync with S_scan_const()
+        #         in toke.c and the regex parser logic in regcomp.c
+        # Note 2: The exceptions are not required and this code should still DTRT
+        #         but produce uglier output if the '$' exception rule were removed.
+        # Note 3: This escaping looks weird, but allows us to avoid concerns
+        #         about whether we have misparsed the pattern or not. When the
+        #         pattern is interpolated it comes back just as it was before, without
+        #         us worrying if we misidentified something. The exception list is
+        #         purely to make the output more readable in common cases where we
+        #         are confident we won't misparse a $.
+        $pat =~ s ~
+                     (\\.)              # 1 == anything backslash escaped
+                   | ( \@[\{\[]*        # 2 == unescaped @ and optional { or [
+                     | \$               #   or unescaped $
+                       (?![()|\\ \t\r\n]|\z) # .. except before one of these
+                       [\{\[]*
+                     )                  #   and optional { or [
+                   | /                  # Otherwise: any unescaped /
+                  ~
+                      $1 ? $1 :
+                      $2 ? '${\\q(' . $2 . ')}' :
+                           '\\/'
+                  ~gex;
         $out .= "qr/$pat/$flags";
     }
     elsif ($realtype eq 'SCALAR' || $realtype eq 'REF'
@@ -882,9 +899,28 @@ perl syntax. The references can also be objects.  The content of each
 variable is output in a single Perl statement.  Handles self-referential
 structures correctly.
 
-The return value can be C<eval>ed to get back an identical copy of the
-original reference structure.  (Please do consider the security implications
-of eval'ing code from untrusted sources!)
+Data::Dumper outputs Perl code which can be C<eval>ed to reconstruct data
+structures. This is useful in controlled debugging and development work,
+for example to generate a data set for tests when you control both its
+generation and its use. Using Data::Dumper and C<eval> for serialization in
+production is not supported.
+
+Reconstruction is a limited best effort. We aim to produce output that can
+be C<eval>ed without error, but cannot guarantee an exact round trip or safe
+evaluation of dumps of arbitrary, uncontrolled data, B<including data from
+untrusted sources>. This applies both to received dumps and to dumps you
+generate from untrusted data. Do not C<eval> dumps from untrusted sources.
+C<Purity> improves reconstruction of references, but does not guarantee
+fidelity or safety. See also L</BUGS>.
+
+For secure, portable data exchange over a network, use JSON (see
+L<JSON::PP|https://metacpan.org/pod/JSON::PP> or
+L<JSON|https://metacpan.org/pod/JSON>), Sereal (see
+L<Sereal::Encoder|https://metacpan.org/pod/Sereal::Encoder> and
+L<Sereal::Decoder|https://metacpan.org/pod/Sereal::Decoder>), or another data
+format designed for serialization. Use its decoder rather than C<eval>, and
+follow its guidance for untrusted input, resource limits, and object handling.
+Choose a format that supports the data structures you need to exchange.
 
 Any references that are the same as one of those passed in will be named
 C<$VAR>I<n> (where I<n> is a numeric suffix), and other duplicate references
@@ -1456,7 +1492,7 @@ modify it under the same terms as Perl itself.
 
 =head1 VERSION
 
-Version 2.191
+Version 2.193
 
 =head1 SEE ALSO
 
