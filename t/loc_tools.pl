@@ -20,6 +20,12 @@ my %known_bad_locales = (   # XXX eventually will need version info if and
     solaris => [ 'vi_VN.UTF-8', ],  # Use of U+A8 segfaults: GH #20578
     cygwin => [ 'bs_BA', 'uz_UZ', ], # As of v5.44 and gcc 14.4.
                    # See http://nntp.perl.org/group/perl.perl5.porters/271040 
+    darwin => [
+                'zh_HK.Big5HKSCS',  # Is multi-byte, but system thinks is
+                                    # single-byte
+                'kk_KZ.PT154'    ,  # Thinks the 25 chars B-Z are both upper-
+                                    # and lowercase
+              ],
 );
 
 eval { require POSIX; POSIX->import('locale_h'); };
