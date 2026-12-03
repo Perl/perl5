@@ -292,9 +292,16 @@ sub analyze_locale_name($) {
     # The langinfo codeset, if found, is considered more reliable than the one
     # in the name.  (This is because libc looks into the actual data
     # definition.)  So use it unconditionally when found.  But note any
-    # discrepancy as an aid for improving this test.
+    # discrepancy as an aid for improving this test.  And, it did find a
+    # discrepancy.  Serbo-Croatian can be written in both Latin and Cyrillic,
+    # with generally Cyrillic in Serbia and Latin in Croatia.  But there is a
+    # locale in Serbia, "sr_RS.UTF-8@latin", which uses Latin, and its
+    # langinfo codeset is named "utf8latin" on Darwin.  Compensate for this
+    # and anything like it by accepting cases where both names contain "utf8".
     if ($langinfo_codeset) {
-        if ($ret{codeset} && $ret{codeset} ne $langinfo_codeset) {
+        if (   $ret{codeset} && $ret{codeset} ne $langinfo_codeset
+            && ! ($ret{codeset} =~ /utf8/i && $langinfo_codeset =~ /utf8/i))
+        {
             diag "In $ret{locale_name}, codeset from langinfo"
                . " ($langinfo_codeset) doesn't match codeset in"
                . " locale_name ($ret{codeset})";
