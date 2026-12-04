@@ -176,6 +176,7 @@ sub new {
     $args{min_break_width}          //= 70;
     $args{indent_define}            //= 1;
     $args{hug_define}               //= 0;
+    $args{paranoid}                 //= $ENV{PERL_HEADER_PARSER_PARANOID};
     return bless \%args,;
 }
 
@@ -228,6 +229,8 @@ sub _count_ops {
 # lc comparison of the result.
 sub _sort_terms {
     my $self= shift;
+    return @_ if $self->{paranoid};
+
     my (@terms)= map {
         [
             $_,                                # 0: raw
@@ -254,6 +257,34 @@ sub _sort_terms {
     return @terms;
 }
 
+sub _sortable_macro_guard {
+    my ($tree)= @_;
+    my ($logical, @terms)= @$tree;
+    return 0 unless $logicalop{$logical};
+
+    my $name_pat= qr/\A[A-Za-z_]\w*\z/;
+    return 1 unless grep { @$_ != 1 || $_->[0] !~ $name_pat } @terms;
+
+    # Compare one bare macro with literals using the same operator.
+    my ($name, $operator);
+    for my $term (@terms) {
+        return 0 unless @$term == 3;
+        my ($op, $left, $right)= @$term;
+        return 0
+            unless ($op eq '==' || $op eq '!=')
+            && @$left == 1
+            && $left->[0] =~ $name_pat
+            && @$right == 1
+            && $right->[0] =~ /\A(?:[0-9]|')/;
+
+        $name     //= $left->[0];
+        $operator //= $op;
+        return 0 unless $name eq $left->[0] && $operator eq $op;
+    }
+
+    return 1;
+}
+
 # normalize a condition expression by parsing it and then stringifying
 # the parse tree.
 sub tidy_cond {
@@ -261,12 +292,21 @@ sub tidy_cond {
     my $ret= $self->{_tidy_cond_cache}{$expr} //= do {
         $self->parse_expr($expr) if defined $expr;
 
-        # Macro replacement happens before C parses the operators. Even
-        # parentheses that look redundant here can affect the expansion.
-        my $text=
-              $self->{has_macro_operand}
-            ? $self->{original_expr}
-            : $self->_pt_as_str();
+        my $text;
+        if (!$self->{has_macro_operand}) {
+            $text= $self->_pt_as_str();
+        }
+        elsif (!$self->{paranoid} && _sortable_macro_guard($self->{parse_tree}))
+        {
+            my ($op, @terms)= @{ $self->{parse_tree} };
+            $text= join " $op ",
+                $self->_sort_terms(map { $self->_pt_as_str($_) } @terms);
+        }
+        else {
+            # Macro replacement can change what the source parentheses enclose.
+            $text= $self->{original_expr};
+        }
+
         $self->{_macro_operand_cache}{$text}= $self->{has_macro_operand};
         $text;
     };
@@ -1401,6 +1441,15 @@ sub HeaderLine::reduce_conds {
                 @{ $parser->_guard_for_reduction($condition) };
             if (defined $macro_expr) {
 
+                # Normal mode assumes macro operands expand to simple
+                # values, as tidy_cond() does, so the parsed tree can settle
+                # the guard.
+                if (!$parser->{paranoid}) {
+                    my $reduced= _reduce_cond_tree($tree, $pattern, $values, 1);
+                    return '0' if _is_literal($reduced, '0');
+                    next       if _is_literal($reduced, '1');
+                }
+
                 # Substitute whole defined() tests while keeping the
                 # original grouping and unexpanded macro tokens.
                 $macro_expr =~ s{
@@ -2170,6 +2219,17 @@ When set it looks like this:
     #endif
 
 That is the # is indented, and the define comes immediately afterwards.
+
+=item paranoid
+
+Preserve the order of terms in each guard and retain source parentheses
+around unexpanded macros. By default, the parser sorts logical chains of
+bare names and chains comparing one name to integer or character literals
+with the same equality operator. This assumes those macros expand to simple
+values that can be evaluated in either order. Set
+C<PERL_HEADER_PARSER_PARANOID=1> in the environment to enable this option
+for regeneration scripts. The regenerated headers will then differ from the
+checked-in files, so F<t/porting/regen.t> fails while it is set.
 
 =back
 
