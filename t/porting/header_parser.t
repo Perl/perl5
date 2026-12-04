@@ -847,6 +847,31 @@ EOF_BLURB
 }
 
 {
+    my $hp= HeaderParser->new();
+    for my $case (
+        [ '1 + 1 == 2',        '( 1 + 1 ) == 2' ],
+        [ '2 * 2 > 3',         '( 2 * 2 ) > 3' ],
+        [ '1 - (2 - 3)',       '1 - ( 2 - 3 )' ],
+        [ '8 / (4 / 2)',       '8 / ( 4 / 2 )' ],
+        [ '1 == (0 == 0)',     '1 == ( 0 == 0 )' ],
+        [ '!!2 == 1',          '!!2 == 1' ],
+        [ '(2 && 2) == 1',     '( 2 && 2 ) == 1' ],
+        [ '(2 || 2) == 1',     '( 2 || 2 ) == 1' ],
+        [ '2-1 == 0',          '( 2 - 1 ) == 0' ],
+        [ '-(-2) == 2',        '- -2 == 2' ],
+        [ '+(+2)',             '+ +2' ],
+        [ '2 & 0X10UL',        '2 & 0X10UL' ],
+        [ '1 ? 2 ? 1 : 2 : 3', '1 ? ( 2 ? 1 : 2 ) : 3' ],
+    ) {
+        my ($input, $expected)= @$case;
+        my $normalized= eval { $hp->tidy_cond($input) };
+        my $error= $@;
+        is($normalized, $expected, "normalize $input") or diag($error);
+    }
+
+}
+
+{
     my $hp= HeaderParser->new(max_width => 20);
 
     for my $guard (
