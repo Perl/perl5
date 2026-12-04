@@ -12,13 +12,6 @@ EOFMSG
     }
 }
 
-# these are required below in BEGIN statements, we cant have a
-# hard dependency on them as they might not be available when
-# we run as part of autodoc.pl
-#
-# use Data::Dumper;
-# use Storable qw(dclone);
-#
 use Carp       qw(confess);
 use Text::Tabs qw(expand unexpand);
 use Text::Wrap qw(wrap);
@@ -31,6 +24,14 @@ my $parenthesized_pat= qr/
 /x;
 my $closed_comment_pat= qr{/(?:\\\n)*\*.*?\*(?:\\\n)*/}s;
 my $open_comment_pat= qr{/(?:\\\n)*\*}s;
+my $unclosed_comment_pat= qr{
+    (?:$quoted_pat|$closed_comment_pat) (*SKIP)(*F) | $open_comment_pat
+}x;
+my $raw_comment_pat= qr{
+    $quoted_pat (*SKIP)(*F) | /(?:\\\n)*\*(.*?)(\*(?:\\\n)*/|\z)
+}xs;
+my $flat_comment_pat= qr{$quoted_pat(*SKIP)(*F)|/\*.*?\*/}s;
+my $flat_space_pat= qr{$quoted_pat(*SKIP)(*F)|\s+};
 my $position_macro_pat= qr/\b(__LINE__|__COUNTER__)\b/;
 
 # The style of this file is determined by:
@@ -153,33 +154,6 @@ sub dd {
         $ret= Data::Dumper->new(\@_)->Indent(1)->Sortkeys(1)->Useqq(1)->Dump();
     };
     return $ret;
-}
-
-my $has_storable;
-
-# same story here, in miniperl we use slow perl code,
-# in real perl we can use Storable and speed things up.
-BEGIN { eval "use Storable; \$has_storable=1;" }
-
-# recursively copy an AoAoA...
-sub copy_aoa {
-    my ($aoa)= @_;
-    if ($has_storable) {
-        return Storable::dclone($aoa);
-    }
-    else {
-        return _copy_aoa($aoa);
-    }
-}
-
-sub _copy_aoa {
-    my ($thing)= @_;
-    if (ref $thing) {
-        return [ map { ref($_) ? _copy_aoa($_) : $_ } @$thing ];
-    }
-    else {
-        return $thing;
-    }
 }
 
 # return the number characters that should go in between a '#' and
@@ -660,8 +634,7 @@ sub parse_fh {
         my $start_line_num= $line_num++;
         $self->{orig_content} .= $line;
         while ($line =~ /\\\n\z/
-            or $line =~
-            /(?:$quoted_pat|$closed_comment_pat)(*SKIP)(*F)|$open_comment_pat/)
+            || (index($line, '/') >= 0 && $line =~ $unclosed_comment_pat))
         {
             defined(my $read_line= readline($fh))
                 or last;
@@ -669,9 +642,7 @@ sub parse_fh {
             $line_num++;
             $line .= $read_line;
         }
-        while ($line =~
-            m!$quoted_pat(*SKIP)(*F)|/(?:\\\n)*\*(.*?)(\*(?:\\\n)*/|\z)!gs)
-        {
+        while (index($line, '/') >= 0 && $line =~ /$raw_comment_pat/g) {
             my ($inner, $tail)= ($1, $2);
             if ($tail eq "") {
                 confess
@@ -690,8 +661,16 @@ sub parse_fh {
         my $do_pop= 0;
         my $flat= $line;
         $flat =~ s/\\\n//g;
-        $flat =~ s!$quoted_pat(*SKIP)(*F)|/\*.*?\*/! !gs;
-        $flat =~ s/$quoted_pat(*SKIP)(*F)|\s+/ /g;
+        $flat =~ s/$flat_comment_pat/ /g if index($flat, '/*') >= 0;
+
+        # A quoted literal can contain significant whitespace.
+        if ($flat =~ /['"]/) {
+            $flat =~ s/$flat_space_pat/ /g;
+        }
+        else {
+            $flat =~ s/\s+/ /g;
+        }
+
         $flat =~ s/\s+\z//;
         $flat =~ s/^\s*(?:#|%:(?!%:))\s*/#/;
 
@@ -785,8 +764,9 @@ sub parse_fh {
         }
         $line =~ s/\n?\z/\n/;
 
+        # Later arms can replace the strings in a condition frame.
         %$line_info= (
-            cond           => copy_aoa(\@cond),
+            cond           => [ map { [@$_] } @cond ],
             type           => $type,
             sub_type       => $sub_type,
             raw            => $raw,
