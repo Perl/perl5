@@ -1029,6 +1029,91 @@ EOF_BLURB
 }
 
 {
+    require File::Temp;
+    my ($file, $name)= File::Temp::tempfile(UNLINK => 1);
+
+    print {$file} <<~'EOF';
+        : comment | with a separator
+        #if defined(A)
+        pTpp*|void*|a_function_name_long_enough_to_wrap_the_first_argument|NN char* buffer|\
+          int count \
+          assert(buffer || count); assert(count > 0)
+        #endif
+        EOF
+    close $file or die "Can't close $name: $!";
+
+    my @read;
+    my $hp= HeaderParser->new(
+        pre_process_content => sub {
+            $_[0]->tidy_embed_fnc_entry($_[1]);
+        })->read_file($name, sub { push @read, $_[1]->line_num });
+
+    my ($comment, undef, $line)= @{ $hp->lines };
+    my $entry= $line->embed;
+
+    is("@read", "1 2 3 6",  "read_file reports the start of each logical line");
+    is($line->n_lines,   3, "an embed entry spans its continuation lines");
+    is($entry->line_num, 3, "the embed entry retains its original line number");
+    is($line->level,     1, "the entry is nested one level deep");
+    is($hp->lines->[-1]->inner_lines,
+        4, "the closing guard counts physical lines");
+
+    is(
+        $comment->line,
+        ": comment | with a separator\n",
+        "an embed comment can contain field separators"
+    );
+
+    is($entry->flags,       'Tp*', "embed flags are deduplicated and sorted");
+    is($entry->return_type, 'void *', "normalize the embed return type");
+    is(
+        $entry->name,
+        'a_function_name_long_enough_to_wrap_the_first_argument',
+        "retain a function name longer than the first line's name field"
+    );
+    is(
+        join('|', @{ $entry->args }),
+        'NN char *buffer|int count',
+        "normalize argument types across continuation lines"
+    );
+    is(
+        join('|', @{ $entry->{assertions} }),
+        'assert(buffer || count)|assert(count > 0)',
+        "the logical or in an assertion is not a field separator"
+    );
+
+    like(
+        $line->line,
+        qr/\\\n\s*\|NN char \*buffer/,
+        "a long function name moves the first argument to a continuation line"
+    );
+
+    my $copy= HeaderParser->read_file($name);
+    is($copy->lines->[2]->raw,
+        $line->raw, "class method reads the file without hooks");
+
+    eval { HeaderParser->read_file("$name/absent") };
+    like(
+        $@,
+        qr/Failed to open .* for read/,
+        "read_file reports an inaccessible path"
+    );
+
+    eval { $hp->parse_text("|int|missing_flags\n") };
+    like(
+        $@,
+        qr/Missing flags in function definition.*at line 1/,
+        "an embed entry requires flags"
+    );
+
+    eval { $hp->parse_text("#|int|bad_flags\n") };
+    like(
+        $@,
+        qr/Do not know what to do with \#\|int\|bad_flags/,
+        "reject an embed entry that starts with a bare directive marker"
+    );
+}
+{
     my $hp= HeaderParser->new(
         post_process_grouped_content => sub {
             my ($parser, $group, $path)= @_;

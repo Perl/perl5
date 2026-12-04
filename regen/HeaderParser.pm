@@ -830,7 +830,7 @@ sub tidy_embed_fnc_entry {
 
     # Remove any assertions, and save them.  This must be done before the
     # split because the assertions can contain '|'
-    $line =~ s/ \b ( assert \s* \( .* ) \z //x;
+    $line =~ s/ \s* \b ( assert \s* \( .* ) \z //x;
     my $assertions= $1;
 
     # Split into fields
