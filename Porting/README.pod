@@ -201,6 +201,11 @@ It later gets incorporated into the pod for F<Config.pm>.
 For analyzing the output of "env HARNESS_TIMER=1 make test", to find
 outliers of test execution times.
 
+=head2 F<header-parser-audit.pl>
+
+Compare original and regrouped preprocessor input with a C compiler.
+Run C<perl Porting/header-parser-audit.pl --help> for options.
+
 =head2 F<how_to_write_a_perldelta.pod> 
 
 This file contains a specification as to how to write a perldelta pod.
