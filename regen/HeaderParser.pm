@@ -1772,7 +1772,7 @@ sub _handle_else {
         my $sub_expr;
         do {
             $sub_expr=
-                 !$sub_expr
+                !defined($sub_expr)
                 ? $k1
                 : $self->tidy_cond("($sub_expr) && ($k1)");
             $kid= $kid->{$k1};
@@ -1781,7 +1781,7 @@ sub _handle_else {
         } while length($k1) and !defined $k2;
 
         my $raw= "#${ind}elif $sub_expr\n";
-        push @{ $path[-1] }, $sub_expr;
+        $path[-1]= [ @{ $path[-1] }, $sub_expr ];
         my $hl= HeaderLine->new(
             type           => "cond",
             sub_type       => "#elif",
@@ -1801,7 +1801,8 @@ sub _handle_else {
         # two children which are complementary, no payload -> elif $k1 else..
         my $raw= "#${ind}elif $k1\n";
 
-        push @{ $path[-1] }, $k1;
+        my $prior_clauses= $path[-1];
+        $path[-1]= [ @$prior_clauses, $k1 ];
         my $hl= HeaderLine->new(
             type           => "cond",
             sub_type       => "#elif",
@@ -1815,7 +1816,7 @@ sub _handle_else {
         $self->{line_by_depth}[$depth]= 0 + @$ret;
         push @$ret, $hl;
         $self->__recurse_group_content_tree($kid->{$k1}, @path);
-        $path[-1][-1]= $k2;
+        $path[-1]= [ @$prior_clauses, $k2 ];
         $self->_handle_else($k2, $kid->{$k2}, $ind, $depth, @path);
     }
     else {
