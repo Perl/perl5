@@ -724,6 +724,7 @@ static const scan_data_t zero_scan_data = {
 #define SF_BEFORE_MEOL          0x0002
 #define SF_BEFORE_EOL           (SF_BEFORE_SEOL|SF_BEFORE_MEOL)
 
+#define SF_UNFOLDED_MULTI       0x0020 /* A fold may widen this chunk at runtime. */
 #define SF_IS_INF               0x0040
 #define SF_HAS_PAR              0x0080
 #define SF_IN_PAR               0x0100

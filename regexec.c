@@ -11270,7 +11270,7 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
         struct next_matchable_info Binfo;
         PERL_UINT_FAST8_T definitive_len;
 
-        assert(STR_LEN(p) == reginfo->is_utf8_pat ? UTF8SKIP(STRING(p)) : 1);
+        assert(STR_LEN(p) == (reginfo->is_utf8_pat ? UTF8SKIP(STRING(p)) : 1));
 
         /* Set up termination info, and quit if we can rule out that we've
          * gotten a match of the termination criteria */
