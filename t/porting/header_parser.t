@@ -558,7 +558,7 @@ EOF_BLURB
             ],
             "flat" => "#if CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?'",
             "level" => 0,
-            "line" => "#if CH == '\\\"' || CH == '\\''   || CH == '\\\\' || CH == '\\102' || CH == '\\a' || \\\n    CH == '\\b' || CH == '\\f'   || CH == '\\n' || CH == '\\r'   || CH == '\\t' || \\\n    CH == '\\v' || CH == '\\x43' || CH == '\\?'\n",
+            "line" => "#if CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?'\n",
             "n_lines" => 13,
             "raw" => "#if (CH == '\\a' ||          /* Bell (alert) */           \\\n     CH == '\\b'   || /* Backspace */ \\\n        CH == '\\f'   ||       /* Form feed */ \\\n     CH == '\\n'   || /* Newline */ \\\n     CH == '\\r'   || /* Carriage return */ \\\n            CH == '\\t'   || /* Horizontal tab */ \\\n     CH == '\\v'   || /* Vertical tab */ \\\n     CH == '\\''         || /* Single quote */ \\\n      CH == '\\\"'   || /* Double quote (rare in single quotes) */ \\\n     CH == '\\?'   || /* Question mark (avoids trigraphs) */ \\\n        CH == '\\\\'   || /* Backslash */ \\\n     CH == '\\102' || /* Octal escape for 'B' (ASCII 66) */ \\\n     CH == '\\x43')   /* Hexadecimal escape for 'C' (ASCII 67) */\n",
             "source" => "(buffer)",
@@ -669,9 +669,7 @@ EOF_BLURB
         #if defined(foo)
         foo
         #endif
-        #if CH == '\"' || CH == '\''   || CH == '\\' || CH == '\102' || CH == '\a' || \
-            CH == '\b' || CH == '\f'   || CH == '\n' || CH == '\r'   || CH == '\t' || \
-            CH == '\v' || CH == '\x43' || CH == '\?'
+        #if CH == '\"' || CH == '\'' || CH == '\\' || CH == '\102' || CH == '\a' || CH == '\b' || CH == '\f' || CH == '\n' || CH == '\r' || CH == '\t' || CH == '\v' || CH == '\x43' || CH == '\?'
         # define MATCH 1
         #else
         # define MATCH 0
@@ -846,6 +844,66 @@ EOF_BLURB
         "2 >= ( 1 == 0 )",
         "comparison operands retain their grouping"
     );
+}
+
+{
+    my $hp= HeaderParser->new(max_width => 20);
+
+    for my $guard (
+
+        # "motif" ends in "if". The formatter strips an "if " prefix
+        # only from an else annotation.
+        'motif == 1',
+        'if == 1',
+
+        "'\t' == '\\t'",
+        q{'/*' == '/*'},
+        q{'defined X'},
+        q{'defined ( X )'},
+    ) {
+        my $input= "#if $guard\nentry\n#endif\n";
+        $hp->parse_text($input);
+
+        is($hp->lines_as_str(), $input, "preserve tokens in $guard");
+    }
+
+    my $long_guard= "defined(LONG_NAME) || '\t' == '\\t'";
+    $hp->parse_text("#if $long_guard\nentry\n#endif\n");
+
+    like($hp->lines_as_str(), qr/'\t'/,
+        "wrapping a long guard preserves whitespace inside a character constant"
+    );
+
+}
+
+{
+    my $hp= HeaderParser->new(add_commented_expr_after => 0);
+    $hp->parse_text(<<~'EOF');
+        #if '/*/'
+        first
+        #elif OTHER
+        second
+        #else
+        third
+        #endif
+        EOF
+
+    my $output= $hp->lines_as_str();
+
+    like(
+        $output,
+        qr{^#if '/\*/'$}m,
+        "a live guard retains the original character constant"
+    );
+
+    for my $directive (qw(elif else endif)) {
+        like(
+            $output,
+            qr{^#${directive}\b.*?/\*[^\n]*'/ \* /'[^\n]*\*/$}m,
+            "the $directive annotation escapes overlapping comment delimiters"
+        );
+    }
+
 }
 
 {
