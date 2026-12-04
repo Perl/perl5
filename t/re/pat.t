@@ -2300,15 +2300,11 @@ EOP
         unlike($subject, $repeat, 'GH #25127: /d byte subject does not fold sharp s to ss');
         utf8::upgrade($subject);
         my ($capture) = $subject =~ $repeat;
-        { local $::TODO = 'GH #25127';
-          is($capture, 'ss', 'GH #25127: capture the complete sharp-s fold under /d');
-        }
+        is($capture, 'ss', 'GH #25127: capture the complete sharp-s fold under /d');
 
         my $long_s = "\x{17F}";
         ($capture) = ($long_s x 4) =~ /\A($sharp_s){2}\z/iaa;
-        { local $::TODO = 'GH #25127';
-          is($capture, $long_s x 2, 'GH #25127: capture the complete sharp-s fold under /aa');
-        }
+        is($capture, $long_s x 2, 'GH #25127: capture the complete sharp-s fold under /aa');
 
         my $mixed = "${sharp_s}xssx";
         utf8::upgrade($mixed);
@@ -2326,9 +2322,7 @@ EOP
         is($capture, 'barss', 'GH #25127: folding in a trie branch can widen the repeat');
 
         ($capture) = ('foo' . $long_s x 4) =~ /(?:foo($sharp_s){2}|bar)\z/iaa;
-        { local $::TODO = 'GH #25127';
-          is($capture, $long_s x 2, 'GH #25127: restudy preserves the /aa fold width');
-        }
+        is($capture, $long_s x 2, 'GH #25127: restudy preserves the /aa fold width');
 
         ($capture) = "\x{100}\x{100}" =~ /\A(\x{100})+?\z/;
         is($capture, "\x{100}", 'a lazy repeat captures one multibyte character');
@@ -2336,7 +2330,6 @@ EOP
         SKIP: {
             skip 'No UTF-8 locale', 1 unless defined $utf8_locale;
             skip "Can't test in miniperl", 1 if is_miniperl();
-            local $::TODO = 'GH #25127';
             fresh_perl_is(<<~"PROG", 'ss', {}, 'GH #25127: capture the complete sharp-s fold under /l');
                 use POSIX;
                 POSIX::setlocale(LC_CTYPE, '$utf8_locale');

@@ -68,6 +68,7 @@ Perl_debug_show_study_flags(pTHX_ U32 flags, const char *open_str,
     re_printf("%s", open_str);
     DEBUG_SHOW_STUDY_FLAG(flags, SF_BEFORE_SEOL);
     DEBUG_SHOW_STUDY_FLAG(flags, SF_BEFORE_MEOL);
+    DEBUG_SHOW_STUDY_FLAG(flags, SF_UNFOLDED_MULTI);
     DEBUG_SHOW_STUDY_FLAG(flags, SF_IS_INF);
     DEBUG_SHOW_STUDY_FLAG(flags, SF_HAS_PAR);
     DEBUG_SHOW_STUDY_FLAG(flags, SF_IN_PAR);
