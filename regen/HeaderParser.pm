@@ -23,6 +23,12 @@ use Carp       qw(confess);
 use Text::Tabs qw(expand unexpand);
 use Text::Wrap qw(wrap);
 
+my $quoted_pat= qr/
+    "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*'
+/xs;
+my $closed_comment_pat= qr{/(?:\\\n)*\*.*?\*(?:\\\n)*/}s;
+my $open_comment_pat= qr{/(?:\\\n)*\*}s;
+
 # The style of this file is determined by:
 #
 # perltidy -w -ple -bbb -bbc -bbs -nolq -l=80 -noll -nola -nwls='=' \
@@ -383,8 +389,19 @@ sub parse_expr {
     my ($self, $expr)= @_;
     if (defined $expr) {
         $expr =~ s/\\\n//g;
-        $expr =~ s/\bdefined\s+\(/defined(/g;
-        $expr =~ s/\bdefined\s+(\w+)/defined($1)/g;
+
+        # Normalize both spellings of defined before tokenizing. The
+        # (*SKIP)(*F) pair leaves quoted literals untouched.
+        $expr =~ s{
+            $quoted_pat (*SKIP)(*F)
+          | \b defined \s* \( \s* (\w+) \s* \)
+        }{defined($1)}gx;
+
+        $expr =~ s{
+            $quoted_pat (*SKIP)(*F)
+          | \b defined \s+ (\w+)
+        }{defined($1)}gx;
+
         $self->_tokenize_expr($expr);
     }
     my $ret= $self->_parse_expr();
@@ -527,8 +544,6 @@ sub _normalize_if_elif {
     $line =~ s/\s+\z//;
     my @comment;
     push @comment, $1 while $line =~ s!\s*(/\*.*?\*/)\z!!;
-    $line =~ s/defined\s*\(\s*(\w+)\s*\)/defined($1)/g;
-    $line =~ s/!\s+defined/!defined/g;
 
     if ($line =~ /^#((?:el)?if)(n?)def\s+(\w+)/) {
         my $if= $1;
@@ -538,7 +553,6 @@ sub _normalize_if_elif {
     $line =~ s/#((?:el)?if)\b\s*//
         or confess "Bad cond: $line";
     my $if= $1;
-    $line =~ s/!\s+/!/g;
 
     my $old_cond= $line;
     my $cond= $self->tidy_cond($old_cond);
@@ -581,7 +595,8 @@ sub parse_fh {
         my $start_line_num= $line_num++;
         $self->{orig_content} .= $line;
         while ($line =~ /\\\n\z/
-            or $line =~ m</(?:\\\n)*\*(?:(?!\*(?:\\\n)*/).)*\s*\z>s)
+            or $line =~
+            /(?:$quoted_pat|$closed_comment_pat)(*SKIP)(*F)|$open_comment_pat/)
         {
             defined(my $read_line= readline($fh))
                 or last;
@@ -589,7 +604,9 @@ sub parse_fh {
             $line_num++;
             $line .= $read_line;
         }
-        while ($line =~ m!/(?:\\\n)*\*(.*?)(\*(?:\\\n)*/|\z)!gs) {
+        while ($line =~
+            m!$quoted_pat(*SKIP)(*F)|/(?:\\\n)*\*(.*?)(\*(?:\\\n)*/|\z)!gs)
+        {
             my ($inner, $tail)= ($1, $2);
             if ($tail eq "") {
                 confess
@@ -608,8 +625,8 @@ sub parse_fh {
         my $do_pop= 0;
         my $flat= $line;
         $flat =~ s/\\\n//g;
-        $flat =~ s!/\*.*?\*/! !gs;
-        $flat =~ s/\s+/ /g;
+        $flat =~ s!$quoted_pat(*SKIP)(*F)|/\*.*?\*/! !gs;
+        $flat =~ s/$quoted_pat(*SKIP)(*F)|\s+/ /g;
         $flat =~ s/\s+\z//;
         $flat =~ s/^\s*#\s*/#/g;
 
@@ -1018,10 +1035,12 @@ sub _wrap_and_line_up_cond {
     # 'defined(FOO) && defined(BAR) && defined(BAZ)' if possible.
     my $rest_head= "";
     my $rest_tail= "";
-    if ($rest =~ s!(if\s+)!!) {
+    if ($type =~ /^#\s*else\b/ && $rest =~ s!\A(if\s+)!!) {
         $rest_head= $1;
     }
-    if ($rest =~ s!(\s*/\*.*?\*/)\s*\z!! || $rest =~ s!(\s*\*/\s*)\z!!) {
+    if (   $rest =~ s!$quoted_pat(*SKIP)(*F)|(\s*/\*.*?\*/)\s*\z!!
+        || $rest =~ s!(\s*\*/\s*)\z!!)
+    {
         $rest_tail= $1;
     }
     if ($rest ne "") {
@@ -1036,7 +1055,11 @@ sub _wrap_and_line_up_cond {
 
     # at this point we have a single line with the entire expression on it
     # if it fits on one line we are done, we can return it right away.
-    if (length($line) <= $limit) {
+    # Wrapping treats these fragments as layout hints. They can also be
+    # part of a character constant's value.
+    if (length($line) <= $limit || grep /\s|defined|\|\||&&|[?:]/,
+        $rest =~ /$quoted_pat/g)
+    {
         $line =~ s/\s*\z/\n/;
         return $line;
     }
@@ -1111,8 +1134,8 @@ sub _wrap_and_line_up_cond {
     # we may have a variable number of lines of the expression
     # or parts of lines of the expression in a comment, so
     # we do this last.
-    $line =~ s!/\* (.*) \*/
-              !"/*"._strip_line_cont("$1")."*/"!xsge;
+    $line =~ s!$quoted_pat(*SKIP)(*F)|/\*(.*?)\*/
+              !"/*" . _strip_line_cont($1) . "*/"!xsge;
 
     return $self->_fixup_indent($line);
 }
@@ -1122,6 +1145,16 @@ sub _strip_line_cont {
     my ($string)= @_;
     $string =~ s/\s*\\\n/\n/g;
     return $string;
+}
+
+sub _condition_comment {
+    my ($self, $frame)= @_;
+    my $text= $self->tidy_cond(join " && ", map { "($_)" } @$frame);
+
+    # A C comment ends at */ even when it appears in a quoted constant.
+    # Break both delimiters to avoid nested-comment warnings as well.
+    $text =~ s{(?<=/)(?=\*)|(?<=\*)(?=/)}{ }g;
+    return $text;
 }
 
 # Takes an array of HeaderLines objects produced by parse_fh()
@@ -1155,9 +1188,7 @@ sub lines_as_str {
         if ($line_data->{type} eq "cond") {
             my $add_commented_expr_after= $self->{add_commented_expr_after};
             if ($line_data->{sub_type} =~ /#(?:else|endif)/) {
-                my $joined= join " && ",
-                    map { "($_)" } @{ $line_data->{cond}[-1] };
-                my $cond_txt= $self->tidy_cond($joined);
+                my $cond_txt= $self->_condition_comment($line_data->{cond}[-1]);
                 $cond_txt= "if $cond_txt" if $line_data->{sub_type} eq "#else";
                 $line =~ s!\s*\z! /* $cond_txt */\n!
                     if ($line_data->{inner_lines} || 0) >=
@@ -1165,9 +1196,8 @@ sub lines_as_str {
             }
             elsif ($line_data->{sub_type} eq "#elif") {
                 my $last_frame= $line_data->{cond}[-1];
-                my $joined= join " && ",
-                    map { "($_)" } @$last_frame[ 0 .. ($#$last_frame - 1) ];
-                my $cond_txt= $self->tidy_cond($joined);
+                my $cond_txt= $self->_condition_comment(
+                    [ @$last_frame[ 0 .. ($#$last_frame - 1) ] ]);
                 $line =~ s!\s*\z! /* && $cond_txt */\n!
                     if ($line_data->{inner_lines} || 0) >=
                     $add_commented_expr_after;
