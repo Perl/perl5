@@ -1947,6 +1947,22 @@ EOF_BLURB
     like(join(' && ', map { @$_ } @{ $second->cond }),
         qr/\b0\b/, "a regrouped elif retains its literal zero guard");
 }
+
+{
+    my $hp= HeaderParser->new;
+    my $guards= [ ['defined(B)'], ['defined(A)'] ];
+
+    # Sorting one group's clauses must leave the next group's clauses intact.
+    my $clauses= $hp->_flatten_cond($guards);
+    @$clauses= sort @$clauses;
+
+    is(
+        join(' && ', @{ $hp->_flatten_cond($guards) }),
+        'defined(B) && defined(A)',
+        'flattening returns an independent copy of the clauses'
+    );
+}
+
 {
     my @warn;
     local $SIG{__WARN__}= sub { push @warn, $_[0]; warn $_[0] };

@@ -1377,11 +1377,15 @@ sub _flatten_cond {
             @$_
     } @$cond_ary;
     return [] unless $expr;
-    my $tree= $self->parse_expr($expr);
 
-    my %seen;
-    my @and_clause= grep { !$seen{$_}++ } $self->_and_clauses($tree);
-    return \@and_clause;
+    my $clauses= $self->{_flattened_conds}{$expr} //= do {
+        my $tree= $self->parse_expr($expr);
+        my %seen;
+        [ grep { !$seen{$_}++ } $self->_and_clauses($tree) ];
+    };
+
+    # Grouping can sort the returned clauses in place.
+    return [@$clauses];
 }
 
 # Find the best path into a tree of conditions, such that
@@ -1888,6 +1892,8 @@ sub _macro_order_matters {
     # Competing writes can change the final macro definition even when
     # no guard in this input reads it.
     for my $writes (values %changed) {
+        next unless @$writes > 1;
+
         my @prior;
 
         for my $write (@$writes) {
