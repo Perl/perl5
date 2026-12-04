@@ -3341,7 +3341,8 @@ my %always_undefs;
 my %non_ext_re_undefs = %needed_by_ext_re;
 my %non_ext_undefs = %needed_by_ext;
 
-# List of macros that need a "Perl_" synonym generated for them
+# Each long name maps to the entries that need a function wrapper. Guarded
+# variants can have different signatures, so keep each entry in the bucket.
 my %need_longs;
 
 # Create lists of headers and C files to examine.  Use all top level .c files,
@@ -3688,31 +3689,17 @@ sub generate_proto_h {
         my @asserts;
         my @attrs;
         my $func;
-        my $args_assert_line;
 
         # Never warn about the context parameter not getting used.
         my @unused;
         push @unused, "PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT"
                                                          unless $flags =~ /T/;
 
-        # A function always gets assertions for it
-        if (! $has_mflag) {
-            $args_assert_line = 1;
-        }
-        elsif ($has_mpflags && $flags =~ $visible_everywhere_flags_re) {
-
-            # And assertions are created for the automatically generated
-            # functions from macros.  No function is needed unless one has
-            # been requested (p flag), and is needed.  None is needed if the
-            # macro is only visible to core and extensions, as no function
-            # gets generated.
-            $need_longs{$plain_func} = $args_assert_line = 1;
-        }
-
-        # Macros don't have a context parameter unless there is a Perl_ form
-        # generated for them.
-        my $has_context = ($flags !~ /T/ && (   $need_longs{$plain_func}
-                                             || ! $has_mflag));
+        # A macro needs assertions and a context parameter when we generate
+        # a function wrapper for it. The T flag can omit the context.
+        my $needs_wrapper = $has_mpflags && $flags =~ $visible_everywhere_flags_re;
+        my $args_assert_line = !$has_mflag || $needs_wrapper;
+        my $has_context = $args_assert_line && $flags !~ /T/;
 
         if (! $can_ignore && $ret_type eq 'void') {
             warn "It is nonsensical to require the return value of a void"
@@ -4431,7 +4418,7 @@ sub embed_h {
         $funcs  # functions to go into this text
        ) = @_;
 
-    my $lines;
+    my $lines = "";
     foreach (@$funcs) {
         my $object = $_;
         if ($object->{type} ne "content") {
@@ -4516,12 +4503,9 @@ sub embed_h {
 
                 if ($flags =~ $visible_everywhere_flags_re) {
 
-                    # For elements visible outside core, we need to generate a
-                    # function to implement the macro.  This is done elsehwere
-                    # in the program after everything is gathered, using the
-                    # information that we save now.
+                    # The wrapper needs the same visibility guard as this entry.
                     $object->{guard} = $guard;
-                    $need_longs{$full_name} = $object;
+                    push @{ $need_longs{$full_name} }, $object;
                 }
                 else {
 
@@ -5517,7 +5501,6 @@ sub find_undefs {
 }
 
 sub generate_long_names_c {
-    my $longs = shift;
     my $fh = open_print_header("long_names.c", <<'EOQ');
  */
 
@@ -5549,9 +5532,7 @@ EOQ
 
 EOT
 
-    for my $full_name (sort keys %{$longs}) {
-        my $parser_object = $longs->{$full_name};
-        next unless ref $parser_object;
+    for my $parser_object (map { @{ $need_longs{$_} } } sort keys %need_longs) {
         my $entry = $parser_object->{embed};
 
         # Store the definition of this function into @lines.  It may have to
@@ -5560,6 +5541,7 @@ EOT
         push @lines, $parser_object->{guard} if $parser_object->{guard};
 
         my $name = $entry->{name};
+        my $full_name = full_name($name, $entry->{flags});
         my $return_type = $entry->{return_type};
 
         # First in the actual definition is its return type
@@ -5619,7 +5601,7 @@ sub update_headers {
                                                        if $unflagged_pointers;
     find_undefs($all);
     generate_embed_h($all, $api, $ext, $ext_re, $core);
-    generate_long_names_c(\%need_longs);
+    generate_long_names_c();
     generate_embedvar_h();
     die "$error_count errors found" if $error_count;
 }
