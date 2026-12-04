@@ -281,6 +281,12 @@ L</Platform Support> section, instead.
 
 XXX
 
+=item *
+
+F<regen/HeaderParser.pm> and F<regen/embed.pl> have had many bugs fixed,
+and performance improvements applied.
+[GH #25122]
+
 =back
 
 =head1 Testing
