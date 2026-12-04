@@ -26,6 +26,8 @@ skip_all("HeaderParser hasn't been ported to EBCDIC") if $::IS_EBCDIC;
 
 require Data::Dumper;
 
+local $ENV{PERL_HEADER_PARSER_PARANOID};
+
 my $update_key= "PERL_DEV_UPDATE_TESTFILE";
 my $is_term= -t;
 
@@ -116,7 +118,7 @@ EOF_BLURB
             'EOF_NORMAL' => $normal
         );
         while (<$ifh>) {
-            if (/^\s*is\b.*<<~'(EOF_\w+)'/) {
+            if (/<<~'(EOF_DUMP|EOF_NORMAL)'/) {
                 my $here_doc_name= $1;
                 print $ofh $_;
                 my $indent= " " x 8;
@@ -432,12 +434,12 @@ EOF_BLURB
                 1
               ],
               [
-                "CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'"
+                "CH == '\\\\' || CH == 'AB' || CH == '\\n' || CH == 'x'"
               ]
             ],
-            "flat" => "#if CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'",
+            "flat" => "#if CH == '\\\\' || CH == 'AB' || CH == '\\n' || CH == 'x'",
             "level" => 1,
-            "line" => "#if CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'\n",
+            "line" => "#if CH == '\\\\' || CH == 'AB' || CH == '\\n' || CH == 'x'\n",
             "n_lines" => 1,
             "raw" => "#if CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'\n",
             "source" => "(buffer)",
@@ -451,7 +453,7 @@ EOF_BLURB
                 1
               ],
               [
-                "CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'"
+                "CH == '\\\\' || CH == 'AB' || CH == '\\n' || CH == 'x'"
               ]
             ],
             "flat" => "#define CH_IS_IT",
@@ -470,7 +472,7 @@ EOF_BLURB
                 1
               ],
               [
-                "CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'"
+                "CH == '\\\\' || CH == 'AB' || CH == '\\n' || CH == 'x'"
               ]
             ],
             "flat" => "#endif",
@@ -553,12 +555,12 @@ EOF_BLURB
           bless( {
             "cond" => [
               [
-                "(CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43')"
+                "CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?'"
               ]
             ],
-            "flat" => "#if (CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43')",
+            "flat" => "#if CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?'",
             "level" => 0,
-            "line" => "#if (CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43')\n",
+            "line" => "#if CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?'\n",
             "n_lines" => 13,
             "raw" => "#if (CH == '\\a' ||          /* Bell (alert) */           \\\n     CH == '\\b'   || /* Backspace */ \\\n        CH == '\\f'   ||       /* Form feed */ \\\n     CH == '\\n'   || /* Newline */ \\\n     CH == '\\r'   || /* Carriage return */ \\\n            CH == '\\t'   || /* Horizontal tab */ \\\n     CH == '\\v'   || /* Vertical tab */ \\\n     CH == '\\''         || /* Single quote */ \\\n      CH == '\\\"'   || /* Double quote (rare in single quotes) */ \\\n     CH == '\\?'   || /* Question mark (avoids trigraphs) */ \\\n        CH == '\\\\'   || /* Backslash */ \\\n     CH == '\\102' || /* Octal escape for 'B' (ASCII 66) */ \\\n     CH == '\\x43')   /* Hexadecimal escape for 'C' (ASCII 67) */\n",
             "source" => "(buffer)",
@@ -569,7 +571,7 @@ EOF_BLURB
           bless( {
             "cond" => [
               [
-                "(CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43')"
+                "CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?'"
               ]
             ],
             "flat" => "#define MATCH 1",
@@ -585,7 +587,7 @@ EOF_BLURB
           bless( {
             "cond" => [
               [
-                "!( (CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43') )"
+                "!( CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?' )"
               ]
             ],
             "flat" => "#else",
@@ -601,7 +603,7 @@ EOF_BLURB
           bless( {
             "cond" => [
               [
-                "!( (CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43') )"
+                "!( CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?' )"
               ]
             ],
             "flat" => "#define MATCH 0",
@@ -617,7 +619,7 @@ EOF_BLURB
           bless( {
             "cond" => [
               [
-                "!( (CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43') )"
+                "!( CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?' )"
               ]
             ],
             "flat" => "#endif",
@@ -662,14 +664,14 @@ EOF_BLURB
         #error #include
         #error #define
         #if 1
-        # if CH == 'x' || CH == '\\' || CH == '\n' || CH == 'AB'
+        # if CH == '\\' || CH == 'AB' || CH == '\n' || CH == 'x'
         #   define CH_IS_IT
         # endif
         #endif
         #if defined(foo)
         foo
         #endif
-        #if (CH == '\a' || CH == '\b' || CH == '\f' || CH == '\n' || CH == '\r' || CH == '\t' || CH == '\v' || CH == '\'' || CH == '\"' || CH == '\?' || CH == '\\' || CH == '\102' || CH == '\x43')
+        #if CH == '\"' || CH == '\'' || CH == '\\' || CH == '\102' || CH == '\a' || CH == '\b' || CH == '\f' || CH == '\n' || CH == '\r' || CH == '\t' || CH == '\v' || CH == '\x43' || CH == '\?'
         # define MATCH 1
         #else
         # define MATCH 0
@@ -891,7 +893,6 @@ EOF_BLURB
     for my $guard (
         'B && 1/B',
         'B && CHECK(B)',
-        'B || A',
         'A + 1 == 0',
         '(A) + 1 == 0',
         '!(A)',
@@ -900,6 +901,68 @@ EOF_BLURB
     ) {
         is($hp->tidy_cond($guard), $guard, "preserve macro guard $guard");
     }
+}
+{
+    my $normal= HeaderParser->new(paranoid => 0);
+    my $paranoid= HeaderParser->new(paranoid => 1);
+
+    for my $case (
+        [ '(D || B || A || C)',      'A || B || C || D' ],
+        [ '(C && B && A)',           'A && B && C' ],
+        [ q{(X == 'b' || X == 'a')}, q{X == 'a' || X == 'b'} ],
+        [ '(A==1 || A==0)',          'A == 0 || A == 1' ],
+        [ '(A != 1 && A != 0)',      'A != 0 && A != 1' ],
+    ) {
+        my ($guard, $sorted)= @$case;
+        is($normal->tidy_cond($guard), $sorted, "sort $guard");
+        is($paranoid->tidy_cond($guard),
+            $guard, "preserve $guard in paranoid mode");
+    }
+
+    for my $guard (
+        '1 || CHECK',
+        'B || F(0)',
+        'B == 0 || A == 1',
+        'A == 0 || A != 1',
+        'A == B || A == C',
+        'A == 8 / 2 || A == 1',
+    ) {
+        is($normal->tidy_cond($guard), $guard,
+            "preserve $guard in normal mode");
+    }
+
+    is(
+        $paranoid->tidy_cond('defined(B) || defined(A)'),
+        'defined(B) || defined(A)',
+        "paranoid mode preserves definedness order"
+    );
+
+    my $input= "#if (A==1 || A==0)\nfirst\n#else\nsecond\n#endif\n";
+    $normal->parse_text($input);
+    $paranoid->parse_text($input);
+
+    is(
+        $normal->lines->[3]->cond->[0][0],
+        '!( A == 0 || A == 1 )',
+        "negate a sorted guard with one pair of parentheses"
+    );
+    is(
+        $paranoid->lines->[3]->cond->[0][0],
+        '!( (A==1 || A==0) )',
+        "paranoid mode retains the source parentheses in an else guard"
+    );
+
+    local $ENV{PERL_HEADER_PARSER_PARANOID}= 1;
+    is(
+        HeaderParser->new()->tidy_cond('(B || A)'),
+        '(B || A)',
+        "enable paranoid mode from the environment"
+    );
+    is(
+        HeaderParser->new(paranoid => 0)->tidy_cond('(B || A)'),
+        'A || B',
+        "a caller can override the environment"
+    );
 }
 {
     my $hp= HeaderParser->new();
@@ -919,7 +982,7 @@ EOF_BLURB
             "defined() can test $macro without expanding it");
     }
 
-    for my $guard (q{'__LINE__'}, 'SAVED__LINE__ || __COUNTER___MAX') {
+    for my $guard (q{'__LINE__'}, '__COUNTER___MAX || SAVED__LINE__') {
         is($hp->tidy_cond($guard), $guard, "allow $guard");
     }
 
@@ -1333,7 +1396,11 @@ EOF_BLURB
         "wrapping a long guard preserves whitespace inside a character constant"
     );
 
-    $hp= HeaderParser->new(max_width => 42, min_break_width => 34);
+    $hp= HeaderParser->new(
+        max_width       => 42,
+        min_break_width => 34,
+        paranoid        => 1
+    );
     my $guard= '(FIRST_MACRO || (SECOND && THIRD) || FOURTH || FIFTH || SIXTH)';
     $hp->parse_text("#if $guard\nentry\n#endif\n");
     my $output= $hp->lines_as_str();
@@ -1515,9 +1582,9 @@ EOF_BLURB
             #endif
             FUNCTION_MACROS
 
-        # Expansion puts a division by zero in an unevaluated operand.
+        # A visible division keeps the guard in source order in normal mode.
         <<~'SHORT_CIRCUIT',
-            #if Z || DIVIDE_BY_ZERO
+            #if Z || (1 / 0)
             SEEN_SHORT_CIRCUIT
             #endif
             SHORT_CIRCUIT
@@ -1604,7 +1671,6 @@ EOF_BLURB
         print {$fh} <<~'EOF';
             #define C
             #define Z 1
-            #define DIVIDE_BY_ZERO (1 / 0)
             #define motif 1
             EOF
 

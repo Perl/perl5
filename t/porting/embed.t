@@ -16,6 +16,8 @@ skip_all("HeaderParser hasn't been ported to EBCDIC") if $IS_EBCDIC;
 
 require './regen/embed.pl';
 
+local $ENV{PERL_HEADER_PARSER_PARANOID};
+
 my $dir= tempdir(CLEANUP => 1);
 my $embed_fnc= "$dir/embed.fnc";
 

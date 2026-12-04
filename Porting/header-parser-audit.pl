@@ -18,6 +18,8 @@ Usage: perl Porting/header-parser-audit.pl [options]
 Compare HeaderParser output with the original input using a C compiler.
 The audit compiles generated C and never links or runs it.
 You can run it with an installed Perl from an unbuilt checkout.
+Set PERL_HEADER_PARSER_PARANOID=1 to audit source-order formatting,
+including guards whose macro expansions rely on short-circuiting.
 
   --suite NAME  all, expressions, boolean, mixed, stateful, or visibility
                 (default all)
@@ -87,6 +89,11 @@ my @boolean= (
     '!defined(HPA_A) && defined(HPA_C)',
 );
 
+my $short_circuit_guard=
+    $ENV{PERL_HEADER_PARSER_PARANOID}
+    ? 'HPA_TRUE || HPA_DIVZERO'
+    : 'HPA_TRUE || (1 / 0)';
+
 my @mixed= (
     @boolean,
 
@@ -95,9 +102,13 @@ my @mixed= (
     'HPA_A == (HPA_B == HPA_C)', '!!HPA_A == 1', '(HPA_A && HPA_A) == 1',
     'HPA_A ? HPA_B : HPA_C',
 
+    'HPA_C || HPA_B || HPA_A',
+    'HPA_C && HPA_B && HPA_A',
+    '(HPA_A == 2 || HPA_A == 0 || HPA_A == 1)',
+
     'HPA_B && 1/HPA_B',   'HPA_B && HPA_CHECK(HPA_B)',
     'HPA_A % 2 == HPA_B', 'HPA_A << 1 == HPA_B', 'HPA_A >> 1 == HPA_B',
-    '!HPA_B || 1/HPA_B',  'HPA_TRUE || HPA_DIVZERO',
+    '!HPA_B || 1/HPA_B',  $short_circuit_guard,
 );
 
 my @stateful= (
