@@ -112,7 +112,7 @@ BEGIN {
     # but, in a future patch we will add support for warning about
     # non-portable constructs like multichar constants, so I have added
     # the tokenizer support for it here so it is ready later.
-    my $sq_const_pat = qr/[^\\']|\\(?:['"\\?abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]+)/;
+    my $sq_const_pat= qr/[^\\']|\\(?:['"\\?abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]+)/;
     $tokenize_pat= qr/
      ^(?:
         (?<comment> \/\*.*?\*\/ )
@@ -193,10 +193,10 @@ sub indent_chars {
 sub new {
     my ($class, %args)= @_;
     $args{add_commented_expr_after} //= 10;
-    $args{max_width} //= 78;
-    $args{min_break_width} //= 70;
-    $args{indent_define} //= 1;
-    $args{hug_define} //= 0;
+    $args{max_width}                //= 78;
+    $args{min_break_width}          //= 70;
+    $args{indent_define}            //= 1;
+    $args{hug_define}               //= 0;
     return bless \%args,;
 }
 
@@ -482,10 +482,10 @@ sub _parse_expr_assoc {
             # if we have '( a && b ) && ( c && d)'
             # turn it into 'a && b && c && d'
             if (@$lhs > 2 && $lhs->[0] eq $op_token->{op}) {
-                (undef,@lt)= @$lhs; # throw away op.
+                (undef, @lt)= @$lhs;    # throw away op.
             }
             if (@$rhs > 2 && $rhs->[0] eq $op_token->{op}) {
-                (undef,@rt)= @$rhs; # throw away op.
+                (undef, @rt)= @$rhs;    # throw away op.
             }
             $lhs= [ $op_token->{op}, @lt, @rt ];
         }
@@ -572,7 +572,9 @@ sub parse_fh {
     while (defined(my $line= readline($fh))) {
         my $start_line_num= $line_num++;
         $self->{orig_content} .= $line;
-        while ($line =~ /\\\n\z/ or $line =~ m</(?:\\\n)*\*(?:(?!\*(?:\\\n)*/).)*\s*\z>s) {
+        while ($line =~ /\\\n\z/
+            or $line =~ m</(?:\\\n)*\*(?:(?!\*(?:\\\n)*/).)*\s*\z>s)
+        {
             defined(my $read_line= readline($fh))
                 or last;
             $self->{orig_content} .= $read_line;
@@ -674,6 +676,7 @@ sub parse_fh {
                 $sub_type= "#error";
             }
             elsif ($flat =~ /^#\s*\z/) {
+
                 # deal with the null directive
                 # see: https://en.cppreference.com/w/c/preprocessor
                 # and: https://stackoverflow.com/questions/35207515
@@ -738,32 +741,31 @@ sub tidy_embed_fnc_entry {
     my ($self, $line_data)= @_;
     my $line= $line_data->{line};
 
-    return $line if $line =~ /^\s*:/;                    # Don't tidy comments
-    return $line unless $line_data->{type} eq "content"; # Nor #if-like
-    return $line unless $line =~ /\|/;                   # Nor non-entries
+    return $line if $line =~ /^\s*:/;    # Don't tidy comments
+    return $line unless $line_data->{type} eq "content";    # Nor #if-like
+    return $line unless $line =~ /\|/;                      # Nor non-entries
 
-    $line =~ s/\s*\\\n/ /g;     # Embedded \n to blank
-    $line =~ s/\s+\z//;         # No trailing white space
-    ($line)= expand($line);     # No tabs
+    $line =~ s/\s*\\\n/ /g;    # Embedded \n to blank
+    $line =~ s/\s+\z//;        # No trailing white space
+    ($line)= expand($line);    # No tabs
 
     # Remove any assertions, and save them.  This must be done before the
     # split because the assertions can contain '|'
     $line =~ s/ \b ( assert \s* \( .* ) \z //x;
-    my $assertions = $1;
+    my $assertions= $1;
 
     # Split into fields
     my ($flags, $ret, $name, @args)= split /\s*\|\s*/, $line;
 
     # Sort and remove duplicate flags.  Alpha flags are sorted first
     my %flag_seen;
-    $flags = join "", grep !$flag_seen{$_}++,
-                      sort {
-                             my $a_is_word = $a =~ /\w/;
-                             my $b_is_word = $b =~ /\w/;
-                             return $a cmp $b if $a_is_word == $b_is_word;
-                             return -1 if $a_is_word;
-                             return  1;
-                           } split //, $flags;
+    $flags= join "", grep !$flag_seen{$_}++, sort {
+        my $a_is_word= $a =~ /\w/;
+        my $b_is_word= $b =~ /\w/;
+        return $a cmp $b if $a_is_word == $b_is_word;
+        return -1        if $a_is_word;
+        return 1;
+    } split //, $flags;
 
     if ($flags eq "#") {    # Could be an attempt at a conditional
         die "Not allowed to use only '#' for flags"
@@ -803,9 +805,10 @@ sub tidy_embed_fnc_entry {
 
     my @assertions;
     if ($assertions) {
+
         # Put each assertion into a separate array element
-        @assertions = split / \s* assert \s* \( /x, $assertions;
-        shift @assertions;  # The split leaves an empty first element
+        @assertions= split / \s* assert \s* \( /x, $assertions;
+        shift @assertions;    # The split leaves an empty first element
 
         # Trim each assertion, including any trailing semicolon
         foreach my $this_assertion (@assertions) {
@@ -814,7 +817,7 @@ sub tidy_embed_fnc_entry {
             $this_assertion =~ s/ ; \z   //x;
 
             # Restore split delimitter
-            $this_assertion = "assert($this_assertion";
+            $this_assertion= "assert($this_assertion";
 
             # Each assertion is on a separate line (for now, anyway)
             $head .= "\\\n" . (" " x 32);
@@ -836,7 +839,7 @@ sub tidy_embed_fnc_entry {
             $lines[-1]);
     }
 
-    ($line)= unexpand($line);   # Back to using tabs
+    ($line)= unexpand($line);    # Back to using tabs
 
     $line_data->{embed}= EmbedLine->new(
         flags          => $flags,
@@ -900,27 +903,28 @@ sub _line_up_frag {
 sub _fixup_indent {
     my ($self, $line)= @_;
     my @lines= split /\n/, $line;
-    if ($lines[0]=~/^(#\s*\w+(?:\s*\/\*)?\s)(\s+)/) {
-        my $first_left_len = length $1;
+    if ($lines[0] =~ /^(#\s*\w+(?:\s*\/\*)?\s)(\s+)/) {
+        my $first_left_len= length $1;
 
         while (1) {
-            my $ok = 1;
+            my $ok= 1;
             for (@lines) {
                 /^.{$first_left_len} /
-                    or do { $ok = 0; last; };
+                    or do { $ok= 0; last; };
             }
             if ($ok) {
                 s/^(.{$first_left_len}) /$1/ for @lines;
-            } else {
+            }
+            else {
                 last;
             }
         }
     }
 
-    if ($lines[0]=~/^(#\s*\w+\s+)\(/) {
-        my $len = length($1);
-        for my $idx (1..$#lines) {
-            $lines[$idx]=~s/^([ ]{$len})(\s+)(\()/$1$3$2/;
+    if ($lines[0] =~ /^(#\s*\w+\s+)\(/) {
+        my $len= length($1);
+        for my $idx (1 .. $#lines) {
+            $lines[$idx] =~ s/^([ ]{$len})(\s+)(\()/$1$3$2/;
         }
     }
     my $ret= join "", map { "$_\n" } @lines;
@@ -982,7 +986,7 @@ sub _break_line_at_op {
     return join "", @$lines;
 }
 
-sub _max { # cant use Scalar::Util so we roll our own
+sub _max {    # cant use Scalar::Util so we roll our own
     my $max= shift;
     $max < $_ and $max= $_ for @_;
     return $max;
@@ -1042,7 +1046,8 @@ sub _wrap_and_line_up_cond {
         while (length $rest_copy) {
             if ($rest_copy =~ s/^(.*?$op_pat)(\s*!?\()/$2/) {
                 push @parts, $1;
-            } else {
+            }
+            else {
                 #$rest_copy=~s/^\s+//;
                 push @parts, $rest_copy;
                 last;
@@ -1124,19 +1129,18 @@ sub lines_as_str {
     #warn $self->dd($lines);
     foreach my $line_data (@$lines) {
         my $line= $line_data->{line};
-        my $is_define = $line_data->is_define();
-        if (
-               $line_data->{type} ne "content"
+        my $is_define= $line_data->is_define();
+        if (   $line_data->{type} ne "content"
             or $line_data->{sub_type} ne "text"
-            or $is_define
-        )
+            or $is_define)
         {
             my $level= $line_data->{level};
             my $ind= $self->indent_chars($level);
 
             if ($self->{indent_define} and $self->{hug_define} and $is_define) {
                 $line =~ s/^\s*#(\s*)/$ind#/;
-            } elsif (!$is_define or $self->{indent_define}) {
+            }
+            elsif (!$is_define or $self->{indent_define}) {
                 $line =~ s/^\s*#(\s*)/#$ind/;
             }
         }
@@ -1148,7 +1152,8 @@ sub lines_as_str {
                 my $cond_txt= $self->tidy_cond($joined);
                 $cond_txt= "if $cond_txt" if $line_data->{sub_type} eq "#else";
                 $line =~ s!\s*\z! /* $cond_txt */\n!
-                    if ($line_data->{inner_lines}||0) >= $add_commented_expr_after;
+                    if ($line_data->{inner_lines} || 0) >=
+                    $add_commented_expr_after;
             }
             elsif ($line_data->{sub_type} eq "#elif") {
                 my $last_frame= $line_data->{cond}[-1];
@@ -1156,7 +1161,8 @@ sub lines_as_str {
                     map { "($_)" } @$last_frame[ 0 .. ($#$last_frame - 1) ];
                 my $cond_txt= $self->tidy_cond($joined);
                 $line =~ s!\s*\z! /* && $cond_txt */\n!
-                    if ($line_data->{inner_lines}||0) >= $add_commented_expr_after;
+                    if ($line_data->{inner_lines} || 0) >=
+                    $add_commented_expr_after;
             }
         }
         $line =~ s/\s*\z/\n/;
@@ -1304,7 +1310,7 @@ sub _best_path {
     return ($best, $rest);
 }
 
-sub HeaderLine::reduce_conds { 
+sub HeaderLine::reduce_conds {
 
     # Reduce the preprocessor conditionals that guard the HeaderLine $self
     # object, given a hash that says the values of certain preprocessor
@@ -1314,19 +1320,19 @@ sub HeaderLine::reduce_conds {
     # This currently returns 0 if the conditionals as a whole evaluate to
     # false; and 1 if they might evaluate to true.
 
-    my ($self, $constraints_pat, $constraints_ref) = @_;
+    my ($self, $constraints_pat, $constraints_ref)= @_;
 
     # Short cut the common case of there being no conditions in effect.
     return 1 if $self->{cond}->@* == 0;
 
     # We need a copy so we don't destroy the input.
-    my @cond = copy_aoa($self->{cond});
+    my @cond= copy_aoa($self->{cond});
 
     return _reduce_conds(\@cond, $constraints_pat, $constraints_ref);
 }
 
 sub _reduce_conds {
-    my ($cond_ref, $constraints_pat, $constraints_ref, $recursed) = @_;
+    my ($cond_ref, $constraints_pat, $constraints_ref, $recursed)= @_;
 
     # This does the heavy lifting for HeaderLine::reduce_conds().  It
     # recursively descends the array $cond_ref of conditions.  These have been
@@ -1361,22 +1367,25 @@ sub _reduce_conds {
 
     # Here, the conditions are in an array.  We recurse to handle each
     # element of the array.
-    my $return = "";
-    for (my $i = 0; $i < $cond_ref->@*; $i++) {
-        my $cond = $cond_ref->[$i];
-        my $this_return =  _reduce_conds($cond,
-                                         $constraints_pat,
-                                         $constraints_ref,
-                                         ($recursed // 0) + 1  # is recursed
-                                        );
+    my $return= "";
+    for (my $i= 0 ; $i < $cond_ref->@* ; $i++) {
+        my $cond= $cond_ref->[$i];
+        my $this_return= _reduce_conds(
+            $cond,
+            $constraints_pat,
+            $constraints_ref,
+            ($recursed // 0) + 1    # is recursed
+        );
+
         # Each element is ANDed with the others; so if this is 0, the result
         # will also be 0.
         return $this_return if $this_return eq '0';
 
         if ($return =~ / ^ 1? $ /x) {
+
             # Here, value so far contributes nothing to the final result;
             # replace it with the new one.
-            $return = $this_return;
+            $return= $this_return;
         }
         elsif ($this_return ne '1') {
 
@@ -1399,7 +1408,7 @@ sub _reduce_conds {
 }
 
 sub reduce_ones_and_zeros {
-    my $ref = shift;
+    my $ref= shift;
 
     # This reduces as much as possible a symbolic C preprocessor expression
     # that hopefully has terms that are either 0 or 1.  We know that anything
@@ -1411,12 +1420,12 @@ sub reduce_ones_and_zeros {
     # This is simplistic, not knowing about precedence, for example.  khw took
     # it from Devel::PPPort.  But it works well enough.  HeaderParser could be
     # enlisted to make it work better.
-    my $any_changed = 0;
+    my $any_changed= 0;
 
     if (ref $ref eq 'ARRAY') {
         foreach my $element ($ref->@*) {
             $any_changed |= reduce_ones_and_zeros(\$element)
-                                    if $element =~ / ^ # \s* (?: if | el ) /x;
+                if $element =~ / ^ # \s* (?: if | el ) /x;
         }
 
         return $any_changed;
@@ -1424,7 +1433,7 @@ sub reduce_ones_and_zeros {
 
     my $changed;
     do {
-        $changed = 0;
+        $changed= 0;
 
         # (0) -> 0
         $changed |= $$ref =~ s/ \( \s* 0 \s* \) /0/xg;
@@ -1459,6 +1468,7 @@ sub reduce_ones_and_zeros {
         # '^ 1 && foo' -> foo
         # '^ 1 || foo' -> 1     # Works cause || lower precedence than &&
         $changed |= $$ref =~ s/ ^ \s* 1 \s* && \s* //xg;
+
         #$changed |= $$ref =~ s/ ^ \s* 1 \s* \|\| .* /1/xg;
 
         # '(1 && foo' -> (foo
@@ -1472,23 +1482,19 @@ sub reduce_ones_and_zeros {
         # and catches just about everything
 
         # 'defined(foo) && 0' -> 0
-        $changed |= $$ref
-                    =~ s/ (?: ! \s*)? \b defined \s* \(\w+\)
+        $changed |= $$ref =~ s/ (?: ! \s*)? \b defined \s* \(\w+\)
                                             \s* && \s* 0 \b /0/xg;
 
         # 'defined(foo) || 1' -> 1
-        $changed |= $$ref
-                    =~ s/ (?: ! \s*)? \b defined \s* \(\w+\)
+        $changed |= $$ref =~ s/ (?: ! \s*)? \b defined \s* \(\w+\)
                                             \s* \|\| \s* 1 \b /1/xg;
 
         # '0 && defined(foo)'  -> 0
-        $changed |= $$ref
-                    =~ s/ \b 0 \s* && \s* (?: ! \s*)? defined
+        $changed |= $$ref =~ s/ \b 0 \s* && \s* (?: ! \s*)? defined
                                                 \s* \(\w+\) /0/xg;
 
         # '1 || defined(foo)'  -> 1
-        $changed |= $$ref
-                    =~ s/ \b 1 \s* \|\| \s* (?: ! \s*)? defined
+        $changed |= $$ref =~ s/ \b 1 \s* \|\| \s* (?: ! \s*)? defined
                                                 \s* \(\w+\) /1/xg;
         $any_changed |= $changed;
     } while ($changed);
@@ -1830,7 +1836,7 @@ sub HeaderLine::embed       { $_[0]->{embed} }
 sub EmbedLine::flags       { $_[0]->{flags} }
 sub EmbedLine::return_type { $_[0]->{return_type} }
 sub EmbedLine::name        { $_[0]->{name} }
-sub EmbedLine::args        { $_[0]->{args} }          # array ref
+sub EmbedLine::args        { $_[0]->{args} }             # array ref
 sub EmbedLine::line_num    { $_[0]->{start_line_num} }
 
 1;
