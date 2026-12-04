@@ -6025,6 +6025,7 @@ Porting/git-find-p4-change			Find the change for a p4 change number
 Porting/git-make-p4-refs			Output git refs for each p4 change number, suitable for appending to .git/packed-refs
 Porting/Glossary				Glossary of config.sh variables
 Porting/harness-timer-report.pl			Analyze the timings from the test harness
+Porting/header-parser-audit.pl			Compare generated preprocessor cases with a C compiler
 Porting/how_to_write_a_perldelta.pod		Bluffer's guide to writing a perldelta.
 Porting/leakfinder.pl				Hacky script for finding memory leaks
 Porting/Maintainers				Program to pretty print info in Maintainers.pl
