@@ -348,8 +348,16 @@ sub _pt_as_str {
         ? $self->_sort_terms(@terms)
         : @terms;
 
-    # stick parens on if this is a subexpression
-    $expr= "( " . $expr . " )" if $depth and !$cmpop{$op};
+    # Keep the comparison together when the parent could bind to one
+    # operand. For example, !A >= B applies ! to A alone.
+    if (
+        $depth
+        && (  !$cmpop{$op}
+            || $unop{$parent_op}
+            || $precedence{$parent_op} >= $precedence{$op})
+    ) {
+        $expr= "( " . $expr . " )";
+    }
 
     # and we are done.
     return $expr;
