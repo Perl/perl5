@@ -682,7 +682,7 @@ sub parse_fh {
         $flat =~ s!$quoted_pat(*SKIP)(*F)|/\*.*?\*/! !gs;
         $flat =~ s/$quoted_pat(*SKIP)(*F)|\s+/ /g;
         $flat =~ s/\s+\z//;
-        $flat =~ s/^\s*#\s*/#/g;
+        $flat =~ s/^\s*(?:#|%:(?!%:))\s*/#/;
 
         my $line_info=
             HeaderLine->new(start_line_num => $start_line_num, raw => $raw);
@@ -1835,12 +1835,151 @@ sub _handle_else {
     return $ret;
 }
 
+sub _macro_order_matters {
+    my ($self, $lines)= @_;
+    my %changed;
+    my @guarded;
+    my $unknown_changes;
+
+    for my $line (@$lines) {
+        next unless $line->is_content;
+        my $type= $line->sub_type // "";
+        if ($type eq "#include" || $type eq "#pragma") {
+            $unknown_changes= 1;
+        }
+        elsif ($type eq "#define" || $type eq "#undef") {
+            if (($line->flat // "") =~
+                /^#(?:define|undef)\s+([A-Za-z_]\w*)(?=\s|\(|\z)/a)
+            {
+                push @{ $changed{$1} }, $line;
+            }
+            else {
+                # A universal character name can be part of a macro name.
+                # Keep the write in order when we cannot identify its target.
+                $unknown_changes= 1;
+            }
+        }
+        push @guarded, $line->cond if @{ $line->cond };
+    }
+
+    # An untracked write can affect any guard.
+    return scalar @guarded if $unknown_changes;
+    return 0 unless %changed && @guarded;
+
+    # Competing writes can change the final macro definition even when
+    # no guard in this input reads it.
+    for my $writes (values %changed) {
+        my @prior;
+
+        for my $write (@$writes) {
+            my %stable;
+            $self->_record_stable_tests($_, \%changed, \%stable)
+                for map { @$_ } @{ $write->cond };
+
+            for my $pair (@prior) {
+                my ($earlier, $earlier_stable)= @$pair;
+                next if $earlier->flat eq $write->flat;
+
+                # Either write's stable terms can rule out the other.
+                return 1
+                    if _guards_may_hold(\%stable,        $earlier)
+                    && _guards_may_hold($earlier_stable, $write);
+            }
+            push @prior, [ $write, \%stable ];
+        }
+    }
+
+    for my $frames (@guarded) {
+        my %prior;
+        for my $guard (map { @$_ } @$frames) {
+
+            # A macro expansion can use names absent from the guard's text.
+            my $normalized= $self->tidy_cond($guard);
+            return 1 if $self->{_macro_operand_cache}{$normalized};
+
+            for my $name ($guard =~ /\bdefined\((\w+)\)/g) {
+                for my $write (@{ $changed{$name} || [] }) {
+                    return 1 if _guards_may_hold(\%prior, $write);
+                }
+            }
+
+            # An earlier test of an unmodified macro can establish that
+            # this guard and a later write run in disjoint configurations.
+            $self->_record_stable_tests($guard, \%changed, \%prior);
+        }
+    }
+    return 0;
+}
+
+sub _record_stable_tests {
+    my ($self, $guard, $changed, $stable)= @_;
+    my $normalized= $self->tidy_cond($guard);
+    return if $self->{_macro_operand_cache}{$normalized};
+
+    for my $term (@{ $self->_flatten_cond([ [$normalized] ]) }) {
+        if ($term =~ /\A(!?)defined\((\w+)\)\z/ && !$changed->{$2}) {
+            $stable->{$2}= $1 eq "!" ? '0' : '1';
+        }
+    }
+}
+
+sub _guards_may_hold {
+    my ($stable, $line)= @_;
+    return 1 unless %$stable;
+
+    # A condition that still has unresolved terms may be true.
+    my $names= join "|", map { quotemeta($_) } sort keys %$stable;
+    return $line->reduce_conds(qr/defined\(($names)\)/, $stable) ne '0';
+}
+
+sub _keep_source_order {
+    my ($self, $lines)= @_;
+    my %selected= map { $_ => 1 } @$lines;
+    if ($self->{lines}) {
+        my %original= map { $_ => 1 } @{ $self->{lines} };
+        if (!grep { !$original{$_} } @$lines) {
+            $lines= $self->{lines};
+        }
+    }
+    confess "Macro-dependent grouping needs the original conditional directives"
+        unless grep { $_->is_cond } @$lines;
+
+    my @ret;
+    for my $line (@$lines) {
+        my $copy= HeaderLine->new(%$line);
+        if ($line->is_cond) {
+            push @ret, $copy;
+            next;
+        }
+        next unless $selected{$line};
+        next
+            if $self->{filter_content}
+            && !$self->{filter_content}->($self, $line);
+        my @group= ($copy);
+        my $path= $copy->cond;
+        if (my $cb= $self->{post_process_grouped_content}) {
+            $cb->($self, \@group, $path);
+        }
+        if (my $cb= $self->{post_process_content}) {
+            $cb->($self, $_, $path) for @group;
+        }
+        push @ret, @group;
+    }
+    return \@ret;
+}
+
 # group the content in lines by the condition that apply to them
 # returns a set of lines representing the new structure
 sub group_content {
     my ($self, $lines, $filter)= @_;
     $lines ||= $self->{lines};
     local $self->{filter_content}= $filter || $self->{filter_content};
+
+    # Keep whole directives in source order. Reopening a guard around
+    # individual lines could reevaluate it after an update inside the block.
+    return $self->_keep_source_order($lines)
+        if $self->_macro_order_matters($lines);
+
     my $tree= $self->_build_group_content_tree($lines);
     return $self->_recurse_group_content_tree($tree);
 }
