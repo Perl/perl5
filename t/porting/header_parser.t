@@ -1029,12 +1029,47 @@ EOF_BLURB
         my ($line)= grep { $_->is_content } @{ $hp->lines };
 
         for my $defined (0, 1) {
-            is($line->reduce_conds($constraint, { C => $defined }),
+            is(
+                $line->reduce_conds($constraint, { C => $defined }, $hp),
                 $expected[$defined],
-                "resolve defined(C) $operator 1 for C=$defined");
+                "resolve defined(C) $operator 1 for C=$defined"
+            );
         }
     }
 }
+
+{
+    my $hp= HeaderParser->new;
+    my $constraint= qr/defined\((C)\)/;
+    $hp->parse_text(<<~'EOF');
+        #if defined(C) && VALUE
+        macro_guard
+        #endif
+        #if defined(C)
+        pure_guard
+        #endif
+        EOF
+
+    my ($macro, $pure)= grep { $_->is_content } @{ $hp->lines };
+
+    is($macro->reduce_conds($constraint, { C => 1 }, $hp),
+        '1 && VALUE', 'cache the original text of a macro-bearing guard');
+    is($pure->reduce_conds($constraint, { C => 1 }, $hp),
+        '1', 'reduce a different guard with the same parser');
+    is($macro->reduce_conds($constraint, { C => 0 }, $hp),
+        '0 && VALUE', 'reuse the macro guard with different assumptions');
+
+    # A caller's pattern must match the whole defined() test.
+    my $partial= qr/defined\((C)/;
+    is(
+        $macro->reduce_conds($partial, { C => 1 }, $hp),
+        'defined(C) && VALUE',
+        'keep partial matches in macro expressions'
+    );
+    is($pure->reduce_conds($partial, { C => 1 }, $hp),
+        'defined(C)', 'keep partial matches in parsed expressions');
+}
+
 {
     my $hp= HeaderParser->new();
 

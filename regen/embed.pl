@@ -4859,7 +4859,7 @@ sub set_flags_visibility {
 }
 
 sub get_and_set_cpp_visibility {
-    my ($name, $line) = @_;
+    my ($name, $line, $guard_parser) = @_;
 
     # Store $name's actual visibility, as determined by the C preprocessor,
     # into $visibility{$name}{cpp}, while returning the stringified cpp
@@ -4949,7 +4949,7 @@ sub get_and_set_cpp_visibility {
         my %hash = (%this_file_conds, $visibility_types{$code}->%*);
         my $pattern = join "|", keys %hash;
         my $regex = qr/ \b defined \( ( $pattern ) \) /x;
-        $cond_as_string = $line->reduce_conds($regex, \%hash);
+        $cond_as_string = $line->reduce_conds($regex, \%hash, $guard_parser);
         next unless $cond_as_string;
 
         $visibility_code = $code;
@@ -5186,6 +5186,8 @@ sub find_undefs {
     # default, unless overridden by a visibility flag.  #ifdefs can further
     # restrict the visibility.
 
+    my $guard_parser = HeaderParser->new();
+
     foreach my $entry ($fnc->@*) {
         my $embed = $entry->embed;
 
@@ -5198,7 +5200,7 @@ sub find_undefs {
 
         # Find out what visibility constraints those conditions impose on
         # every other line.
-        get_and_set_cpp_visibility($embed->name, $entry);
+        get_and_set_cpp_visibility($embed->name, $entry, $guard_parser);
 
         # embed.fnc lines also have visibility flags to specify the desired
         # visibility of the symbol.
@@ -5223,7 +5225,7 @@ sub find_undefs {
                 my $flat = $line->{flat};
                 $flat =~ / ^ \s* \# \s* undef \s+ (\w+) \b /x;
                 my $name = $1;
-                get_and_set_cpp_visibility($name, $line);
+                get_and_set_cpp_visibility($name, $line, $guard_parser);
                 next;
             }
 
@@ -5262,7 +5264,8 @@ sub find_undefs {
             }
 
             # Calculate $name's actual visibility for later use.
-            my $stringified_conds = get_and_set_cpp_visibility($name, $line);
+            my $stringified_conds = get_and_set_cpp_visibility($name, $line,
+                                                              $guard_parser);
 
             # Done if the visibility is entirely known.
             next unless $stringified_conds =~ /[^01]/;

@@ -1429,29 +1429,44 @@ sub _best_path {
     return ($best, $rest);
 }
 
+sub _guard_for_reduction {
+    my ($self, $condition)= @_;
+
+    # Keep the parsed guard independent of any particular set of assumptions.
+    return $self->{_reduction_guards}{$condition} //= do {
+        my $tree= $self->parse_expr($condition);
+        my $macro_expr=
+            $self->{has_macro_operand} ? $self->{original_expr} : undef;
+        [ $tree, $macro_expr ];
+    };
+}
+
 # Return a guard with known defined() tests substituted and Boolean
 # constants folded. A result of 0 or 1 settles the visibility.
 sub HeaderLine::reduce_conds {
-    my ($self, $pattern, $values)= @_;
+    my ($self, $pattern, $values, $parser)= @_;
     return '1' unless @{ $self->{cond} };
 
-    my $parser= HeaderParser->new();
+    $parser //= HeaderParser->new();
+
+    # Match whole defined() tests with one pattern for the reduction.
+    $pattern= qr/\A(?:$pattern)\z/;
     my @clauses;
     for my $frame (@{ $self->{cond} }) {
         for my $condition (@$frame) {
-            my $tree= $parser->parse_expr($condition);
-            if ($parser->{has_macro_operand}) {
+            my ($tree, $macro_expr)=
+                @{ $parser->_guard_for_reduction($condition) };
+            if (defined $macro_expr) {
 
                 # Substitute whole defined() tests while keeping the
                 # original grouping and unexpanded macro tokens.
-                my $text= $parser->{original_expr};
-                $text =~ s{
+                $macro_expr =~ s{
                     $quoted_pat(*SKIP)(*F)|\bdefined\(\w+\)
                 }{
                     my $term= $&;
-                    $term =~ /\A(?:$pattern)\z/ ? $values->{$1} : $term;
+                    $term =~ $pattern ? $values->{$1} : $term;
                 }gex;
-                push @clauses, $text;
+                push @clauses, $macro_expr;
                 next;
             }
             my $reduced= _reduce_cond_tree($tree, $pattern, $values, 1);
@@ -1481,7 +1496,7 @@ sub _reduce_cond_tree {
     if (!@args) {
         return [ $values->{$1} ]
             if $op =~ /^defined\(/
-            && $op =~ /\A(?:$pattern)\z/;
+            && $op =~ $pattern;
         return $node;
     }
     if ($op eq '?') {
@@ -2442,6 +2457,9 @@ The result is C<0> or C<1> when the reduction settles the condition, or an
 expression with the remaining tests. The expression represents the entry's
 visibility for analysis. Use the original directives when macro expansion
 depends on the preprocessor skipping a whole directive.
+
+Pass a C<HeaderParser> object as the third argument to reuse parsed conditions
+across calls. Each call uses the assumptions supplied for that reduction.
 
 =head2 FORMATTING AND INDENTING
 
