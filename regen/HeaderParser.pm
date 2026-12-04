@@ -636,6 +636,7 @@ sub parse_text {
 # this is the main routing for parsing a header file.
 sub parse_fh {
     my ($self, $fh)= @_;
+    local $/= "\n";
     my @lines;
     my @cond;
     my @cond_line;
