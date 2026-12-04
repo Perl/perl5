@@ -27,9 +27,8 @@ is( scalar @tests, $NUM_SECTS,
 ok( defined $out, 'regop.pl returned something defined' );
 
 $out ||= "";
-# GH #25127: the optimizer does not yet use CURLYN or CURLYM for these.
-my %todo = map { $_ => 'GH #25127' }
-    '\A(\x{100}){2}\z', '\A(\x{212B}){2}\z', '\x{DF}(xy)+';
+# Folded literals in a repeat around (?1) still block CURLYM.
+my %todo = map { $_ => 'GH #25127' } '(\x{E9})((?1)x){2}';
 my $test= 1;
 foreach my $testout ( @tests ) {
     my ( $pattern )= $testout=~/Compiling REx "([^"]+)"/;

@@ -1064,7 +1064,11 @@ S_study_exact(pTHX_ const RExC_state_t *pRExC_state, const regnode *scan,
             *min_subtract += total_count_delta;
             Safefree(folded);
         }
-        else if (op == EXACTFAA || op == EXACTFAA_NO_TRIE) {
+        else if (op == EXACTFAA_NO_TRIE) {
+            /* A previous study already found the unfolded sharp s. */
+            *unfolded_multi_char = true;
+        }
+        else if (op == EXACTFAA) {
 
             /* No multi-character fold stays entirely within non-ASCII
              * Latin-1, and /aa rules out folding to ASCII.  A sharp s still
@@ -1081,7 +1085,7 @@ S_study_exact(pTHX_ const RExC_state_t *pRExC_state, const regnode *scan,
                 s++;
             }
         }
-        else if (op != EXACTFAA_NO_TRIE) {
+        else {
 
             /* Look for sequences of Latin-1 characters that can match one
              * input character.  EXACTF and EXACTFL also need to recognize
@@ -1871,7 +1875,9 @@ Perl_study_chunk(pTHX_
                             data->flags |= SCF_SEEN_ACCEPT;
                     }
                     if (data) {
-                        data->flags |= data_fake.flags & (SF_HAS_EVAL|SF_HAS_VERB);
+                        data->flags |= data_fake.flags
+                                      & (SF_HAS_EVAL | SF_HAS_VERB
+                                         | SF_UNFOLDED_MULTI);
                     }
                     if (flags & SCF_DO_STCLASS) {
                         /* Seed ordinary alternations from their first branch.
@@ -2553,6 +2559,16 @@ Perl_study_chunk(pTHX_
             charlen = UTF ? (SSize_t) utf8_length(s, s + bytelen) : bytelen;
             if (unfolded_multi_char) {
                 RExC_seen |= REG_UNFOLDED_MULTI_SEEN;
+                if (data)
+                    data->flags |= SF_UNFOLDED_MULTI;
+            }
+            else if (!mutate_ok && data
+                     && (OP(scan) == EXACTFL || OP(scan) == EXACTF
+                         || (!UTF && (OP(scan) == EXACTFAA
+                                      || OP(scan) == EXACTFAA_NO_TRIE))))
+            {
+                /* Read-only study skips join_exact's fold analysis. */
+                data->flags |= SF_UNFOLDED_MULTI;
             }
             min += charlen - min_subtract;
             assert (min >= 0);
@@ -2708,8 +2724,10 @@ Perl_study_chunk(pTHX_
                     pos_before = data->pos_min;
                 }
                 if (data) {
+                    /* The fold-width check starts at the repeat body. */
                     fl = data->flags;
-                    data->flags &= ~(SF_HAS_PAR|SF_IN_PAR|SF_HAS_EVAL|SF_HAS_VERB);
+                    data->flags &= ~(SF_HAS_PAR | SF_IN_PAR | SF_HAS_EVAL
+                                    | SF_HAS_VERB | SF_UNFOLDED_MULTI);
                     if (is_inf)
                         data->flags |= SF_IS_INF;
                 }
@@ -2838,6 +2856,9 @@ Perl_study_chunk(pTHX_
                      && ( data->flags & SF_IN_PAR ) /* has parens */
                      && !deltanext
                      && minnext == 1
+                     /* A fold resolved at match time can consume more than
+                      * one character even when the study found no delta. */
+                     && !(data->flags & SF_UNFOLDED_MULTI)
                      && mutate_ok
                 ) {
                     DEBUG_STUDYDATA("CURLYX_TO_CURLYN", data, depth, is_inf, min, stopmin, delta);
@@ -2851,7 +2872,8 @@ Perl_study_chunk(pTHX_
                     nxt = regnext(nxt);
                     if (!REGNODE_SIMPLE(OP(nxt))
                         && !(REGNODE_TYPE(OP(nxt)) == EXACT
-                             && STR_LEN(nxt) == 1))
+                             && STR_LEN(nxt) == (UTF ? UTF8SKIP(STRING(nxt))
+                                                     : 1)))
                         goto nogo;
 #ifdef DEBUGGING
                     nxt2 = nxt;
@@ -2908,7 +2930,7 @@ Perl_study_chunk(pTHX_
                      && minnext != 0  /* CURLYM can't handle zero width */
                          /* Nor characters whose fold at run-time may be
                           * multi-character */
-                     && !(RExC_seen & REG_UNFOLDED_MULTI_SEEN)
+                     && !(data->flags & SF_UNFOLDED_MULTI)
                      && mutate_ok
                 ) {
                     DEBUG_STUDYDATA("CURLYX_TO_CURLYM", data, depth, is_inf, min, stopmin, delta);
@@ -3102,7 +3124,7 @@ Perl_study_chunk(pTHX_
                     SvREFCNT_dec(last_str);
                 }
                 if (data)
-                    data->flags |= fl & (SF_HAS_EVAL|SF_HAS_VERB);
+                    data->flags |= fl & (SF_HAS_EVAL | SF_HAS_VERB | SF_UNFOLDED_MULTI);
               optimize_curly_tail:
                 rck_elide_nothing(oscan);
                 continue;
@@ -3804,7 +3826,9 @@ Perl_study_chunk(pTHX_
                             data->flags |= SCF_SEEN_ACCEPT;
                     }
                     if (data) {
-                        data->flags |= data_fake.flags & (SF_HAS_EVAL|SF_HAS_VERB);
+                        data->flags |= data_fake.flags
+                                      & (SF_HAS_EVAL | SF_HAS_VERB
+                                         | SF_UNFOLDED_MULTI);
                     }
                     if (flags & SCF_DO_STCLASS)
                         ssc_or(pRExC_state, &accum, (regnode_charclass *) &this_class);
@@ -3874,8 +3898,12 @@ Perl_study_chunk(pTHX_
                 if (trie->maxlen != trie->minlen)
                     data->cur_is_floating = 1; /* float */
             }
-            if (trie->jump) /* no more substrings -- for now /grr*/
+            if (trie->jump) {
+                /* The unstudied branch tails may contain unfolded folds. */
+                if (data)
+                    data->flags |= SF_UNFOLDED_MULTI;
                flags &= ~SCF_DO_SUBSTR;
+            }
         }
 
 #endif /* old or new */
