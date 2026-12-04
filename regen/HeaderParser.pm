@@ -31,6 +31,7 @@ my $parenthesized_pat= qr/
 /x;
 my $closed_comment_pat= qr{/(?:\\\n)*\*.*?\*(?:\\\n)*/}s;
 my $open_comment_pat= qr{/(?:\\\n)*\*}s;
+my $position_macro_pat= qr/\b(__LINE__|__COUNTER__)\b/;
 
 # The style of this file is determined by:
 #
@@ -225,6 +226,15 @@ sub _tokenize_expr {
     warn $self->dd($self) if $self->{debug};
     if (length $expr) {
         confess "Failed to tokenize_expr: $expr\n";
+    }
+    if ($self->{original_expr} =~ $position_macro_pat) {
+
+        # A defined() test checks for the name without expanding it.
+        for my $token (@tokens) {
+            my $macro= $token->{sym} // $token->{func} // next;
+            confess "Unsupported expansion of $1 in a preprocessor expression\n"
+                if $macro =~ $position_macro_pat;
+        }
     }
     return \@tokens;
 }
@@ -2321,8 +2331,12 @@ the line itself.
 
 =back
 
-parse_fh() will throw an exception if it encounters a malformed expression
-or input it cannot handle.
+C<parse_fh()> throws an exception for a malformed expression or unsupported
+input. A guard containing C<__LINE__> or C<__COUNTER__> as a macro operand
+raises an exception at parse time, including when the name appears in a
+function-like macro's arguments. The exception names the macro and reports
+the directive's starting line. C<defined(__LINE__)> and
+C<defined(__COUNTER__)> are valid tests.
 
 =head2 lines_as_str
 
@@ -2337,6 +2351,11 @@ This function will group the text in the file by the conditions which contain
 it. This is only useful for files where the content is essentially a list and
 where changing the order that lines are output in will not break the resulting
 file.
+
+Regrouping and formatting assume that a guard's value is independent of its
+source line and how often the preprocessor evaluates it. A macro alias can
+introduce C<__LINE__> or C<__COUNTER__> during preprocessing, after
+HeaderParser has checked the guard's source tokens.
 
 When guards can be reordered, this function groups entries that share the same
 normalized conditions into nested conditional blocks. The entries in each group

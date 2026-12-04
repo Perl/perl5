@@ -903,6 +903,48 @@ EOF_BLURB
 }
 {
     my $hp= HeaderParser->new();
+
+    for my $macro (qw(__LINE__ __COUNTER__)) {
+        for my $guard ("$macro == 1", "OFFSET + $macro", "CHECK(0, $macro)") {
+            eval { $hp->tidy_cond($guard) };
+            like(
+                $@,
+                qr/Unsupported expansion of $macro in a preprocessor expression/,
+                "reject $macro in $guard"
+            );
+        }
+
+        is($hp->tidy_cond("defined ( $macro )"),
+            "defined($macro)",
+            "defined() can test $macro without expanding it");
+    }
+
+    for my $guard (q{'__LINE__'}, 'SAVED__LINE__ || __COUNTER___MAX') {
+        is($hp->tidy_cond($guard), $guard, "allow $guard");
+    }
+
+    is($hp->tidy_cond('defined(A) /* __COUNTER__ */'),
+        'defined(A)', "a comment can mention a predefined macro");
+
+    eval {
+        $hp->parse_text(<<~'EOF');
+            #if A
+            entry
+            #elif __COUN\
+            TER__
+            other
+            #endif
+            EOF
+    };
+
+    like(
+        $@,
+        qr/Error at line 3\n.*Unsupported expansion of __COUNTER__/s,
+        "a rejected macro in a continued directive reports its starting line"
+    );
+}
+{
+    my $hp= HeaderParser->new();
     $hp->parse_text(<<~'EOF');
         #if A
         first
