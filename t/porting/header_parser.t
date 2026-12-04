@@ -432,12 +432,12 @@ EOF_BLURB
                 1
               ],
               [
-                "CH == '\\\\' || CH == 'AB' || CH == '\\n' || CH == 'x'"
+                "CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'"
               ]
             ],
-            "flat" => "#if CH == '\\\\' || CH == 'AB' || CH == '\\n' || CH == 'x'",
+            "flat" => "#if CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'",
             "level" => 1,
-            "line" => "# if CH == '\\\\' || CH == 'AB' || CH == '\\n' || CH == 'x'\n",
+            "line" => "# if CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'\n",
             "n_lines" => 1,
             "raw" => "#if CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'\n",
             "source" => "(buffer)",
@@ -451,7 +451,7 @@ EOF_BLURB
                 1
               ],
               [
-                "CH == '\\\\' || CH == 'AB' || CH == '\\n' || CH == 'x'"
+                "CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'"
               ]
             ],
             "flat" => "#define CH_IS_IT",
@@ -470,7 +470,7 @@ EOF_BLURB
                 1
               ],
               [
-                "CH == '\\\\' || CH == 'AB' || CH == '\\n' || CH == 'x'"
+                "CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'"
               ]
             ],
             "flat" => "#endif",
@@ -553,12 +553,12 @@ EOF_BLURB
           bless( {
             "cond" => [
               [
-                "CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?'"
+                "(CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43')"
               ]
             ],
-            "flat" => "#if CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?'",
+            "flat" => "#if (CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43')",
             "level" => 0,
-            "line" => "#if CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?'\n",
+            "line" => "#if (CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43')\n",
             "n_lines" => 13,
             "raw" => "#if (CH == '\\a' ||          /* Bell (alert) */           \\\n     CH == '\\b'   || /* Backspace */ \\\n        CH == '\\f'   ||       /* Form feed */ \\\n     CH == '\\n'   || /* Newline */ \\\n     CH == '\\r'   || /* Carriage return */ \\\n            CH == '\\t'   || /* Horizontal tab */ \\\n     CH == '\\v'   || /* Vertical tab */ \\\n     CH == '\\''         || /* Single quote */ \\\n      CH == '\\\"'   || /* Double quote (rare in single quotes) */ \\\n     CH == '\\?'   || /* Question mark (avoids trigraphs) */ \\\n        CH == '\\\\'   || /* Backslash */ \\\n     CH == '\\102' || /* Octal escape for 'B' (ASCII 66) */ \\\n     CH == '\\x43')   /* Hexadecimal escape for 'C' (ASCII 67) */\n",
             "source" => "(buffer)",
@@ -569,7 +569,7 @@ EOF_BLURB
           bless( {
             "cond" => [
               [
-                "CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?'"
+                "(CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43')"
               ]
             ],
             "flat" => "#define MATCH 1",
@@ -585,7 +585,7 @@ EOF_BLURB
           bless( {
             "cond" => [
               [
-                "!( CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?' )"
+                "!( (CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43') )"
               ]
             ],
             "flat" => "#else",
@@ -601,7 +601,7 @@ EOF_BLURB
           bless( {
             "cond" => [
               [
-                "!( CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?' )"
+                "!( (CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43') )"
               ]
             ],
             "flat" => "#define MATCH 0",
@@ -617,7 +617,7 @@ EOF_BLURB
           bless( {
             "cond" => [
               [
-                "!( CH == '\\\"' || CH == '\\'' || CH == '\\\\' || CH == '\\102' || CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\x43' || CH == '\\?' )"
+                "!( (CH == '\\a' || CH == '\\b' || CH == '\\f' || CH == '\\n' || CH == '\\r' || CH == '\\t' || CH == '\\v' || CH == '\\'' || CH == '\\\"' || CH == '\\?' || CH == '\\\\' || CH == '\\102' || CH == '\\x43') )"
               ]
             ],
             "flat" => "#endif",
@@ -662,14 +662,14 @@ EOF_BLURB
         #error #include
         #error #define
         #if 1
-        # if CH == '\\' || CH == 'AB' || CH == '\n' || CH == 'x'
+        # if CH == 'x' || CH == '\\' || CH == '\n' || CH == 'AB'
         #   define CH_IS_IT
         # endif
         #endif
         #if defined(foo)
         foo
         #endif
-        #if CH == '\"' || CH == '\'' || CH == '\\' || CH == '\102' || CH == '\a' || CH == '\b' || CH == '\f' || CH == '\n' || CH == '\r' || CH == '\t' || CH == '\v' || CH == '\x43' || CH == '\?'
+        #if (CH == '\a' || CH == '\b' || CH == '\f' || CH == '\n' || CH == '\r' || CH == '\t' || CH == '\v' || CH == '\'' || CH == '\"' || CH == '\?' || CH == '\\' || CH == '\102' || CH == '\x43')
         # define MATCH 1
         #else
         # define MATCH 0
@@ -835,8 +835,22 @@ EOF_BLURB
         EOF
     $hp->parse_text($input);
     my $as_text= $hp->lines_as_str($hp->group_content());
-    is($as_text, $input,
-        "comparison guard keeps both branches once (GH #25122)")
+    is($as_text,
+        <<~'EOF', "comparison guard keeps both branches once (GH #25122)")
+        #if defined(PERL_IN_HV_C)
+        # if PTRSIZE >= 8
+        #   if defined(MULTIPLICITY) && defined(DEBUGGING)
+        WIDE_CONTEXT
+        #   else
+        WIDE
+        #   endif
+        # elif defined(MULTIPLICITY) && defined(DEBUGGING)
+        NARROW_CONTEXT
+        # else
+        NARROW
+        # endif
+        #endif
+        EOF
         or show_text($as_text);
 
     is(
@@ -845,7 +859,6 @@ EOF_BLURB
         "comparison operands retain their grouping"
     );
 }
-
 {
     my $hp= HeaderParser->new();
     for my $case (
@@ -869,8 +882,19 @@ EOF_BLURB
         is($normalized, $expected, "normalize $input") or diag($error);
     }
 
+    for my $guard (
+        'B && 1/B',
+        'B && CHECK(B)',
+        'B || A',
+        'A + 1 == 0',
+        '(A) + 1 == 0',
+        '!(A)',
+        '!A',
+        'F()'
+    ) {
+        is($hp->tidy_cond($guard), $guard, "preserve macro guard $guard");
+    }
 }
-
 {
     my $hp= HeaderParser->new();
     $hp->parse_text(<<~'EOF');
@@ -886,28 +910,10 @@ EOF_BLURB
         $_->flat => join(" && ", map { @$_ } @{ $_->cond })
         }
         grep { $_->is_content } @{ $hp->group_content() };
-    is($guards{first},  'A',        "grouped if retains its condition");
-    is($guards{second}, '!A && B',  "grouped elif retains its condition");
-    is($guards{third},  '!A && !B', "grouped else retains its condition");
-}
-
-{
-    my $hp= HeaderParser->new();
-    $hp->parse_text(<<~'EOF');
-        #if 0
-        # ifdef B
-        first
-        # else
-        #  if defined(A) || defined(C)
-        second
-        #  endif
-        # endif
-        #endif
-        EOF
-    my ($second)= grep { $_->is_content && $_->flat eq 'second' }
-        @{ $hp->group_content() };
-    like(join(' && ', map { @$_ } @{ $second->cond }),
-        qr/\b0\b/, "a regrouped elif retains its literal zero guard");
+    is($guards{first},  'A',           "grouped if retains its condition");
+    is($guards{second}, '!( A ) && B', "grouped elif retains its condition");
+    is($guards{third}, '!( A ) && !( B )',
+        "grouped else retains its condition");
 }
 {
     my $hp= HeaderParser->new(max_width => 20);
@@ -937,6 +943,41 @@ EOF_BLURB
         "wrapping a long guard preserves whitespace inside a character constant"
     );
 
+    $hp= HeaderParser->new(max_width => 42, min_break_width => 34);
+    my $guard= '(FIRST_MACRO || (SECOND && THIRD) || FOURTH || FIFTH || SIXTH)';
+    $hp->parse_text("#if $guard\nentry\n#endif\n");
+    my $output= $hp->lines_as_str();
+
+    like(
+        $output,
+        qr/^#if \(.*\\\n\h+\(.*\\\n/,
+        "a wrapped parenthesized guard aligns continuation lines"
+    );
+    ok(
+        !(grep { length($_) > 42 } split /\n/, $output),
+        "a guard with wrap points fits the requested width"
+    );
+
+    # Check the emitted tokens independently of the chosen layout.
+    my $rendered= $hp->parse_text($output)->[0]->flat;
+    is(
+        $rendered   =~ s/\s+//gr,
+        "#if$guard" =~ s/\s+//gr,
+        "alignment and line splices preserve the guard's tokens"
+    );
+
+    # These term lengths exercise the retry with a narrower wrap width.
+    $guard= join ' || ', qw(
+        ENABLE_ALTERNATE_STORAGE IO ENABLE_STRICT_SOCKETS
+        USE_THREADS USE_SIGNALS FAST HAVE_EPOLL_WAIT USE_POLL_IO
+    );
+    $hp->parse_text("#if $guard\nentry\n#endif\n");
+
+    like(
+        $hp->lines_as_str(),
+        qr/^\h+USE_SIGNALS\h+\|\| FAST \|\|\h*\\\n/m,
+        "wrapping can narrow the line target while keeping short terms together"
+    );
 }
 
 {
@@ -967,8 +1008,278 @@ EOF_BLURB
         );
     }
 
+    my $guard= join ' ', (
+        q{'/*' &&},
+        'VERY_LONG_MACRO_NAME_THAT_PUSHES_THE_DIRECTIVE_ACROSS_THE_RIGHT_MARGIN ||',
+        'ANOTHER_MACRO_THAT_WILL_NOT_FIT_ON_THE_FIRST_WRAPPED_LINE ||',
+        q{'*/'},
+        );
+    $hp->parse_text("#if $guard\nentry\n#endif\n");
+    $output= $hp->lines_as_str($hp->group_content());
+
+    like(
+        $output,
+        qr/^#if '\/\*' &&\s*\\\n/,
+        "quoted comment delimiters leave a wrapped guard's continuation intact"
+    );
 }
 
+{
+    my $hp= HeaderParser->new();
+    $hp->parse_text(<<~'EOF');
+        #if !defined(A) && defined(C)
+        plain
+        # if Z
+        macro
+        # endif
+        #elif B
+        alternate
+        #endif
+        EOF
+    my @entries= sort map { $_->flat }
+        grep { $_->is_content } @{ $hp->group_content() };
+    is(
+        "@entries",
+        "alternate macro plain",
+        "a regrouped conjunction cannot emit an existing sibling's elif twice"
+    );
+}
+{
+    my $hp= HeaderParser->new();
+
+    # Keep the markers as plain text until the compiler checks below.
+    # The parser treats a #define as a write that can affect other guards.
+    my $input= join '', (
+
+        # Pointer size and debugging choose independent arms.
+        <<~'SIZE_AND_DEBUG',
+            #if PTRSIZE >= 8
+            # if defined(DEBUGGING)
+            SEEN_WIDE_DEBUG
+            # else
+            SEEN_WIDE
+            # endif
+            #else
+            # if defined(DEBUGGING)
+            SEEN_NARROW_DEBUG
+            # else
+            SEEN_NARROW
+            # endif
+            #endif
+            SIZE_AND_DEBUG
+
+        # Skipped directives may contain an invalid integer constant.
+        <<~'SKIPPED_DIRECTIVES',
+            #if 0
+            # ifdef B
+            SEEN_DEAD_IF
+            # else
+            #  if defined(C) || defined(D)
+            SEEN_DEAD_ELSE
+            #  endif
+            # endif
+            #endif
+            #ifdef ENABLE_BAD_OCTAL
+            # if 09
+            SEEN_BAD_OCTAL
+            # endif
+            #endif
+            SKIPPED_DIRECTIVES
+
+        # When F and G are undefined, the preprocessor must skip the
+        # directives that call them.
+        <<~'FUNCTION_MACROS',
+            #ifdef F
+            # if F(0)
+            SEEN_NESTED
+            # endif
+            # if G()
+            SEEN_NO_ARGS
+            # endif
+            #endif
+            #if EARLY
+            SEEN_EARLY
+            #elif F(0)
+            SEEN_LATE
+            #endif
+            FUNCTION_MACROS
+
+        # Expansion puts a division by zero in an unevaluated operand.
+        <<~'SHORT_CIRCUIT',
+            #if Z || DIVIDE_BY_ZERO
+            SEEN_SHORT_CIRCUIT
+            #endif
+            SHORT_CIRCUIT
+
+        # Replacing A with several tokens can change what its
+        # surrounding operators bind to.
+        <<~'MACRO_OPERANDS',
+            #if A
+            SEEN_RAW_MACRO
+            #elif !A
+            SEEN_MACRO_ELIF
+            #else
+            SEEN_MACRO_ELSE
+            #endif
+            #if !A
+            SEEN_NEGATED_TOKEN
+            #endif
+            #if !(A)
+            SEEN_NEGATED_GROUP
+            #endif
+            #if !(PAREN_MACRO)
+            SEEN_NEGATED_REPLACEMENT
+            #else
+            SEEN_OTHER_REPLACEMENT
+            #endif
+            #if A + 1 == 0
+            SEEN_MACRO_SUM
+            #endif
+            #if (A) + 1 == 0
+            SEEN_GROUPED_SUM
+            #endif
+            #if motif == 1
+            SEEN_MOTIF
+            #endif
+            MACRO_OPERANDS
+
+        # A plain entry and a nested macro guard share a prefix.
+        # The outer elif must continue to select its own entry.
+        <<~'SHARED_BRANCH',
+            #if !defined(B) && defined(C)
+            SEEN_SHARED_PLAIN
+            # if Z
+            SEEN_SHARED_MACRO
+            # endif
+            #elif EARLY
+            SEEN_SHARED_ALTERNATE
+            #endif
+            SHARED_BRANCH
+
+        # Compare a literal tab with its escaped spelling.
+        <<~'CHARACTER_CONSTANT',
+            #if 'TAB' == '\t'
+            SEEN_TAB
+            #endif
+            CHARACTER_CONSTANT
+    );
+    $input =~ s/'TAB'/'\t'/;
+
+    $hp->parse_text($input);
+    my $grouped= $hp->lines_as_str($hp->group_content());
+
+    my $filtered= $hp->lines_as_str(
+        $hp->group_content(undef, sub { $_[1]->flat ne 'SEEN_EARLY' },));
+
+    my @markers= sort $input =~ /\bSEEN_(\w+)\b/g;
+
+    is(join(' ', sort $grouped =~ /\bSEEN_(\w+)\b/g),
+        "@markers", "regrouping emits every fixture entry once");
+
+    SKIP: {
+        require ExtUtils::CBuilder;
+        require File::Temp;
+        my $builder= ExtUtils::CBuilder->new(quiet => 1);
+        skip("no C compiler available", 1) unless $builder->have_compiler();
+
+        my $original_c= $input    =~ s/^SEEN_(\w+)$/#define ORIGINAL_$1/mgr;
+        my $grouped_c= $grouped   =~ s/^SEEN_(\w+)$/#define GROUPED_$1/mgr;
+        my $filtered_c= $filtered =~ s/^SEEN_(\w+)$/#define FILTERED_$1/mgr;
+
+        my $dir= File::Temp::tempdir(CLEANUP => 1);
+        my $file= "$dir/header_parser.c";
+        open my $fh, '>', $file or die "Can't write $file: $!";
+
+        print {$fh} <<~'EOF';
+            #define C
+            #define Z 1
+            #define DIVIDE_BY_ZERO (1 / 0)
+            #define motif 1
+            EOF
+
+        for my $ptrsize (4, 8) {
+            for my $debugging (0, 1) {
+                for my $macros (0, 1) {
+                    my $config=
+                        "PTRSIZE=$ptrsize DEBUGGING=$debugging F=$macros";
+
+                    print {$fh} "#define PTRSIZE $ptrsize\n";
+                    print {$fh} "#define DEBUGGING\n#define B\n" if $debugging;
+
+                    my $a=
+                        $ptrsize == 8 ? '1 || 1' : $debugging ? '0' : '1 && 0';
+                    print {$fh} "#define A $a\n";
+
+                    # The parentheses in !(PAREN_MACRO) balance this expansion.
+                    my $paren_macro= $macros ? '0) || (1' : '1';
+                    print {$fh} "#define PAREN_MACRO $paren_macro\n";
+
+                    # When F is absent, EARLY must suppress the elif that calls it.
+                    print {$fh} "#define EARLY ", 1 - $macros, "\n";
+                    if ($macros) {
+                        print {$fh} "#define F(x) ((x) == 0)\n#define G() 1\n";
+                    }
+
+                    print {$fh} $original_c, $grouped_c, $filtered_c;
+
+                    for my $marker (@markers) {
+
+                        # The filter removes EARLY and keeps all other entries.
+                        my $expected=
+                            $marker eq 'EARLY'
+                            ? '0'
+                            : "defined(ORIGINAL_$marker)";
+
+                        print {$fh} <<~"EOF";
+                            #if defined(ORIGINAL_$marker) != defined(GROUPED_$marker)
+                            # error Regrouping changed $marker for $config
+                            #endif
+                            #if $expected != defined(FILTERED_$marker)
+                            # error Filtering changed $marker for $config
+                            #endif
+                            #undef ORIGINAL_$marker
+                            #undef GROUPED_$marker
+                            #undef FILTERED_$marker
+                            EOF
+                    }
+
+                    # Each configuration starts with the same macro state.
+                    print {$fh}
+                        "#undef PTRSIZE\n#undef DEBUGGING\n#undef EARLY\n",
+                        "#undef A\n#undef B\n#undef PAREN_MACRO\n";
+                    print {$fh} "#undef F\n#undef G\n";
+                }
+            }
+        }
+        print {$fh} "int header_parser_probe(void);\n";
+        close $fh or die "Can't close $file: $!";
+
+        my $object= eval { $builder->compile(source => $file) };
+        my $error= $@;
+
+        ok($object,
+            "C agrees on the selected branches before and after grouping")
+            or diag($error);
+    }
+}
+{
+    my $hp= HeaderParser->new();
+    $hp->parse_text(<<~'EOF');
+        #if 0
+        # ifdef B
+        first
+        # else
+        #  if defined(A) || defined(C)
+        second
+        #  endif
+        # endif
+        #endif
+        EOF
+    my ($second)= grep { $_->is_content && $_->flat eq 'second' }
+        @{ $hp->group_content() };
+    like(join(' && ', map { @$_ } @{ $second->cond }),
+        qr/\b0\b/, "a regrouped elif retains its literal zero guard");
+}
 {
     my @warn;
     local $SIG{__WARN__}= sub { push @warn, $_[0]; warn $_[0] };
