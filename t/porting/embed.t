@@ -213,4 +213,65 @@ EOF
     ) or diag($matrix_error);
 }
 
+{
+    my $parser= HeaderParser->new;
+    my %visibility_by_file;
+
+    # The same guard is known in its own header and unresolved elsewhere.
+    for my $case (
+        [ 'embed_test.h', '0' ],
+        [ 'other_test.h', 'defined(PERL_EMBED_TEST_H)' ],
+        [ 'embed_test.h', '0' ],
+    ) {
+        my ($file, $expected)= @$case;
+        my $line= HeaderLine->new(
+            source   => $file,
+            type     => 'content',
+            sub_type => '#define',
+            cond     => [ ['defined(PERL_EMBED_TEST_H)'] ],
+        );
+
+        is(
+            get_and_set_cpp_visibility(
+                'embed_guard_probe', $line, $parser, \%visibility_by_file
+            ),
+            $expected,
+            "reduce the guard with assumptions for $file"
+        );
+    }
+}
+
+{
+    my $parser= HeaderParser->new;
+    my %visibility_by_file;
+
+    # PERL_EXT is only defined when probing visibility for extensions.
+    # Keep both the selected visibility and the residual guard on cache hits.
+    my $extension= 'defined(PERL_EXT)';
+    my $first= 'defined(FIRST)';
+    my $second= 'defined(SECOND)';
+
+    for my $case (
+        [ [],                                    1,   '1' ],
+        [ [ [$extension] ],                      'E', '1' ],
+        [ [ [ $extension, $first ], [$second] ], 'E', "$first && $second" ],
+        [ [ [ $extension, $second ], [$first] ], 'E', "$second && $first" ],
+        [ [ [ $extension, $first ], [$second] ], 'E', "$first && $second" ],
+
+        # Lengths distinguish these sequences even though both spell ABC.
+        [ [ [ 'A',  'BC' ] ], 1, '( A ) && ( BC )' ],
+        [ [ [ 'AB', 'C' ] ],  1, '( AB ) && ( C )' ],
+    ) {
+        my ($guards, $code, $condition)= @$case;
+        my $line= HeaderLine->new(source => 'embed_test.h', cond => $guards);
+
+        my ($visible, $remaining)=
+            cpp_visibility($line, $parser, \%visibility_by_file);
+        my $guards_as_text= join ' && ', map { @$_ } @$guards;
+
+        is($visible,   $code,      "visibility for '$guards_as_text'");
+        is($remaining, $condition, "remaining guard for '$guards_as_text'");
+    }
+}
+
 done_testing();
