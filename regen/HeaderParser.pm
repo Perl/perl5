@@ -1216,7 +1216,7 @@ sub _condition_comment {
 sub lines_as_str {
     my ($self, $lines, $post_process_content)= @_;
     $lines ||= $self->{lines};
-    my $ret;
+    my $ret= "";
     $post_process_content ||= $self->{post_process_content};
     my $filter= $self->{filter_content};
     my $last_line= "";
@@ -1276,11 +1276,22 @@ sub lines_as_str {
 
             $line= $self->_wrap_and_line_up_cond($type, $cond . $comment);
         }
-        $line_data->{line}= $line;
+
+        # Give render hooks the formatted text without replacing the input
+        # that a later render will use to wrap and annotate directives.
+        local $line_data->{line}= $line;
         if ($post_process_content and $line_data->{type} eq "content") {
             $post_process_content->($self, $line_data);
         }
-        if ($filter and $line_data->{type} eq "content") {
+
+        # A grouped line may have a different position from the source line
+        # that the filter already selected.
+        if (
+                $filter
+            and $line_data->is_content
+            and ( !$line_data->{content_filter}
+                || $filter != $line_data->{content_filter})
+        ) {
             $filter->($self, $line_data) or next;
         }
         $ret .= $line_data->{line};
@@ -1557,13 +1568,9 @@ sub _reduce_cond_tree {
 #
 sub _build_group_content_tree {
     my ($self, $lines)= @_;
-    $lines ||= $self->{lines};
-    my $filter= $self->{filter_content};
     my %seen_normal;
     my @ordered_paths;
     foreach my $line_data (@$lines) {
-        next if $line_data->{type} ne "content";
-        next if $filter and !$filter->($self, $line_data);
         my $cond_frames= $line_data->{cond};
         my @guards= map { @$_ } @$cond_frames;
         if (grep { $self->_ordered_guard($_) } @guards) {
@@ -1661,6 +1668,7 @@ sub __recurse_group_content_tree {
             HeaderLine->new(
                 %$_,
                 cond           => [@path],
+                content_filter => $self->{active_content_filter},
                 level          => $depth,
                 start_line_num => 0 + @$ret
             )
@@ -1954,38 +1962,86 @@ sub _guards_may_hold {
 }
 
 sub _keep_source_order {
-    my ($self, $lines)= @_;
-    my %selected= map { $_ => 1 } @$lines;
+    my ($self, $lines, $content)= @_;
+    my %selected= map { $_ => 1 } @$content;
+
+    # A selection can omit directives that are present in the parsed source.
+    # Recover those directives when the supplied lines all come from that parse.
     if ($self->{lines}) {
         my %original= map { $_ => 1 } @{ $self->{lines} };
         if (!grep { !$original{$_} } @$lines) {
             $lines= $self->{lines};
         }
     }
+
     confess "Macro-dependent grouping needs the original conditional directives"
         unless grep { $_->is_cond } @$lines;
 
-    my @ret;
+    my $prune= grep { $_->is_content && !$selected{$_} } @$lines;
+
+    # Each frame keeps the last emitted selector in active. Pending selectors
+    # can be omitted if there is no more retained content in the frame.
+    my (@ret, @frames);
+
     for my $line (@$lines) {
-        my $copy= HeaderLine->new(%$line);
         if ($line->is_cond) {
-            push @ret, $copy;
+            my $type= $line->sub_type;
+
+            if (!$prune) {
+                push @ret, HeaderLine->new(%$line);
+            }
+            elsif ($type eq '#if') {
+                push @frames, { pending => [$line] };
+            }
+            elsif ($type eq '#endif') {
+                my $frame= pop @frames;
+                if (my $active= $frame->{active}) {
+
+                    # The next selector marks the end of the last retained arm.
+                    my $end= $frame->{pending}[0] || $line;
+
+                    push @ret,
+                        HeaderLine->new(
+                        %$line,
+                        cond        => $active->cond,
+                        inner_lines => $end->line_num - $active->line_num,
+                        );
+                }
+            }
+            else {
+                push @{ $frames[-1]{pending} }, $line;
+            }
             next;
         }
+
         next unless $selected{$line};
-        next
-            if $self->{filter_content}
-            && !$self->{filter_content}->($self, $line);
+
+        my $copy= HeaderLine->new(%$line);
         my @group= ($copy);
         my $path= $copy->cond;
+
         if (my $cb= $self->{post_process_grouped_content}) {
             $cb->($self, \@group, $path);
         }
         if (my $cb= $self->{post_process_content}) {
             $cb->($self, $_, $path) for @group;
         }
+        next unless @group;
+
+        # Keep all selectors leading to a retained arm. An earlier empty
+        # arm can prevent a later guard from being evaluated at all.
+        for my $frame (@frames) {
+            my $pending= $frame->{pending};
+            next unless @$pending;
+            $frame->{active}= $pending->[-1];
+            push @ret, map { HeaderLine->new(%$_) } @$pending;
+            @$pending= ();
+        }
+
+        $_->{content_filter}= $self->{active_content_filter} for @group;
         push @ret, @group;
     }
+
     return \@ret;
 }
 
@@ -1993,15 +2049,19 @@ sub _keep_source_order {
 # returns a set of lines representing the new structure
 sub group_content {
     my ($self, $lines, $filter)= @_;
-    $lines ||= $self->{lines};
-    local $self->{filter_content}= $filter || $self->{filter_content};
+    $lines  ||= $self->{lines};
+    $filter ||= $self->{filter_content};
+    local $self->{active_content_filter}= $filter;
+
+    my @content=
+        grep { $_->is_content && (!$filter || $filter->($self, $_)) } @$lines;
 
     # Keep whole directives in source order. Reopening a guard around
     # individual lines could reevaluate it after an update inside the block.
-    return $self->_keep_source_order($lines)
-        if $self->_macro_order_matters($lines);
+    return $self->_keep_source_order($lines, \@content)
+        if $self->_macro_order_matters(\@content);
 
-    my $tree= $self->_build_group_content_tree($lines);
+    my $tree= $self->_build_group_content_tree(\@content);
     return $self->_recurse_group_content_tree($tree);
 }
 
@@ -2287,7 +2347,9 @@ or input it cannot handle.
 =head2 lines_as_str
 
 This function will return a string representation of the lines it is provided
-via an array of HeaderLines objects produced by parse_fh() or by group_content()
+via an array of HeaderLine objects produced by C<parse_fh()> or
+C<group_content()>. It formats a copy of each line's text so you can render
+the same lines again.
 
 =head2 group_content
 
@@ -2296,11 +2358,11 @@ it. This is only useful for files where the content is essentially a list and
 where changing the order that lines are output in will not break the resulting
 file.
 
-Each content line will be grouped into a structure of nested if/else blocks
-(elif will produce a new nested block) such that the content under the control
-of a given set of normalized condition clauses are grouped together in the order
-they occurred in the file, such that each combined conditional clause is output
-only once.
+When guards can be reordered, this function groups entries that share the same
+normalized conditions into nested conditional blocks. The entries in each group
+keep their source order. When macro dependencies require source order, the
+original directives stay in place. Earlier arms can stay even if a filter
+removes their contents, because their selectors can suppress later arms.
 
 This means a file like this:
 
@@ -2342,8 +2404,8 @@ Will end up looking roughly like this:
     BC
     #endif
 
-Content at a given block level always goes before conditional clauses
-at the same nesting level.
+In a regrouped block, content at a given level goes before conditional clauses
+at the same level.
 
 =head2 HOOKS
 
@@ -2362,6 +2424,11 @@ a lines "cond" property).
 These hooks may do what they like, but generally they will modify the
 "line" property of the line hash to change the final output returned
 by C<lines_as_str()> or C<group_content()>.
+
+C<filter_content> selects content lines. You can set it in the constructor
+or pass a predicate as the second argument to C<group_content()>. The predicate
+receives the parser and the original line before regrouping. When you filter
+out macro definitions, keep any definitions needed by a retained guard.
 
 =head2 HeaderLine::reduce_conds
 
