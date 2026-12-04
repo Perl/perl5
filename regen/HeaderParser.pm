@@ -14,7 +14,6 @@ EOFMSG
 
 use Carp       qw(confess);
 use Text::Tabs qw(expand unexpand);
-use Text::Wrap qw(wrap);
 
 my $quoted_pat= qr/
     "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*'
@@ -1290,18 +1289,6 @@ sub lines_as_str {
     return $ret;
 }
 
-# Text::Wrap::wrap has an odd api, so hide it behind a wrapper
-# sub which sets things up properly.
-sub _my_wrap {
-    my ($head, $rest, $line)= @_;
-    local $Text::Wrap::unexpand= 0;
-    local $Text::Wrap::huge= "overflow";
-    local $Text::Wrap::columns= 78;
-    unless (length $line) { return $head }
-    $line= wrap $head, $rest, $line;
-    return $line;
-}
-
 # recursively extract the && expressions from a parse tree,
 # returning the result as strings.
 # if $node is not a '&&' op then it returns $node as a string,
@@ -1317,30 +1304,6 @@ sub _and_clauses {
     }
     foreach my $idx (1 .. $#$node) {
         push @ret, $self->_and_clauses($node->[$idx]);
-    }
-    return @ret;
-}
-
-# recursively walk the a parse tree, and return the literal
-# terms it contains, ignoring any operators in the optree.
-sub _terms {
-    my ($self, $node)= @_;
-    if (@$node == 1) {
-        return $self->_pt_as_str($node);
-    }
-    my @ret;
-    if (@$node == 2) {
-        if ($node->[0] eq "?") {
-            push @ret, map { $self->_terms($_) } @{ $node->[1] };
-        }
-        else {
-            push @ret, $self->_terms($node->[1]);
-        }
-    }
-    else {
-        foreach my $i (1 .. $#$node) {
-            push @ret, $self->_terms($node->[$i]);
-        }
     }
     return @ret;
 }
