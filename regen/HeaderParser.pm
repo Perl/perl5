@@ -26,6 +26,9 @@ use Text::Wrap qw(wrap);
 my $quoted_pat= qr/
     "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*'
 /xs;
+my $parenthesized_pat= qr/
+    (?<group> \( (?: $quoted_pat | [^()'"]++ | (?&group) )* \) )
+/x;
 my $closed_comment_pat= qr{/(?:\\\n)*\*.*?\*(?:\\\n)*/}s;
 my $open_comment_pat= qr{/(?:\\\n)*\*}s;
 
@@ -217,6 +220,8 @@ sub _tokenize_expr {
         push @tokens, {%+} if defined $+{'term'};
     }
     $self->{tokens}= \@tokens;
+    $self->{has_macro_operand}=
+        scalar grep { exists $_->{sym} || exists $_->{func} } @tokens;
     warn $self->dd($self) if $self->{debug};
     if (length $expr) {
         confess "Failed to tokenize_expr: $expr\n";
@@ -272,22 +277,54 @@ sub tidy_cond {
     my ($self, $expr)= @_;
     my $ret= $self->{_tidy_cond_cache}{$expr} //= do {
         $self->parse_expr($expr) if defined $expr;
-        my $text= $self->_pt_as_str();
+
+        # Macro replacement happens before C parses the operators. Even
+        # parentheses that look redundant here can affect the expansion.
+        my $text=
+              $self->{has_macro_operand}
+            ? $self->{original_expr}
+            : $self->_pt_as_str();
+        $self->{_macro_operand_cache}{$text}= $self->{has_macro_operand};
         $text;
     };
     $self->{last_expr}= $ret;
     return $ret;
 }
 
-# Preserve short-circuit order when arithmetic or a function-like
-# macro can depend on an earlier predicate.
+sub _negate_cond {
+    my ($self, $expr, $source_guard)= @_;
+    $expr= $self->tidy_cond($expr);
+    return $self->tidy_cond("!($expr)")
+        unless $self->{_macro_operand_cache}{$expr};
+
+    # A source guard can balance parentheses introduced by a macro.
+    # Strip an outer negation only when looking up an existing tree key.
+    if (!$source_guard && $expr =~ /\A!\s*$parenthesized_pat\z/) {
+        return substr($+{group}, 1, -1) =~ s/\A\s+|\s+\z//gr;
+    }
+    return "!( $expr )";
+}
+
+# An unexpanded macro can hide operations that rely on short-circuiting.
+# A defined() test only checks whether the name exists.
 sub _order_sensitive {
     my ($node)= @_;
     my ($op, @args)= @$node;
-    return $op =~ /\(/ && $op !~ /^defined\(/                 if !@args;
+    if (!@args) {
+
+        # A skipped directive may contain an invalid octal integer. Keep
+        # it separate so the compiler only checks it if it reaches this arm.
+        return $op =~ /\A(?:0[0-7]*[89]|(?!defined\()[a-zA-Z_])/;
+    }
     return scalar grep { _order_sensitive($_) } @{ $args[0] } if $op eq "?";
     return 1 if $op =~ /\A(?:[+*\/%-]|<<|>>)\z/;
     return scalar grep { _order_sensitive($_) } @args;
+}
+
+sub _ordered_guard {
+    my ($self, $expr)= @_;
+    return $self->{_ordered_guard_cache}{$expr} //=
+        _order_sensitive($self->parse_expr($expr));
 }
 
 # convert a parse tree structure to a string recursively.
@@ -681,7 +718,7 @@ sub parse_fh {
                 }
                 $level--;
                 ($flat, $cond)= $self->normalize_if_elif($flat, $line_info);
-                $cond[-1][-1]= $self->tidy_cond("!($cond[-1][-1])");
+                $cond[-1][-1]= $self->_negate_cond($cond[-1][-1], 1);
                 $cond_line[-1]= $line_info;
                 push @{ $cond[-1] }, $cond;
                 $type= "cond";
@@ -692,7 +729,7 @@ sub parse_fh {
                     confess "No if for $flat";
                 }
                 $level--;
-                $cond[-1][-1]= $self->tidy_cond("!($cond[-1][-1])");
+                $cond[-1][-1]= $self->_negate_cond($cond[-1][-1], 1);
                 $cond_line[-1]= $line_info;
                 $type= "cond";
                 $sub_type= "#else";
@@ -1319,7 +1356,7 @@ sub _flatten_cond {
     } @$cond_ary;
     return [] unless $expr;
     my $tree= $self->parse_expr($expr);
-    return [ $self->_pt_as_str($tree) ] if _order_sensitive($tree);
+
     my %seen;
     my @and_clause= grep { !$seen{$_}++ } $self->_and_clauses($tree);
     return \@and_clause;
@@ -1355,7 +1392,7 @@ sub _best_path {
     }
     if (@$best == @path) {
         foreach my $cond (@$cond_array) {
-            my $not_cond= $self->tidy_cond("!($cond)");
+            my $not_cond= $self->_negate_cond($cond);
             if ($tree_node->{$not_cond}) {
                 $best= [ @path, $cond ];
                 $rest= [ grep $_ ne $cond, @$cond_array ];
@@ -1582,10 +1619,19 @@ sub _build_group_content_tree {
     $lines ||= $self->{lines};
     my $filter= $self->{filter_content};
     my %seen_normal;
+    my @ordered_paths;
     foreach my $line_data (@$lines) {
         next if $line_data->{type} ne "content";
         next if $filter and !$filter->($self, $line_data);
         my $cond_frames= $line_data->{cond};
+        my @guards= map { @$_ } @$cond_frames;
+        if (grep { $self->_ordered_guard($_) } @guards) {
+
+            # A skipped directive suppresses macro expansion. Preserve the
+            # evaluation order and the directive boundaries for this path.
+            push @ordered_paths, [ $line_data, @guards ];
+            next;
+        }
         my $cond_frame= $self->_flatten_cond($cond_frames);
         my $flat_merged= join " && ", map "($_)", @$cond_frame;
         my $normalized;
@@ -1628,6 +1674,14 @@ sub _build_group_content_tree {
             $node= $node->{$cond} ||= {};
         }
         push @{ $node->{''} }, @$all_line_data;
+    }
+    for my $path (@ordered_paths) {
+        my ($line_data, @guards)= @$path;
+        my $node= \%tree;
+        for my $guard (@guards) {
+            $node= $node->{$guard} ||= {};
+        }
+        push @{ $node->{''} }, $line_data;
     }
 
     warn $self->dd(\%tree) if $self->{debug};
@@ -1672,26 +1726,42 @@ sub __recurse_group_content_tree {
         } @{ $node->{''} };
     }
 
-    my %skip;
-    foreach my $expr (
+    my %emitted;
+    foreach my $key (
         map  { $_->[0] }
         sort { $a->[1] cmp $b->[1] || $a->[0] cmp $b->[0] }
         map  { [ $_, lc($_) =~ s/[^A-Za-z0-9]+//gr ] } keys %$node
     ) {
-        next unless length $expr;    # ignore payload
-        my $not= $self->tidy_cond("!($expr)");
-        if ($skip{$expr} or ($not !~ /^!/ and $node->{$not})) {
+        next unless length $key;    # ignore payload
+        next if $emitted{$key};
+        my $expr= $key;
+        my $not= $self->_negate_cond($expr);
+
+        # Two spellings of a negated guard may both have this same
+        # opposite. Pair only the spelling that negates back to this key.
+        my $has_else=
+               $node->{$not}
+            && !$emitted{$not}
+            && $self->_negate_cond($not) eq $expr;
+        if ($not !~ /^!/ and $has_else) {
             next;
         }
         my $kid= $node->{$expr};
-        while (!$node->{$not} and keys(%$kid) == 1 and !$kid->{''}) {
+        while (!$has_else and keys(%$kid) == 1 and !$kid->{''}) {
             my ($kid_key)= keys(%$kid);
-            $expr= $self->tidy_cond("($expr) && ($kid_key)");
+            last
+                if $self->_ordered_guard($expr)
+                or $self->_ordered_guard($kid_key);
+            my $merged= $self->tidy_cond("($expr) && ($kid_key)");
+
+            # A sibling already using this guard owns its own else arm.
+            last if $merged ne $key && $node->{$merged};
+            $expr= $merged;
             $kid= $kid->{$kid_key};
-            my $new_not= $self->tidy_cond("!($expr)");
-            if ($node->{$new_not}) {
+            my $new_not= $self->_negate_cond($expr);
+            if ($node->{$new_not} && !$emitted{$new_not}) {
                 $not= $new_not;
-                $skip{$not}++;
+                $has_else= 1;
             }
         }
         my $raw= "#${ind}if $expr\n";
@@ -1705,10 +1775,11 @@ sub __recurse_group_content_tree {
             start_line_num => 0 + @$ret,
         );
         $self->{line_by_depth}[$depth]= 0 + @$ret;
+        $emitted{$key}= 1;
         push @$ret, $hl;
         $self->__recurse_group_content_tree($kid, @path, [$expr]);
-        if ($node->{$not}) {
-            $skip{$not}++;
+        if ($has_else) {
+            $emitted{$not}= 1;
             $self->_handle_else($not, $node->{$not}, $ind, $depth, @path,
                 [$not]);
         }
@@ -1763,7 +1834,7 @@ sub _handle_else {
         # if we do not have a payload (length($k1)) and we have exactly
         # two keys (defined($k2) and !defined($k3)) we need to compute
         # the inverse of $k1, which we will use later.
-        $not_k1= $self->tidy_cond("!($k1)");
+        $not_k1= $self->_negate_cond($k1);
     }
     my $ret= $self->{rgct_ret};
     if (length($k1) and !defined($k2)) {
@@ -1778,7 +1849,10 @@ sub _handle_else {
             $kid= $kid->{$k1};
             ($k1, $k2)=
                 sort { length($a) <=> length($b) || $a cmp $b } keys %$kid;
-        } while length($k1) and !defined $k2;
+        } while length($k1)
+            and !defined($k2)
+            and !$self->_ordered_guard($sub_expr)
+            and !$self->_ordered_guard($k1);
 
         my $raw= "#${ind}elif $sub_expr\n";
         $path[-1]= [ @{ $path[-1] }, $sub_expr ];
