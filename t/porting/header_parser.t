@@ -102,10 +102,10 @@ EOF_BLURB
         #endif
         EOF
 
-    my $normal= $hp->lines_as_str();
     my $lines= $hp->lines();
     my $lines_dump=
         Data::Dumper->new([$lines])->Sortkeys(1)->Useqq(1)->Indent(1)->Dump();
+    my $normal= $hp->lines_as_str();
 
     if ($ENV{$update_key}) {
         open my $ifh, "<", $0 or die "Failed to read '$0': $!";
@@ -166,7 +166,7 @@ EOF_BLURB
             ],
             "flat" => "#if defined(B)",
             "level" => 1,
-            "line" => "# if defined(B)\n",
+            "line" => "#if defined(B)\n",
             "n_lines" => 1,
             "raw" => "#ifdef B\n",
             "source" => "(buffer)",
@@ -185,7 +185,7 @@ EOF_BLURB
             ],
             "flat" => "#define AB",
             "level" => 2,
-            "line" => "#   define AB\n",
+            "line" => "#define AB\n",
             "n_lines" => 1,
             "raw" => "#define AB\n",
             "source" => "(buffer)",
@@ -224,7 +224,7 @@ EOF_BLURB
             "flat" => "#endif",
             "inner_lines" => 3,
             "level" => 1,
-            "line" => "# endif\n",
+            "line" => "#endif\n",
             "n_lines" => 1,
             "raw" => "#endif\n",
             "source" => "(buffer)",
@@ -256,7 +256,7 @@ EOF_BLURB
             ],
             "flat" => "#define A",
             "level" => 1,
-            "line" => "# define A\n",
+            "line" => "#define A\n",
             "n_lines" => 1,
             "raw" => "#define A\n",
             "source" => "(buffer)",
@@ -437,7 +437,7 @@ EOF_BLURB
             ],
             "flat" => "#if CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'",
             "level" => 1,
-            "line" => "# if CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'\n",
+            "line" => "#if CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'\n",
             "n_lines" => 1,
             "raw" => "#if CH == 'x' || CH == '\\\\' || CH == '\\n' || CH == 'AB'\n",
             "source" => "(buffer)",
@@ -456,7 +456,7 @@ EOF_BLURB
             ],
             "flat" => "#define CH_IS_IT",
             "level" => 2,
-            "line" => "#   define CH_IS_IT\n",
+            "line" => "#define CH_IS_IT\n",
             "n_lines" => 1,
             "raw" => "#define CH_IS_IT\n",
             "source" => "(buffer)",
@@ -476,7 +476,7 @@ EOF_BLURB
             "flat" => "#endif",
             "inner_lines" => 2,
             "level" => 1,
-            "line" => "# endif\n",
+            "line" => "#endif\n",
             "n_lines" => 1,
             "raw" => "#endif\n",
             "source" => "(buffer)",
@@ -574,7 +574,7 @@ EOF_BLURB
             ],
             "flat" => "#define MATCH 1",
             "level" => 1,
-            "line" => "# define MATCH 1\n",
+            "line" => "            #define MATCH 1\n",
             "n_lines" => 1,
             "raw" => "            #define MATCH 1\n",
             "source" => "(buffer)",
@@ -606,7 +606,7 @@ EOF_BLURB
             ],
             "flat" => "#define MATCH 0",
             "level" => 1,
-            "line" => "# define MATCH 0\n",
+            "line" => "    #define MATCH 0\n",
             "n_lines" => 1,
             "raw" => "    #define MATCH 0\n",
             "source" => "(buffer)",
@@ -994,6 +994,50 @@ EOF_BLURB
     }
 }
 {
+    my $hp= HeaderParser->new(
+        post_process_grouped_content => sub {
+            my ($parser, $group, $path)= @_;
+            return unless @$path;
+
+            @$group= reverse @$group;
+        },
+        post_process_content => sub {
+            my ($parser, $line, $path)= @_;
+            return unless $path && @$path;
+
+            my $guard= join ' && ', map { @$_ } @$path;
+            $line->{line} =~ s/^entry/entry guarded by $guard/m;
+        },
+    );
+
+    my $input= "#if defined(A)\nfirst\nentry\n#endif\n";
+    $hp->parse_text($input);
+
+    is(
+        $hp->lines_as_str($hp->group_content()),
+        "#if defined(A)\nentry guarded by defined(A)\nfirst\n#endif\n",
+        "group callbacks can reorder and edit entries under a shared guard"
+    );
+
+    $input .= "#pragma custom\n#if defined(A)\nafter\n#endif\n";
+    $hp->parse_text($input);
+
+    is(
+        $hp->lines_as_str($hp->group_content()),
+        $input =~ s/^entry$/entry guarded by defined(A)/mr,
+        "callbacks can render guarded entries without moving them across a pragma"
+    );
+
+    my @content= grep { $_->is_content } @{ $hp->lines };
+    eval { HeaderParser->new()->group_content(\@content) };
+
+    like(
+        $@,
+        qr/Macro-dependent grouping needs the original conditional directives/,
+        "a detached subset cannot reconstruct order-dependent directives"
+    );
+}
+{
     my $hp= HeaderParser->new(max_width => 20);
 
     for my $guard (
@@ -1102,6 +1146,27 @@ EOF_BLURB
     );
 }
 
+{
+    my $hp= HeaderParser->new(add_commented_expr_after => 0, max_width => 36);
+    my $lines= $hp->parse_text(<<~'EOF');
+        #if defined(LONG_FIRST_MACRO) || defined(LONG_SECOND_MACRO)
+        entry
+        #endif
+        EOF
+
+    my $render= sub { $_[1]->{line} =~ s/entry/entry_suffix/ };
+    my $first= $hp->lines_as_str($lines, $render);
+
+    like(
+        $first,
+        qr/\\\n.*\nentry_suffix\n.*?^\h*#endif \/\*/ms,
+        "rendering wraps and annotates the guard and formats its content"
+    );
+    is($hp->lines_as_str($lines, $render),
+        $first, "rendering the same parsed lines twice gives the same output");
+    is($lines->[1]->line, "entry\n",
+        "rendering leaves the original content available");
+}
 {
     my $hp= HeaderParser->new();
     $hp->parse_text(<<~'EOF');
@@ -1379,6 +1444,120 @@ EOF_BLURB
     is($hp->lines_as_str($hp->group_content($lines)), $input,
         "grouping an earlier parse uses its own directives around macro writes"
     );
+}
+{
+    my $hp= HeaderParser->new();
+    my $lines= $hp->parse_text(<<~'EOF');
+        #define F(x) 1
+        #if F(0)
+        discard
+        #endif
+        wanted
+        EOF
+
+    my $want= sub { $_[1]->flat eq 'wanted' };
+    my @selected= grep { $want->($hp, $_) } @$lines;
+
+    is($hp->lines_as_str($hp->group_content(undef, $want)),
+        "wanted\n",
+        "filtering away the last use of a macro drops its empty guard");
+    is($hp->lines_as_str($hp->group_content(\@selected)),
+        "wanted\n", "an explicit selection drops the same empty guard");
+
+    is($hp->lines_as_str($hp->group_content(undef, sub { 0 })),
+        "", "an empty selection renders as an empty string");
+
+    $hp->parse_text(<<~'EOF');
+        #define F(x) 1
+        #if defined(A)
+        #define VALUE 1
+        #endif
+        #undef VALUE
+        #if F(0)
+        discard_whole
+        #endif
+        #if EARLY
+        #if F(0)
+        discard_nested
+        #endif
+        #elif PICK
+        wanted
+        #elif F(0)
+        discard_trailing
+        #else
+        discard_else
+        #endif
+        EOF
+
+    my $keep= sub { $_[1]->flat !~ /\A(?:discard|#define F\()/ };
+    my $group= $hp->group_content(undef, $keep);
+
+    # EARLY can suppress PICK even when its own arm has no retained content.
+    my $expected= <<~'EOF';
+        #if defined(A)
+        # define VALUE 1
+        #endif
+        #undef VALUE
+        #if EARLY
+        #elif PICK
+        wanted
+        #endif
+        EOF
+
+    is($hp->lines_as_str($group),
+        $expected,
+        "a live arm keeps its prerequisites and drops unused later guards");
+}
+{
+    my @seen;
+    my $hp= HeaderParser->new(
+        filter_content => sub {
+            push @seen, $_[1]->line_num;
+            return $_[1]->line_num == 2;
+        });
+
+    my $input= "#if A\nwanted\n#endif\n";
+    $hp->parse_text($input);
+    my $group= $hp->group_content();
+
+    is($hp->lines_as_str($group),
+        $input,
+        "rendering grouped content respects the filter's source selection");
+    is("@seen", "2", "a constructor filter sees each source entry once");
+
+    my $other= HeaderParser->new(filter_content => sub { 0 });
+    unlike($other->lines_as_str($group),
+        qr/wanted/,
+        "a different filter can select between entries grouped elsewhere");
+}
+{
+    my $hp= HeaderParser->new();
+    $hp->parse_text("#if defined(A)\nkeep\ndrop\n#endif\n");
+    my $group= $hp->group_content();
+
+    my $renderer=
+        HeaderParser->new(filter_content => sub { $_[1]->flat eq 'keep' });
+    is(
+        $renderer->lines_as_str($group),
+        "#if defined(A)\nkeep\n#endif\n",
+        "a rendering filter keeps matching entries from an earlier grouping"
+    );
+}
+{
+    my $hp= HeaderParser->new();
+    my $input= <<~'EOF';
+        #if defined(FOO)
+        first
+        #endif
+        #if defined(Foo)
+        second
+        #endif
+        EOF
+
+    $hp->parse_text($input);
+    is($hp->lines_as_str($hp->group_content()),
+        $input,
+        "case-distinct guards with equal sort keys keep separate entries");
 }
 {
     my $hp= HeaderParser->new();
