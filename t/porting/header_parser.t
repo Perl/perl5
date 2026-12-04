@@ -1029,6 +1029,112 @@ EOF_BLURB
 }
 
 {
+    my $hp= HeaderParser->new();
+
+    for my $case ([
+            "entry\n#if A @ B\n#endif\n",
+            qr/Error at line 2.*Failed to tokenize_expr/s,
+        ],
+        [ "#if (1\n#endif\n",   qr/Expecting close paren/ ],
+        [ "#if (1 (\n#endif\n", qr/Expecting close paren/ ],
+        [ "#if )\n#endif\n",    qr/Unexpected token '\)'/ ],
+        [ "#if 1 )\n#endif\n",  qr/Unparsed tokens/ ],
+
+        [ "#if 1 ? 2\n#endif\n",   qr/expecting ':'/ ],
+        [ "#if 1 ? 2 3\n#endif\n", qr/expecting ':'/ ],
+        [ "#if 1 +\n#endif\n",     qr/Error in addition expression/ ],
+
+        [ "#elif 1\n", qr/No if for #elif/ ],
+        [ "#else\n",   qr/No if for #else/ ],
+        [ "#endif\n",  qr/Not expecting #endif/ ],
+        [ "#bogus\n",  qr/Do not know what to do with #bogus/ ],
+
+        [
+            "entry\n/* missing close\n",
+            qr/Unterminated comment starting at line 2/
+        ], [
+            "/* outer /* nested */\n",
+            qr/Nested\/broken comment starting at line 1/
+        ],
+    ) {
+        my ($input, $error)= @$case;
+        my $preview= $input =~ s/\n/\\n/gr;
+        eval { $hp->parse_text($input) };
+        like($@, $error, "diagnose malformed input $preview");
+    }
+
+    $hp->parse_text("#ifdef A\nfirst\n#elifndef B\nsecond\n#endif");
+    is(
+        $hp->lines_as_str(),
+        "#if defined(A)\nfirst\n#elif !defined(B)\nsecond\n#endif\n",
+        "normalizing #elifndef and a final line without a newline"
+    );
+
+    my ($line, $guard)=
+        $hp->normalize_if_elif("#ifndef FEATURE\n", $hp->lines->[0]);
+    is(
+        $line,
+        "#if !defined(FEATURE)\n",
+        "normalize a standalone #ifndef directive"
+    );
+    is($guard, '!defined(FEATURE)',
+        "return the condition separately from the directive");
+
+    ($line, $guard)=
+        $hp->normalize_if_elif("#ifdef FEATURE /* set by config.h */\n",
+        $hp->lines->[0]);
+    is(
+        $line,
+        "#if defined(FEATURE)  /* set by config.h */\n",
+        "normalizing a directive keeps its trailing comment"
+    );
+    is($guard, 'defined(FEATURE)',
+        "the trailing comment stays out of the extracted guard");
+
+    for my $separator (undef, "\n\n") {
+        local $/= $separator;
+        my $input= "#if A\nentry\n#endif\n";
+        $hp->parse_text($input);
+        is($hp->lines_as_str(), $input,
+            "read physical lines with a caller's custom separator");
+        is($/, $separator, "parsing restores the caller's record separator");
+    }
+}
+{
+    my @warnings;
+    local $SIG{__WARN__}= sub { push @warnings, @_ };
+
+    my $hp= HeaderParser->new(debug => 1);
+    $hp->parse_text("#if !(!defined(A))\nentry\n#endif\n");
+
+    is(
+        $hp->lines_as_str($hp->group_content()),
+        "#if defined(A)\nentry\n#endif\n",
+        "debug logging preserves the formatted condition"
+    );
+    like(
+        join('', @warnings),
+        qr/cond - .*\ncond \+ defined\(A\)/,
+        "debug mode reports a guard normalization"
+    );
+}
+{
+    my $input= "#if defined(A)\n#define VALUE 1\n#endif\n";
+
+    for my $case (
+        [ { indent_define => 0 }, '#define' ],
+        [ { hug_define    => 1 }, ' #define' ],
+    ) {
+        my ($options, $define)= @$case;
+        my $hp= HeaderParser->new(%$options);
+        $hp->parse_text($input);
+        is(
+            $hp->lines_as_str(),
+            $input =~ s/^#define/$define/mr,
+            "define indentation with " . (keys %$options)[0]);
+    }
+}
+{
     require File::Temp;
     my ($file, $name)= File::Temp::tempfile(UNLINK => 1);
 
