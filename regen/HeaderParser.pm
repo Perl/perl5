@@ -40,8 +40,7 @@ my (
     %binop,             # binary operators and their precedence
     %is_right_assoc,    # operators which are right associative
     %precedence,        # precedence of all operators.
-    %associative,       # associative operators
-    %commutative,       # commutative operators
+    %logicalop,         # binary logical operators
     %cmpop,             # comparison operators
     $unop_pat,          # pattern to match unary operators
     $binop_pat,         # pattern to match binary operators
@@ -108,9 +107,7 @@ BEGIN {
     $precedence{"?"}= 1;
     $precedence{":"}= 0;
 
-    $associative{$_}++
-        for qw( || && + *);    # we leave '==' out so we don't reorder terms
-    $commutative{$_}++ for qw( || && + *);
+    %logicalop= map { $_ => 1 } qw( || && );
 
     $binop_pat= $make_pat->(keys %precedence);
 
@@ -126,9 +123,8 @@ BEGIN {
       | (?<term>
             (?<literal>
                 (?<define> defined\(\w+\) )
-            |   (?<func>   \w+\s*\(\s*\w+(?:\s*,\s*\w+)*\s*\) )
-            |   (?<const>  (?:0x[a-fA-F0-9]+
-                           |-?\d+[LUlu]*
+            |   (?<func>   [a-zA-Z_]\w*\s*\(\s*(?:\w+(?:\s*,\s*\w+)*)?\s*\) )
+            |   (?<const>  (?:(?:0[xX][a-fA-F0-9]+|\d+)[LUlu]*
                            |'$sq_const_pat
                              (?<multichar>$sq_const_pat+)?'
                            )
@@ -254,9 +250,8 @@ sub _sort_terms {
             $self->_count_ops($_),             # 5: Number of ops (||, &&)
         ]
     } @_;
-    my %seen;
     #start-no-tidy
-    @terms= map { $seen{ $_->[0] }++ ? () : $_->[0] }
+    @terms= map { $_->[0] }
         sort {
             $a->[5] <=> $b->[5]         ||    # least number of ops
             $b->[2] <=> $a->[2]         ||    # PERL_IN before others
@@ -284,6 +279,17 @@ sub tidy_cond {
     return $ret;
 }
 
+# Preserve short-circuit order when arithmetic or a function-like
+# macro can depend on an earlier predicate.
+sub _order_sensitive {
+    my ($node)= @_;
+    my ($op, @args)= @$node;
+    return $op =~ /\(/ && $op !~ /^defined\(/                 if !@args;
+    return scalar grep { _order_sensitive($_) } @{ $args[0] } if $op eq "?";
+    return 1 if $op =~ /\A(?:[+*\/%-]|<<|>>)\z/;
+    return scalar grep { _order_sensitive($_) } @args;
+}
+
 # convert a parse tree structure to a string recursively.
 #
 # Parse trees are currently made up of arrays, with the count
@@ -293,8 +299,7 @@ sub tidy_cond {
 #            : ternary: 0 slot holds '?', 1 is an array holding three
 #                       parse trees: cond, true, false
 # 3 arguments or more: binary operator. 0 slot is the op. 1..n are parse trees
-#                    : note, this is multigate for commutative operators like
-#                    : "+", "*", "&&" and "||", so an expr
+#                    : "&&" and "||" can have multiple operands, so an expr
 #                    : like "A && B && !C" would be represented as:
 #                    : [ "&&", ["A"], ["B"], [ "!",["C"] ] ]
 #
@@ -304,6 +309,7 @@ sub _pt_as_str {
     $node ||= $self->{parse_tree}
         or confess "No parse tree?";
     $depth ||= 0;
+    my $truth_only= !$depth || $parent_op eq "!" || $logicalop{$parent_op};
     if (@$node == 1) {
 
         # its a literal
@@ -326,17 +332,21 @@ sub _pt_as_str {
             return $expr;
         }
         else {
-            if (    $node->[0] eq "!"
+            if (    $truth_only
+                and $node->[0] eq "!"
                 and @{ $node->[1] } == 2
                 and $node->[1][0] eq "!")
             {
-                # normalize away !! in expressions.
+                # Double negation can change the value in an arithmetic context.
                 return $self->_pt_as_str($node->[1][1], $parent_op, $depth);
             }
 
-            # unop - the payload is a optree
-            return $node->[0]
-                . $self->_pt_as_str($node->[1], $node->[0], $depth + 1);
+            my $op= $node->[0];
+            my $arg= $self->_pt_as_str($node->[1], $op, $depth + 1);
+
+            # Keep two unary operators from forming ++ or --.
+            return "$op $arg" if $op =~ /^[+-]$/ && index($arg, $op) == 0;
+            return $op . $arg;
         }
     }
 
@@ -345,14 +355,24 @@ sub _pt_as_str {
     # the terms into a list, thus: A && B && C && D -> ['&&',A,B,C,D]
     my ($op, @terms)= @$node;
 
+    # Sorting lets regrouping match logical guards whose operands are
+    # written in different orders.
+    my $sort_terms= $logicalop{$op} && !_order_sensitive($node);
+
     # convert the terms to strings
     @terms= map { $self->_pt_as_str($_, $op, $depth + 1) } @terms;
 
-    # sort them to normalize the subexpression
-    my $expr=
-        join " $op ", $associative{$op}
-        ? $self->_sort_terms(@terms)
-        : @terms;
+    if ($sort_terms) {
+        @terms= $self->_sort_terms(@terms);
+
+        # If A is 2, rewriting A && A as A changes the value from 1 to 2.
+        # That rewrite is safe when all that matters is whether it is zero.
+        if ($truth_only) {
+            my %seen;
+            @terms= grep { !$seen{$_}++ } @terms;
+        }
+    }
+    my $expr= join " $op ", @terms;
 
     # Keep the comparison together when the parent could bind to one
     # operand. For example, !A >= B applies ! to A alone.
@@ -494,25 +514,22 @@ sub _parse_expr_assoc {
             $la= $tokens->[0];
             $la_pr= $self->_precedence($la);
         }
-        if (   @$lhs >= 3
-            && $lhs->[0] eq $op_token->{op}
-            && $commutative{ $op_token->{op} })
-        {
-            push @$lhs, $rhs;
+        my $op= $op_token->{op};
+
+        # Flattening A && (B && C) preserves short-circuit order. Keep
+        # the grouping of other operators, as in A - (B - C).
+        if ($logicalop{$op}) {
+            my @right=
+                @$rhs >= 3 && $rhs->[0] eq $op ? @$rhs[ 1 .. $#$rhs ] : ($rhs);
+            if (@$lhs >= 3 && $lhs->[0] eq $op) {
+                push @$lhs, @right;
+            }
+            else {
+                $lhs= [ $op, $lhs, @right ];
+            }
         }
         else {
-            my @lt= ($lhs);
-            my @rt= ($rhs);
-
-            # if we have '( a && b ) && ( c && d)'
-            # turn it into 'a && b && c && d'
-            if (@$lhs > 2 && $lhs->[0] eq $op_token->{op}) {
-                (undef, @lt)= @$lhs;    # throw away op.
-            }
-            if (@$rhs > 2 && $rhs->[0] eq $op_token->{op}) {
-                (undef, @rt)= @$rhs;    # throw away op.
-            }
-            $lhs= [ $op_token->{op}, @lt, @rt ];
+            $lhs= [ $op, $lhs, $rhs ];
         }
     }
     return $lhs;
@@ -1302,6 +1319,7 @@ sub _flatten_cond {
     } @$cond_ary;
     return [] unless $expr;
     my $tree= $self->parse_expr($expr);
+    return [ $self->_pt_as_str($tree) ] if _order_sensitive($tree);
     my %seen;
     my @and_clause= grep { !$seen{$_}++ } $self->_and_clauses($tree);
     return \@and_clause;
