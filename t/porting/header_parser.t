@@ -817,6 +817,38 @@ EOF_BLURB
     is(join("\n", @warn), "", "No warnings generated from $tname");
 }
 {
+    my $hp= HeaderParser->new(add_commented_expr_after => 1000);
+    my $input= <<~'EOF';
+        #if defined(PERL_IN_HV_C)
+        # if PTRSIZE >= 8
+        #   if defined(MULTIPLICITY) && defined(DEBUGGING)
+        WIDE_CONTEXT
+        #   else
+        WIDE
+        #   endif
+        # else
+        #   if defined(MULTIPLICITY) && defined(DEBUGGING)
+        NARROW_CONTEXT
+        #   else
+        NARROW
+        #   endif
+        # endif
+        #endif
+        EOF
+    $hp->parse_text($input);
+    my $as_text= $hp->lines_as_str($hp->group_content());
+    is($as_text, $input,
+        "comparison guard keeps both branches once (GH #25122)")
+        or show_text($as_text);
+
+    is(
+        $hp->tidy_cond("2 >= (1 == 0)"),
+        "2 >= ( 1 == 0 )",
+        "comparison operands retain their grouping"
+    );
+}
+
+{
     my @warn;
     local $SIG{__WARN__}= sub { push @warn, $_[0]; warn $_[0] };
     my $hp= HeaderParser->new(debug => 0, add_commented_expr_after => 0);
