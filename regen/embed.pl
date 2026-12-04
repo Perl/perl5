@@ -4858,8 +4858,69 @@ sub set_flags_visibility {
     return;
 }
 
+sub cpp_visibility_tests {
+    my ($file) = @_;
+    my %file_conds;
+
+    if (my $override = $per_file_definitions{$file}) {
+        %file_conds = %$override;
+    }
+    elsif ($file =~ / (.*) \. (?: h | inc ) $ /x) {
+
+        # A header's include guard is absent when the file is first included.
+        my $file_base = uc $1;
+        $file_base = "PERL_$file_base" unless $file_base =~ /PERL/;
+        $file_base .= "_H";
+        $file_conds{$file_base} = 0;
+        $file_conds{"${file_base}_"} = 0;
+    }
+
+    my @tests;
+    for my $code (1, 'Q', 'E') {
+        my %values = (%file_conds, $visibility_types{$code}->%*);
+        my $names = join "|", keys %values;
+        push @tests, [$code, qr/ \b defined \( ( $names ) \) /x, \%values];
+    }
+    return \@tests;
+}
+
+sub cpp_visibility {
+    my ($line, $guard_parser, $visibility_by_file) = @_;
+    my $frames = $line->cond;
+    return (1, '1') unless @$frames;
+
+    my $file = $line->{source};
+    my $cache = $visibility_by_file->{$file} //= {
+        tests => cpp_visibility_tests($file),
+        results => {},
+    };
+
+    # Reduction visits the guards in order. Prefix each guard with its
+    # length so different sequences of guard texts have distinct keys.
+    my @guards = map { @$_ } @$frames;
+    my $key = join '', map { length($_) . ':' . $_ } @guards;
+    my $result = $cache->{results}{$key};
+    return @$result if $result;
+
+    # Try the widest visibility first. A nonzero residual guard may hold
+    # in one of the tested configurations.
+    my $visibility_code = 0;
+    my $condition;
+    for my $test ($cache->{tests}->@*) {
+        my ($code, $pattern, $values) = @$test;
+        $condition = $line->reduce_conds($pattern, $values, $guard_parser);
+        next unless $condition;
+
+        $visibility_code = $code;
+        last;
+    }
+
+    $cache->{results}{$key} = [$visibility_code, $condition];
+    return ($visibility_code, $condition);
+}
+
 sub get_and_set_cpp_visibility {
-    my ($name, $line, $guard_parser) = @_;
+    my ($name, $line, $guard_parser, $visibility_by_file) = @_;
 
     # Store $name's actual visibility, as determined by the C preprocessor,
     # into $visibility{$name}{cpp}, while returning the stringified cpp
@@ -4892,74 +4953,8 @@ sub get_and_set_cpp_visibility {
         die "Unexpected line\n" . Dumper $line
     }
 
-    # The base cpp conditionals for every line in this file
-    my %this_file_conds;
-
-    # The goal is to evaluate the cpp conditionals down to as close to just 0
-    # or 1 as possible.  To that end, we may have specified the values to
-    # assume some conditional terms are.  If so, use those.  If not, use
-    # some of our source code conventions for header files.
-    my $this_file_override = $per_file_definitions{$file};
-    if (defined $this_file_override) {
-        while (my ($name, $value) = each $this_file_override->%*) {
-            $this_file_conds{$name} = $value;
-        }
-    }
-    elsif ($file =~ / (.*) \. (?: h | inc ) $ /x) {
-
-        # Here is a header file.  Some header files have a guard against being
-        # #include'd recursively.  It looks like
-        #   #ifndef guard
-        #   #  define guard
-        #   ... rest of file ...
-        #   #endif  /* last line of file. */
-        # (The actual guard #define can come anywhere between the #ifndef and
-        # #endif)
-        # Assuming the value of that guard to be 0 accurately removes that
-        # conditional from the equation .
-        #
-        # For file foo, in most cases, the guard is either of the form
-        # 'PERL_FOO_H' or 'PERL_FOO_H_'  (except no PERL is added if foo
-        # already has that substring caselessly).
-        #
-        # Create rules for both potential guard forms
-        my $file_base = uc $1;
-        $file_base = "PERL_$file_base" unless $file_base =~ /PERL/;
-        $file_base .= "_H";
-        $this_file_conds{$file_base} = 0;
-        $this_file_conds{"${file_base}_"} = 0;
-    }
-
-    # my %visibility_types has stored in it values to assume various
-    # conditional terms are, given the type of visibility.  We add the
-    # per-file ones computed above.  Then we see if this symbol is visible for
-    # each type.  If the visibility evaluates to 0, it means there is no
-    # combination of conditions that lead to the symbol being visible with
-    # this type.  If it evaluates to anything else, there is.  Remember it
-    # could evaluate to plain 1, or to some string like
-    #   #if defined(a) || defined(b).
-    # If the result is like that, it means that there is some combination of
-    # conditions for which the symbol is visible.
-    my $cond_as_string;
-    my $visibility_code;
-
-    # See if the symbol is visible everywhere; and if not, if it is visible to
-    # 'use 're'; and if not, if it is visible to other extensions.
-    for my $code (1, 'Q', 'E') {
-        my %hash = (%this_file_conds, $visibility_types{$code}->%*);
-        my $pattern = join "|", keys %hash;
-        my $regex = qr/ \b defined \( ( $pattern ) \) /x;
-        $cond_as_string = $line->reduce_conds($regex, \%hash, $guard_parser);
-        next unless $cond_as_string;
-
-        $visibility_code = $code;
-        goto found_visibility;
-    }
-
-    # No visibilty outside core
-    $visibility_code = 0;
-
-  found_visibility:
+    my ($visibility_code, $cond_as_string) =
+        cpp_visibility($line, $guard_parser, $visibility_by_file);
 
     # For the defining case, if there already has been an entry for $name,
     # override it iff the new value is more widely visible.
@@ -5187,6 +5182,7 @@ sub find_undefs {
     # restrict the visibility.
 
     my $guard_parser = HeaderParser->new();
+    my %visibility_by_file;
 
     foreach my $entry ($fnc->@*) {
         my $embed = $entry->embed;
@@ -5200,7 +5196,8 @@ sub find_undefs {
 
         # Find out what visibility constraints those conditions impose on
         # every other line.
-        get_and_set_cpp_visibility($embed->name, $entry, $guard_parser);
+        get_and_set_cpp_visibility($embed->name, $entry,
+                                   $guard_parser, \%visibility_by_file);
 
         # embed.fnc lines also have visibility flags to specify the desired
         # visibility of the symbol.
@@ -5225,7 +5222,8 @@ sub find_undefs {
                 my $flat = $line->{flat};
                 $flat =~ / ^ \s* \# \s* undef \s+ (\w+) \b /x;
                 my $name = $1;
-                get_and_set_cpp_visibility($name, $line, $guard_parser);
+                get_and_set_cpp_visibility($name, $line,
+                                           $guard_parser, \%visibility_by_file);
                 next;
             }
 
@@ -5264,8 +5262,8 @@ sub find_undefs {
             }
 
             # Calculate $name's actual visibility for later use.
-            my $stringified_conds = get_and_set_cpp_visibility($name, $line,
-                                                              $guard_parser);
+            my $stringified_conds = get_and_set_cpp_visibility(
+                $name, $line, $guard_parser, \%visibility_by_file);
 
             # Done if the visibility is entirely known.
             next unless $stringified_conds =~ /[^01]/;
@@ -5310,10 +5308,9 @@ sub find_undefs {
             # conditions (which were created by inspection of current data,
             # and which may have to be revised from time-to-time).  Note that
             # it thinks any name that is all lowercase is a libc call.
-            my $pattern = qr/ ! \s* defined\($name\)/x;
             if (   (   $name !~ /[[:upper:]]/
                     || $name =~ / ^ ( [OS] _ | SIG) [[:upper:]]+ $ /x)
-                && $stringified_conds =~ $pattern)
+                && $stringified_conds =~ / ! \s* defined\($name\)/x)
             {
                 $system_symbols{$name} = 1;
                 next;
