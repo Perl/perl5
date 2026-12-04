@@ -268,6 +268,9 @@
 # define PL_savestack                           (vTHX->Isavestack)
 # define PL_savestack_ix                        (vTHX->Isavestack_ix)
 # define PL_savestack_max                       (vTHX->Isavestack_max)
+# if !defined(PL_sawampersand)
+#   define PL_sawampersand                      (vTHX->Isawampersand)
+# endif
 # define PL_SB_invlist                          (vTHX->ISB_invlist)
 # define PL_scopestack                          (vTHX->Iscopestack)
 # define PL_scopestack_ix                       (vTHX->Iscopestack_ix)
@@ -374,9 +377,6 @@
 # define PL_wcrtomb_ps                          (vTHX->Iwcrtomb_ps)
 # define PL_XPosix_ptrs                         (vTHX->IXPosix_ptrs)
 # define PL_xsubfilename                        (vTHX->Ixsubfilename)
-# if !defined(PL_sawampersand)
-#   define PL_sawampersand                      (vTHX->Isawampersand)
-# endif
 #endif /* defined(MULTIPLICITY) */
 
 /* ex: set ro ft=c: */

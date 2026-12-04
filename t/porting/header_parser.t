@@ -1377,6 +1377,183 @@ EOF_BLURB
 }
 {
     my $hp= HeaderParser->new();
+    my $input= <<~'EOF';
+        #define ENABLED 1
+        #if defined(ENABLED)
+        first
+        # undef ENABLED
+        inside
+        #endif
+        #if defined(ENABLED)
+        pruned
+        #endif
+        #define ENABLED 2
+        #if ALIAS == 2
+        last
+        #endif
+        EOF
+    my $lines= $hp->parse_text($input);
+    is($hp->lines_as_str($hp->group_content()),
+        $input,
+        "macro writes stay in order and guards stay open across an undef");
+
+    my $filtered= $input =~ s/^first\n//mr;
+    my @selected= grep { $_->is_content && $_->flat ne 'first' } @$lines;
+    is($hp->lines_as_str($hp->group_content(\@selected)), $filtered,
+        "a content-only subset keeps the source directives around macro writes"
+    );
+    is(
+        $hp->lines_as_str(
+            $hp->group_content(undef, sub { $_[1]->flat ne 'first' })
+        ),
+        $filtered,
+        "filtering declarations preserves the order of macro writes"
+    );
+
+    $hp->parse_text("content from another header\n");
+    is($hp->lines_as_str($hp->group_content($lines)), $input,
+        "grouping an earlier parse uses its own directives around macro writes"
+    );
+}
+{
+    my $hp= HeaderParser->new();
+    my $input= <<~'EOF';
+        #define TARGET 1
+        #if ALIAS
+        before
+        #endif
+        #undef TARGET
+        #if ALIAS
+        after
+        #endif
+        EOF
+    $hp->parse_text($input);
+    is($hp->lines_as_str($hp->group_content()),
+        $input, "an expanded guard can depend on a macro absent from its text");
+
+    # An earlier include can define ALIAS as TARGET and supply TARGET's
+    # initial value. The undef is the only write in the parsed input.
+    my $single_write= $input =~ s/^#define TARGET 1\n//r;
+    $hp->parse_text($single_write);
+
+    is($hp->lines_as_str($hp->group_content()),
+        $single_write,
+        "an alias guard observes a single undef of another macro");
+
+    my $filtered= HeaderParser->new(
+        post_process_grouped_content => sub {
+            my ($parser, $group)= @_;
+            @$group= grep { $_->flat ne 'before' } @$group;
+        },
+    );
+    $filtered->parse_text($single_write);
+
+    is(
+        $filtered->lines_as_str($filtered->group_content()),
+        $single_write =~ s/^before\n//mr,
+        "a callback can drop an entry while preserving the ordered directives"
+    );
+}
+{
+    my $hp= HeaderParser->new();
+    my $input= <<~'EOF';
+        #if defined(ENABLED)
+        before
+        #endif
+        #include "macro-config.h"
+        #if defined(ENABLED)
+        after
+        #endif
+        EOF
+    $hp->parse_text($input);
+    is($hp->lines_as_str($hp->group_content()),
+        $input, "guards keep their positions relative to an include");
+}
+{
+    my $hp= HeaderParser->new();
+    $hp->parse_text(<<~'EOF');
+        #if !defined(UNDEFS)
+        # if defined(ENABLED)
+        first
+        # endif
+        # if defined(ENABLED)
+        second
+        # endif
+        #else
+        # undef ENABLED
+        #endif
+        EOF
+    like($hp->lines_as_str($hp->group_content()), qr/^first\nsecond$/m,
+        "grouping can merge guards when their macro changes in a disjoint arm");
+}
+{
+    my $hp= HeaderParser->new();
+    my $input= <<~'EOF';
+        #if defined(ENABLED)
+        # define VALUE 1
+        #endif
+        #undef VALUE
+        EOF
+    $hp->parse_text($input);
+    is($hp->lines_as_str($hp->group_content()),
+        $input,
+        "an undef after a conditional define keeps the final macro undefined");
+
+    $hp->parse_text(<<~'EOF');
+        #if defined(ENABLED)
+        # define VALUE 1
+        #endif
+        #if !defined(ENABLED)
+        # undef VALUE
+        #endif
+        EOF
+    like($hp->lines_as_str($hp->group_content()),
+        qr/^#else$/m, "mutually exclusive writes can still be regrouped");
+
+    $hp->parse_text(<<~'EOF');
+        #if defined(A) || defined(B)
+        # define VALUE 1
+        #endif
+        #if !defined(A) && !defined(B)
+        # define VALUE 2
+        #endif
+        #if defined(A) || defined(B)
+        entry
+        #endif
+        EOF
+    like(
+        $hp->lines_as_str($hp->group_content()),
+        qr/^# define VALUE 1\nentry$/m,
+        "grouping can prove a conjunction excludes a competing disjunction"
+    );
+}
+{
+    my $hp= HeaderParser->new();
+    my $input= <<~'EOF';
+        %:if defined(A)
+        %:define VALUE 1
+        %:endif
+        #undef VALUE
+        EOF
+    $hp->parse_text($input);
+    my $expected= <<~'EOF';
+        #if defined(A)
+        %:define VALUE 1
+        #endif
+        #undef VALUE
+        EOF
+    is($hp->lines_as_str($hp->group_content()),
+        $expected, "digraph directives participate in macro ordering");
+
+    for my $name ('\u00E9', 'NAME_\u00E9') {
+        $input= "#if defined(A)\n# define $name 1\n#endif\n#undef $name\n";
+        $hp->parse_text($input);
+        is($hp->lines_as_str($hp->group_content()),
+            $input, "grouping keeps writes to $name in source order");
+    }
+}
+{
+    my $hp= HeaderParser->new();
     $hp->parse_text(<<~'EOF');
         #if 0
         # ifdef B
@@ -1393,6 +1570,22 @@ EOF_BLURB
     like(join(' && ', map { @$_ } @{ $second->cond }),
         qr/\b0\b/, "a regrouped elif retains its literal zero guard");
 }
+
+{
+    my $hp= HeaderParser->new;
+    my $guards= [ ['defined(B)'], ['defined(A)'] ];
+
+    # Sorting one group's clauses must leave the next group's clauses intact.
+    my $clauses= $hp->_flatten_cond($guards);
+    @$clauses= sort @$clauses;
+
+    is(
+        join(' && ', @{ $hp->_flatten_cond($guards) }),
+        'defined(B) && defined(A)',
+        'flattening returns an independent copy of the clauses'
+    );
+}
+
 {
     my @warn;
     local $SIG{__WARN__}= sub { push @warn, $_[0]; warn $_[0] };
