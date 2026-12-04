@@ -872,6 +872,44 @@ EOF_BLURB
 }
 
 {
+    my $hp= HeaderParser->new();
+    $hp->parse_text(<<~'EOF');
+        #if A
+        first
+        #elif B
+        second
+        #else
+        third
+        #endif
+        EOF
+    my %guards= map {
+        $_->flat => join(" && ", map { @$_ } @{ $_->cond })
+        }
+        grep { $_->is_content } @{ $hp->group_content() };
+    is($guards{first},  'A',        "grouped if retains its condition");
+    is($guards{second}, '!A && B',  "grouped elif retains its condition");
+    is($guards{third},  '!A && !B', "grouped else retains its condition");
+}
+
+{
+    my $hp= HeaderParser->new();
+    $hp->parse_text(<<~'EOF');
+        #if 0
+        # ifdef B
+        first
+        # else
+        #  if defined(A) || defined(C)
+        second
+        #  endif
+        # endif
+        #endif
+        EOF
+    my ($second)= grep { $_->is_content && $_->flat eq 'second' }
+        @{ $hp->group_content() };
+    like(join(' && ', map { @$_ } @{ $second->cond }),
+        qr/\b0\b/, "a regrouped elif retains its literal zero guard");
+}
+{
     my $hp= HeaderParser->new(max_width => 20);
 
     for my $guard (
