@@ -882,6 +882,12 @@ EOF_BLURB
         is($normalized, $expected, "normalize $input") or diag($error);
     }
 
+    is(
+        $hp->tidy_cond('!(defined(A) ? defined(B) : defined(C))'),
+        '!( defined(A) ? defined(B) : defined(C) )',
+        "negation applies to the selected arm of a ternary"
+    );
+
     for my $guard (
         'B && 1/B',
         'B && CHECK(B)',
@@ -914,6 +920,78 @@ EOF_BLURB
     is($guards{second}, '!( A ) && B', "grouped elif retains its condition");
     is($guards{third}, '!( A ) && !( B )',
         "grouped else retains its condition");
+}
+{
+    my $hp= HeaderParser->new();
+    $hp->parse_text(<<~'EOF');
+        #if defined(A) || defined(B)
+        #if defined(C) && defined(D)
+        guarded
+        #endif
+        #endif
+        EOF
+    my ($line)= grep { $_->is_content } @{ $hp->lines };
+    my $constraint= qr/defined\((D)\)/;
+    is(
+        $line->reduce_conds($constraint, { D => 1 }),
+        '( defined(A) || defined(B) ) && defined(C)',
+        "visibility reduction groups a leading disjunction"
+    );
+    is($line->reduce_conds($constraint, { D => 0 }),
+        '0', "a false inner guard makes the declaration invisible");
+}
+{
+    my $hp= HeaderParser->new();
+    my $constraint= qr/defined\((C)\)/;
+
+    for my $case (
+        [ 'F(0)',                   'F(0)' ],
+        [ '(A && defined(C)) == 1', '(A && 1) == 1' ],
+
+        [ 'defined(A) && 0 == 0',                  'defined(A)' ],
+        [ '(defined(A) && defined(C)) == 1',       '( defined(A) && 1 ) == 1' ],
+        [ 'defined(C) ? defined(A) : defined(B)',  'defined(A)' ],
+        [ '!defined(C) ? defined(A) : defined(B)', 'defined(B)' ],
+
+        # A known arm can be reduced even when the selector is unresolved.
+        [
+            'defined(A) ? defined(C) : defined(B)',
+            'defined(A) ? 1 : defined(B)'
+        ],
+
+        # The unselected unsigned arm still affects the type of the result.
+        [ '(defined(C) ? -1 : 0U) < 0', '( 1 ? -1 : 0U ) < 0' ],
+
+        [ '(defined(C) == 0) + 2', '0 + 2' ],
+        [ '(defined(C) == 1) + 2', '1 + 2' ],
+    ) {
+        my ($guard, $expected)= @$case;
+        $hp->parse_text("#if $guard\nentry\n#endif\n");
+        my ($line)= grep { $_->is_content } @{ $hp->lines };
+
+        is($line->reduce_conds($constraint, { C => 1 }),
+            $expected, "reduce the known tests in $guard");
+    }
+
+    # Each row gives the comparison and its results with C absent and defined.
+    for my $case (
+        [ '==', 0, 1 ],
+        [ '!=', 1, 0 ],
+        [ '<',  1, 0 ],
+        [ '>',  0, 0 ],
+        [ '<=', 1, 1 ],
+        [ '>=', 0, 1 ],
+    ) {
+        my ($operator, @expected)= @$case;
+        $hp->parse_text("#if defined(C) $operator 1\nentry\n#endif\n");
+        my ($line)= grep { $_->is_content } @{ $hp->lines };
+
+        for my $defined (0, 1) {
+            is($line->reduce_conds($constraint, { C => $defined }),
+                $expected[$defined],
+                "resolve defined(C) $operator 1 for C=$defined");
+        }
+    }
 }
 {
     my $hp= HeaderParser->new(max_width => 20);

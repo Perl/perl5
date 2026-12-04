@@ -1403,196 +1403,118 @@ sub _best_path {
     return ($best, $rest);
 }
 
+# Return a guard with known defined() tests substituted and Boolean
+# constants folded. A result of 0 or 1 settles the visibility.
 sub HeaderLine::reduce_conds {
+    my ($self, $pattern, $values)= @_;
+    return '1' unless @{ $self->{cond} };
 
-    # Reduce the preprocessor conditionals that guard the HeaderLine $self
-    # object, given a hash that says the values of certain preprocessor
-    # conditions, and a corresponding regular expression pattern that matches
-    # any of those conditions.
-    #
-    # This currently returns 0 if the conditionals as a whole evaluate to
-    # false; and 1 if they might evaluate to true.
+    my $parser= HeaderParser->new();
+    my @clauses;
+    for my $frame (@{ $self->{cond} }) {
+        for my $condition (@$frame) {
+            my $tree= $parser->parse_expr($condition);
+            if ($parser->{has_macro_operand}) {
 
-    my ($self, $constraints_pat, $constraints_ref)= @_;
+                # Substitute whole defined() tests while keeping the
+                # original grouping and unexpanded macro tokens.
+                my $text= $parser->{original_expr};
+                $text =~ s{
+                    $quoted_pat(*SKIP)(*F)|\bdefined\(\w+\)
+                }{
+                    my $term= $&;
+                    $term =~ /\A(?:$pattern)\z/ ? $values->{$1} : $term;
+                }gex;
+                push @clauses, $text;
+                next;
+            }
+            my $reduced= _reduce_cond_tree($tree, $pattern, $values, 1);
+            return '0' if _is_literal($reduced, '0');
+            push @clauses, $reduced unless _is_literal($reduced, '1');
+        }
+    }
 
-    # Short cut the common case of there being no conditions in effect.
-    return 1 if $self->{cond}->@* == 0;
-
-    # We need a copy so we don't destroy the input.
-    my @cond= copy_aoa($self->{cond});
-
-    return _reduce_conds(\@cond, $constraints_pat, $constraints_ref);
+    return '1' unless @clauses;
+    if (@clauses == 1) {
+        return
+            ref($clauses[0]) ? $parser->_pt_as_str($clauses[0]) : $clauses[0];
+    }
+    return join " && ",
+        map { ref($_) ? $parser->_pt_as_str($_, "&&", 1) : "( $_ )" } @clauses;
 }
 
-sub _reduce_conds {
-    my ($cond_ref, $constraints_pat, $constraints_ref, $recursed)= @_;
-
-    # This does the heavy lifting for HeaderLine::reduce_conds().  It
-    # recursively descends the array $cond_ref of conditions.  These have been
-    # normalized by HeaderParser so that each element is ANDed with all the
-    # other ones.  Hence if any element evaluates to false, the whole array
-    # must.
-    #
-    # Each leaf node will have a series of conditionals (typically linked by
-    # '||') , each of which has been normalized by HeaderParser to look like
-    # either of;
-    #    defined(foo)
-    #   !defined(foo)
-    # All the ones of these that match $constraints_pat are substituted by
-    # their corresponding value in %constraints_ref, which will be either 0 or
-    # 1.  The result is looked at to see if it has to evaluate to 0 or not.
-    # Any term whose definedness isn't known is left as-is, so the result of
-    # this function is a string of those, with the known ones removed.  In
-    # many cases, given the typical inputs we have, the result will be reduced
-    # to just '0' or '1'.
-
-    # At leaf nodes, just change all defined(foo) whose values of foo are
-    # known to be those values, reducing them to "#if 0" or "#if 1".  The
-    # unknown values are left as-is, that is, as strings
-    if (ref $cond_ref ne "ARRAY") {
-        die "Expecting an array at top-level call" unless $recursed;
-
-        $cond_ref =~ s/$constraints_pat/$constraints_ref->{$1}/g;
-        reduce_ones_and_zeros(\$cond_ref);
-
-        return $cond_ref;
-    }
-
-    # Here, the conditions are in an array.  We recurse to handle each
-    # element of the array.
-    my $return= "";
-    for (my $i= 0 ; $i < $cond_ref->@* ; $i++) {
-        my $cond= $cond_ref->[$i];
-        my $this_return= _reduce_conds(
-            $cond,
-            $constraints_pat,
-            $constraints_ref,
-            ($recursed // 0) + 1    # is recursed
-        );
-
-        # Each element is ANDed with the others; so if this is 0, the result
-        # will also be 0.
-        return $this_return if $this_return eq '0';
-
-        if ($return =~ / ^ 1? $ /x) {
-
-            # Here, value so far contributes nothing to the final result;
-            # replace it with the new one.
-            $return= $this_return;
-        }
-        elsif ($this_return ne '1') {
-
-            # When $this_return is 1, it contributes nothing; so do nothing.
-            # Otherwise we will have to AND this new value with what exists.
-            # Parentheses are needed if this contains lower precedence '||'
-            $return .= " && ";
-            if ($this_return =~ /\Q||/) {
-                $return .= "( $this_return )";
-            }
-            else {
-                $return .= $this_return;
-            }
-        }
-    }
-
-    # Didn't do an early return.  Nothing conclusively evaluated to 0.
-    reduce_ones_and_zeros(\$return);
-    return $return;
+sub _is_literal {
+    my ($node, $value)= @_;
+    return @$node == 1 && $node->[0] eq $value;
 }
 
-sub reduce_ones_and_zeros {
-    my $ref= shift;
+sub _reduce_cond_tree {
+    my ($node, $pattern, $values, $truth_only)= @_;
+    my ($op, @args)= @$node;
 
-    # This reduces as much as possible a symbolic C preprocessor expression
-    # that hopefully has terms that are either 0 or 1.  We know that anything
-    # ANDed with 0 is 0 and anything OR'd with 1 is 1, for example.  By
-    # repeating these and other rules, until nothing more changes, we reduce
-    # it as much as possible, given what is known.  In many cases that this is
-    # called in, the value gets down to simply 0 or 1.
-    #
-    # This is simplistic, not knowing about precedence, for example.  khw took
-    # it from Devel::PPPort.  But it works well enough.  HeaderParser could be
-    # enlisted to make it work better.
-    my $any_changed= 0;
-
-    if (ref $ref eq 'ARRAY') {
-        foreach my $element ($ref->@*) {
-            $any_changed |= reduce_ones_and_zeros(\$element)
-                if $element =~ / ^ # \s* (?: if | el ) /x;
+    if (!@args) {
+        return [ $values->{$1} ]
+            if $op =~ /^defined\(/
+            && $op =~ /\A(?:$pattern)\z/;
+        return $node;
+    }
+    if ($op eq '?') {
+        my ($test, $yes, $no)= @{ $args[0] };
+        my $known= _reduce_cond_tree($test, $pattern, $values, 1);
+        if ($truth_only) {
+            return _reduce_cond_tree($yes, $pattern, $values, 1)
+                if _is_literal($known, '1');
+            return _reduce_cond_tree($no, $pattern, $values, 1)
+                if _is_literal($known, '0');
         }
 
-        return $any_changed;
+        # A ternary can change the signedness of the selected value when an
+        # enclosing operator needs its value rather than just its truth.
+        return [
+            $op, [
+                $known,
+                _reduce_cond_tree($yes, $pattern, $values, 0),
+                _reduce_cond_tree($no,  $pattern, $values, 0),
+            ] ];
     }
 
-    my $changed;
-    do {
-        $changed= 0;
+    my $logical= $logicalop{$op};
+    @args=
+        map { _reduce_cond_tree($_, $pattern, $values, $logical || $op eq '!') }
+        @args;
 
-        # (0) -> 0
-        $changed |= $$ref =~ s/ \( \s* 0 \s* \) /0/xg;
+    if ($op eq '!') {
+        return ['1'] if _is_literal($args[0], '0');
+        return ['0'] if _is_literal($args[0], '1');
+    }
 
-        # !0 -> 1
-        $changed |= $$ref =~ s/ ! \s* 0 \b /1/xg;
+    if ($cmpop{$op} && !grep { @$_ != 1 || $_->[0] !~ /\A[01]\z/ } @args) {
+        my ($left, $right)= map { $_->[0] } @args;
 
-        # '|| 0 ||' -> ||
-        $changed |= $$ref =~ s/ \s* \|\| \s* 0 \s* \|\| /||/xg;
+        # A false Perl comparison stringifies to an empty string.
+        my @bool= (0, 1);
 
-        # '^ 0 || foo' -> foo
-        # '(0 || foo' -> (foo
-        $changed |= $$ref =~ s/ ^  \s* 0 \s* \|\| \s* //xg;
-        $changed |= $$ref =~ s/ \( \s* 0 \s* \|\| \s* /(/xg;
+        return [ $bool[ $left == $right ] ] if $op eq '==';
+        return [ $bool[ $left != $right ] ] if $op eq '!=';
+        return [ $bool[ $left < $right ] ]  if $op eq '<';
+        return [ $bool[ $left > $right ] ]  if $op eq '>';
+        return [ $bool[ $left <= $right ] ] if $op eq '<=';
+        return [ $bool[ $left >= $right ] ] if $op eq '>=';
+    }
 
-        # 'foo || 0 ) ' -> foo
-        # 'foo || 0 $ ' -> foo
-        $changed |= $$ref =~ s/ \s* \|\| \s* 0 \s* (?= $ | \) ) //xg;
+    if ($logical) {
+        my ($decisive, $identity)= $op eq '&&' ? ('0', '1') : ('1', '0');
+        return [$decisive] if grep { _is_literal($_, $decisive) } @args;
 
-        # '^ 0 && foo' doesn't work because of precedence: '0 && anything || 1'
-        # Similarly for 'foo && 0 $'
+        my @remaining= grep { !_is_literal($_, $identity) } @args;
+        return [$identity] unless @remaining;
 
-        # (1) -> 1
-        $changed |= $$ref =~ s/ \( \s* 1 \s* \) /1/xg;
-
-        # !1 -> 0
-        $changed |= $$ref =~ s/ ! \s* 1 \b /0/xg;
-
-        # '&& 1 &&' -> &&
-        $changed |= $$ref =~ s/ \s* && \s* 1 \s* && /&&/xg;
-
-        # '^ 1 && foo' -> foo
-        # '^ 1 || foo' -> 1     # Works cause || lower precedence than &&
-        $changed |= $$ref =~ s/ ^ \s* 1 \s* && \s* //xg;
-
-        #$changed |= $$ref =~ s/ ^ \s* 1 \s* \|\| .* /1/xg;
-
-        # '(1 && foo' -> (foo
-        $changed |= $$ref =~ s/ \( \s* 1 \s* && \s* /(/xg;
-
-        # 'foo && 1 [ )$ ] ' -> foo
-        $changed |= $$ref =~ s/ \s* && \s* 1 \s* (?= $ | \) ) //xg;
-
-        # There are other things that could be reduced, but looking for
-        # just the defined(foo) case doesn't involve fancy parsing,
-        # and catches just about everything
-
-        # 'defined(foo) && 0' -> 0
-        $changed |= $$ref =~ s/ (?: ! \s*)? \b defined \s* \(\w+\)
-                                            \s* && \s* 0 \b /0/xg;
-
-        # 'defined(foo) || 1' -> 1
-        $changed |= $$ref =~ s/ (?: ! \s*)? \b defined \s* \(\w+\)
-                                            \s* \|\| \s* 1 \b /1/xg;
-
-        # '0 && defined(foo)'  -> 0
-        $changed |= $$ref =~ s/ \b 0 \s* && \s* (?: ! \s*)? defined
-                                                \s* \(\w+\) /0/xg;
-
-        # '1 || defined(foo)'  -> 1
-        $changed |= $$ref =~ s/ \b 1 \s* \|\| \s* (?: ! \s*)? defined
-                                                \s* \(\w+\) /1/xg;
-        $any_changed |= $changed;
-    } while ($changed);
-
-    return $any_changed;
+        # A single operand still needs the operator's 0-or-1 conversion
+        # when this result is used in arithmetic or a comparison.
+        return $remaining[0] if @remaining == 1 && $truth_only;
+        @args= @remaining    if @remaining > 1;
+    }
+    return [ $op, @args ];
 }
 
 # This builds a group content tree from a set of lines. each content line in
@@ -2280,6 +2202,14 @@ a lines "cond" property).
 These hooks may do what they like, but generally they will modify the
 "line" property of the line hash to change the final output returned
 by C<lines_as_str()> or C<group_content()>.
+
+=head2 HeaderLine::reduce_conds
+
+Substitute known C<defined()> results and simplify the condition for an entry.
+The result is C<0> or C<1> when the reduction settles the condition, or an
+expression with the remaining tests. The expression represents the entry's
+visibility for analysis. Use the original directives when macro expansion
+depends on the preprocessor skipping a whole directive.
 
 =head2 FORMATTING AND INDENTING
 
