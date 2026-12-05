@@ -337,8 +337,7 @@ PP(pp_av2arylen)
         rpp_replace_1_1_NN(sv_al);
     } else {
         SV *sv = newSViv(AvFILL(MUTABLE_AV(av)));
-        rpp_popfree_1();
-        rpp_push_1_norc(sv);
+        rpp_replace_1_1_norc(sv);
     }
     return NORMAL;
 }

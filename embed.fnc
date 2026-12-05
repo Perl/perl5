@@ -3219,6 +3219,14 @@ Adipx	|void	|rpp_replace_1_1_NN					\
 				|NN SV *sv
 Adipx	|void	|rpp_replace_2_1_NN					\
 				|NN SV *sv
+Adipx	|void	|rpp_replace_1_1_norc					\
+				|NN SV *sv
+Adipx	|void	|rpp_replace_2_1_norc					\
+				|NN SV *sv
+Adipx	|void	|rpp_replace_1_1_norc_NN				\
+				|NN SV *sv
+Adipx	|void	|rpp_replace_2_1_norc_NN				\
+				|NN SV *sv
 Adipx	|bool	|rpp_stack_is_rc
 Adipx	|bool	|rpp_try_AMAGIC_1					\
 				|int method				\
