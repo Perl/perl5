@@ -41,11 +41,11 @@
 #endif
 
 #ifdef USE_QUADMATH
-#  define SNPRINTF_G(nv, buffer, size, ndig) \
-    quadmath_snprintf(buffer, size, "%.*Qg", (int)ndig, (NV)(nv))
+#  define SNPRINTF_G(result, nv, buffer, size, ndig)                     \
+    result = quadmath_snprintf(buffer, size, "%.*Qg", (int)(ndig), (NV)(nv))
 #else
-#  define SNPRINTF_G(nv, buffer, size, ndig) \
-    PERL_UNUSED_RESULT(Gconvert((NV)(nv), (int)ndig, 0, buffer))
+#  define SNPRINTF_G(result, nv, buffer, size, ndig)             \
+    result = snprintf(buffer, size, "%.*" NVgf, (int)(ndig), (NV)(nv))
 #endif
 
 #ifndef SV_COW_THRESHOLD
@@ -3357,7 +3357,6 @@ Perl_sv_2pv_flags(pTHX_ SV *const sv, STRLEN *const lp, const U32 flags)
             s = SvGROW_mutable(sv, size);
             len = S_infnan_2pv(SvNVX(sv), s, size, 0);
             if (len > 0) {
-                s += len;
                 SvPOKp_on(sv);
             }
             else {
@@ -3376,7 +3375,7 @@ Perl_sv_2pv_flags(pTHX_ SV *const sv, STRLEN *const lp, const U32 flags)
 
                 s = SvGROW_mutable(sv, size);
 #ifndef USE_LOCALE_NUMERIC
-                SNPRINTF_G(SvNVX(sv), s, SvLEN(sv), NV_DIG);
+                SNPRINTF_G(len, SvNVX(sv), s, SvLEN(sv), NV_DIG);
 
                 SvPOKp_on(sv);
 #else
@@ -3391,7 +3390,7 @@ Perl_sv_2pv_flags(pTHX_ SV *const sv, STRLEN *const lp, const U32 flags)
                         s = SvGROW_mutable(sv, size);
                     }
 
-                    SNPRINTF_G(SvNVX(sv), s, SvLEN(sv), NV_DIG);
+                    SNPRINTF_G(len, SvNVX(sv), s, SvLEN(sv), NV_DIG);
 
                     /* If the radix character is UTF-8, and actually is in the
                      * output, turn on the UTF-8 flag for the scalar */
@@ -3412,7 +3411,7 @@ Perl_sv_2pv_flags(pTHX_ SV *const sv, STRLEN *const lp, const U32 flags)
 #endif
                 RESTORE_ERRNO;
             }
-            while (*s) s++;
+            s += len;
         }
     }
     else if (isGV_with_GP(sv)) {
@@ -7062,7 +7061,7 @@ Perl_sv_magicv2_remove_by_funcs(pTHX_ SV *sv, const struct MagicFunctions *funcs
 static bool
 S_filter_mgv2_by_shape(pTHX_ MAGIC *mg, const void *key)
 { 
-    return MgFUNCS(mg)->shape == PTR2IV(key);
+    return MgFUNCS(mg)->shape == (enum MagicShape)PTR2IV(key);
 }
 
 /*
@@ -15130,9 +15129,8 @@ Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN p
                 && intsize != 'q'
             ) {
                 WITH_LC_NUMERIC_SET_TO_NEEDED_IN(in_lc_numeric,
-                    SNPRINTF_G(fv, ebuf, sizeof(ebuf), precis)
+                    SNPRINTF_G(elen, fv, ebuf, sizeof(ebuf), precis)
                 );
-                elen = strlen(ebuf);
                 eptr = ebuf;
                 goto float_concat;
             }
