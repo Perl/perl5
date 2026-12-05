@@ -55,7 +55,7 @@ foreach my $testout ( @tests ) {
 # that the tests for this result set are finished.
 # If you add a test make sure you update $NUM_SECTS
 # the commented output is just for legacy/debugging purposes
-BEGIN{ $NUM_SECTS= 14 }
+BEGIN{ $NUM_SECTS= 18 }
 
 __END__
 #Compiling REx "X(A|[B]Q||C|D)Y"
@@ -356,4 +356,16 @@ EXACT_NF <_>
 TRIE-EXACTFU
 <_a>
 <_b>
+%MATCHED%
+---
+CURLYN
+%MATCHED%
+---
+CURLYN
+%MATCHED%
+---
+CURLYN
+%MATCHED%
+---
+CURLYM
 %MATCHED%
