@@ -1241,11 +1241,22 @@ But it was observed that there was no warning in perl-5.36.
 
 L<GH issue 20685|https://github.com/Perl/perl5/issues/20685>
 
+=back
+
+=head2 When did a problem with use of the Perl debugger first appear?
+
+=over 4
+
 =item * Problem
 
-An issue was identified during use of the Perl debugger, but soon a change in
-C-level code became suspected.  Identifying the breaking commit entailed
-writing a Perl program which used a dummy C<Devel::*> module.
+In L<GH issue 21564|https://github.com/Perl/perl5/issues/21564>, it was argued
+that certain documentation in L<perldebguts> had become misleading once
+Perl-5.36 was released, leading to surprising results when using the Perl
+debugger.
+
+A change in C-level code was suspected.  Identifying the breaking commit
+entailed writing a Perl program which peered into the Perl guts via the F<B>
+module and which was run by the Perl debugger.
 
 =item * Solution
 
@@ -1278,6 +1289,9 @@ Bisect with an invocation which calls a `perl` debugger program.
       --start=v5.35.5 \
       --end=v5.35.6 \
       -- ./perl -Ilib -d /tmp/21564b.pl
+
+The breaking commit was identified as one that made changes to
+F<lib/perl5db.t> and <op.c>.
 
 =back
 
