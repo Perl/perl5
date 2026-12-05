@@ -107,6 +107,19 @@ implemented in XS for better performance.
 
 =item *
 
+Perl can now complete a regular expression match merely by finding the
+start position for a greater set of simple patterns.
+
+Now eligible are patterns consisting of a single class or escape,
+such as C</[ab]/>, C</\w/>, or C</\R/>; case-insensitive literals
+(such as C</foo/i>); and case-sensitive literal alternations (such as
+C</cat|dog|fish/>) where no word is the prefix of another.
+
+Locale-dependent patterns are not eligible.
+[GH #25156]
+
+=item *
+
 XXX
 
 =item *
@@ -490,6 +503,21 @@ Enable both drivers for the clone with Git 2.31 or later:
 
 See C<perldoc Porting/merge_manifest> for an example and uninstall
 instructions.
+
+=item *
+
+The new C<PREGf_STCLASS_MATCH> flag on a (very simple) compiled pattern
+indicates that when the start class has identified a valid start for the
+match, it has also effectively completed the match.
+
+Whether the optimization has taken effect can be determined by checking
+for the C<STCLASS_MATCH> tag in C<-Dr> and other debugging output, or via
+the C<stclass_match> key added to C<re::optimization>.
+
+The variable C<${^RE_NO_STCLASS_MATCH}> has been added to allow this
+functionality to be disabled during compilation. (This is intended for
+testing and debugging purposes.)
+[GH #25156]
 
 =item *
 
