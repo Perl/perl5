@@ -31,6 +31,8 @@ See https://github.com/perl/Perl5/issues?q=+label%3Abackport-5.44
 
 <div><h3>Regression Fixes</h3>
 
+<commit votes="richardleach" id="3f8d2509f58144aa50f6c1e39edd13c610419b10" issue="" pull="23767" desc="Need to check for OPf_WANT_VOID or OPf_WANT_LIST, not absence of OPf_WANT_SCALAR. Only small pieces of commit needed."/>
+  
 </div>
 
 <div><h3>New Feature Fixes</h3>
