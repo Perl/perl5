@@ -365,6 +365,13 @@ L</Modules and Pragmata> section.
 
 XXX
 
+=item macOS (Darwin)
+
+Support for attempting to replace built-in perl via C<-Ddarwin_distribution>
+was removed as it requires "Filesystem Protections" in L<System Integrity Protection (SIP)|https://support.apple.com/en-gb/guide/security/secb7ea06b49/web>
+to be disabled on any system where it is deployed, since its introduction in
+Mac OS X 10.11 El Capitan (Darwin 15).
+
 =back
 
 =head1 Internal Changes
