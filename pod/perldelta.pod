@@ -33,7 +33,13 @@ XXX Any security-related notices go here. In particular, any security
 vulnerabilities closed should be noted here rather than in the
 L</Selected Bug Fixes> section.
 
-[ List each security issue as a =head2 entry ]
+=head2 Overflow on 32-bit multiple string concatenation
+
+On 32-bit systems, a string concatenation, where the same large string
+appears multiple times, could cause an integer overflow when calculating
+the result's length; e.g. C<$long .= "$long$long$long$long....";>.
+
+CVE-2026-144431.
 
 =head1 Incompatible Changes
 
