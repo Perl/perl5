@@ -383,7 +383,7 @@ sub _dump {
                      (\\.)              # 1 == anything backslash escaped
                    | ( \@[\{\[]*        # 2 == unescaped @ and optional { or [
                      | \$               #   or unescaped $
-                       (?![()|\\ \t\r\n]|\z) # .. except before one of these
+                       (?![()| \t\r\n]|\z) # .. except before one of these
                        [\{\[]*
                      )                  #   and optional { or [
                    | /                  # Otherwise: any unescaped /

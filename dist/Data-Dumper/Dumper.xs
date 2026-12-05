@@ -614,7 +614,6 @@ dump_regexp(pTHX_ SV *retval, SV *val)
             || (k == '$' && !saw_backslash
                 && (p + 1 != rend && p[1] != ' '
                     && p[1] != '(' && p[1] != ')' && p[1] != '|'
-                    && p[1] != '\\'
                     && p[1] != '\t' && p[1] != '\r' && p[1] != '\n'))
             /* or need to use \x{} notation. */
             || (do_utf8 && ! UTF8_IS_INVARIANT(k)))

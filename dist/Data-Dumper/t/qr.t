@@ -59,8 +59,9 @@ my $at_bracket = '${\q(@[)}';
         [ q(@foo), $at . 'foo' ],
         [ q($foo), $dollar . 'foo' ],
         [ q($|), '$|' ],
-        [ q($\w), '$\w' ],
-        [ q($\\w), '$\\w' ],
+        [ q($\w), $dollar . '\w' ],
+        [ q($\d), $dollar . '\d' ],
+        [ q(a$\\\\b), 'a' . $dollar . '\\\\b' ],
         [ q($!), $dollar . '!' ],
         [ q(\@{x}), '\@{x}' ],
         [ q(\${x}), '\${x}' ],
@@ -100,9 +101,14 @@ my $at_bracket = '${\q(@[)}';
             my $restored;
             {
                 no strict 'vars';
+                # A defined $\ shows up in the restored pattern if the dump
+                # lets the $\ variable interpolate.
+                local $\ = 'ORS';
                 $restored = eval $dump;
             }
             is($@, '', "$implementation output evaluates for $source");
+            is("$restored", "$regexp",
+               "$implementation restores the pattern text for $source");
             is($DUMP_INTERPOLATED, 0,
                "$implementation does not interpolate $source");
             if (!$@) {
