@@ -1229,7 +1229,8 @@ static const scan_data_t zero_scan_data = {
     node = dumpuntil(r,start,(b),(e),last,sv,indent+1,depth+1);
 
 #define REGNODE_STEP_OVER(ret,t1,t2) \
-    NEXT_OFF_set(REGNODE_p(ret), ((sizeof(t1)+sizeof(t2))/sizeof(regnode)));
+    REGNODE_NEXT_OFFSET_SET(REGNODE_p(ret), \
+                           ((sizeof(t1)+sizeof(t2))/sizeof(regnode)));
 
 #endif /* #if defined(PERL_CORE) || defined(PERL_EXT_RE_BUILD) */
 #endif /* PERL_REGCOMP_INTERNAL_H */

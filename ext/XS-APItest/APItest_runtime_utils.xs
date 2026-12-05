@@ -24,6 +24,13 @@ CODE:
 OUTPUT:
     RETVAL
 
+SV *
+regnode_ltrie_accessors()
+CODE:
+    RETVAL = regnode_ltrie_accessors(aTHX);
+OUTPUT:
+    RETVAL
+
  # provide access to CALLREGEXEC, except replace pointers within the
  # string with offsets from the start of the string
 

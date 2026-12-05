@@ -3205,7 +3205,7 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
                 });
                 /* Point the final regnode within the inner BRANCH to the
                  * common outer TAIL regnode. */
-                NEXT_OFF_set(content_tail, ender - content_tail);
+                REGNODE_NEXT_OFFSET_SET(content_tail, ender - content_tail);
             }
         }
 
@@ -3225,13 +3225,13 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
 
         /* Fix up the relevant outer BRANCH regnode */
         if (prev_outer_br) {
-            NEXT_OFF_set(prev_outer_br, first_inner_br - prev_outer_br);
+            REGNODE_NEXT_OFFSET_SET(prev_outer_br, first_inner_br - prev_outer_br);
             OP(outer_br) = OPTIMIZED;
-            NEXT_OFF_set(outer_br, 0);
+            REGNODE_NEXT_OFFSET_SET(outer_br, 0);
 
             regnode *detritus = outer_br + NODE_STEP_REGNODE;
             OP(detritus) = OPTIMIZED;
-            NEXT_OFF_set(detritus, 0);
+            REGNODE_NEXT_OFFSET_SET(detritus, 0);
         } else {
              /* Note: the following code depends upon there being no
               * capture groups in the outer branch. If this function is
@@ -3263,8 +3263,8 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
             /* Update inner branch regnode offsets so they can be moved */
             assert(src == first_inner_br + 2);
             for (regnode *n = src; n < src_end; n = REGNODE_AFTER(n)) {
-                if (NEXT_OFF(n) && n + NEXT_OFF(n) >= src_end) {
-                    NEXT_OFF_set(n, NEXT_OFF(n) + 2);
+                if (REGNODE_NEXT_OFFSET(n) && n + REGNODE_NEXT_OFFSET(n) >= src_end) {
+                    REGNODE_NEXT_OFFSET_SET(n, REGNODE_NEXT_OFFSET(n) + 2);
                 }
             }
 
@@ -3273,25 +3273,25 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
 
             /* Deal with the now-trailing slack */
             OP(unused) = OPTIMIZED;
-            NEXT_OFF_set(unused, 0);
+            REGNODE_NEXT_OFFSET_SET(unused, 0);
             OP(unused + 1) = OPTIMIZED;
-            NEXT_OFF_set(unused + 1, 0);
+            REGNODE_NEXT_OFFSET_SET(unused + 1, 0);
 
             /* Fixup the remaining offsets */
             if (first_inner_br == last_inner_br) {
                 last_inner_br = outer_br;
             } else {
-                NEXT_OFF_set(outer_br, src_end - outer_br);
+                REGNODE_NEXT_OFFSET_SET(outer_br, src_end - outer_br);
             }
             first_inner_br = outer_br;
         }
 
         /* Fix up the inner branch. */
-        NEXT_OFF_set(last_inner_br, outer_successor - last_inner_br);
+        REGNODE_NEXT_OFFSET_SET(last_inner_br, outer_successor - last_inner_br);
 
         /* .. and the inner content tail. */
         OP(inner_ender) = OPTIMIZED; /* inner_ender was likely a TAIL node */
-        NEXT_OFF_set(inner_ender, 0);
+        REGNODE_NEXT_OFFSET_SET(inner_ender, 0);
 
         /* Ready to go round again. */
         outer_br = first_inner_br;
@@ -4738,13 +4738,13 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                 });
                 OP(br)= NOTHING;
                 if (OP(REGNODE_p(ender)) == TAIL) {
-                    NEXT_OFF_set(br, 0);
+                    REGNODE_NEXT_OFFSET_SET(br, 0);
                     RExC_emit = REGNODE_OFFSET(br) + NODE_STEP_REGNODE;
                 } else {
                     regnode *opt;
                     for ( opt = br + 1; opt < REGNODE_p(ender) ; opt++ )
                         OP(opt)= OPTIMIZED;
-                    NEXT_OFF_set(br, REGNODE_p(ender) - br);
+                    REGNODE_NEXT_OFFSET_SET(br, REGNODE_p(ender) - br);
                 }
             }
         }
@@ -5158,7 +5158,7 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
                                    unconditionally */
                 reginsert(pRExC_state, OPFAIL, orig_emit, depth+1);
                 ckWARNreg(RExC_parse, "Quantifier {n,m} with n > m can't match");
-                NEXT_OFF_set(REGNODE_p(orig_emit),
+                REGNODE_NEXT_OFFSET_SET(REGNODE_p(orig_emit),
                              REGNODE_ARG_LEN(OPFAIL) + NODE_STEP_REGNODE);
                 return ret;
             }
@@ -5240,7 +5240,7 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
     else {  /* not SIMPLE */
         const regnode_offset w = reg_node(pRExC_state, WHILEM);
 
-        FLAGS(REGNODE_p(w)) = 0;
+        WHILEM_CACHE_SLOT_SET(REGNODE_p(w), 0);
         if (!  REGTAIL(pRExC_state, ret, w)) {
             REQUIRE_BRANCHJ(flagp, 0);
         }
@@ -5263,7 +5263,7 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
     }
 
     /* Finish up the CURLY/CURLYX case */
-    FLAGS(REGNODE_p(ret)) = 0;
+    NODE_ALIGN_FILL(REGNODE_p(ret));
 
     CURLY_MIN_REPEAT_SET(REGNODE_p(ret), min);
     CURLY_MAX_REPEAT_SET(REGNODE_p(ret), max);
@@ -11808,8 +11808,8 @@ Perl_optimize_invariant_class(pTHX_ SV *cp_list, regnode *node)
                  * specializing for. */
                 op = NEXACTb;
                 OP(node) = op;
-                FLAGS(node) = 0;
-                ARG1u_SET(node, lowest_cp);
+                NODE_ALIGN_FILL(node);
+                NEXACTb_BYTE_SET(node, lowest_cp);
             } else {
                 op = ANYOFM + inverted;
 
@@ -11820,7 +11820,7 @@ Perl_optimize_invariant_class(pTHX_ SV *cp_list, regnode *node)
                 ANYOFM_MASK_SET(node, ANYOFM_mask);
 
                 /* The argument is the lowest code point */
-                ARG1u_SET(node, lowest_cp);
+                ANYOFM_MATCH_VALUE_SET(node, lowest_cp);
             }
         }
 
@@ -12370,8 +12370,13 @@ S_optimize_regclass(pTHX_
         op = optimize_invariant_class(cp_list, (regnode *) &node);
 
         if (op != END) {
-            *ret = reg1node(pRExC_state, op, ARG1u(&node));
-            FLAGS(REGNODE_p(*ret)) = FLAGS(&node);
+            if (op == NEXACTb) {
+                *ret = reg1node(pRExC_state, op, NEXACTb_BYTE(&node));
+                NODE_ALIGN_FILL(REGNODE_p(*ret));
+            } else {
+                *ret = reg1node(pRExC_state, op, ANYOFM_MATCH_VALUE(&node));
+                ANYOFM_MASK_SET(REGNODE_p(*ret), ANYOFM_MASK(&node));
+            }
             return op;
         }
 
@@ -12524,8 +12529,7 @@ S_optimize_regclass(pTHX_
         &&   *anyof_flags == 0
         &&   start[0] < (1 << ANYOFR_BASE_BITS)
         &&   end[0] - start[0]
-                < ((1U << (sizeof(ARG1u_LOC(NULL))
-                               * CHARBITS - ANYOFR_BASE_BITS))))
+                < (1U << ANYOFR_DELTA_BITS))
 
     {
         U8 low_utf8[UTF8_MAXBYTES+1];
@@ -12548,7 +12552,7 @@ S_optimize_regclass(pTHX_
         if (low_utf8[0] == high_utf8[0]) {
             op = ANYOFRb;
             OP(REGNODE_p(*ret)) = op;
-            ANYOF_FLAGS(REGNODE_p(*ret)) = low_utf8[0];
+            ANYOF_UTF8_FIRST_BYTE_SET(REGNODE_p(*ret), low_utf8[0]);
         }
         else {
             ANYOF_FLAGS(REGNODE_p(*ret)) = NATIVE_UTF8_TO_I8(low_utf8[0]);
@@ -12620,8 +12624,7 @@ S_optimize_regclass(pTHX_
                         *ret = REGNODE_GUTS(pRExC_state, op,
                                             REGNODE_ARG_LEN(op));
                         FILL_NODE(*ret, op);
-                        FIRST_BYTE((struct regnode_bbm *) REGNODE_p(*ret)) =
-                                                                low_utf8[0],
+                        ANYOF_UTF8_FIRST_BYTE_SET(REGNODE_p(*ret), low_utf8[0]);
 
                         /* The 64 bit (or 32 on EBCCDIC) map can be looked up
                          * directly based on the continuation byte, without
@@ -12633,7 +12636,7 @@ S_optimize_regclass(pTHX_
                             TWO_BYTE_UTF8_TO_NATIVE(low_utf8[0],
                                                   UTF8_MIN_CONTINUATION_BYTE),
 
-                            ((struct regnode_bbm *) REGNODE_p(*ret))->bitmap,
+                            ANYOFHBBM_BITMAP(REGNODE_p(*ret)),
                             REGNODE_BBM_BITMAP_LEN);
                         RExC_emit += NODE_STEP_REGNODE + REGNODE_ARG_LEN(op);
                         return op;
@@ -12647,10 +12650,9 @@ S_optimize_regclass(pTHX_
                     *ret = REGNODE_GUTS(pRExC_state, op,
                                        REGNODE_ARG_LEN(op) + STR_SZ(len));
                     FILL_NODE(*ret, op);
-                    STR_LEN_U8((struct regnode_anyofhs *) REGNODE_p(*ret))
-                                                                    = len;
+                    ANYOF_UTF8_PREFIX_LEN_SET(REGNODE_p(*ret), len);
                     Copy(low_utf8,  /* Add the common bytes */
-                    ((struct regnode_anyofhs *) REGNODE_p(*ret))->string,
+                    ANYOF_UTF8_PREFIX(REGNODE_p(*ret)),
                        len, U8);
                     RExC_emit = REGNODE_OFFSET(REGNODE_AFTER_varies(REGNODE_p(*ret)));
                     set_ANYOF_arg(pRExC_state, REGNODE_p(*ret), cp_list,
@@ -13473,14 +13475,13 @@ S_reg2node(pTHX_ RExC_state_t *pRExC_state, const U8 op, const U32 arg1, const I
 * That means that on exit 'operand' is the offset of the newly inserted
 * operator, and the original operand has been relocated.
 *
-* IMPORTANT NOTE - it is the *callers* responsibility to correctly
-* set up NEXT_OFF() of the inserted node if needed. Something like this:
+* The caller must set the new node's next link if needed. For example:
 *
 *   reginsert(pRExC, OPFAIL, orig_emit, depth+1);
-*   NEXT_OFF_set(REGNODE_p(orig_emit),
+*   REGNODE_NEXT_OFFSET_SET(REGNODE_p(orig_emit),
 *                REGNODE_ARG_LEN(OPFAIL) + NODE_STEP_REGNODE);
 *
-* ALSO NOTE - FLAGS(newly-inserted-operator) will be set to 0 as well.
+* The new node's shared header byte starts at zero.
 */
 static void
 S_reginsert(pTHX_ RExC_state_t *pRExC_state, const U8 op,
@@ -13541,7 +13542,7 @@ S_reginsert(pTHX_ RExC_state_t *pRExC_state, const U8 op,
 
     place = REGNODE_p(operand);	/* Op node, where operand used to be. */
     src = place + 1; /* NOT REGNODE_AFTER! */
-    FLAGS(place) = 0;
+    NODE_ALIGN_FILL(place);
     FILL_NODE(operand, op);
 
     /* Zero out any arguments in the new node */
@@ -13599,10 +13600,10 @@ S_regtail(pTHX_ RExC_state_t * pRExC_state,
             /* Populate this with something that won't loop and will likely
              * lead to a crash if the caller ignores the failure return, and
              * execution continues */
-            NEXT_OFF_set(REGNODE_p(scan), U16_MAX);
+            REGNODE_NEXT_OFFSET_SET(REGNODE_p(scan), U16_MAX);
             return false;
         }
-        NEXT_OFF_set(REGNODE_p(scan), val - scan);
+        REGNODE_NEXT_OFFSET_SET(REGNODE_p(scan), val - scan);
     }
 
     return true;
@@ -13699,10 +13700,10 @@ S_regtail_study(pTHX_ RExC_state_t *pRExC_state, regnode_offset p,
             /* Populate this with something that won't loop and will likely
              * lead to a crash if the caller ignores the failure return, and
              * execution continues */
-            NEXT_OFF_set(REGNODE_p(scan), U16_MAX);
+            REGNODE_NEXT_OFFSET_SET(REGNODE_p(scan), U16_MAX);
             return false;
         }
-        NEXT_OFF_set(REGNODE_p(scan), val - scan);
+        REGNODE_NEXT_OFFSET_SET(REGNODE_p(scan), val - scan);
     }
 
     return true; /* Was 'return exact' */
@@ -13751,12 +13752,12 @@ Perl_get_ANYOFHbbm_contents(pTHX_ const regnode * n)
 
     SV * cp_list = NULL;
     populate_invlist_from_bitmap(
-              ((struct regnode_bbm *) n)->bitmap,
+              ANYOFHBBM_BITMAP(n),
               REGNODE_BBM_BITMAP_LEN * CHARBITS,
               &cp_list,
 
               /* The base cp is from the start byte plus a zero continuation */
-              TWO_BYTE_UTF8_TO_NATIVE(FIRST_BYTE((struct regnode_bbm *) n),
+              TWO_BYTE_UTF8_TO_NATIVE(ANYOF_UTF8_FIRST_BYTE(n),
                                       UTF8_MIN_CONTINUATION_BYTE));
     return cp_list;
 }

@@ -5273,6 +5273,7 @@ ext/XS-APItest/t/ptr_table.t			Test ptr_table_* APIs
 ext/XS-APItest/t/push.t				XS::APItest extension
 ext/XS-APItest/t/refs.t				Test typemap ref handling
 ext/XS-APItest/t/regex_global_pos.t		Test regex_global_pos functions
+ext/XS-APItest/t/regnode_ltrie.t		Test long trie offset and data accessors
 ext/XS-APItest/t/rmagical.t			XS::APItest extension
 ext/XS-APItest/t/rpp_invoke_xs.t		XS::APItest: test rpp_invoke_xs()
 ext/XS-APItest/t/rv2cv_op_cv.t			test rv2cv_op_cv() API
@@ -6686,6 +6687,7 @@ t/porting/podcheck.t			Test the POD of shipped modules is well formed
 t/porting/re_context.t			Check assumptions made by save_re_context()
 t/porting/readme.t			Check that all files in Porting/ are mentioned in Porting/README.pod
 t/porting/regen.t			Check that regen.pl doesn't need running
+t/porting/regnode_accessors.t		Check semantic regex node accessor use
 t/porting/ss_dup.t			Check that sv.c:ss_dup handles everything
 t/porting/symbol_visibility.dat		Data file for symbol_visibility.t
 t/porting/symbol_visibility.t		Check that symbols' visibility is correct
