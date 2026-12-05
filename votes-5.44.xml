@@ -25,7 +25,7 @@ See https://github.com/perl/Perl5/issues?q=+label%3Abackport-5.44
 
 <div><h3>Crash / Assertion / Memory Corruption Fixes</h3>
 
-<commit votes="jkeenan" id="1e4eb1ca98a6d1277bad0c0deaf819d4dcdcf239" issue="24933" pull="25000" desc="permit SVt_PVLV in the SvOOK macros because substr() uses it"/>
+<commit votes="jkeenan craigb" id="1e4eb1ca98a6d1277bad0c0deaf819d4dcdcf239" issue="24933" pull="25000" desc="permit SVt_PVLV in the SvOOK macros because substr() uses it"/>
 
 </div>
 
@@ -42,6 +42,10 @@ See https://github.com/perl/Perl5/issues?q=+label%3Abackport-5.44
 </div>
 
 <div><h3>Portability Fixes</h3>
+
+<commit votes="craigb" id="925ca2c8ee82719f6e8c8d943eb0dab51b77ad99" issue="" pull="24877" desc="sv.c: Fix undeclared _dv in VMS/Itanium"/>
+
+<commit votes="craigb" id="831ade0b2b3ec789974c3e5f295f01d18b85d784" issue="" pull="24878" desc="POSIX.xs: Initialise RETVAL in Termios::new when I_TERMIOS is undefined"/>
 
 </div>
 
