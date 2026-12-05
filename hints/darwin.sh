@@ -26,7 +26,7 @@ esac
 
 # finite() deprecated in 10.9, use isfinite() instead.
 case "$osvers" in
-[1-8].*) ;;
+[1-12].*) ;;
 *) d_finite='undef' ;;
 esac
 
