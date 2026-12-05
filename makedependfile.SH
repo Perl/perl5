@@ -107,7 +107,10 @@ $echo "Finding dependencies for $filebase$_o"
                                                                             \
         -e '# We retain empty comments because in code like this:'          \
         -e '#   #define FOO(a,b)  a/**/b                         '          \
-        -e '# the comment is important.                          '          \
+        -e '# the comment is important.  Hide them behind a placeholder'    \
+        -e '# (restored below) so that the code that follows doesnt'        \
+        -e '# mistake one for the start of a multi-line comment.'           \
+        -e 's:/\*\*/:@EMPTY_COMMENT@:g'                                     \
         -e '\:/\*:{'                                                        \
                                                                             \
             -e '# Ready to handle the comment(s).  We have to cope with'    \
@@ -152,23 +155,32 @@ $echo "Finding dependencies for $filebase$_o"
                     -e 'b in_mult'                                         \
                 -e '}'                                                      \
                                                                             \
-                -e '# Here at final line in comment.  Convert:'             \
+                -e '# Here at final line in comment.  Delete everything'    \
+                -e '# through the new line(s) added by the N above (any'    \
+                -e '# earlier text is either empty or the line saved in'    \
+                -e '# the hold buffer), then convert:'                      \
                 -e '#   final comment */  BAR /* trail comment */'          \
                 -e '# to:'                                                  \
                 -e '#   /* final comment */  BAR /* trail comment */'       \
+                -e 's/.*\n//'                                               \
                 -e 's:^:/*:'                                                \
                                                                             \
                 -e '# Append to the hold buffer, yielding there:'           \
-                -e '#   #ifdef FOO /* final comment */ BAR /* trail comment */'\
+                -e '#   #ifdef FOO\n/* final comment */ BAR /* trail comment */'\
                 -e 'H'                                                      \
                                                                             \
-                -e '# Bring the hold buffer into the working one.  We have' \
+                -e '# Bring the hold buffer into the working one, and'      \
+                -e '# replace the new line the H added with a blank, so'    \
+                -e '# the directive is again a single line.  This is the'   \
+                -e '# only "\n/*" present, as the hold buffer had'          \
+                -e '# everything from its "/*" on removed.  We have'        \
                 -e '# now reduced this multi-line comment to a case'        \
                 -e '# we already know how to handle, including any'         \
                 -e '# complications such as if there are interior'          \
                 -e '# asterisks and/or it ends with a continuation marker.' \
                 -e '# Go there to handle'                                   \
                 -e g                                                        \
+                -e 's:\n/\*: /*:'                                           \
                 -e 'b tstcont'                                              \
             -e '}'                                                          \
         -e '}'                                                              \
@@ -189,6 +201,9 @@ $echo "Finding dependencies for $filebase$_o"
         -e '# of the lines joined with their continuations'                 \
         -e 's/\\\n//g'                                                      \
                                                                             \
+        -e '# Restore the empty comments hidden above'                      \
+        -e 's:@EMPTY_COMMENT@:/**/:g'                                       \
+                                                                            \
         -e '# For debugging: uncomment the following line and the cp at'    \
         -e '# the end of this sed.  This line turns normally deleted lines' \
         -e '# into comments so that context is retained'                    \
@@ -201,7 +216,7 @@ $echo "Finding dependencies for $filebase$_o"
                                                                             \
         -e '# Delete two styles of lines that specify the line number'      \
         -e '/^#line/d'                                                      \
-        -e '/^#[    ]+[0-9][0-9]* /d'                                       \
+        -e '/^#[ 	][ 	]*[0-9][0-9]* /d'                                \
                                                                             \
         -e '# Some preprocessors have a very finite limit of acceptable'    \
         -e '# line length.  Our joining may have exceeded that, so split'   \
