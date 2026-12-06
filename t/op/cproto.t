@@ -49,9 +49,9 @@ UNITCHECK undef
 abs (_)
 accept (**)
 alarm (_)
-all (&@) & prototype broken
+all (&@)
 and undef
-any (&@) & prototype broken
+any (&@)
 atan2 ($$)
 bind (*$)
 binmode (*;$)
