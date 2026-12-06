@@ -94,7 +94,7 @@ endpwent ()
 endservent ()
 eof (;*)
 eq undef
-equ undef equ/neu prototype broken
+equ undef
 eval undef
 evalbytes (_)
 exec undef
@@ -150,7 +150,7 @@ if undef
 index ($$;$)
 int (_)
 ioctl (*$$)
-isa undef isa prototype broken
+isa undef
 join ($@)
 keys (\[%@])
 kill (@)
@@ -169,7 +169,7 @@ lstat (;*)
 lt undef
 m undef
 map undef
-method undef method prototype broken
+method undef
 mkdir (_;$)
 msgctl ($$$)
 msgget ($$)
@@ -177,7 +177,7 @@ msgrcv ($$$$$)
 msgsnd ($$$)
 my undef
 ne undef
-neu undef equ/neu prototype broken
+neu undef
 next undef
 no undef
 not ($;)
