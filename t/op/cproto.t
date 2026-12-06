@@ -58,7 +58,7 @@ binmode (*;$)
 bless ($;$)
 break ()
 caller (;$)
-catch undef catch prototype broken
+catch undef
 chdir (;$)
 chmod (@)
 chomp undef

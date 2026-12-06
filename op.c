@@ -17313,7 +17313,8 @@ Perl_core_prototype(pTHX_ SV *sv, const char *name, const int code,
 #define retsetpvs(x,y) sv_setpvs(sv, x); if(opnum) *opnum=(y); return sv
 
     switch (code < 0 ? -code : code) {
-    case KEY_and   : case KEY_chop: case KEY_chomp:
+    /* syntax can't be represented by a prototype: */
+    case KEY_and   : case KEY_catch  : case KEY_chop  : case KEY_chomp :
     case KEY_cmp   : case KEY_defined: case KEY_delete: case KEY_exec  :
     case KEY_exists: case KEY_eq     : case KEY_ge    : case KEY_goto  :
     case KEY_grep  : case KEY_gt     : case KEY_last  : case KEY_le    :
