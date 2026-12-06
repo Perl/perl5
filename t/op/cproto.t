@@ -7,7 +7,7 @@ BEGIN {
     set_up_inc('../lib');
 }
 
-plan tests => 254;
+plan tests => 269;
 
 while (<DATA>) {
     chomp;
@@ -30,29 +30,35 @@ while (<DATA>) {
 # the keyword list :
 
 __DATA__
+__CLASS__ ()
+__DATA__ undef
+__END__ undef
 __FILE__ ()
 __LINE__ ()
 __PACKAGE__ ()
-__DATA__ undef
-__END__ undef
 __SUB__ ()
+ADJUST undef
 AUTOLOAD undef
 BEGIN undef
+CHECK undef
 CORE unknown
 DESTROY undef
 END undef
 INIT undef
-CHECK undef
+UNITCHECK undef
 abs (_)
 accept (**)
 alarm (_)
+all (&@) & prototype broken
 and undef
+any (&@) & prototype broken
 atan2 ($$)
 bind (*$)
 binmode (*;$)
 bless ($;$)
 break ()
 caller (;$)
+catch undef catch prototype broken
 chdir (;$)
 chmod (@)
 chomp undef
@@ -60,6 +66,7 @@ chop undef
 chown (@)
 chr (_)
 chroot (_)
+class undef
 close (;*)
 closedir (*)
 cmp undef
@@ -70,6 +77,7 @@ crypt ($$)
 dbmclose (\%)
 dbmopen (\%$$)
 default undef
+defer undef
 defined undef
 delete undef
 die (@)
@@ -86,6 +94,7 @@ endpwent ()
 endservent ()
 eof (;*)
 eq undef
+equ undef equ/neu prototype broken
 eval undef
 evalbytes (_)
 exec undef
@@ -94,7 +103,9 @@ exit (;$)
 exp (_)
 fc (_)
 fcntl (*$$)
+field undef
 fileno (*)
+finally undef
 flock (*$)
 for undef
 foreach undef
@@ -139,6 +150,7 @@ if undef
 index ($$;$)
 int (_)
 ioctl (*$$)
+isa undef isa prototype broken
 join ($@)
 keys (\[%@])
 kill (@)
@@ -157,6 +169,7 @@ lstat (;*)
 lt undef
 m undef
 map undef
+method undef method prototype broken
 mkdir (_;$)
 msgctl ($$$)
 msgget ($$)
@@ -164,6 +177,7 @@ msgrcv ($$$$$)
 msgsnd ($$$)
 my undef
 ne undef
+neu undef equ/neu prototype broken
 next undef
 no undef
 not ($;)
@@ -260,6 +274,7 @@ time ()
 times ()
 tr undef
 truncate ($$)
+try undef
 uc (_)
 ucfirst (_)
 umask (;$)
