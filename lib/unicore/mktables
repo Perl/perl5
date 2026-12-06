@@ -8004,7 +8004,7 @@ sub trace { return main::trace(@_); }
         my $status = $other->status;
         my $status_info = $other->status_info;
         my $fate = $other->fate;
-        my $matches_all = $matches_all{other_addr};
+        my $matches_all = $matches_all{$other_addr};
         my $caseless_equivalent = $other->caseless_equivalent;
         foreach my $table ($current_leader, @{$equivalents{$leader}}) {
             next if $table == $other;
