@@ -147,10 +147,9 @@ my @declarations= split /\n/,
 is(scalar @declarations,
     4, 'each pointer-size and context variant has one declaration');
 
-SKIP: {
+{
     require ExtUtils::CBuilder;
     my $compiler= ExtUtils::CBuilder->new(quiet => 1);
-    skip('no C compiler available', 1) unless $compiler->have_compiler();
 
     my $file= "$dir/matrix.c";
 
