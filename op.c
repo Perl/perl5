@@ -17315,10 +17315,11 @@ Perl_core_prototype(pTHX_ SV *sv, const char *name, const int code,
     switch (code < 0 ? -code : code) {
     /* syntax can't be represented by a prototype: */
     case KEY_and   : case KEY_catch  : case KEY_chop  : case KEY_chomp :
-    case KEY_cmp   : case KEY_defined: case KEY_delete: case KEY_exec  :
-    case KEY_exists: case KEY_eq     : case KEY_ge    : case KEY_goto  :
-    case KEY_grep  : case KEY_gt     : case KEY_last  : case KEY_le    :
-    case KEY_lt    : case KEY_map    : case KEY_ne    : case KEY_next  :
+    case KEY_cmp   : case KEY_defined: case KEY_delete: case KEY_equ   :
+    case KEY_exec  : case KEY_exists : case KEY_eq    : case KEY_ge    :
+    case KEY_goto  : case KEY_grep   : case KEY_gt    : case KEY_isa   :
+    case KEY_last  : case KEY_le     : case KEY_lt    : case KEY_map   :
+    case KEY_method: case KEY_ne     : case KEY_neu   : case KEY_next  :
     case KEY_or    : case KEY_print  : case KEY_printf: case KEY_qr    :
     case KEY_redo  : case KEY_require: case KEY_return: case KEY_say   :
     case KEY_select: case KEY_sort   : case KEY_split : case KEY_system:
