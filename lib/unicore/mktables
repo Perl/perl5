@@ -3151,7 +3151,7 @@ END
 
             if (@remainder
                 || ! defined $property_name
-                || $range !~ /^ ($code_point_re) (?:\.\. ($code_point_re) )? $/x)
+                || $range !~ /^ ($code_point_re) (?:\.\. ($code_point_re) )? $/xo)
             {
                 Carp::my_carp_bug("Unrecognized input line '$_'.  Ignored");
             }
@@ -3299,7 +3299,7 @@ END
             = split /\s*;\s*/, $_, -1; # -1 => retain trailing null fields
 
         # Examine the range.
-        if ($range =~ /^ ($code_point_re) (?:\.\. ($code_point_re) )? $/x)
+        if ($range =~ /^ ($code_point_re) (?:\.\. ($code_point_re) )? $/xo)
         {
             my $low = hex $1;
             my $high = (defined $2) ? hex $2 : $low;
@@ -7288,7 +7288,7 @@ END
                 my $to_name = "";
                 my $to_chr = "";
                 foreach my $to (split " ", $map) {
-                    if ($to !~ /^$code_point_re$/) {
+                    if ($to !~ /^$code_point_re$/o) {
                         Carp::my_carp("Illegal code point '$to' in mapping '$map' from $code_point in $self.  No map created");
                         next;
                     }
@@ -9244,7 +9244,7 @@ sub trace { return main::trace(@_) if main::DEBUG && $to_trace }
                 # deferred until all the data are in.  We keep track of if all
                 # the values are code points for that eventual decision.
                 $has_only_code_point_maps{$addr} &=
-                                            $map =~ / ^ $code_point_re $/x;
+                                            $map =~ / ^ $code_point_re $/xo;
 
                 # For the purposes of disambiguating between binary and other
                 # enumerations at the end, we keep track of the first three
@@ -10956,7 +10956,7 @@ sub output_perl_charnames_line ($code_point, $name) {
             }
 
             # Examine the range.
-            if ($range !~ /^ ($code_point_re) (?:\.\. ($code_point_re) )? $/x)
+            if ($range !~ /^ ($code_point_re) (?:\.\. ($code_point_re) )? $/xo)
             {
                 $file->carp_bad_line("Range '$range' not of the form 'CP1' or 'CP1..CP2' (where CP1,2 are code points in hex)");
                 next LINE;
@@ -11247,7 +11247,7 @@ END
             }
 
             if (   $default_map eq $CODE_POINT
-                && $map =~ / ^ $code_point_re $/x)
+                && $map =~ / ^ $code_point_re $/xo)
             {
 
                 # Here, we have a map to a particular code point, and the
@@ -11346,7 +11346,7 @@ END
                 elsif
                    (($property_type != $STRING && $property_type != $UNKNOWN)
                    || (defined $map_type && $map_type == $COMPUTE_NO_MULTI_CP)
-                   || $map !~ /^ $code_point_re ( \  $code_point_re )+ $ /x)
+                   || $map !~ /^ $code_point_re ( \  $code_point_re )+ $ /xo)
                 {
                     $map_type = 0;
                 }
@@ -11735,7 +11735,13 @@ END
                 $file->carp_bad_line("Expecting a closing range line, not a $fields[$CHARNAME]'.  Trying anyway");
                 $in_range = 0;
             }
-            if ($fields[$CHARNAME] =~ s/- $cp $//x) {
+            # A pattern interpolating $cp would be compiled anew for every
+            # line, which is slow, so test and remove the suffix directly.
+            my $cp_suffix = "-$cp";
+            if (   length $fields[$CHARNAME] >= length $cp_suffix
+                && substr($fields[$CHARNAME], -length $cp_suffix) eq $cp_suffix)
+            {
+                substr($fields[$CHARNAME], -length $cp_suffix) = "";
 
                 # These are code points whose names end in their code points,
                 # which means the names are algorithmically derivable from the
@@ -12998,7 +13004,7 @@ END
         # Convert the tab separators to our standard semi-colons, and convert
         # the U+HHHH notation to the rest of the standard's HHHH
         s/\t/;/g;
-        s/\b U \+ (?= $code_point_re )//xg;
+        s/\b U \+ (?= $code_point_re )//xgo;
 
         #local $to_trace = 1 if main::DEBUG;
         trace $_ if main::DEBUG && $to_trace;
@@ -13144,7 +13150,7 @@ sub filter_blocks_lines($file) {
                         # so clear it so that the caller won't process it
                         # further.
         }
-        elsif (! defined $current_property || $_ !~ /^$code_point_re/) {
+        elsif (! defined $current_property || $_ !~ /^$code_point_re/o) {
 
             # Here, the input line isn't a header defining a property for the
             # following section, and either we aren't in such a section, or
