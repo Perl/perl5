@@ -101,6 +101,15 @@ implemented in XS for better performance.
 
 =item *
 
+A pattern that interpolates variables no longer sets up the regex
+compiler on every match just to find that the pattern has not changed.
+When every interpolated value is a plain string or a C<qr//> object, the
+new pattern text is compared with the old one in place. A simple match
+of this kind is now more than twice as fast, and close to the speed of a
+literal pattern.
+
+=item *
+
 XXX
 
 =item *
