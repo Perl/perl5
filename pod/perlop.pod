@@ -2214,10 +2214,10 @@ control the character set rules, but C</a> is the only one you are likely
 to want to specify explicitly; the other three are selected
 automatically by various pragmas.
 
-See L<perlre> for additional information on valid syntax for I<STRING>, and
-for a detailed look at the semantics of regular expressions.  In
-particular, all modifiers except the largely obsolete C</o> are further
-explained in L<perlre/Modifiers>.  C</o> is described in the next section.
+See L<perlre> for additional information on valid syntax for I<STRING>,
+and for a detailed look at the semantics of regular expressions. In
+particular, all modifiers except C</o> are further explained in
+L<perlre/Modifiers>. C</o> is described in the next section.
 
 =item C<m/I<PATTERN>/msixpodualngc>
 X<m> X<operator, match>
@@ -2250,28 +2250,40 @@ no variable interpolation is performed on the I<PATTERN>.
 When using a delimiter character valid in an identifier, whitespace is required
 after the C<m>.
 
-I<PATTERN> may contain variables, which will be interpolated
-every time the pattern search is evaluated, except
-for when the delimiter is a single quote.  (Note that C<$(>, C<$)>, and
-C<$|> are not interpolated because they look like end-of-string tests.)
-Perl will not recompile the pattern unless an interpolated
-variable that it contains changes.  You can force Perl to skip the
-test and never recompile by adding a C</o> (which stands for "once")
-after the trailing delimiter.
+I<PATTERN> may contain variables, which will be interpolated every time
+the pattern search is evaluated, except for when the delimiter is a
+single quote. (Note that C<$(>, C<$)>, and C<$|> are not interpolated
+because they look like end-of-string tests.) Perl will not recompile the
+pattern unless an interpolated variable that it contains changes. To
+find out whether one has, it builds the pattern again from its parts
+each time the match runs and compares the result with the pattern it
+compiled last time. You can tell Perl to skip that work and never
+recompile by adding a C</o> (which stands for "once") after the trailing
+delimiter.
+
 Once upon a time, Perl would recompile regular expressions
-unnecessarily, and this modifier was useful to tell it not to do so, in the
-interests of speed.  But now, the only reasons to use C</o> are one of:
+unnecessarily, and this modifier was useful to tell it not to do so, in
+the interests of speed. Perl no longer does that, but the check is not
+free. Its cost depends little on the length of the pattern, and for a
+short pattern it can take longer than the match itself. Matching against
+a C<qr//> object directly, as in C<$string =~ $re>, saves building the
+pattern again but costs about as much, as each match works on a
+temporary copy of the compiled pattern.
+
+The reasons to use C</o> are one of:
 
 =over
 
 =item 1
 
-The variables are thousands of characters long and you know that they
-don't change, and you need to wring out the last little bit of speed by
-having Perl skip testing for that.  (There is a maintenance penalty for
-doing this, as mentioning C</o> constitutes a promise that you won't
-change the variables in the pattern.  If you do change them, Perl won't
-even notice.)
+The match runs often enough for its speed to matter, and the variables
+in the pattern don't change once it has first run. (There is a
+maintenance penalty for doing this, as mentioning C</o> constitutes a
+promise that you won't change the variables in the pattern. If you do
+change them, Perl won't even notice. The pattern is compiled once for
+each place C</o> appears in the program, not once for each call: a C</o>
+match in a subroutine keeps the values the variables had on its first
+call, and closures made from the same code share one pattern.)
 
 =item 2
 
@@ -2293,7 +2305,9 @@ Use C</o> if you want to avoid this.
 
 =back
 
-The bottom line is that using C</o> is almost never a good idea.
+Since a C</o> pattern that should have changed fails silently, use it
+only where the variables really are fixed and the speed of the match
+matters.
 
 =item The empty pattern C<//>
 

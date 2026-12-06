@@ -433,7 +433,7 @@ L<perlop/"s/PATTERN/REPLACEMENT/msixpodualngcer"> are:
 
   e  - evaluate the right-hand side as an expression
   ee - evaluate the right side as a string then eval the result
-  o  - pretend to optimize your code, but actually introduce bugs
+  o  - compile the pattern only once; see perlop
   r  - perform non-destructive substitution and return the new value
 
 =back

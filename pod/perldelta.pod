@@ -217,6 +217,22 @@ XXX Description of the change here
 
 =back
 
+=head3 L<perlop>
+
+=over 4
+
+=item *
+
+The description of the C</o> modifier no longer says that it is only
+worth using for very long patterns. Checking whether an interpolated
+pattern has changed costs about the same whatever its length, and can
+take longer than a short match, so C</o> can make a real difference
+where the interpolated variables never change. The description now also
+explains that a C</o> pattern is fixed once for each place it appears in
+the program, not once for each call.
+
+=back
+
 =head1 Diagnostics
 
 The following additions or changes have been made to diagnostic output,
