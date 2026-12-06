@@ -17363,6 +17363,7 @@ Perl_core_prototype(pTHX_ SV *sv, const char *name, const int code,
         }
         if ((oa & (OA_OPTIONAL - 1)) >= OA_AVREF
             && (oa & (OA_OPTIONAL - 1)) <= OA_SCALARREF
+            && (oa & (OA_OPTIONAL - 1)) != OA_CVREF
             /* But globs are already references (kinda) */
             && (oa & (OA_OPTIONAL - 1)) != OA_FILEREF
         ) {
