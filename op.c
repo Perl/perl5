@@ -17313,37 +17313,39 @@ Perl_core_prototype(pTHX_ SV *sv, const char *name, const int code,
 #define retsetpvs(x,y) sv_setpvs(sv, x); if(opnum) *opnum=(y); return sv
 
     switch (code < 0 ? -code : code) {
-    /* syntax can't be represented by a prototype: */
-    case KEY_and   : case KEY_catch  : case KEY_chop  : case KEY_chomp :
-    case KEY_cmp   : case KEY_defined: case KEY_delete: case KEY_equ   :
-    case KEY_exec  : case KEY_exists : case KEY_eq    : case KEY_ge    :
-    case KEY_goto  : case KEY_grep   : case KEY_gt    : case KEY_isa   :
-    case KEY_last  : case KEY_le     : case KEY_lt    : case KEY_map   :
-    case KEY_method: case KEY_ne     : case KEY_neu   : case KEY_next  :
-    case KEY_or    : case KEY_print  : case KEY_printf: case KEY_qr    :
-    case KEY_redo  : case KEY_require: case KEY_return: case KEY_say   :
-    case KEY_select: case KEY_sort   : case KEY_split : case KEY_system:
-    case KEY_x     : case KEY_xor    :
-        if (!opnum) return NULL; nullret = TRUE; goto findopnum;
-    case KEY_glob:    retsetpvs("_;", OP_GLOB);
-    case KEY_keys:    retsetpvs("\\[%@]", OP_KEYS);
-    case KEY_values:  retsetpvs("\\[%@]", OP_VALUES);
-    case KEY_each:    retsetpvs("\\[%@]", OP_EACH);
-    case KEY_pos:     retsetpvs(";\\[$*]", OP_POS);
-    case KEY___FILE__: case KEY___LINE__: case KEY___PACKAGE__:
-        /* special case:
-           0 means "no actual op, but can be emulated using caller()"
-        */
-        retsetpvs("", 0);
-    case KEY_evalbytes: name = "entereval"; break;
-    case KEY_readpipe:  name = "backtick"; break;
-    case KEY___CLASS__: name = "classname"; break;
+        /* syntax can't be represented by a prototype: */
+        case KEY_and   : case KEY_catch  : case KEY_chop  : case KEY_chomp :
+        case KEY_cmp   : case KEY_defined: case KEY_delete: case KEY_equ   :
+        case KEY_exec  : case KEY_exists : case KEY_eq    : case KEY_ge    :
+        case KEY_goto  : case KEY_grep   : case KEY_gt    : case KEY_isa   :
+        case KEY_last  : case KEY_le     : case KEY_lt    : case KEY_map   :
+        case KEY_method: case KEY_ne     : case KEY_neu   : case KEY_next  :
+        case KEY_or    : case KEY_print  : case KEY_printf: case KEY_qr    :
+        case KEY_redo  : case KEY_require: case KEY_return: case KEY_say   :
+        case KEY_select: case KEY_sort   : case KEY_split : case KEY_system:
+        case KEY_x     : case KEY_xor    :
+            if (!opnum) return NULL;
+            nullret = TRUE;
+            goto findopnum;
+        case KEY_glob:    retsetpvs("_;", OP_GLOB);
+        case KEY_keys:    retsetpvs("\\[%@]", OP_KEYS);
+        case KEY_values:  retsetpvs("\\[%@]", OP_VALUES);
+        case KEY_each:    retsetpvs("\\[%@]", OP_EACH);
+        case KEY_pos:     retsetpvs(";\\[$*]", OP_POS);
+        case KEY___FILE__: case KEY___LINE__: case KEY___PACKAGE__:
+            /* special case:
+               0 means "no actual op, but can be emulated using caller()"
+            */
+            retsetpvs("", 0);
+        case KEY_evalbytes: name = "entereval"; break;
+        case KEY_readpipe:  name = "backtick"; break;
+        case KEY___CLASS__: name = "classname"; break;
     }
 
 #undef retsetpvs
 
   findopnum:
-    while (i < MAXO) {	/* The slow way. */
+    while (i < MAXO) {  /* The slow way. */
         if (strEQ(name, PL_op_name[i])
             || strEQ(name, PL_op_desc[i]))
         {
