@@ -17327,7 +17327,7 @@ Perl_core_prototype(pTHX_ SV *sv, const char *name, const int code,
             if (!opnum) return NULL;
             nullret = TRUE;
             goto findopnum;
-        case KEY_glob:    retsetpvs("_;", OP_GLOB);
+        case KEY_glob:    retsetpvs("_;", OP_GLOB); /* ';' prevents parsing as a unary operator */
         case KEY_keys:    retsetpvs("\\[%@]", OP_KEYS);
         case KEY_values:  retsetpvs("\\[%@]", OP_VALUES);
         case KEY_each:    retsetpvs("\\[%@]", OP_EACH);
