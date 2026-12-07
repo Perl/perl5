@@ -6,18 +6,39 @@ BEGIN {
     require './test.pl';
     set_up_inc('../lib');
 }
+use strict;
+use warnings;
+use File::Spec::Functions qw(catfile updir);
 
-plan tests => 269;
+my %untested_keywords;
+{
+    my $keywords_file = catfile(updir, 'regen', 'keywords.pl');
+    open my $kh, '<', $keywords_file
+        or die "$0: cannot open $keywords_file: $!";
+    my $seen_end;
+    while (readline $kh) {
+        chomp;
+        if (/^\s*__(END|DATA)__\s*\z/n) {
+            $seen_end = 1;
+            next;
+        }
+        next if !$seen_end || $_ eq '' || /^#/;;
+        s/^[ +\-]//;
+        next if $_ eq 'NULL';
+        $untested_keywords{$_} = 1;
+    }
+}
 
 while (<DATA>) {
     chomp;
-    (my $keyword, my $proto, local $TODO) = split " ", $_, 3;
+    (my $keyword, my $proto, local our $TODO) = split " ", $_, 3;
+    delete $untested_keywords{$keyword};
     if ($proto eq 'undef') {
 	ok( !defined prototype "CORE::".$keyword, $keyword );
     }
     elsif ($proto eq 'unknown') {
-	eval { prototype "CORE::".$keyword };
-	like( $@, qr/Can't find an opnumber for/, $keyword );
+	() = eval { prototype "CORE::".$keyword };
+	like( $@, qr/^Can't find an opnumber for/, $keyword );
     }
     else {
 	is(
@@ -26,6 +47,13 @@ while (<DATA>) {
 	);
     }
 }
+
+is
+    join(', ', sort keys %untested_keywords),
+    '',
+    "no untested keyword prototypes";
+
+done_testing;
 
 # the keyword list :
 
