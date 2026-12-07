@@ -550,7 +550,8 @@ our %Modules = (
     },
 
     'File::Path' => {
-        'DISTRIBUTION' => 'JKEENAN/File-Path-2.18.tar.gz',
+        'DISTRIBUTION' => 'JKEENAN/File-Path-2.20.tar.gz',
+        'SYNCINFO'     => 'jkeenan on Mon Dec  7 08:49:00 2026',
         'FILES'        => q[cpan/File-Path],
         'EXCLUDED'     => [
             qw(t/Path-Class.t),
