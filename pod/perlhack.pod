@@ -686,6 +686,28 @@ F<Porting/Maintainers.pl> for more details.
 In contrast, modules in the F<dist/> directory are maintained in the
 core.
 
+=head2 Keeping a branch up to date with blead
+
+While your patch waits for review, blead moves on.  Rebase your branch
+onto it from time to time, and before asking for a final review:
+
+  % git fetch origin
+  % git rebase origin/blead
+
+When a rebase stops on a conflict, fix the files it names, C<git add>
+them and run C<git rebase --continue>.  L<perlgit> covers this in more
+detail.
+
+Most patches add or remove a file, so many conflicts are in F<MANIFEST>
+or F<Porting/Maintainers.pl>, where two unrelated changes touch
+neighbouring lines.  Perl ships git merge drivers that resolve these for
+you and leave any conflict that needs a decision.  Enable them once in
+your clone, from the top of the checkout:
+
+  % perl Porting/merge_manifest --install
+
+See F<Porting/merge_manifest> for what they do and how to remove them.
+
 =head2 Updating perldelta
 
 For changes significant enough to warrant a F<pod/perldelta.pod> entry,

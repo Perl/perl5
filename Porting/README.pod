@@ -263,6 +263,29 @@ This script sorts the files in F<MANIFEST>.
 This script merges the various perldeltas for the development releases
 into the final perldelta for the stable release.
 
+=head2 F<merge_driver_lib.pl>
+
+This library holds the code shared by F<merge_maintainers> and
+F<merge_manifest>.
+
+=head2 F<merge_maintainers>
+
+A git merge driver for F<Porting/Maintainers.pl> which merges changes to
+different C<%Modules> entries. Run it with C<--install> to enable it and
+F<merge_manifest> in a clone.
+
+=head2 F<merge_manifest>
+
+A git merge driver for F<MANIFEST> which merges additions, removals and
+description changes for different files. To enable it and
+F<merge_maintainers> in a clone, run this once from the top of a checkout:
+
+    perl Porting/merge_manifest --install
+
+Git then uses both drivers for merges, rebases and cherry-picks in every
+worktree of the clone. C<perldoc Porting/merge_manifest> has a longer
+example.
+
 =head2 F<mksample>
 
 This script regenerates F<Porting/config.sh> and F<Porting/config_H>.
