@@ -603,9 +603,9 @@ both forms just pack the four bytes into network order.  That this
 would be equal to the C language C<in_addr> struct (which is what the
 socket code internally uses) is not guaranteed.  To be portable use
 the routines of the L<C<Socket>|Socket> module, such as
-L<C<inet_aton>|Socket/$ip_address = inet_aton $string>,
-L<C<inet_ntoa>|Socket/$string = inet_ntoa $ip_address>, and
-L<C<sockaddr_in>|Socket/$sockaddr = sockaddr_in $port, $ip_address>.
+L<C<inet_aton>|Socket/inet_aton>,
+L<C<inet_ntoa>|Socket/inet_ntoa>, and
+L<C<sockaddr_in>|Socket/sockaddr_in>.
 
 The rule of thumb for portable code is: Do it all in portable Perl, or
 use a module (that may internally implement it with platform-specific
