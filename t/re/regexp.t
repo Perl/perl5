@@ -58,14 +58,14 @@
 # \x... and \o{...} constants are automatically converted to the native
 # character set if necessary.  \[0-7] constants aren't
 
-my ($file, $iters);
+my ($file, $iters, $TESTS);
 BEGIN {
     $iters = shift || 1;	# Poor man performance suite, 10000 is OK.
 
     # Do this open before any chdir
     $file = shift;
     if (defined $file) {
-	open TESTS, $file or die "Can't open $file";
+	open $TESTS, '<', $file or die "Can't open $file: $!";
     }
 
     chdir 't' if -d 't';
@@ -102,12 +102,12 @@ my $expanded_text = "expanded name from original test number";
 my $expanded_text_re = qr/$expanded_text/;
 
 if (!defined $file) {
-    open TESTS, 're/re_tests' or die "Can't open re/re_tests: $!";
+    open $TESTS, '<', 're/re_tests' or die "Can't open re/re_tests: $!";
 }
 
-my @tests = <TESTS>;
+my @tests = <$TESTS>;
 
-close TESTS;
+close $TESTS;
 
 my $test_num = 0;
 my $first_test = $ENV{PERL_REGEXP_TEST_START} // 1;

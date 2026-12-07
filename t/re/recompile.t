@@ -38,7 +38,7 @@ my $tmpfile = tempfile();
 
 sub _comp_n {
     my ($use_Dr, $n, $prog, $desc) = @_;
-    open my $tf, ">$tmpfile" or die "Cannot open $tmpfile: $!";
+    open my $tf, ">", $tmpfile or die "Cannot open $tmpfile: $!";
 
     my $switches = [];
     if ($use_Dr) {

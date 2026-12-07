@@ -46,7 +46,7 @@ END {
     1 while unlink $filename;
 }
 
-open(TRY,'>',$filename) || (die "Can't open $filename: $!");
+open(my $TRY, '>', $filename) || (die "Can't open $filename: $!");
 
 $x = 'now is the time
 for all good men
@@ -63,13 +63,13 @@ $y = 'now is the time' . "\n" .
 
 is($x, $y,  'test data is sane');
 
-print TRY $x;
-close TRY or die "Could not close: $!";
+print $TRY $x;
+close $TRY or die "Could not close: $!";
 
-open(TRY,$filename) || (die "Can't reopen $filename: $!");
+open($TRY, '<', $filename) || (die "Can't reopen $filename: $!");
 $count = 0;
 $z = '';
-while (<TRY>) {
+while (<$TRY>) {
     $z .= $_;
     $count = $count + 1;
 }
@@ -85,6 +85,6 @@ $out = ($^O eq 'MSWin32') ? `type $filename`
 
 like($out, qr/.*\n.*\n.*\n$/);
 
-close(TRY) || (die "Can't close $filename: $!");
+close($TRY) || (die "Can't close $filename: $!");
 
 is($out, $y);

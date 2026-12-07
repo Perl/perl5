@@ -165,7 +165,7 @@ unless (-x $nm) {
 }
 
 if ($nm_style eq 'gnu' && !defined $fake_style) {
-    open(my $gnu_verify, "$nm --version|") or
+    open(my $gnu_verify, "-|", "$nm --version") or
         skip_all "nm failed: $!";
     my $gnu_verified;
     while (<$gnu_verify>) {
@@ -181,7 +181,7 @@ if ($nm_style eq 'gnu' && !defined $fake_style) {
 
 if (defined $fake_input) {
     if ($fake_input eq '-') {
-        open($nm_fh, "<&STDIN") or
+        open($nm_fh, "<&", *STDIN) or
             skip_all "Duping STDIN failed: $!";
     } else {
         open($nm_fh, "<", $fake_input) or
@@ -190,7 +190,7 @@ if (defined $fake_input) {
     undef $nm_err_tmp; # In this case there will be no nm errors.
 } else {
     print qq{# command: "$nm $nm_opt $libperl_a 2>$nm_err_tmp |"\n};
-    open($nm_fh, "$nm $nm_opt $libperl_a 2>$nm_err_tmp |") or
+    open($nm_fh, "-|", "$nm $nm_opt $libperl_a 2>$nm_err_tmp") or
         skip_all "$nm $nm_opt $libperl_a failed: $!";
 }
 
@@ -605,7 +605,7 @@ for my $t (sort grep { /^S_/ } keys %{$symbols{text}}) {
 is($export_S_prefix, 0, "no S_ exports");
 
 if (defined $nm_err_tmp) {
-    if (open(my $nm_err_fh, $nm_err_tmp)) {
+    if (open(my $nm_err_fh, '<', $nm_err_tmp)) {
         my $error;
         while (<$nm_err_fh>) {
             # OS X has weird error where nm warns about
