@@ -41,7 +41,6 @@ use strict;
 use warnings;
 use builtin qw(refaddr);
 use Carp;
-use Config;
 use File::Find;
 use File::Path;
 use File::Spec;
@@ -54,7 +53,11 @@ no warnings qw( experimental::builtin );
 
 sub DEBUG () { 0 }  # Set to 0 for production; 1 for development
 $| = 1 if DEBUG;
-my $debugging_build = Config::DEBUGGING;
+# Whether to add comments and indentation meant for people working on this
+# program to the files it writes.  The -annotate option turns this on.  Its
+# default does not depend on how the perl running this program was built, so
+# that the output depends only on the Unicode data.
+my $developer_output = 0;
 
 sub NON_ASCII_PLATFORM { ord("A") != 65 }
 
@@ -726,7 +729,7 @@ my $make_list = 1;             # ? Should we write $file_list.  Set to always
                                # special things
 my $glob_list = 0;             # ? Should we try to include unknown .txt files
                                # in the input.
-my $output_range_counts = $debugging_build;   # ? Should we include the number
+my $output_range_counts = $developer_output;  # ? Should we include the number
                                               # of code points in ranges in
                                               # the output
 my $annotate = 0;              # ? Should character names be in the output
@@ -798,7 +801,7 @@ while (@ARGV) {
     }
     elsif ($arg eq '-annotate') {
         $annotate = 1;
-        $debugging_build = 1;
+        $developer_output = 1;
         $output_range_counts = 1;
     }
     else {
@@ -5842,7 +5845,7 @@ END
 
     sub add_comment($self, $comment) { # Adds the parameter as a comment.
 
-        return unless $debugging_build;
+        return unless $developer_output;
 
         chomp $comment;
 
@@ -7027,7 +7030,7 @@ END
         # Just before output, create the comment that heads the file
         # containing this table.
 
-        return unless $debugging_build;
+        return unless $developer_output;
 
         # No sense generating a comment if aren't going to write it out.
         return if ! $self->to_output_map;
@@ -8339,7 +8342,7 @@ sub trace { return main::trace(@_); }
         # ones that share the same file.  It lists all such tables, ordered so
         # that related ones are together.
 
-        return unless $debugging_build;
+        return unless $developer_output;
 
         my $addr = refaddr $leader;
 
@@ -9779,7 +9782,7 @@ sub UCD_name ($table, $alias) {
 
 {   # Closure
 
-    my $indent_increment = " " x ( $debugging_build ? 2 : 0);
+    my $indent_increment = " " x ( $developer_output ? 2 : 0);
     %main::already_output = ();
 
     $main::simple_dumper_nesting = 0;
@@ -9791,7 +9794,7 @@ sub UCD_name ($table, $alias) {
         # It is designed so that on input it is at the beginning of a line,
         # and the final thing output in any call is a trailing ",\n".
 
-        $indent = "" if ! $debugging_build;
+        $indent = "" if ! $developer_output;
 
         # nesting level is localized, so that as the call stack pops, it goes
         # back to the prior value.
@@ -9852,7 +9855,7 @@ sub UCD_name ($table, $alias) {
 
                         # Indent array elements one level
                         $output .= &simple_dumper($item->[$i], $next_indent);
-                        next if ! $debugging_build;
+                        next if ! $developer_output;
                         $output =~ s/\n$//;      # Remove any trailing nl so
                         $output .= " # [$i]\n";  # as to add a comment giving
                                                  # the array index
