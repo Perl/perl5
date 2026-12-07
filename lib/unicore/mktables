@@ -10940,6 +10940,8 @@ sub output_perl_charnames_line ($code_point, $name) {
                                          # reference to the match table that
                                          # will contain the list of code
                                          # points that map to $default_map.
+        my $pseudo_map_type;             # The property's pseudo map type,
+                                         # which applies to all its ranges
 
         # Get the next real non-comment line
         LINE:
@@ -11005,20 +11007,25 @@ sub output_perl_charnames_line ($code_point, $name) {
 
                 # If not the first time for this property, retrieve info about
                 # it from the cache
-                my $this_property_info = $property_info{$property_addr};
+                my $this_property_info = $property_info{$property_addr} //= {};
                 if (defined ($this_property_info->{$TYPE})) {
                     $property_type = $this_property_info->{$TYPE};
                     $default_map = $this_property_info->{$DEFAULT_MAP};
-                    $map_type = $this_property_info->{$PSEUDO_MAP_TYPE};
+                    $pseudo_map_type
+                                = $this_property_info->{$PSEUDO_MAP_TYPE};
                     $default_table = $this_property_info->{$DEFAULT_TABLE};
                 }
                 else {
 
                     # Here, is the first time for this property.  Set up the
-                    # cache.
+                    # cache.  Nothing computed for the previous property
+                    # applies to this one.
+                    undef $default_map;
+                    undef $default_table;
+
                     $property_type = $this_property_info->{$TYPE}
                                    = $property_object->type;
-                    $map_type
+                    $pseudo_map_type
                         = $this_property_info->{$PSEUDO_MAP_TYPE}
                         = $property_object->pseudo_map_type;
 
@@ -11106,10 +11113,10 @@ sub output_perl_charnames_line ($code_point, $name) {
 
                         # The overall default should be first on this list,
                         # and is handled differently than the rest.
-                        $default_map = shift @missings_list;
+                        my $overall = shift @missings_list;
                         Carp::my_carp_bug("\@missings needs to be entire range")
-                            if $default_map->{start} != 0
-                            || $default_map->{end} != $MAX_UNICODE_CODEPOINT;
+                            if $overall->{start} != 0
+                            || $overall->{end} != $MAX_UNICODE_CODEPOINT;
 
                         # We already have looked at this line above.  Use that
                         # result
@@ -11235,6 +11242,8 @@ END
                 } # End of is first time for this property
             } # End of switching properties.
 
+            $map_type = $pseudo_map_type;
+
             # Ready to process the line.
             # The Unicode files are set up so that if the map is not defined,
             # it is a binary property with value 'Y'
@@ -11336,7 +11345,9 @@ END
                                 $map = $table->full_name;
                             }
                         }
-                        elsif ($table == $default_table) {
+                        elsif (   defined $default_table
+                               && $table == $default_table)
+                        {
 
                             # When it isn't an ENUM, we we can still tell if
                             # this is a synonym for the default map.  If so,

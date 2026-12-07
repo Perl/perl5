@@ -5034,7 +5034,7 @@ character actually occupies.
  * e015a6d4bde8dd0f8b72bf15ac9a4f588146ce6bc0bf8980e9dae8302cdbdc28 lib/unicore/extracted/DLineBreak.txt
  * 3dade4d96bd00d71b10022bf70b370090f3ca947f977ad4dc2854e06c4d074f6 lib/unicore/extracted/DNumType.txt
  * c84f084f83ec6852e1db6e7ef15f340a3af2df8cf0c386ac0d076c2cebd189e6 lib/unicore/extracted/DNumValues.txt
- * 6c291b5a1418d9df3eca554a1495abb41649029eccbfeef3b50e025f6afeea34 lib/unicore/mktables
+ * decf96c3a8b90cff4163f9763db5c661d796d9e09e77cd2bb7ec01ccdbe3f854 lib/unicore/mktables
  * a0079d7556b20c2de1fdc3d492797a91b8ec8a06006f94460006185cb6380962 lib/unicore/version
  * 0a6b5ab33bb1026531f816efe81aea1a8ffcd34a27cbea37dd6a70a63d73c844 regen/charset_translations.pl
  * 97462216e45079fff7f4b2fa722376bc5a0f5e9e750b69ad6ddb8fa57f5fb85a regen/regcharclass.pl
