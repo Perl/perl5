@@ -83,10 +83,10 @@ SKIP: {
     $runperl_args->{progfile} = $tmpfile;
     $runperl_args->{stderr} = 1;
 
-    open TEST, '>', $tmpfile or die "Cannot open $tmpfile: $!";
+    open my $fh, '>', $tmpfile or die "Cannot open $tmpfile: $!";
 
-    print TEST $prog;
-    close TEST or die "Cannot close $tmpfile: $!";
+    print $fh $prog;
+    close $fh or die "Cannot close $tmpfile: $!";
 
     my $results = runperl(%$runperl_args);
 

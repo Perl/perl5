@@ -45,8 +45,8 @@ my $tests = 0;
 
 use File::Spec::Functions;
 my $keywords_file = catfile(updir,'regen','keywords.pl');
-open my $kh, $keywords_file
-   or die "$0 cannot open $keywords_file: $!";
+open my $kh, '<', $keywords_file
+   or die "Cannot open $keywords_file: $!";
 while(<$kh>) {
   if (m?__END__?..${\0} and /^[+-]/) {
     chomp(my $word = $');

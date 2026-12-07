@@ -46,10 +46,10 @@ print "1..$total_tests\n";
 
 sub write_file {
     my $f = shift;
-    open(REQ,">$f") or die "Can't write '$f': $!";
-    binmode REQ;
-    print REQ @_;
-    close REQ or die "Could not close $f: $!";
+    open(my $fh, ">", $f) or die "Can't write '$f': $!";
+    binmode $fh;
+    print $fh @_;
+    close $fh or die "Could not close $f: $!";
 }
 
 eval {require 5.005};

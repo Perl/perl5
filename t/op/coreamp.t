@@ -1030,7 +1030,7 @@ test_proto 'syswrite';
 test_proto 'tell';
 {
   $tests += 2;
-  open my $fh, "test.pl" or die "Cannot open test.pl";
+  open my $fh, "<", "test.pl" or die "Cannot open test.pl: $!";
   <$fh>;
   is &mytell(), tell($fh), '&tell with no args';
   is &mytell($fh), tell($fh), '&tell with an arg';
@@ -1196,8 +1196,8 @@ like $@, qr'^Undefined format "STDOUT" called',
     redo require return s say sort state sub tr try unless until use
     when while x xor y
   );
-  open my $kh, $keywords_file
-    or die "$0 cannot open $keywords_file: $!";
+  open my $kh, '<', $keywords_file
+    or die "Cannot open $keywords_file: $!";
   while(<$kh>) {
     if (m?__END__?..${\0} and /^[-+](.*)/) {
       my $word = $1;

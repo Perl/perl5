@@ -9,18 +9,22 @@ BEGIN {
 plan(26);
 
 my $tmpfile = tempfile();
-open (tmp,'>', $tmpfile) || die "Can't create Cmd_while.tmp.";
-print tmp "tvi925\n";
-print tmp "tvi920\n";
-print tmp "vt100\n";
-print tmp "Amiga\n";
-print tmp "paper\n";
-close tmp or die "Could not close: $!";
+{
+    open (my $tmp_fh, '>', $tmpfile) || die "Can't create $tmpfile: $!";
+    print $tmp_fh "tvi925\n";
+    print $tmp_fh "tvi920\n";
+    print $tmp_fh "vt100\n";
+    print $tmp_fh "Amiga\n";
+    print $tmp_fh "paper\n";
+    close $tmp_fh or die "Could not close $tmpfile: $!";
+}
+
+my $fh;
 
 # test "last" command
 
-open(fh, $tmpfile) || die "Can't open Cmd_while.tmp.";
-while (<fh>) {
+open($fh, '<', $tmpfile) || die "Can't open $tmpfile: $!";
+while (<$fh>) {
     last if /vt100/;
 }
 ok(!eof && /vt100/);
@@ -28,8 +32,8 @@ ok(!eof && /vt100/);
 # test "next" command
 
 $bad = '';
-open(fh, $tmpfile) || die "Can't open Cmd_while.tmp.";
-while (<fh>) {
+open($fh, '<', $tmpfile) || die "Can't open $tmpfile: $!";
+while (<$fh>) {
     next if /vt100/;
     $bad = 1 if /vt100/;
 }
@@ -38,8 +42,8 @@ ok(eof && !/vt100/ && !$bad);
 # test "redo" command
 
 $bad = '';
-open(fh,$tmpfile) || die "Can't open Cmd_while.tmp.";
-while (<fh>) {
+open($fh, '<', $tmpfile) || die "Can't open $tmpfile: $!";
+while (<$fh>) {
     if (s/vt100/VT100/g) {
 	s/VT100/Vt100/g;
 	redo;
@@ -54,8 +58,8 @@ ok(eof && !$bad);
 # test "last" command
 
 $badcont = '';
-open(fh,$tmpfile) || die "Can't open Cmd_while.tmp.";
-line: while (<fh>) {
+open($fh, '<', $tmpfile) || die "Can't open $tmpfile: $!";
+line: while (<$fh>) {
     if (/vt100/) {last line;}
 } continue {
     $badcont = 1 if /vt100/;
@@ -67,8 +71,8 @@ ok(!$badcont);
 
 $bad = '';
 $badcont = 1;
-open(fh,$tmpfile) || die "Can't open Cmd_while.tmp.";
-entry: while (<fh>) {
+open($fh, '<', $tmpfile) || die "Can't open $tmpfile: $!";
+entry: while (<$fh>) {
     next entry if /vt100/;
     $bad = 1 if /vt100/;
 } continue {
@@ -81,8 +85,8 @@ ok(!$badcont);
 
 $bad = '';
 $badcont = '';
-open(fh,$tmpfile) || die "Can't open Cmd_while.tmp.";
-loop: while (<fh>) {
+open($fh, '<', $tmpfile) || die "Can't open $tmpfile: $!";
+loop: while (<$fh>) {
     if (s/vt100/VT100/g) {
 	s/VT100/Vt100/g;
 	redo loop;
@@ -95,7 +99,7 @@ loop: while (<fh>) {
 ok(eof && !$bad);
 ok(!$badcont);
 
-close(fh) || die "Can't close Cmd_while.tmp.";
+close($fh) || die "Can't close $tmpfile: $!";
 
 $i = 9;
 {

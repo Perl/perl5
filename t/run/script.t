@@ -15,9 +15,9 @@ $x = `"$Perl" -le "print 'ok';"`;
 
 is($x, "ok\n", "Got expected 'perl -le' output");
 
-open(try,">$filename") || (die "Can't open temp file.");
-print try 'print "ok\n";'; print try "\n";
-close try or die "Could not close: $!";
+open(my $fh, ">", $filename) || (die "Can't open $filename: $!");
+print $fh qq{print "ok\\n";\n};
+close $fh or die "Could not close $filename: $!";
 
 $x = `"$Perl" $filename`;
 

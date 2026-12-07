@@ -61,7 +61,7 @@ sub try_compile_and_link {
 
     my $obj_ext = $Config{obj_ext} || ".o";
 
-    if (open(my $tmpc, ">$tmp.c")) {
+    if (open(my $tmpc, ">", "$tmp.c")) {
 	print $tmpc $c;
 	unless (close($tmpc)) {
 	    chdir($cwd);
@@ -110,7 +110,7 @@ sub try_compile_and_link {
         }
 
        if ($^O eq 'VMS') {
-	    open( my $cmdfile, ">$tmp.com" );
+	    open( my $cmdfile, ">", "$tmp.com" );
 	    print $cmdfile "\$ SET MESSAGE/NOFACILITY/NOSEVERITY/NOIDENT/NOTEXT\n";
 	    print $cmdfile "\$ $cccmd\n";
 	    print $cmdfile "\$ IF \$SEVERITY .NE. 1 THEN EXIT 44\n"; # escalate
