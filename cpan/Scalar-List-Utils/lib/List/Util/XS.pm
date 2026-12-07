@@ -3,7 +3,7 @@ use strict;
 use warnings;
 use List::Util;
 
-our $VERSION = "1.70";       # FIXUP
+our $VERSION = "1.71";       # FIXUP
 $VERSION =~ tr/_//d;         # FIXUP
 
 1;
@@ -14,6 +14,8 @@ __END__
 List::Util::XS - Indicate if List::Util was compiled with a C compiler
 
 =head1 SYNOPSIS
+
+=for highlighter language=perl
 
     use List::Util::XS 1.20;
 

@@ -2,7 +2,7 @@ package Scalar::List::Utils;
 use strict;
 use warnings;
 
-our $VERSION    = "1.70";
+our $VERSION    = "1.71";
 $VERSION =~ tr/_//d;
 
 1;
@@ -14,6 +14,8 @@ __END__
 Scalar::List::Utils - A distribution of general-utility subroutines
 
 =head1 SYNOPSIS
+
+=for highlighter language=perl
 
     use Scalar::Util qw(blessed);
     use List::Util qw(any);

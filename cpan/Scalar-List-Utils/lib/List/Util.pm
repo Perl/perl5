@@ -16,7 +16,7 @@ our @EXPORT_OK  = qw(
   sample shuffle uniq uniqint uniqnum uniqstr zip zip_longest zip_shortest mesh mesh_longest mesh_shortest
   head tail pairs unpairs pairkeys pairvalues pairmap pairgrep pairfirst
 );
-our $VERSION    = "1.70";
+our $VERSION    = "1.71";
 our $XS_VERSION = $VERSION;
 $VERSION =~ tr/_//d;
 
@@ -50,6 +50,8 @@ List::Util - A selection of general-utility list subroutines
 
 =head1 SYNOPSIS
 
+=for highlighter language=perl
+
     use List::Util qw(
       reduce any all none notall first reductions
 
@@ -80,7 +82,7 @@ values.
 
 =head2 reduce
 
-    $result = reduce { BLOCK } @list
+    $result = reduce { BLOCK } @list;
 
 Reduces C<@list> by calling C<BLOCK> in a scalar context multiple times,
 setting C<$a> and C<$b> each time. The first call will be with C<$a> and C<$b>
@@ -99,19 +101,19 @@ functions).
 
     $foo = reduce { defined($a)            ? $a :
                     $code->(local $_ = $b) ? $b :
-                                             undef } undef, @list # first
+                                             undef } undef, @list; # first
 
-    $foo = reduce { $a > $b ? $a : $b } 1..10       # max
-    $foo = reduce { $a gt $b ? $a : $b } 'A'..'Z'   # maxstr
-    $foo = reduce { $a < $b ? $a : $b } 1..10       # min
-    $foo = reduce { $a lt $b ? $a : $b } 'aa'..'zz' # minstr
-    $foo = reduce { $a + $b } 1 .. 10               # sum
-    $foo = reduce { $a . $b } @bar                  # concat
+    $foo = reduce { $a > $b ? $a : $b } 1..10;       # max
+    $foo = reduce { $a gt $b ? $a : $b } 'A'..'Z';   # maxstr
+    $foo = reduce { $a < $b ? $a : $b } 1..10;       # min
+    $foo = reduce { $a lt $b ? $a : $b } 'aa'..'zz'; # minstr
+    $foo = reduce { $a + $b } 1 .. 10;               # sum
+    $foo = reduce { $a . $b } @bar;                  # concat
 
-    $foo = reduce { $a || $code->(local $_ = $b) } 0, @bar   # any
-    $foo = reduce { $a && $code->(local $_ = $b) } 1, @bar   # all
-    $foo = reduce { $a && !$code->(local $_ = $b) } 1, @bar  # none
-    $foo = reduce { $a || !$code->(local $_ = $b) } 0, @bar  # notall
+    $foo = reduce { $a || $code->(local $_ = $b) } 0, @bar;   # any
+    $foo = reduce { $a && $code->(local $_ = $b) } 1, @bar;   # all
+    $foo = reduce { $a && !$code->(local $_ = $b) } 1, @bar;  # none
+    $foo = reduce { $a || !$code->(local $_ = $b) } 0, @bar;  # notall
        # Note that these implementations do not fully short-circuit
 
 If your algorithm requires that C<reduce> produce an identity value, then make
@@ -132,14 +134,14 @@ original list of strings, only to reduce it down to a single value again. We
 can compute the same result more efficiently by using C<reduce> with a code
 block that accumulates lengths by writing this instead as:
 
-    $total = reduce { $a + length $b } 0, @strings
+    $total = reduce { $a + length $b } 0, @strings;
 
 The other scalar-returning list reduction functions are all specialisations of
 this generic idea.
 
 =head2 reductions
 
-    @results = reductions { BLOCK } @list
+    @results = reductions { BLOCK } @list;
 
 I<Since version 1.54.>
 
@@ -154,8 +156,8 @@ each return value from the block in order. The final value of the result will
 be identical to what the C<reduce> function would have returned given the same
 block and list.
 
-    reduce     { "$a-$b" }  "a".."d"    # "a-b-c-d"
-    reductions { "$a-$b" }  "a".."d"    # "a", "a-b", "a-b-c", "a-b-c-d"
+    reduce     { "$a-$b" }  "a".."d";    # "a-b-c-d"
+    reductions { "$a-$b" }  "a".."d";    # "a", "a-b", "a-b-c", "a-b-c-d"
 
 =head2 any
 
@@ -218,9 +220,13 @@ of C<@list> in turn. C<first> returns the first element where the result from
 C<BLOCK> is a true value. If C<BLOCK> never returns true or C<@list> was empty
 then C<undef> is returned.
 
-    $foo = first { defined($_) } @list    # first defined value in @list
-    $foo = first { $_ > $value } @list    # first value in @list which
-                                          # is greater than $value
+    $foo = first { defined($_) } @list;    # first defined value in @list
+    $foo = first { $_ > $value } @list;    # first value in @list which
+                                           # is greater than $value
+
+B<Note>: due to an implementation quirk, the value that is returned is in fact
+an alias of one of the input values, not a copy. See the L</KNOWN BUGS> section
+below.
 
 =head2 max
 
@@ -229,9 +235,13 @@ then C<undef> is returned.
 Returns the entry in the list with the highest numerical value. If the list is
 empty then C<undef> is returned.
 
-    $foo = max 1..10                # 10
-    $foo = max 3,9,12               # 12
-    $foo = max @bar, @baz           # whatever
+    $foo = max 1..10;                # 10
+    $foo = max 3,9,12;               # 12
+    $foo = max @bar, @baz;           # whatever
+
+B<Note>: due to an implementation quirk, the value that is returned is in fact
+an alias of one of the input values, not a copy. See the L</KNOWN BUGS> section
+below.
 
 =head2 maxstr
 
@@ -241,9 +251,13 @@ Similar to L</max>, but treats all the entries in the list as strings and
 returns the highest string as defined by the C<gt> operator. If the list is
 empty then C<undef> is returned.
 
-    $foo = maxstr 'A'..'Z'          # 'Z'
-    $foo = maxstr "hello","world"   # "world"
-    $foo = maxstr @bar, @baz        # whatever
+    $foo = maxstr 'A'..'Z';          # 'Z'
+    $foo = maxstr "hello","world";   # "world"
+    $foo = maxstr @bar, @baz;        # whatever
+
+B<Note>: due to an implementation quirk, the value that is returned is in fact
+an alias of one of the input values, not a copy. See the L</KNOWN BUGS> section
+below.
 
 =head2 min
 
@@ -252,9 +266,13 @@ empty then C<undef> is returned.
 Similar to L</max> but returns the entry in the list with the lowest numerical
 value. If the list is empty then C<undef> is returned.
 
-    $foo = min 1..10                # 1
-    $foo = min 3,9,12               # 3
-    $foo = min @bar, @baz           # whatever
+    $foo = min 1..10;                # 1
+    $foo = min 3,9,12;               # 3
+    $foo = min @bar, @baz;           # whatever
+
+B<Note>: due to an implementation quirk, the value that is returned is in fact
+an alias of one of the input values, not a copy. See the L</KNOWN BUGS> section
+below.
 
 =head2 minstr
 
@@ -264,9 +282,13 @@ Similar to L</min>, but treats all the entries in the list as strings and
 returns the lowest string as defined by the C<lt> operator. If the list is
 empty then C<undef> is returned.
 
-    $foo = minstr 'A'..'Z'          # 'A'
-    $foo = minstr "hello","world"   # "hello"
-    $foo = minstr @bar, @baz        # whatever
+    $foo = minstr 'A'..'Z';          # 'A'
+    $foo = minstr "hello","world";   # "hello"
+    $foo = minstr @bar, @baz;        # whatever
+
+B<Note>: due to an implementation quirk, the value that is returned is in fact
+an alias of one of the input values, not a copy. See the L</KNOWN BUGS> section
+below.
 
 =head2 product
 
@@ -277,8 +299,8 @@ I<Since version 1.35.>
 Returns the numerical product of all the elements in C<@list>. If C<@list> is
 empty then C<1> is returned.
 
-    $foo = product 1..10            # 3628800
-    $foo = product 3,9,12           # 324
+    $foo = product 1..10;            # 3628800
+    $foo = product 3,9,12;           # 324
 
 =head2 sum
 
@@ -287,9 +309,9 @@ empty then C<1> is returned.
 Returns the numerical sum of all the elements in C<@list>. For backwards
 compatibility, if C<@list> is empty then C<undef> is returned.
 
-    $foo = sum 1..10                # 55
-    $foo = sum 3,9,12               # 24
-    $foo = sum @bar, @baz           # whatever
+    $foo = sum 1..10;                # 55
+    $foo = sum 3,9,12;               # 24
+    $foo = sum @bar, @baz;           # whatever
 
 =head2 sum0
 
@@ -348,7 +370,7 @@ A convenient shortcut to operating on even-sized lists of pairs, this function
 returns a list of C<ARRAY> references, each containing two items from the
 given list. It is a more efficient version of
 
-    @pairs = pairmap { [ $a, $b ] } @kvlist
+    @pairs = pairmap { [ $a, $b ] } @kvlist;
 
 It is most convenient to use in a C<foreach> loop, for example:
 
@@ -370,9 +392,18 @@ equivalent:
 Since version C<1.51> they also have a C<TO_JSON> method to ease
 serialisation.
 
+Since Perl version 5.36, multiple variables are permitted in C<foreach> loops.
+On such a perl, the above example could also be written without this function:
+
+    use v5.36;
+
+    foreach my ( $key, $value ) ( @kvlist ) {
+        ...
+    }
+
 =head2 unpairs
 
-    my @kvlist = unpairs @pairs
+    my @kvlist = unpairs @pairs;
 
 I<Since version 1.42.>
 
@@ -380,7 +411,7 @@ The inverse function to C<pairs>; this function takes a list of C<ARRAY>
 references containing two elements each, and returns a flattened list of the
 two values from each of the pairs, in order. This is notionally equivalent to
 
-    my @kvlist = map { @{$_}[0,1] } @pairs
+    my @kvlist = map { @{$_}[0,1] } @pairs;
 
 except that it is implemented more efficiently internally. Specifically, for
 any input item it will extract exactly two values for the output list; using
@@ -390,10 +421,10 @@ Between C<pairs> and C<unpairs>, a higher-order list function can be used to
 operate on the pairs as single scalars; such as the following near-equivalents
 of the other C<pair*> higher-order functions:
 
-    @kvlist = unpairs grep { FUNC } pairs @kvlist
+    @kvlist = unpairs grep { FUNC } pairs @kvlist;
     # Like pairgrep, but takes $_ instead of $a and $b
 
-    @kvlist = unpairs map { FUNC } pairs @kvlist
+    @kvlist = unpairs map { FUNC } pairs @kvlist;
     # Like pairmap, but takes $_ instead of $a and $b
 
 Note however that these versions will not behave as nicely in scalar context.
@@ -401,7 +432,7 @@ Note however that these versions will not behave as nicely in scalar context.
 Finally, this technique can be used to implement a sort on a keyvalue pair
 list; e.g.:
 
-    @kvlist = unpairs sort { $a->key cmp $b->key } pairs @kvlist
+    @kvlist = unpairs sort { $a->key cmp $b->key } pairs @kvlist;
 
 =head2 pairkeys
 
@@ -413,7 +444,7 @@ A convenient shortcut to operating on even-sized lists of pairs, this function
 returns a list of the first values of each of the pairs in the given list.
 It is a more efficient version of
 
-    @keys = pairmap { $a } @kvlist
+    @keys = pairmap { $a } @kvlist;
 
 =head2 pairvalues
 
@@ -425,7 +456,7 @@ A convenient shortcut to operating on even-sized lists of pairs, this function
 returns a list of the second values of each of the pairs in the given list.
 It is a more efficient version of
 
-    @values = pairmap { $b } @kvlist
+    @values = pairmap { $b } @kvlist;
 
 =head2 pairgrep
 
@@ -445,7 +476,7 @@ in list context, or the count of the B<number of pairs> in scalar context.
 (Note, therefore, in scalar context that it returns a number half the size of
 the count of items it would have returned in list context).
 
-    @subset = pairgrep { $a =~ m/^[[:upper:]]+$/ } @kvlist
+    @subset = pairgrep { $a =~ m/^[[:upper:]]+$/ } @kvlist;
 
 As with C<grep> aliasing C<$_> to list elements, C<pairgrep> aliases C<$a> and
 C<$b> to elements of the given list. Any modifications of it by the code block
@@ -469,7 +500,7 @@ true in list context, or an empty list of no such pair was found. In scalar
 context it returns a simple boolean value, rather than either the key or the
 value found.
 
-    ( $key, $value ) = pairfirst { $a =~ m/^[[:upper:]]+$/ } @kvlist
+    ( $key, $value ) = pairfirst { $a =~ m/^[[:upper:]]+$/ } @kvlist;
 
 As with C<grep> aliasing C<$_> to list elements, C<pairfirst> aliases C<$a> and
 C<$b> to elements of the given list. Any modifications of it by the code block
@@ -512,15 +543,19 @@ See L</KNOWN BUGS> for a known-bug with C<pairmap>, and a workaround.
 
 Returns the values of the input in a random order
 
-    @cards = shuffle 0..51      # 0..51 in a random order
+    @cards = shuffle 0..51;      # 0..51 in a random order
 
 This function is affected by the C<$RAND> variable.
+
+B<Note>: due to an implementation quirk, the value that is returned is in fact
+an alias of one of the input values, not a copy. See the L</KNOWN BUGS> section
+below.
 
 =cut
 
 =head2 sample
 
-    my @items = sample $count, @values
+    my @items = sample $count, @values;
 
 I<Since version 1.54.>
 
@@ -533,9 +568,13 @@ behaves similarly to L</shuffle>.
 
 This function is affected by the C<$RAND> variable.
 
+B<Note>: due to an implementation quirk, the value that is returned is in fact
+an alias of one of the input values, not a copy. See the L</KNOWN BUGS> section
+below.
+
 =head2 uniq
 
-    my @subset = uniq @values
+    my @subset = uniq @values;
 
 I<Since version 1.45.>
 
@@ -543,7 +582,7 @@ Filters a list of values to remove subsequent duplicates, as judged by a
 DWIM-ish string equality or C<undef> test. Preserves the order of unique
 elements, and retains the first value of any duplicate set.
 
-    my $count = uniq @values
+    my $count = uniq @values;
 
 In scalar context, returns the number of elements that would have been
 returned as a list.
@@ -553,9 +592,13 @@ string, and no warning will be produced. It is left as-is in the returned
 list. Subsequent C<undef> values are still considered identical to the first,
 and will be removed.
 
+B<Note>: due to an implementation quirk, the value that is returned is in fact
+an alias of one of the input values, not a copy. See the L</KNOWN BUGS> section
+below.
+
 =head2 uniqint
 
-    my @subset = uniqint @values
+    my @subset = uniqint @values;
 
 I<Since version 1.55.>
 
@@ -564,7 +607,7 @@ integer numerical equality test. Preserves the order of unique elements, and
 retains the first value of any duplicate set. Values in the returned list will
 be coerced into integers.
 
-    my $count = uniqint @values
+    my $count = uniqint @values;
 
 In scalar context, returns the number of elements that would have been
 returned as a list.
@@ -577,7 +620,7 @@ values returned by C<uniqint> are well-behaved as integers.
 
 =head2 uniqnum
 
-    my @subset = uniqnum @values
+    my @subset = uniqnum @values;
 
 I<Since version 1.44.>
 
@@ -585,7 +628,7 @@ Filters a list of values to remove subsequent duplicates, as judged by a
 numerical equality test. Preserves the order of unique elements, and retains
 the first value of any duplicate set.
 
-    my $count = uniqnum @values
+    my $count = uniqnum @values;
 
 In scalar context, returns the number of elements that would have been
 returned as a list.
@@ -602,7 +645,7 @@ the fact that C<< 0+'NaN' == 0+'NaN' >> yields false.
 
 =head2 uniqstr
 
-    my @subset = uniqstr @values
+    my @subset = uniqstr @values;
 
 I<Since version 1.45.>
 
@@ -610,7 +653,7 @@ Filters a list of values to remove subsequent duplicates, as judged by a
 string equality test. Preserves the order of unique elements, and retains the
 first value of any duplicate set.
 
-    my $count = uniqstr @values
+    my $count = uniqstr @values;
 
 In scalar context, returns the number of elements that would have been
 returned as a list.
@@ -765,6 +808,8 @@ correct values. For example:
 
 Will incorrectly print
 
+=for highlighter
+
  three is 3
  three is 3
  three is 3
@@ -777,6 +822,8 @@ closures will share the value seen on the final iteration.
 To work around this bug, surround the code with a second set of braces. This
 creates an inner block that defeats the C<MULTICALL> logic, and does get fresh
 SVs allocated each time:
+
+=for highlighter language=perl
 
  my @subs = pairmap {
     {
@@ -804,6 +851,20 @@ the native platform types. For example,
 Will print just the value of C<$x>, believing that C<$y> is a numerically-
 equivalent value. This bug does not affect C<uniqstr()>, which will correctly
 observe that the two values stringify to different strings.
+
+=head2 Functions return aliases, not copies
+
+Several of the functions in this module return one value from the given input
+list. Due to a quirk of their implementation, this is currently implemented as
+returning an B<alias to> one of the input values, rather than being a fresh
+copy. This can be seen in efforts to modify it:
+
+  my @n = (1, 2, 3);
+  $_++ for max(@n);
+  say "@n";    # prints 1 2 4
+
+This quirk should be regarded as a bug that may be fixed in a future version
+of this module. Do not rely on this behaviour.
 
 =head1 SUGGESTED ADDITIONS
 

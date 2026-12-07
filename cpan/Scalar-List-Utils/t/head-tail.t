@@ -5,7 +5,7 @@ use warnings;
 
 use List::Util qw(head tail);
 use Test::More;
-plan tests => 42;
+plan tests => 44;
 
 my @ary;
 
@@ -95,3 +95,18 @@ is( scalar @ary, 0 );
 
 eval '@ary = tail';
 like( $@, qr{^Not enough arguments for List::Util::tail} );
+
+# Assert that head() and tail() return copies, not aliases
+{
+  my @n;
+
+  @n = (1);
+  $_++ for head(1, @n);
+
+  is($n[0], 1, 'head does not alias input values');
+
+  @n = (1);
+  $_++ for tail(1, @n);
+
+  is($n[0], 1, 'tail does not alias input values');
+}

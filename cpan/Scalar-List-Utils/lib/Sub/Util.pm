@@ -15,7 +15,7 @@ our @EXPORT_OK = qw(
   subname set_subname
 );
 
-our $VERSION    = "1.70";
+our $VERSION    = "1.71";
 $VERSION =~ tr/_//d;
 
 require List::Util; # as it has the XS
@@ -26,6 +26,8 @@ List::Util->VERSION( $VERSION ); # Ensure we got the right XS version (RT#100863
 Sub::Util - A selection of utility subroutines for subs and CODE references
 
 =head1 SYNOPSIS
+
+=for highlighter language=perl
 
     use Sub::Util qw( prototype set_prototype subname set_subname );
 
@@ -47,7 +49,7 @@ that its popularity warrants inclusion in a core module, which this is.
 
 =head2 prototype
 
-    my $proto = prototype( $code )
+    my $proto = prototype( $code );
 
 I<Since version 1.40.>
 
@@ -88,7 +90,7 @@ C<Sub::Util::set_*> functions as might become available, such as:
 
 =head2 subname
 
-    my $name = subname( $code )
+    my $name = subname( $code );
 
 I<Since version 1.40.>
 

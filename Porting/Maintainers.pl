@@ -1025,8 +1025,8 @@ our %Modules = (
     },
 
     'Scalar::Util' => {
-        'DISTRIBUTION' => 'PEVANS/Scalar-List-Utils-1.70.tar.gz',
-        'SYNCINFO'     => 'ether on Wed Jul 30 16:32:42 2025',
+        'DISTRIBUTION' => 'PEVANS/Scalar-List-Utils-1.71.tar.gz',
+        'SYNCINFO'     => 'jkeenan on Mon Dec  7 08:27:35 2026',
         'FILES'        => q[cpan/Scalar-List-Utils],
     },
 

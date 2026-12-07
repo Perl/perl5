@@ -3,7 +3,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 5;
+use Test::More tests => 6;
 use List::Util qw(maxstr);
 
 my $v;
@@ -23,3 +23,15 @@ my @a = map { pack("u", pack("C*",map { int(rand(256))} (0..int(rand(10) + 2))))
 my @b = sort { $a cmp $b } @a;
 $v = maxstr(@a);
 is($v, $b[-1], 'random ordered');
+
+# Assert that maxstr() returns copies, not aliases
+{
+  our $TODO = "maxstr returns aliases";
+
+  my @n;
+
+  @n = ("AAA");
+  $_++ for maxstr(@n);
+
+  is($n[0], "AAA", 'maxstr does not alias input values');
+}

@@ -17,7 +17,7 @@ our @EXPORT_OK = qw(
   dualvar isdual isvstring looks_like_number openhandle readonly set_prototype
   tainted
 );
-our $VERSION    = "1.70";
+our $VERSION    = "1.71";
 $VERSION =~ tr/_//d;
 
 require List::Util; # List::Util loads the XS
@@ -53,6 +53,8 @@ Scalar::Util - A selection of general-utility scalar subroutines
 
 =head1 SYNOPSIS
 
+=for highlighter language=perl
+
     use Scalar::Util qw(blessed dualvar isdual readonly refaddr reftype
                         tainted weaken isweak isvstring looks_like_number
                         set_prototype);
@@ -81,6 +83,13 @@ are available in the C<builtin::> package.
     $class = builtin::blessed $obj;  # equivalent
 
 For more information, see the documentation on L<builtin>.
+
+On Perl version 5.40 and onwards, this module in fact supplies aliases of the
+following C<builtin> functions, rather than creating separate implementations
+of them
+
+  blessed refaddr reftype weaken unweaken
+  isweak  # renamed from builtin::is_weak
 
 =cut
 

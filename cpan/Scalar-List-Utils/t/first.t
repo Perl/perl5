@@ -5,7 +5,7 @@ use warnings;
 
 use List::Util qw(first);
 use Test::More;
-plan tests => 24;
+plan tests => 25;
 my $v;
 
 ok(defined &first, 'defined');
@@ -123,3 +123,14 @@ ok($@ =~ /^Not a subroutine reference/, 'check for code reference');
 eval { &first(+{},1,2,3) };
 ok($@ =~ /^Not a subroutine reference/, 'check for code reference');
 
+# Assert that first() returns copies, not aliases
+{
+  our $TODO = "first returns aliases";
+
+  my @n;
+
+  @n = (1);
+  $_++ for first { $_ } @n;
+
+  is($n[0], 1, 'first does not alias input values');
+}
