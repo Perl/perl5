@@ -19044,7 +19044,7 @@ sub generate_separator($lhs) {
     # And return the whole complex, half the time using a colon, half the
     # equals
     return $spaces_before
-            . (rand() < 0.5) ? '=' : ':'
+            . ((rand() < 0.5) ? '=' : ':')
             . $spaces_after;
 }
 
@@ -19169,7 +19169,7 @@ sub randomize_stricter_name($name) {
     if ($name =~ qr{ ^ ( -? ) (\d+ ( ( [./] ) \d+ )? ) $ }x) {
         my $sign = $1;
         my $number = $2;
-        my $separator = $3;
+        my $separator = $4;
 
         # If there isn't a sign, part of the time add a plus
         # Note: Not testing having any denominator having a minus sign
@@ -19180,20 +19180,13 @@ sub randomize_stricter_name($name) {
         # And add 0 or more leading zeros.
         $name = $sign . ('0' x int rand(10)) . $number;
 
-        if (defined $separator) {
+        # And leading zeros before any denominator.  Trailing zeros after a
+        # decimal point would not be valid: the only names written that way
+        # are versions, of the Age and Present_In properties, where 1.10 is
+        # not 1.1.
+        if (defined $separator && $separator eq '/') {
             my $extra_zeros = '0' x int rand(10);
-
-            if ($separator eq '.') {
-
-                # Similarly, add 0 or more trailing zeros after a decimal
-                # point
-                $name .= $extra_zeros;
-            }
-            else {
-
-                # Or, leading zeros before the denominator
-                $name =~ s,/,/$extra_zeros,;
-            }
+            $name =~ s,/,/$extra_zeros,;
         }
     }
 
@@ -19201,7 +19194,7 @@ sub randomize_stricter_name($name) {
     # time.  To do this, first split into sections.  The split returns the
     # delimiters
     my @sections;
-    for my $section (split / ( [ - + \s _ . ]+ ) /x, $name) {
+    for my $section (split / ( [-+\s_.]+ ) /x, $name) {
         trace $section if main::DEBUG && $to_trace;
 
         if (length $section > 1 && $section !~ /\D/) {
@@ -19261,7 +19254,7 @@ sub randomize_loose_name($name, $want_error=0) {
 
     # Preserve trailing ones for the sake of not stripping the underscore from
     # 'L_'
-    for my $part (split /[-\s_]+ (?= . )/, $name) {
+    for my $part (split /[-\s_]+ (?= . )/x, $name) {
         if (@parts) {
             if ($want_error and rand() < 0.3) {
                 push @parts, $bad_loose_seps[rand(@bad_loose_seps)];
