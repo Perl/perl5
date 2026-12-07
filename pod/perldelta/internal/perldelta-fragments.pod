@@ -1,0 +1,4 @@
+Perl contributors now add release notes as individual POD files under
+F<pod/perldelta/>. This reduces merge conflicts when several patches add
+notes to the same section. Run C<perl Porting/makedelta> to assemble a
+draft. See L<perlhack> for how to add a note.

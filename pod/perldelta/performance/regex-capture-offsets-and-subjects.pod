@@ -1,0 +1,2 @@
+Reading UTF-8 capture offsets and iterating over a string with scalar
+C</g> can do less repeated work.

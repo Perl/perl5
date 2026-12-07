@@ -1,0 +1,10 @@
+L<Data::Dumper> has been upgraded from version 2.192 to 2.194. Regexp dumps
+now escape sigils and following opening brackets together, so the dumped
+C<qr//> expression can be evaluated without unintended dereferences. For
+example, dumping C<qr'${[1]}'> no longer produces C<Not a HASH reference>
+when the dump is evaluated.
+
+The documentation clarifies that evaluating Data::Dumper output is useful
+in controlled development work but unsupported for production serialization.
+It describes safety and fidelity limits and recommends dedicated data
+formats such as JSON or Sereal for over-the-wire exchange.

@@ -1,0 +1,3 @@
+Various edge case regular expressions now give the expected results,
+including Unicode boundaries at the end of strings, matches with control
+verbs, and patterns with nested repeats or subpattern calls.

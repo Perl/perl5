@@ -1,0 +1,11 @@
+B<macOS (Darwin)>
+
+Support for attempting to replace built-in perl via C<-Ddarwin_distribution>
+was removed as it requires "Filesystem Protections" in L<System Integrity Protection (SIP)|https://support.apple.com/en-gb/guide/security/secb7ea06b49/web>
+to be disabled on any system where it is deployed, since its introduction in
+Mac OS X 10.11 El Capitan (Darwin 15).
+
+Use of L<finite(3)> re-enabled on Mac OS X 10.5 Leopard (Darwin 9) to
+Mac OS X 10.8 Mountain Lion (Darwin 12). It was deprecated in
+Mac OS X 10.9 Mavericks (Darwin 13) but the range in F<hints/darwin.sh> had
+switched over to L<isfinite(3)> from Darwin 9 onwards, rather than Mac OS X 10.9.

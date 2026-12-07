@@ -1,0 +1,3 @@
+Regex patterns could have been unnecessarily recompiled at runtime due to a
+mismatched comparison of old and new flags.
+[GH #25126]

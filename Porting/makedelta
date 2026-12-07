@@ -1,0 +1,343 @@
+#!/usr/bin/perl
+use v5.36;
+use Digest::SHA qw(sha256_hex);
+use File::Basename qw(dirname);
+use File::Find qw(find);
+use File::Temp qw(tempfile);
+use Getopt::Long qw(GetOptions);
+
+# Windows make invokes this from win32, where the host perl.exe is on PATH.
+my $checkout_dir = dirname(__FILE__) . '/..';
+chdir $checkout_dir or die "Failed to enter '$checkout_dir': $!\n";
+require './Porting/pod_lib.pl';
+
+my $source_dir = 'pod/perldelta';
+my $template_file_spec = "$source_dir/base.pod.in";
+my $delta_file_spec = 'pod/perldelta.pod';
+
+sub default_version {
+    my $header = slurp_or_die('patchlevel.h');
+    my @version;
+
+    for my $field (qw(REVISION VERSION SUBVERSION)) {
+        my ($value) = $header =~ /^#define PERL_\Q$field\E\s+(\d+)/m;
+        die "Missing PERL_$field in patchlevel.h\n" unless defined $value;
+        push @version, $value;
+    }
+
+    my $built_version = join '.', @version;
+    return $built_version unless -f $delta_file_spec;
+
+    # During rotation the draft can name a different release from patchlevel.h.
+    my ($draft_version) = slurp_or_die($delta_file_spec) =~
+        /^perldelta - what is new for perl v([\d.]+)\r?$/m;
+    die "Failed to find the release version in '$delta_file_spec'. Use --version.\n"
+        unless defined $draft_version;
+    die "'$delta_file_spec' documents $draft_version, but patchlevel.h names "
+        . "$built_version. Use --version to choose the target release.\n"
+        unless $draft_version eq $built_version;
+    return $built_version;
+}
+
+sub previous_version ($release) {
+    my ($revision, $version, $subversion) = split /\./, $release;
+    return join '.', $revision, $version, $subversion - 1 if $subversion;
+
+    # A new series compares with the preceding stable release.
+    my $previous_stable = $version - ($version % 2 ? 1 : 2);
+    return join '.', $revision, $previous_stable, 0;
+}
+
+sub upgrade_paragraph ($previous, $earlier) {
+    my $page = 'perl' . join('', split /\./, $previous) . 'delta';
+    my $archive_file_spec = "pod/$page.pod";
+    if (!defined $earlier && -f $archive_file_spec) {
+        my $description = 'This document describes differences between the';
+        ($earlier) = slurp_or_die($archive_file_spec) =~
+            /^\Q$description\E (\d+\.\d+\.\d+) release/m;
+    }
+    return '' unless defined $earlier;
+
+    return <<"POD";
+If you are upgrading from an earlier release such as $earlier, first read
+L<$page>, which describes differences between $earlier and $previous.
+POD
+}
+
+sub fragment_paths ($types) {
+    my %paths;
+
+    find({
+        no_chdir => 1,
+        wanted => sub {
+            my $file_spec = $File::Find::name;
+
+            # Ignore editor scratch files and the templates used to start notes.
+            return if -d $file_spec || $file_spec =~ m{(?:\A|/)\.[^/]+\z|~\z};
+            return if $file_spec eq $template_file_spec
+                || $file_spec =~ m{/template\.pod\.in\z};
+
+            die "Invalid perldelta fragment path '$file_spec'\n"
+                unless -f $file_spec && $file_spec =~ /\.pod\z/
+                    && $file_spec !~ /[\r\n]/;
+
+            my ($type) = $file_spec =~ m{\A\Q$source_dir\E/([^/]+)/[^/]+\.pod\z};
+            die "Unknown perldelta type in '$file_spec'\n"
+                unless defined $type && exists $types->{$type};
+            push @{$paths{$type}}, $file_spec;
+        },
+    }, $source_dir);
+
+    return \%paths;
+}
+
+sub expand_variables ($text, $variables, $file_spec) {
+    $text =~ s{\{\{([A-Za-z_]\w*)\}\}}{
+        $variables->{$1} // die "Unknown perldelta variable $1 in '$file_spec'\n"
+    }ge;
+    return $text;
+}
+
+sub clean_fragment ($entry) {
+    $entry =~ s/\A\xEF\xBB\xBF//;
+    $entry =~ s/\r\n/\n/g;
+    $entry =~ s/\A(?:\h*\n)+//;
+    $entry =~ s/\s+\z//;
+    return $entry;
+}
+
+sub fragment_text ($file_spec) {
+    return clean_fragment(slurp_or_die($file_spec));
+}
+
+sub render_entries ($paths, $style, $level, $version) {
+    my @entries;
+    my @headings_in_order;
+    my %bodies_by_heading;
+
+    for my $file_spec (sort @$paths) {
+        my $entry = fragment_text($file_spec);
+        die "Empty perldelta fragment '$file_spec'\n" unless length $entry;
+        die "Unfilled perldelta fragment '$file_spec'\n"
+            if $entry =~ /^\h*XXX\h*$/m
+            || $entry =~ /L<XXX[|>]|perldiag\/"XXX"|A\.xx to B\.yy/
+            || $entry =~ /^=head[1-4] .*\bXXX\b/m;
+
+        # A fragment must fit inside the section that owns its template slot.
+        my @headings = $entry =~ /^=head([1-4])\b/mg;
+        die "Unexpected document directive in '$file_spec'\n"
+            if $entry =~ /^=(?:encoding|cut)\b/m
+            || grep { $style eq 'list' || $_ <= $level } @headings;
+
+        $entry = expand_variables($entry, { DELTA_VERSION => $version },
+            $file_spec);
+
+        if ($style eq 'headed') {
+            my $entry_level = $level + 1;
+            my ($heading, $body) = $entry =~
+                /\A(=head$entry_level [^\n]+)\n\n(.*)\z/s;
+            die "Expected one level-$entry_level heading in '$file_spec'\n"
+                unless defined $body && $body !~ /^=head$entry_level\b/m;
+
+            # Several fragments can contribute to one heading, such as a manual page.
+            push @headings_in_order, $heading
+                unless exists $bodies_by_heading{$heading};
+            push @{$bodies_by_heading{$heading}}, $body;
+        } else {
+            push @entries, $entry;
+        }
+    }
+
+    return join "\n\n", map { $_, @{$bodies_by_heading{$_}} } @headings_in_order
+        if $style eq 'headed';
+
+    return '' unless @entries;
+    return join("\n\n", @entries) if $style eq 'pod';
+
+    return join "\n\n", '=over 4', (map { "=item *\n\n$_" } @entries), '=back';
+}
+
+sub render_section ($section, $paths, $version) {
+    my ($heading, $body) = split /\n/, $section, 2;
+    $body //= '';
+    my ($level) = $heading =~ /^=head([1-3]) /;
+
+    # Render children separately so they can be omitted one at a time.
+    my @children;
+    if ($level < 3) {
+        my $child_level = $level + 1;
+        ($body, @children) = split /(?=^=head$child_level )/m, $body;
+        $body //= '';
+    }
+    my @subsections = map { render_section($_, $paths, $version) } @children;
+
+    # Each template slot names a category and the format for its entries.
+    my $optional = $body =~ s/^=for perldelta optional\h*\n//m;
+    my $has_entries;
+    my $has_slot = $body =~ s{^=for perldelta ([\w-]+) (list|pod|headed)\h*\n}{
+        my $entries = render_entries($paths->{$1} // [], $2, $level, $version);
+        $has_entries = 1 if length $entries;
+        $entries;
+    }gme;
+    die "Invalid perldelta directive under $heading in '$template_file_spec'\n"
+        if $body =~ /^=for perldelta\b/m;
+
+    # Keep optional boilerplate only when a slot or subsection has content.
+    $body =~ s/\A\s+|\s+\z//g;
+    return if ($optional || $has_slot) && !$has_entries && !@subsections;
+    return unless length $body || @subsections;
+    return $heading, (length $body ? $body : ()), @subsections;
+}
+
+sub render_delta ($base, $paths, $version, $previous, $earlier) {
+    my %variables = (
+        DELTA_VERSION => $version,
+        PREVIOUS_VERSION => $previous,
+        UPGRADE => upgrade_paragraph($previous, $earlier),
+    );
+    $base = expand_variables($base, \%variables, $template_file_spec);
+
+    my ($preamble, @sections) = split /(?=^=head1 )/m, $base;
+    $preamble =~ s/\s+\z//;
+    return join("\n\n", $preamble,
+        map { render_section($_, $paths, $version) } @sections) . "\n";
+}
+
+# Protect a draft once the release manager starts editing it.
+sub update_delta ($content, $force) {
+    if (-f $delta_file_spec) {
+        my $current = slurp_or_die($delta_file_spec);
+        return if $current eq $content;
+        $current =~ s/\r\n/\n/g;
+        # A digest lets a stale generated draft be refreshed without Git.
+        my $generated = $current =~ s/\A=for comment makedelta ([a-f0-9]{64})\n\n//
+            && sha256_hex($current) eq $1;
+        die "'$delta_file_spec' contains edits or was not generated by makedelta. "
+            . "Use --stdout to preview or --force to replace it.\n"
+            unless $force || $generated;
+    }
+
+    replace_file($delta_file_spec, $content);
+}
+
+sub replace_file ($file_spec, $content) {
+    # Keep the existing file intact if writing the replacement fails.
+    my ($out_fh, $temp_file_spec) =
+        tempfile('.makedelta-XXXXXXXX', DIR => dirname($file_spec), UNLINK => 1);
+    binmode $out_fh
+        or die "Failed to set binary mode for '$temp_file_spec': $!\n";
+
+    print {$out_fh} $content or die "Failed to write '$temp_file_spec': $!\n";
+    close $out_fh or die "Failed to close '$temp_file_spec': $!\n";
+
+    my $mode = -f $file_spec
+        ? (stat $file_spec)[2] & 0777
+        : 0666 & ~umask;
+    chmod $mode, $temp_file_spec
+        or die "Failed to set permissions on '$temp_file_spec': $!\n";
+
+    rename $temp_file_spec, $file_spec
+        or die "Failed to rename '$temp_file_spec' to '$file_spec': $!\n";
+}
+
+sub write_draft ($content, $force, $version) {
+    my $alias_filename = 'perl' . join('', split /\./, $version) . 'delta.pod';
+    my $gitignore_file_spec = 'pod/.gitignore';
+    my $gitignore = slurp_or_die($gitignore_file_spec);
+    my @aliases = $gitignore =~ m{^/(perl\d+delta\.pod)\r?$}mg;
+    die "Expected a single current delta entry in '$gitignore_file_spec'\n"
+        unless @aliases == 1;
+
+    my ($old_alias_filename) = @aliases;
+    if ($old_alias_filename eq $alias_filename) {
+        update_delta($content, $force);
+        return;
+    }
+
+    # Retargeting can replace a generated alias. An archive belongs to its release.
+    my $old_alias_file_spec = "pod/$old_alias_filename";
+    my $alias_file_spec = "pod/$alias_filename";
+    my $manifest = slurp_or_die('MANIFEST');
+    die "'$alias_file_spec' is already listed in MANIFEST\n"
+        if $manifest =~ /^\Q$alias_file_spec\E\s/m;
+
+    update_delta($content, $force);
+
+    if ((-e $old_alias_file_spec || -l $old_alias_file_spec)
+            && $manifest !~ /^\Q$old_alias_file_spec\E\s/m) {
+        unlink $old_alias_file_spec
+            or die "Failed to unlink '$old_alias_file_spec': $!\n";
+    }
+
+    my @include = map { "-I$_" } grep { !ref } @INC;
+    system($^X, @include, 'Porting/pod_rules.pl') == 0
+        or die "POD metadata regeneration failed. Fix the error and rerun makedelta.\n";
+
+    # Keep the old alias in .gitignore until regeneration succeeds so a retry
+    # also updates metadata when the draft already names the new release.
+    $gitignore =~ s{^/\Q$old_alias_filename\E(?=\r?$)}{/$alias_filename}m;
+    replace_file($gitignore_file_spec, $gitignore);
+}
+
+my $usage = <<'USAGE';
+Usage: perl Porting/makedelta [--stdout | --list | --force] [--empty]
+                             [--version X.Y.Z] [--previous X.Y.Z]
+                             [--earlier X.Y.Z] [--help]
+
+Requires Perl 5.36 or later.
+
+  --stdout    Print the draft instead of updating pod/perldelta.pod.
+  --list      Print the fragment paths without rendering a draft.
+  --empty     Render the skeleton without fragments.
+  --version   Set the target release.
+  --previous  Set the comparison release.
+  --earlier   Set the comparison used by the previous release's delta.
+  --force     Replace pod/perldelta.pod even if it has been edited.
+USAGE
+my %opt;
+GetOptions(\%opt, qw(stdout list empty force version=s previous=s earlier=s help))
+    or die $usage;
+die $usage if @ARGV || ($opt{stdout} && $opt{list})
+    || ($opt{force} && ($opt{stdout} || $opt{list}));
+if ($opt{help}) {
+    print $usage;
+    exit;
+}
+
+# The template defines the categories contributors can use.
+my $base = slurp_or_die($template_file_spec);
+$base =~ s/\r\n/\n/g;
+my %types;
+while ($base =~ /^=for perldelta ([\w-]+) (?:list|pod|headed)\h*$/mg) {
+    my $type = $1;
+    die "Repeated perldelta type '$type' in '$template_file_spec'\n"
+        if $types{$type}++;
+}
+
+my $paths = $opt{empty} ? {} : fragment_paths(\%types);
+
+# Listing works across a release bump, before the draft and patchlevel agree.
+if ($opt{list}) {
+    print "$_\n" for sort map { @$_ } values %$paths;
+    exit;
+}
+
+my $version = $opt{version} // default_version();
+die "Invalid perldelta version '$version'\n"
+    unless $version =~ /\A\d+\.\d+\.\d+\z/;
+my $previous = $opt{previous} // previous_version($version);
+die "Invalid previous version '$previous'\n"
+    unless $previous =~ /\A\d+\.\d+\.\d+\z/;
+
+my $earlier = $opt{earlier};
+die "Invalid earlier version '$earlier'\n"
+    if defined $earlier && $earlier !~ /\A\d+\.\d+\.\d+\z/;
+
+my $draft = render_delta($base, $paths, $version, $previous, $earlier);
+my $content = '=for comment makedelta ' . sha256_hex($draft) . "\n\n" . $draft;
+if ($opt{stdout}) {
+    binmode STDOUT or die "Failed to set binary mode for stdout: $!\n";
+    print $content or die "Failed to write perldelta to stdout: $!\n";
+} else {
+    write_draft($content, $opt{force}, $version);
+}

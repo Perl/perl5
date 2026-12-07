@@ -1,0 +1,3 @@
+Exiting a list loop with C<last> could fail an assertion when a deferred
+block ran after the loop's stack items had been discarded. The loop's saved
+stack boundary is now adjusted before cleanup.

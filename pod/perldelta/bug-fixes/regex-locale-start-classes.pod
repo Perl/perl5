@@ -1,0 +1,9 @@
+Under C</l>, a match could be missed when the pattern could start with a
+class such as C<\w> or C<\d> and the optimizer had to work out the set of
+possible first characters.  For example C<"\x{661}x" =~ /(?l)\w?\dx/>
+failed, because the set omitted the code points above Latin-1 that these
+classes match by Unicode rules.  Combining the sets of several alternatives
+could also drop the classes of all but one alternative.
+
+The optimizer now keeps the code points above Latin-1 for these classes,
+and keeps the classes of every alternative.

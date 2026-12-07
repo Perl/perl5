@@ -1854,13 +1854,16 @@ test-reonly : ..\.done_test_prep
 	$(XCOPY) $(GLOBEXE) ..\t\$(NULL)
 	cd ..\t && perl.exe harness $(OPT) -re \bpat\\/ $(EXTRA)
 
-.PHONY: regen regen-headers \
+.PHONY: regen regen-headers delta \
 	regen_keywords regen-keywords regen_invlist regen-invlist \
 	regen_charclass regen-charclass \
 	regen_meta regen-meta regen_all regen-all
 
 regen :
 	cd .. && regen.pl
+
+delta :
+	perl.exe ..\Porting\makedelta
 
 regen_headers regen-headers :
 	cd .. && regen.pl -v

@@ -11,17 +11,27 @@ to do something, see if it's been done before, and if the approach works
 there, steal it. (L<perl5300delta> and L<perl5320delta> are both quite
 lengthy and contain good examples for many of the perldelta sections.)
 
-=head2 Template Automation
+=head2 Adding a fragment
 
-Note that F<Porting/perldelta_template.pod> contains a skeleton version of 
-a perldelta.pod file. Following the steps in the Release Manager's Guide
-(F<Porting/release_managers_guide.pod>) usually ensures hassle-free 
-rotation of the most recently completed perldelta.pod and preparation of
-a fresh new document ready for the next release.
+Pick the category that fits your change and copy its starter. For a
+bug fix, run this from the top of the checkout.
 
-The skeleton document also contains inline hints on how to prepare the
-final perldelta.pod. (These hints should be removed in turn as each section
-of the final perldelta.pod is completed.)
+    cp pod/perldelta/bug-fixes/template.pod.in \
+        pod/perldelta/bug-fixes/12345-fix-regex.pod
+
+Replace the placeholder text. The starter shows which heading, if any,
+the category expects. The assembler supplies the list markup for
+categories such as bug fixes. If the note needs to name the release
+that ships it, use C<{{DELTA_VERSION}}>.
+
+Run C<perl Porting/makedelta --stdout> with Perl 5.36 or later to preview
+the assembled document. Commit the fragment with
+your change. The release manager commits the assembled POD during
+release preparation.
+
+F<pod/perldelta/base.pod.in> provides the section order and common
+text. The assembler skips empty optional sections. See
+F<Porting/release_managers_guide.pod> for assembly and rotation.
 
 =head2 Style
 
@@ -176,8 +186,8 @@ descriptions applying to files, this is prone to error. It's better to
 collate changes by module, and then summarize all changes to a module as a
 group.
 
-If Module::CoreList has been updated, then F<Porting/corelist-perldelta.pl>
-will automatically update two sections in F<perldelta>:
+If Module::CoreList has been updated, F<Porting/corelist-perldelta.pl>
+updates these sections in the assembled perldelta.
 
     * New Modules and Pragmata
     * Updated Modules and Pragmata
