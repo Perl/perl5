@@ -5398,6 +5398,14 @@ sub trace { return main::trace(@_); }
     # is dependent on it is.  Other dependencies could be added, so the name
     # was chosen to reflect a more general situation than actually is
     # currently the case.
+    my %creation_order;
+    # When this table was created, relative to all other tables.  Where hash
+    # order would otherwise decide which table is handled first, this gives a
+    # repeatable order instead.  A property's creation order is that of its
+    # map table, which is created along with it.
+    main::set_access('creation_order', \%creation_order, 'r');
+    my $tables_created = 0;
+
     main::set_access('has_dependency', \%has_dependency, 'r', 's');
 
     sub new {
@@ -5455,6 +5463,7 @@ sub trace { return main::trace(@_); }
         $note{$addr} = [ ];
         $file_path{$addr} = [ ];
         $locked{$addr} = "";
+        $creation_order{$addr} = ++$tables_created;
         $has_dependency{$addr} = 0;
 
         push @{$description{$addr}}, $description if $description;
@@ -8013,7 +8022,7 @@ sub trace { return main::trace(@_); }
             my $table_addr = refaddr $table;
             $leader{$table_addr} = $other;
             $matches_all{$table_addr} = $matches_all;
-            $self->_set_range_list($other->_range_list);
+            $table->_set_range_list($other->_range_list);
             push @{$equivalents{$other_addr}}, $table;
             if ($related) {
                 $parent{$table_addr} = $other;
@@ -8024,7 +8033,7 @@ sub trace { return main::trace(@_); }
                 # would have to look up the parent's reason and use it instead.
                 $table->set_fate($fate, "Parent's fate");
 
-                $self->set_caseless_equivalent($caseless_equivalent);
+                $table->set_caseless_equivalent($caseless_equivalent);
             }
         }
 
@@ -9354,6 +9363,7 @@ sub trace { return main::trace(@_) if main::DEBUG && $to_trace }
                     complete_name
                     containing_range
                     count
+                    creation_order
                     default_map
                     definition
                     delete_range
@@ -12680,13 +12690,13 @@ sub filter_jamo_line {
     my $cp = hex $fields[0];
     my $short_name = $fields[1];
     $Jamo{$cp} = $short_name;
-    if ($cp <= $LBase + $LCount) {
+    if ($cp < $LBase + $LCount) {
         $Jamo_L{$short_name} = $cp - $LBase;
     }
-    elsif ($cp <= $VBase + $VCount) {
+    elsif ($cp < $VBase + $VCount) {
         $Jamo_V{$short_name} = $cp - $VBase;
     }
-    elsif ($cp <= $TBase + $TCount) {
+    elsif ($cp < $TBase + $TCount) {
         $Jamo_T{$short_name} = $cp - $TBase;
     }
     else {
@@ -13626,7 +13636,9 @@ END
     # processed last, after all the other properties have been calculated.
     # (Fortunately, the missing properties so far don't depend on each other.)
     foreach my $property
-        (sort { (defined $a->default_map && ref $a->default_map) ? 1 : -1 }
+        (sort { (ref $a->default_map ? 1 : 0) <=> (ref $b->default_map ? 1 : 0)
+               or $a->name cmp $b->name
+             }
         property_ref('*'))
     {
         # $perl has been defined, but isn't one of the Unicode properties that
@@ -15416,12 +15428,15 @@ END
         # The Age tables are named like 1.5, 2.0, 2.1, ....  Sort so that the
         # lowest numbered (earliest) come first, with the non-numeric one
         # last.
-        my ($first_age, @rest_ages) = sort { ($a->name !~ /^[\d.]*$/)
-                                            ? 1
-                                            : ($b->name !~ /^[\d.]*$/)
-                                                ? -1
-                                                : $a->name <=> $b->name
-                                            } $age->tables;
+        my ($first_age, @rest_ages)
+                    = sort { my $a_is_numeric = ($a->name =~ /^[\d.]*$/) ? 1 : 0;
+                             my $b_is_numeric = ($b->name =~ /^[\d.]*$/) ? 1 : 0;
+
+                             return $b_is_numeric <=> $a_is_numeric
+                                         || $a->name cmp $b->name
+                                 if ! $a_is_numeric || ! $b_is_numeric;
+                             return $a->name <=> $b->name;
+                           } $age->tables;
 
         # The Present_In property is the cumulative age properties.  The first
         # one hence is identical to the first age one.
@@ -15875,25 +15890,31 @@ sub add_perl_synonyms() {
     # conflicts.
 
     # Construct the list of tables to get synonyms for.  Start with all the
-    # binary and the General_Category ones.
-    my @tables = grep { $_->type == $BINARY || $_->type == $FORCED_BINARY }
-                                                            property_ref('*');
-    push @tables, $gc->tables;
+    # binary and the General_Category ones.  Which name a table gets can
+    # depend on which table asks for it first, so visit them in the order
+    # they were created rather than in hash order.
+    my $in_creation_order = sub {
+        return sort { $a->creation_order <=> $b->creation_order } @_;
+    };
+    my @tables = $in_creation_order->(grep { $_->type == $BINARY
+                                            || $_->type == $FORCED_BINARY }
+                                                        property_ref('*'));
+    push @tables, $in_creation_order->($gc->tables);
 
     # If the version of Unicode includes the Script Extensions (preferably),
     # or Script property, add its tables
     if (defined $scx) {
-        push @tables, $scx->tables;
+        push @tables, $in_creation_order->($scx->tables);
     }
     else {
-        push @tables, $script->tables if defined $script;
+        push @tables, $in_creation_order->($script->tables) if defined $script;
     }
 
     # The Block tables are kept separate because they are treated differently.
     # And the earliest versions of Unicode didn't include them, so add only if
     # there are some.
     my @blocks;
-    push @blocks, $block->tables if defined $block;
+    push @blocks, $in_creation_order->($block->tables) if defined $block;
 
     # Here, have the lists of tables constructed.  Process blocks last so that
     # if there are name collisions with them, blocks have lowest priority.
@@ -18484,9 +18505,8 @@ sub write_all_tables() {
     # between runs of this program, but does not affect correctness.
     PROPERTY:
     foreach my $property ($perl,
-                          sort { return -1 if defined $a->file;
-                                 return 1 if defined $b->file;
-                                 return $a->name cmp $b->name;
+                          sort { (defined $b->file) <=> (defined $a->file)
+                                     or $a->name cmp $b->name
                                 } grep { $_ != $perl } property_ref('*'))
     {
         my $type = $property->type;
@@ -18503,29 +18523,38 @@ sub write_all_tables() {
                         # by a shorter one.  The alphabetic sorting prevents
                         # differences between releases
                         sort {  my $ext_a = $a->external_name;
-                                return 1 if ! defined $ext_a;
                                 my $ext_b = $b->external_name;
-                                return -1 if ! defined $ext_b;
+
+                                # Tables with an external name go first.
+                                # The rest go in name order.
+                                my $cmp = defined $ext_b <=> defined $ext_a;
+                                return $cmp if $cmp;
+                                return $a->complete_name cmp $b->complete_name
+                                                        if ! defined $ext_a;
 
                                 # But return the non-complement table before
                                 # the complement one, as the latter is defined
                                 # in terms of the former, and needs to have
                                 # the information for the former available.
-                                return 1 if $a->complement != 0;
-                                return -1 if $b->complement != 0;
+                                $cmp = ($a->complement != 0)
+                                                <=> ($b->complement != 0);
+                                return $cmp if $cmp;
 
                                 # Similarly, return a subservient table after
                                 # a leader
-                                return 1 if $a->leader != $a;
-                                return -1 if $b->leader != $b;
+                                $cmp = ($a->leader != $a) <=> ($b->leader != $b);
+                                return $cmp if $cmp;
 
-                                my $cmp = length $ext_a <=> length $ext_b;
+                                $cmp = length $ext_a <=> length $ext_b;
 
                                 # Return result if lengths not equal
                                 return $cmp if $cmp;
 
-                                # Alphabetic if lengths equal
+                                # Alphabetic if lengths equal, and by the
+                                # tables' names if their external names are
+                                # the same
                                 return $ext_a cmp $ext_b
+                                    || $a->complete_name cmp $b->complete_name;
                         } $property->tables
                     )
         {
@@ -19548,7 +19577,7 @@ EOF_CODE
                                           # precision could actually be a
                                           # valid one for some other rational
                                        || ! grep { $this_table
-                                                            =~ / ^ $_ 0* $ /x }
+                                                            =~ / ^ \Q$_\E 0* $ /x }
                                                             @valid_base_floats)
                                 {
                                     push @output,
