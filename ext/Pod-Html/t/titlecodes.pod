@@ -1,0 +1,9 @@
+=head1 NAME
+
+C<Title::Codes>X<Title::Codes> - test a title from a B<NAME> with Z<>codes
+
+=head1 DESCRIPTION
+
+The title is the plain text of the NAME paragraph.
+
+=cut

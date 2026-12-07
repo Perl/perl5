@@ -2,7 +2,7 @@ package Pod::Html;
 use strict;
 use Exporter 'import';
 
-our $VERSION = 1.37;
+our $VERSION = 1.38;
 $VERSION = eval $VERSION;
 our @EXPORT = qw(pod2html);
 
@@ -545,18 +545,28 @@ sub set_Title_from_podtree {
             ref($podtree->[2]->[2]) eq "" && $podtree->[2]->[2] eq "NAME" &&
             ref($podtree->[3]) eq "ARRAY" && $podtree->[3]->[0] eq "Para" &&
             @{$podtree->[3]} >= 3 &&
-            !(grep { ref($_) ne "" }
-                @{$podtree->[3]}[2..$#{$podtree->[3]}]) &&
             (@$podtree == 4 ||
                 (ref($podtree->[4]) eq "ARRAY" &&
                 $podtree->[4]->[0] eq "head1"))) {
-            $self->{Title} = join("", @{$podtree->[3]}[2..$#{$podtree->[3]}]);
+            # perlpodstyle asks for no markup in the NAME line, but C<Foo>
+            # and the like are common there. Title the page with the plain
+            # text rather than not at all.
+            $self->{Title} = _plain_text($podtree->[3]);
         }
     }
 
     $self->{Title} //= "";
     $self->{Title} = html_escape($self->{Title});
     return $self;
+}
+
+# The text of a Pod::Simple::SimpleTree node without its formatting codes.
+# X<> and Z<> add no text.
+sub _plain_text {
+    my ($node) = @_;
+    return $node unless ref $node;
+    return "" if $node->[0] eq "X" || $node->[0] eq "Z";
+    return join "", map { _plain_text($_) } @{$node}[2..$#$node];
 }
 
 sub refine_parser {

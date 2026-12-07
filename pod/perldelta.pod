@@ -181,6 +181,13 @@ L<Fcntl> has been upgraded from version 1.21 to 1.22.
 
 It now provides access to C<O_PATH> on Linux and FreeBSD.
 
+=item *
+
+L<Pod::Html> has been upgraded from version 1.37 to 1.38. A page whose
+NAME line uses formatting codes, such as
+C<< CE<lt>SocketE<gt> - networking constants >>, now takes its title from the
+plain text of that line. Such pages used to get an empty title.
+
 =back
 
 =head2 Removed Modules and Pragmata
