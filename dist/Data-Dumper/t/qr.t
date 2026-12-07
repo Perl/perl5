@@ -88,7 +88,15 @@ my $at_bracket = '${\q(@[)}';
         [ q[$], '$/' ],
     ) {
         my ($source, $escaped) = @$case;
-        my $regexp = qr/$source/;
+        my $regexp = eval { qr/$source/ };
+        if (my $error = $@) {
+            die $error unless $] >= 5.026 && $] < 5.033006
+                             && $error =~ /^Unescaped left brace in regex is illegal here/;
+          SKIP: {
+                skip "Perl $^V rejects an unescaped brace in $source", 1;
+            }
+            next;
+        }
         for my $useperl (1, 0) {
             next if !$XS && !$useperl;
             local $Data::Dumper::Useperl = $useperl;

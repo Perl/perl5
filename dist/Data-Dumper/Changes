@@ -7,6 +7,9 @@ in use.
 
 Release history: https://metacpan.org/dist/Data-Dumper/releases
 
+2.194 2026-12-07
+    - Skip regexp test cases that Perl 5.26 through 5.32 cannot compile.
+
 2.193 2026-11-18 (cpan + core)
     - Properly escape literal @ and $ in patterns, along with related fixes.
     - Clarify the security policy. Dumper output may be eval'ed, but that
