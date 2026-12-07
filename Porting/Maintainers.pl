@@ -235,8 +235,8 @@ our %Modules = (
     },
 
     'Compress::Raw::Zlib' => {
-        'DISTRIBUTION' => 'PMQS/Compress-Raw-Zlib-2.225.tar.gz',
-        'SYNCINFO'     => 'jkeenan on Mon Oct 12 14:36:05 2026',
+        'DISTRIBUTION' => 'PMQS/Compress-Raw-Zlib-2.226.tar.gz',
+        'SYNCINFO'     => 'jkeenan on Sun Dec  6 20:57:20 2026',
         'FILES'    => q[cpan/Compress-Raw-Zlib],
         'EXCLUDED' => [
             qr{^examples/},
