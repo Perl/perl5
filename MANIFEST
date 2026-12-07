@@ -6041,6 +6041,9 @@ Porting/manicheck				Check against MANIFEST
 Porting/manifest_lib.pl				Library for checking and sorting the MANIFEST
 Porting/manisort				Sort the MANIFEST
 Porting/merge-deltas.pl				Merge developments deltas into the final perldelta
+Porting/merge_driver_lib.pl			Shared code for the git merge drivers
+Porting/merge_maintainers			git merge driver for Porting/Maintainers.pl
+Porting/merge_manifest				git merge driver for MANIFEST
 Porting/mksample				Generate Porting/config_H and Porting/config.sh
 Porting/new-perldelta.pl			Generate a new perldelta
 Porting/newtests-perldelta.pl			Generate Perldelta stub for newly added tests
@@ -6682,6 +6685,9 @@ t/porting/maintainers.t			Test that Porting/Maintainers.pl is up to date
 t/porting/makerel.t			Test that files used by Porting/makerel exist
 t/porting/manifest.t			Test that this MANIFEST file is well formed
 t/porting/merge-deltas.t		Test that the Porting/merge-deltas.pl script does its job
+t/porting/merge-drivers.t		Test the git merge drivers in a scratch repository
+t/porting/merge-maintainers.t		Test Porting/merge_maintainers
+t/porting/merge-manifest.t		Test Porting/merge_manifest
 t/porting/parser_order.t		Check parser C argument evaluation order
 t/porting/perlfunc.t			Test that Functions_pm.PL can parse perlfunc.pod
 t/porting/pod_rules.t			Check that various pod lists are consistent

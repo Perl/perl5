@@ -1,0 +1,326 @@
+#!/usr/bin/env perl
+
+use strict;
+use warnings;
+
+use FindBin ();
+
+BEGIN {
+    require "$FindBin::RealBin/merge_driver_lib.pl";
+}
+
+=head1 NAME
+
+Porting/merge_maintainers - git merge driver for Porting/Maintainers.pl
+
+=head1 SYNOPSIS
+
+    Porting/merge_maintainers --install
+    Porting/merge_maintainers --uninstall
+    Porting/merge_maintainers --check [FILE ...]
+
+    # as run by git
+    Porting/merge_maintainers [--marker-size=N] BASE OURS THEIRS [PATH]
+
+=head1 DESCRIPTION
+
+Merges three versions of F<Porting/Maintainers.pl> one C<%Modules> entry at
+a time, so that updates to different distributions don't conflict merely
+because their entries are close together.
+
+Each version is split into the text before C<%Modules>, the entries, and
+the text after it. An entry runs from a line like
+
+    'Some::Module' => {
+
+to the matching closing C<},>. The entry includes the blank lines and
+comments above it, so the spacing before an entry travels with it.
+
+The driver accepts literal strings, integers, arrays and hashes, and the
+simple C<qw> and C<qr> forms used in this file. Hash keys may be barewords.
+It declines on interpolation or unsupported expressions in an entry.
+It also declines if the text surrounding C<%Modules> changes, since that
+code can change the meaning of otherwise independent entries.
+
+For each entry:
+
+=over 4
+
+=item *
+
+an entry added on one side, or added identically on both, is kept;
+
+=item *
+
+an entry removed on one side and unchanged on the other is removed;
+
+=item *
+
+an entry changed on one side only takes the change.
+
+=back
+
+An entry changed on both sides, removed on one side and changed on the
+other, or added on both sides with different text declines the merge.
+
+The merge keeps the order of the versions. A new entry goes between the
+same neighbours it has on the side that added it. When both sides added
+entries at the same place, the new entries are put in alphabetical order,
+ignoring case, which is the order the file mostly follows. The merge is
+declined if the entries there are not already in that order, or if the
+sides order the existing entries differently.
+
+Declining produces the same result as git's own text merge, by way of
+C<git merge-file>, including its exit status. Line endings and the final
+newline are preserved.
+
+=head1 OPTIONS
+
+See F<Porting/merge_manifest>: the options are the same, and B<--install>
+and B<--uninstall> manage both drivers. Its EXAMPLE section shows how to
+install them and what a merge looks like afterwards.
+
+B<--check> checks whether the driver can read the specified files using its
+merge parser. With no file arguments it checks F<Porting/Maintainers.pl>.
+
+=head1 SEE ALSO
+
+gitattributes(5), F<Porting/Maintainers.pl>, F<Porting/merge_manifest>
+
+=cut
+
+my $MODULES_START_RE = qr/\A (?: our \h+ )? %Modules \h* = \h* \( \h* \z/x;
+my $LAYOUT_RE = qr/(?: [\h\n]++ | \# [^\n]*+ )*+/x;
+my $MODULES_END_RE = qr/\G $LAYOUT_RE \) \h* ; \h* (?: \n | \z )/x;
+my $BAREWORD_RE = qr/[A-Za-z_][A-Za-z0-9_]*+/;
+
+# Match complete escapes so a backslash consumed by one escape cannot
+# also appear to protect a following sigil.
+my $STRING_ESCAPE_RE = qr{
+    \\ (?: [[:punct:]abefnrt] | [0-7]{1,3}
+         | x (?: [0-9A-Fa-f]{1,2} | \{ [0-9A-Fa-f]++ \} )
+         | o \{ [0-7]++ \} )
+}x;
+
+# A bare dollar at the end of a pattern is an anchor. Escaped opening
+# and closing delimiters that are regex metacharacters are excluded below.
+# A brace is accepted only in a counted quantifier: every form of code
+# block, such as (?{ }), (??{ }) and (*{ }), opens with one. A block
+# holding only digits would look like a quantifier, so no brace may
+# follow the group opener of a code block.
+my $REGEX_CHAR_RE = qr{
+    (?! \( [?*]{1,2} \{ )
+    (?: $STRING_ESCAPE_RE | \\ [AbBdDsSwWzZG]
+      | \{ [0-9]++ (?: , [0-9]*+ )? \}
+      | [^\\\$\@\n{}] )
+}x;
+
+my $ENTRY_RE = qr{
+    \G $LAYOUT_RE (?: '([^'\\\n]+)' | ($BAREWORD_RE) )
+    $LAYOUT_RE => $LAYOUT_RE (?&hash) \h* , \h* \n
+    (?(DEFINE)
+        (?<layout> $LAYOUT_RE )
+        (?<string>
+            ' (?: [^'\\]++ | \\ [\s\S] )*+ '
+          | " (?: [^"\\\$\@]++ | $STRING_ESCAPE_RE )*+ "
+          | q (?&square)
+          | qq (?&qq_square)
+        )
+        (?<square> \[ (?: [^\[\]\\]++ | \\ [\s\S] | (?&square) )*+ \] )
+        (?<qq_square> \[ (?: [^\[\]\\\$\@]++ | $STRING_ESCAPE_RE | (?&qq_square) )*+ \] )
+        (?<parens> \( (?: [^()\\]++   | \\ [\s\S] | (?&parens) )*+ \) )
+        (?<braces> \{ (?: [^{}\\]++   | \\ [\s\S] | (?&braces) )*+ \} )
+        (?<words> qw (?: (?&square) | (?&parens) | (?&braces) ) )
+        (?<regex>
+            qr (?:
+                \{ (?: (?! \\? [\{\}] ) $REGEX_CHAR_RE )*+ \$? \}
+              | \[ (?: (?! \\? [\[\]] ) $REGEX_CHAR_RE )*+ \$? \]
+              | \( (?: (?! \\? [()]   ) $REGEX_CHAR_RE )*+ \$? \)
+              | /  (?: (?! /      ) $REGEX_CHAR_RE )*+ \$? /
+            )
+        )
+        (?<value> (?&string) | -?(?: 0 | [1-9][0-9]*+ ) | (?&hash) | (?&array) | (?&regex) )
+        (?<pair>
+            (?: (?&string) | $BAREWORD_RE ) (?&layout) => (?&layout) (?&value) (?&layout)
+        )
+        (?<hash>
+            \{ (?&layout) (?: (?&pair) (?: , (?&layout) (?&pair) )*+ ,? (?&layout) )? \}
+        )
+        (?<element> (?: (?&words) | (?&value) ) (?&layout) )
+        (?<array>
+            \[ (?&layout) (?: (?&element) (?: , (?&layout) (?&element) )*+ ,? (?&layout) )? \]
+        )
+    )
+}x;
+
+sub parse_maintainers {
+    my ($lines, $what) = @_;
+
+    my @open = grep { $lines->[$_] =~ $MODULES_START_RE } 0 .. $#$lines;
+    die "$what does not have exactly one '%Modules = (' line\n"
+        unless @open == 1;
+
+    my $body = join "\n", @$lines[$open[0] + 1 .. $#$lines];
+
+    # Each entry takes the blank lines and comments above it, so the
+    # layout between entries travels with the entry that follows it.
+    my $start = 0;
+    my (@order, %entry);
+    while ($body =~ /$ENTRY_RE/gc) {
+        my $name = $1 // $2;
+        die "$what lists '$name' more than once\n" if $entry{$name};
+        my $end = pos $body;
+        $entry{$name} = substr $body, $start, $end - $start - 1;
+        push @order, $name;
+        $start = $end;
+    }
+
+    unless ($body =~ /$MODULES_END_RE/gc) {
+        $body =~ /\G $LAYOUT_RE /gcx;
+        my $parsed = substr $body, 0, pos($body) // 0;
+        my $line = $open[0] + 2 + ($parsed =~ tr/\n//);
+        die "$what has unsupported syntax in %Modules at line $line\n";
+    }
+    die "$what has an empty %Modules\n" unless @order;
+
+    return {
+        prologue => join("\n", @$lines[0 .. $open[0]]),
+        epilogue => substr($body, $start),
+        entry    => \%entry,
+        order    => \@order,
+    };
+}
+
+# Die unless the names both lists share appear in the same order.
+sub check_order {
+    my ($x, $y, $what) = @_;
+
+    my %in_y = map { $_ => 1 } @$y;
+    my %in_x = map { $_ => 1 } @$x;
+    my @xs = grep { $in_y{$_} } @$x;
+    my @ys = grep { $in_x{$_} } @$y;
+
+    for my $i (0 .. $#xs) {
+        die "$what order the entries differently\n"
+            unless $xs[$i] eq $ys[$i];
+    }
+}
+
+# The order Porting/Maintainers.pl mostly uses for its entries.
+sub alpha_cmp {
+    my ($x, $y) = @_;
+    return lc $x cmp lc $y || $x cmp $y;
+}
+
+sub is_alpha_ordered {
+    my (@names) = @_;
+    for my $i (1 .. $#names) {
+        return 0 unless alpha_cmp($names[$i - 1], $names[$i]) < 0;
+    }
+    return 1;
+}
+
+# Work out the order of the merged entries: ours, less anything dropped,
+# with theirs' additions placed between the neighbours they have in
+# theirs. When ours also added entries between those neighbours, the
+# names decide, as long as everything there is in alphabetical order.
+sub merge_order {
+    my ($b, $o, $t, $keep) = @_;
+
+    check_order($b->{order}, $o->{order}, 'base and ours');
+    check_order($b->{order}, $t->{order}, 'base and theirs');
+    check_order($o->{order}, $t->{order}, 'ours and theirs');
+
+    my @result = grep { $keep->{$_} } @{ $o->{order} };
+    my %placed = map { $_ => 1 } @result;
+
+    my @t = @{ $t->{order} };
+    for my $i (0 .. $#t) {
+        my $name = $t[$i];
+        next if $placed{$name} || !$keep->{$name};
+
+        my ($prev) = grep { $placed{$_} } reverse @t[0 .. $i - 1];
+        my ($next) = grep { $placed{$_} } @t[$i + 1 .. $#t];
+
+        my %pos;
+        @pos{@result} = 0 .. $#result;
+        my $at = defined $prev ? $pos{$prev} + 1 : 0;
+        my $want = defined $next ? $pos{$next} : scalar @result;
+
+        # Both sides added entries at this spot. The order of %Modules
+        # doesn't change its meaning, and the file is kept roughly
+        # alphabetical, so put the new entry in its alphabetical place
+        # among them, provided they are in order themselves.
+        if ($at != $want) {
+            my @bounds = (
+                (defined $prev ? $prev : ()),
+                @result[$at .. $want - 1],
+                (defined $next ? $next : ()),
+            );
+            die "can't tell where to put '$name'\n"
+                unless is_alpha_ordered(@bounds)
+                    && (!defined $prev || alpha_cmp($prev, $name) < 0)
+                    && (!defined $next || alpha_cmp($name, $next) < 0);
+
+            $at++ while $at < $want && alpha_cmp($result[$at], $name) < 0;
+        }
+
+        splice @result, $at, 0, $name;
+        $placed{$name} = 1;
+    }
+
+    return @result;
+}
+
+sub merge_maintainers {
+    my ($base, $ours, $theirs) = @_;
+
+    my $b = parse_maintainers($base,   'base');
+    my $o = parse_maintainers($ours,   'ours');
+    my $t = parse_maintainers($theirs, 'theirs');
+
+    for my $part (qw(prologue epilogue)) {
+        die "the text around %Modules changed\n"
+            if $b->{$part} ne $o->{$part} || $b->{$part} ne $t->{$part};
+    }
+
+    my %names = map { %{ $_->{entry} } } $b, $o, $t;
+    my (%entry, %keep);
+    for my $name (sort keys %names) {
+        my ($ok, $text) = MergeDriver::merge_value(
+            map { $_->{entry}{$name} } $b, $o, $t
+        );
+        die "'$name' changed in conflicting ways\n" unless $ok;
+        next unless defined $text;
+        $entry{$name} = $text;
+        $keep{$name}  = 1;
+    }
+
+    my @order = merge_order($b, $o, $t, \%keep);
+    die "no %Modules entries left\n" unless @order;
+
+    return [
+        split(/\n/, $b->{prologue}, -1),
+        split(/\n/, join("\n", map { $entry{$_} } @order), -1),
+        split(/\n/, $b->{epilogue}, -1),
+    ];
+}
+
+if (@ARGV && $ARGV[0] eq '--check') {
+    shift @ARGV;
+    my @files = @ARGV ? @ARGV : ('Porting/Maintainers.pl');
+    my $status = 0;
+    for my $file (@files) {
+        my $ok = eval {
+            my $input = MergeDriver::split_lines(MergeDriver::read_raw($file), $file);
+            parse_maintainers($input->{lines}, $file);
+            1;
+        };
+        next if $ok;
+        print STDERR $@;
+        $status = 1;
+    }
+    exit $status;
+}
+
+exit MergeDriver::run(\&merge_maintainers, $0, @ARGV);

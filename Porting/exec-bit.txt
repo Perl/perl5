@@ -65,6 +65,8 @@ Porting/harness-timer-report.pl
 Porting/findrfuncs
 Porting/makerel
 Porting/make_dot_patch.pl
+Porting/merge_maintainers
+Porting/merge_manifest
 Porting/mksample
 Porting/newtests-perldelta.pl
 Porting/perlhist_calculate.pl
