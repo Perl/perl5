@@ -203,8 +203,8 @@ outliers of test execution times.
 
 =head2 F<how_to_write_a_perldelta.pod> 
 
-This file contains a specification as to how to write a perldelta pod.
-Related file: F<perldelta_template.pod>
+This guide covers the sections and style of a perldelta and explains how
+to add an entry in a Git checkout.
 
 =head2 F<leakfinder.pl>
 
@@ -267,17 +267,15 @@ into the final perldelta for the stable release.
 
 This script regenerates F<Porting/config.sh> and F<Porting/config_H>.
 
-=head2 F<new-perldelta.pl>
-
-This script automates the process for creating perldelta.pl.
-
 =head2 F<newtests-perldelta.pl>
 
 This script outputs the added tests between the two versions of Perl.
 
 =head2 F<perldelta_template.pod>
 
-Template for F<perldelta>.
+Legacy reference template used by F<merge-deltas.pl> to recognize
+boilerplate in older perldeltas. F<pod/perldelta/base.pod.in> supplies
+the template for assembled deltas.
 
 =head2 F<perlgov-team-update>
 

@@ -25,6 +25,38 @@ do("../Porting/merge-deltas.pl") or die $@ || $!;
     is( as_pod( tree_for($pod) ), $pod, 'as_pod( tree_pod ) round-trips' );
 }
 
+{
+    my $pod = <<~'POD';
+    =head1 Acknowledgements
+
+    =for comment perl Porting/acknowledgements.pl
+
+    =cut
+    POD
+
+    is(as_pod(tree_for($pod)), $pod, 'round-trips an assembly comment');
+}
+
+{
+    my $pod = <<~'POD';
+    =head1 NAME
+
+    =begin comment
+
+    First paragraph.
+
+    Second paragraph.
+
+    =end comment
+
+    =for :html B<Some text>
+
+    =cut
+    POD
+
+    is(as_pod(tree_for($pod)), $pod, 'preserves block paragraphs and resolved targets');
+}
+
 # loop_head1 (with unexpected head1)
 {
     my $template = tree_for( <<~ 'POD' );
@@ -118,6 +150,25 @@ do("../Porting/merge-deltas.pl") or die $@ || $!;
 
     =cut
     EXPECTED
+}
+
+# copy_section with an empty section omitted from the master
+{
+    my $master = tree_for(<<~'POD');
+    =head1 NAME
+
+    Master perldelta
+
+    =head1 Reporting Bugs
+
+    Report bugs.
+    POD
+
+    my $delta = tree_for("=head1 Notice\n\nPrior notice.\n");
+
+    copy_section($master, 'Notice', $delta);
+    like(as_pod($master), qr/=head1 Notice\n\nPrior notice\.\n\n=head1 Reporting Bugs/,
+        'insert an omitted section in perldelta order');
 }
 
 # remove_identical

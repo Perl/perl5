@@ -738,7 +738,8 @@ perldelta with an installed Perl 5.36 or later.
     perl Porting/makedelta --stdout
 
 Review the text with the other entries in its section, then include
-the fragment in your pull request. See
+the fragment in your pull request. If the preview warns that the path
+has already shipped, check whether the earlier note needs a correction. See
 F<Porting/how_to_write_a_perldelta.pod> for the section and style guide.
 
 =head2 What makes for a good patch?

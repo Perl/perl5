@@ -25,9 +25,15 @@ categories such as bug fixes. If the note needs to name the release
 that ships it, use C<{{DELTA_VERSION}}>.
 
 Run C<perl Porting/makedelta --stdout> with Perl 5.36 or later to preview
-the assembled document. Commit the fragment with
+the assembled document. You can also run C<make delta>
+on Unix or use the C<delta> target with the Windows makefiles to refresh
+F<pod/perldelta.pod> in a configured checkout. Commit the fragment with
 your change. The release manager commits the assembled POD during
 release preparation.
+
+If the preview warns that the path has already shipped, read the
+named delta. Correct the earlier note there and keep any follow-up
+material in a separate fragment.
 
 F<pod/perldelta/base.pod.in> provides the section order and common
 text. The assembler skips empty optional sections. See

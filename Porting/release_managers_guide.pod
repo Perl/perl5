@@ -514,6 +514,11 @@ If you decide any should be fixed, after that gets done, run
 to make sure those fixes were successful, and follow the directions in
 the output about regenerating the data base.
 
+The POD tests check the current perldelta and a preview assembled
+from pending fragments. If a failure names F<pod/.perldelta-draft.pod>,
+run C<perl Porting/makedelta --stdout> to find the offending text in
+the preview, then fix its source fragment or template.
+
 =for checklist skip BLEAD-FINAL BLEAD-POINT RC
 
 =head3 Update perlgov
@@ -522,27 +527,12 @@ When doing a MAINT release, check that perlgov lists the I<current>
 Perl Steering Council and Core Team members, in case they have changed
 since the corresponding stable release has been shipped.
 
-=for checklist skip MAINT BLEAD-POINT
-
-=head3 Merge BLEAD-POINT perldeltas
-
-When doing the first RC for BLEAD-FINAL, all perldeltas from the 5.X series
-must be merged into F<pod/perldelta.pod>. The process starts with
-
-    ./perl -Ilib Porting/merge-deltas.pl
-
-The resulting F<pod/perldelta.pod> will need to be edited.  In particular,
-lists will need to be merged.  Sections which were describe changes which
-were reverted will need to be removed.  Some items may benefit from being
-merged into a new summary.
-
 =head3 Update perldelta
 
 Be sure you are familiar with F<Porting/how_to_write_a_perldelta.pod>.
 
-The pull request template encourages contributors to include perldelta
-updates when appropriate, thus there tends to be few updates left to the
-release manager to write.
+The pull request template directs contributors to add a fragment under
+F<pod/perldelta/> for significant or noteworthy changes.
 
 It is usual to send a call out to the Perl5-Porters mailing list a few days
 ahead of the release to ask for recent committers to add their own notes
@@ -553,13 +543,9 @@ L<https://github.com/perl/perl5/pulls>. It may be useful to add the
 parameters merged requests since last release, for example:
 C<< is:pr is:merged merged:>2026-03-20 >>
 
-With this, you have enough to decide if the perldelta content is in a
-satisfactory state.  Make sure that every section is, if necessary,
-populated and complete.  Keep in mind that some mostly mechanical steps
-will happen later, for example, removing the C<XXX> entries and updating
-acknowledgements.  You won't be able to automatically fill in the
-"Updated Modules" section until after L<Module::CoreList> is updated (as
-described below in L</"Update Module::CoreList">).
+Ask for any missing notes and review the fragments before assembly.
+Fill in the acknowledgements and run the automated module update during
+L</"Finalize perldelta">, after L<Module::CoreList> has been updated.
 
 =for checklist skip BLEAD-POINT
 
@@ -851,10 +837,9 @@ action from the last commit, but double-check the listed date.)
 
 =head4 Add Module::CoreList version bump to perldelta
 
-Add a perldelta entry for the new Module::CoreList version. You only
-need to do this if you want to add notes about the changes included
-with this version of Module::CoreList. Otherwise, its version bump
-will be automatically filled in below in L</"Finalize perldelta">.
+Add a fragment under F<pod/perldelta/modules-updated/> if this version
+of Module::CoreList needs a note about its changes. The automated update
+in L</"Finalize perldelta"> fills in the version bump.
 
 =for checklist skip RC
 
@@ -879,6 +864,43 @@ cherry-pick it back).
 
 Build and test to get the changes into the currently built lib directory and to
 ensure all tests are passing.
+
+=head3 Assemble perldelta
+
+Use an installed Perl 5.36 or later to assemble the document on the
+release branch. Once the fragments are committed, save their paths so
+you can remove the included files when you commit the delta.
+
+ $ fragment_list=$(mktemp) &&
+     perl Porting/makedelta --list > "$fragment_list" &&
+     perl Porting/makedelta
+
+If F<patchlevel.h> and the draft's C<NAME> give different versions, pass the target
+release explicitly with C<--version 5.X.Y>. If this changes the version in
+the draft, the assembler updates the build rules for the versioned POD.
+Run C<make> to rebuild that copy. Review and stage the rule changes
+shown by C<git status> for the release commit.
+
+For a later RC or the final release following an RC, start with the
+edited F<pod/perldelta.pod> from the previous candidate. Save the list
+of new fragments as above and use C<perl Porting/makedelta --stdout>
+in place of the in-place assembly command. Fold those entries into the
+existing document, which already has the edits from the earlier
+candidate.
+
+=for checklist skip MAINT BLEAD-POINT
+
+=head3 Merge BLEAD-POINT perldeltas
+
+For the first RC of a BLEAD-FINAL release, assemble the pending
+fragments first. Then merge the development releases' perldeltas into
+F<pod/perldelta.pod>.
+
+ $ ./perl -Ilib Porting/merge-deltas.pl
+
+Read through the result. Combine related entries and remove notes about
+changes that were reverted. Later candidates carry forward this merged
+document.
 
 =head3 Finalize perldelta
 
@@ -917,23 +939,44 @@ formatting, e.g.
 
  $ ./perl -Ilib ext/Pod-Html/bin/pod2html pod/perldelta.pod > ~/perldelta.html
 
-If you make changes, be sure to commit them.
+=head4 Final check of perldelta placeholders
 
-=for checklist skip BLEAD-POINT MAINT RC
+Check the finished document for any remaining C<XXX> markers or
+unfinished links. Fill in the missing text or remove it.
+
+ $ git grep XXX -- pod/perldelta.pod
+
+=head4 Record consumed fragments
+
+Once the document is ready, record the fragments in the release POD.
+The record follows the document into the archive, so a cherry-picked
+copy of a shipped note can be recognised later. If the tool reports
+missing text for a rewritten note, check that the final document covers
+it, then pass C<--edited PATH>. This is your confirmation. The tool skips
+the text check for that fragment. Repeat the option for each rewritten
+note. If you edit the document again, restore the fragment and confirm
+the revised draft before removing it.
+
+ $ perl Porting/makedelta --record > "$fragment_list"
+
+After that command succeeds, remove the recorded fragments and commit
+the removals with F<pod/perldelta.pod>.
+
+ $ if test -s "$fragment_list"; then
+     git --literal-pathspecs rm --pathspec-from-file="$fragment_list"
+   fi
+ $ git add -- pod/perldelta.pod
+ $ git commit -m 'Finalize perldelta for 5.X.Y'
+
+=for checklist skip BLEAD-POINT MAINT
 
 =head3 Remove stale perldeltas
 
-For the first RC release that is ONLY for a BLEAD-FINAL, the perldeltas
-from the BLEAD-POINT releases since the previous BLEAD-FINAL should have
-now been consolidated into the current perldelta, and hence are now just
-useless clutter.  They can be removed using:
+After consolidating the development perldeltas for BLEAD-FINAL, remove
+those versioned files. For example, when preparing perl 5.46.0, you would
+remove the archived 5.45.x development deltas.
 
- $ git rm <file1> <file2> ...
-
-For example, for RC0 of 5.16.0:
-
- $ cd pod
- $ git rm perldelta515*.pod
+ $ git rm -- 'pod/perl545*delta.pod'
 
 =for checklist skip BLEAD-FINAL BLEAD-POINT
 
@@ -966,12 +1009,19 @@ Then build a clean perl and do a full test
 
 Once all tests pass, commit your changes.
 
-=head3 Final check of perldelta placeholders
+=head3 Check release records
 
-Check for any 'XXX' leftover section in the perldelta.
-Either fill them or remove these sections appropriately.
+F<Porting/makerel> checks for pending and previously shipped fragments,
+starter placeholders, a matching version in C<NAME> and an
+acknowledgements paragraph. It also checks the Git history for fragment
+removals without a matching release record. If it reports a missing
+record, the diagnostic gives the Git blob of the removed fragment.
+Restore and commit the fragment if it still needs to ship. For a deliberate
+removal, use the blob from the diagnostic and record the reason in a
+commit trailer. Put the trailer in the removal commit or a follow-up.
 
- $ git grep XX pod/perldelta.pod
+ $ git commit --allow-empty \
+     --trailer 'Perldelta-Withdrawn: BLOB The change was reverted'
 
 =head3 Build a clean perl
 
@@ -1476,19 +1526,44 @@ either, check that the email you are sending from is subscribed to the list.
 
 =head3 Merge release branch back to blead
 
-Merge the (local) release branch back into master now, and delete it.
+Merge the local release branch back into blead.
 
  $ git checkout blead
  $ git pull
  $ git merge release-5.X.Y
- $ git push
- $ git branch -d release-5.X.Y
 
 Note: The merge will create a merge commit if other changes have been pushed
 to blead while you've been working on your release branch. Do NOT rebase your
 branch to avoid the merge commit (as you might normally do when merging a
 small branch into blead) since doing so will invalidate the tag that you
 created earlier.
+
+On blead, check for fragments already included in the release. A fragment
+cherry-picked to the release branch after the cut can survive the merge
+because it was added and removed on that branch.
+
+ $ perl Porting/makedelta --check-shipped
+
+The check uses the archived deltas and reachable tags for the current
+release. Blead checks the development deltas and earlier C<.0> releases.
+A maint point release checks only its own series.
+If the tool finds an exact match to a recorded fragment, it names the
+release and tells you to run C<perl Porting/makedelta --prune-shipped>.
+Review and stage the resulting removals. A warning about a shipped path
+calls for a look at the named release. Recording and packaging refuse
+a fragment left at that path. Apply corrections to the released
+perldelta and remove the stale copy. Keep new material as a standalone
+note.
+
+For a modify/delete conflict, read the edit before resolving the
+conflict. Apply a correction to the release document, or to the
+archive after tagging. Keep genuinely new material in a fragment for
+the next release. Run the check again after resolving the conflict.
+
+Commit any cleanup before pushing and deleting the local release branch.
+
+ $ git push
+ $ git branch -d release-5.X.Y
 
 =head3 Publish the release tag
 
@@ -1529,7 +1604,8 @@ to CPAN.
 
 =head3 New perldelta
 
-Create a new perldelta.
+Archive the perldelta from the release tag and prepare the next draft.
+Use an installed Perl 5.36 or later.
 
 =over 4
 
@@ -1539,9 +1615,20 @@ Confirm that you have a clean checkout with no local changes.
 
 =item *
 
-Run:
+For the next point release, run the rotation with its default version.
 
  $ perl Porting/new-perldelta.pl
+
+When moving from BLEAD-FINAL to the next development series, pass the
+new version explicitly.
+
+ $ perl Porting/new-perldelta.pl --next-version 5.NEXT
+
+The script reads the release tag and leaves any pending fragments in
+place. Until F<patchlevel.h> catches up with the new draft, use
+C<perl Porting/makedelta --version 5.NEXT --stdout> to preview it. If
+rotation reports an error, inspect C<git status> before retrying. It can
+have written the archive or new draft before the build rules failed.
 
 =item *
 
@@ -1733,32 +1820,6 @@ executable built with the bumped version number.
  $ ./Configure -des -Dusedevel
  $ make
  $ make test_harness
-
-In particular, F<Porting/perldelta_template.pod> is intentionally exempted
-from podchecker tests, to avoid false positives about placeholder text.
-However, once it's copied to F<pod/perldelta.pod> the contents can now
-cause test failures. Problems should be resolved by doing one of the
-following:
-
-=over
-
-=item 1
-
-Replace placeholder text with correct text.
-
-=item 2
-
-If the problem is from a broken placeholder link, you can add it to the
-array C<@perldelta_ignore_links> in F<t/porting/podcheck.t>.  Lines
-containing such links should be marked with C<XXX> so that they get
-cleaned up before the next release.
-
-=item 3
-
-Following the instructions output by F<t/porting/podcheck.t> on how to
-update its exceptions database.
-
-=back
 
 =for checklist skip BLEAD-POINT MAINT RC
 

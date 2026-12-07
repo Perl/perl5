@@ -1,26 +1,59 @@
-#!/usr/bin/perl -w
-use strict;
+#!/usr/bin/perl
+use v5.36;
+use Getopt::Long qw(GetOptions);
 
-# This needs to be able to run from a clean checkout, hence assume only system
-# perl, which may be too old to have autodie
+# This runs with system Perl from a clean checkout.
 
 require './Porting/pod_lib.pl';
 
-my $state = get_pod_metadata(1);
-my (undef, $old_major, $old_minor) = @{$state->{delta_version}};
-# For now, hard code it for the simple ones...
-my $new_major = $old_major;
-my $new_minor = $old_minor + 1;
-# These two are just for "If you are upgrading from earlier releases..." in
-# the perldelta template.
-my $was_major = $old_major;
-my $was_minor = $old_minor - 1;
-# I may have missed some corner cases here:
-if ($was_minor < 0) {
-    $was_minor = 0;
-    --$was_major;
+sub command_output (@args) {
+    open my $in_fh, '-|', @args or die "Failed to start '@args': $!\n";
+    local $/;
+    binmode $in_fh or die "Failed to set binary mode for '@args': $!\n";
+    my $output = <$in_fh>;
+    close $in_fh or die "'@args' failed with status $?\n";
+    return $output;
 }
-my $newdelta_filename = "perl5$new_major${new_minor}delta.pod";
+
+my $usage = <<'USAGE';
+Usage: perl Porting/new-perldelta.pl [--next-version X.Y.Z] [--help]
+
+Requires Perl 5.36 or later and a local tag for the released delta.
+Use --next-version to start a new development series after a stable release.
+USAGE
+
+my ($next_version, $help);
+GetOptions('next-version=s' => \$next_version, 'help' => \$help) or die $usage;
+die $usage if @ARGV;
+
+if ($help) {
+    print $usage;
+    exit;
+}
+
+die "Porting/makedelta is required to rotate the perldelta\n"
+    unless -f 'Porting/makedelta';
+
+my $state = get_pod_metadata(1);
+my ($revision, $series, $point) = @{$state->{delta_version}};
+my $release = join '.', $revision, $series, $point;
+$next_version //= join '.', $revision, $series, $point + 1;
+die "Invalid next release '$next_version'\n"
+    unless $next_version =~ /\A\d+\.\d+\.\d+\z/ && $next_version ne $release;
+
+my $newdelta_filename = 'perl' . join('', split /\./, $next_version) . 'delta.pod';
+my $archive_filename = $state->{delta_target};
+my ($page) = $archive_filename =~ /\A(.*)\.pod\z/;
+
+# Use the tagged text so the archive matches what readers got in the release.
+eval { command_output('git', 'rev-parse', '--verify', "refs/tags/v$release") }
+    or die "The release tag v$release is missing. Check whether the delta "
+        . "has already been rotated before retrying.\n";
+
+my $olddelta = command_output('git', 'show', "refs/tags/v$release:pod/perldelta.pod");
+$olddelta =~ s{^perldelta(?= - what is new for perl v\Q$release\E\r?$)}
+              {$page}m
+    or die "Can't find expected NAME contents in the v$release delta\n";
 
 {
     # For now, just tell the user what to add, as it's safer.
@@ -31,7 +64,7 @@ my $newdelta_filename = "perl5$new_major${new_minor}delta.pod";
     }
 
     sub git_add_modified {
-        push @{$add{modified}}, shift;
+        push @{$add{modified}}, @_;
     }
 
     sub notify_success {
@@ -44,62 +77,57 @@ my $newdelta_filename = "perl5$new_major${new_minor}delta.pod";
     }
 }
 
-my $filename = 'pod/.gitignore';
-my $gitignore = slurp_or_die($filename);
+# Prepare both index updates and the new draft before changing checkout files.
+my $gitignore_file_spec = 'pod/.gitignore';
+my $gitignore = slurp_or_die($gitignore_file_spec);
 
-$gitignore =~ s{^/$state->{delta_target}$}
-               {/$newdelta_filename}m
-    or die "Can't find /$state->{delta_target} in $filename";
+my $updated = $gitignore =~ s{^/perl\d+delta\.pod(?=\r?$)}
+                             {/$newdelta_filename}mg;
+die "Expected a single current delta entry in '$gitignore_file_spec'\n"
+    unless $updated == 1;
 
-write_or_die($filename, $gitignore);
-git_add_modified($filename);
+my $index_file_spec = 'pod/perl.pod';
+my $pod_master = slurp_or_die($index_file_spec);
+die "'$index_file_spec' already lists $page\n"
+    if $pod_master =~ /^\h+\Q$page\E\h/m;
+$pod_master =~ s{^(\h+)perldelta\h+Perl changes since previous version(\r?\n)}
+    {$& . sprintf "%s%-20sPerl changes in version %s%s", $1, $page, $release, $2}me
+    or die "Can't find the perldelta entry in '$index_file_spec'\n";
 
-my $olddelta = slurp_or_die('pod/perldelta.pod');
+# The old delta supplies the comparison link in the new skeleton.
+my ($earlier) = $olddelta =~
+    /^This document describes differences between the (\d+\.\d+\.\d+) release/m;
+my @skeleton = ('--empty', '--stdout', '--version', $next_version,
+    '--previous', $release);
+push @skeleton, '--earlier', $earlier if defined $earlier;
+my $newdelta = command_output($^X, 'Porting/makedelta', @skeleton);
 
-$olddelta =~ s{^(perl)(delta - what is new for perl v5.$old_major.$old_minor)$}
-              {$1 . "5$old_major$old_minor" . $2}me
-    or die "Can't find expected NAME contents in $olddelta";
+my $archive_file_spec = "pod/$archive_filename";
 
-my $olddeltaname = "pod/perl5$old_major${old_minor}delta.pod";
-# in a built tree, $olddeltaname is a symlink to perldelta.pod, make sure
-# we don't write through it
-unlink($olddeltaname);
-write_or_die($olddeltaname, $olddelta);
-git_add_new($olddeltaname);
-
-$filename = 'Porting/perldelta_template.pod';
-my $newdelta = slurp_or_die($filename);
-
-foreach([rXXX => $was_major],
-        [sXXX => $old_major],
-        [tXXX => $new_major],
-        [aXXX => $was_minor],
-        [bXXX => $old_minor],
-        [cXXX => $new_minor],
-        ['5XXX' => 5 . $old_major . $old_minor]) {
-    my ($token, $value) = @$_;
-    $newdelta =~ s/$token/$value/g
-        or die "Can't find '$token' in $filename";
+# Unlink the generated alias before writing the archive so the write
+# cannot follow a symlink to the current draft.
+if (-e $archive_file_spec || -l $archive_file_spec) {
+    unlink $archive_file_spec
+        or die "Failed to unlink '$archive_file_spec': $!\n";
 }
+
+write_or_die($archive_file_spec, $olddelta);
+git_add_new($archive_file_spec);
+
+write_or_die($gitignore_file_spec, $gitignore);
+git_add_modified($gitignore_file_spec);
 
 write_or_die('pod/perldelta.pod', $newdelta);
 git_add_modified('pod/perldelta.pod');
 
-$filename = 'pod/perl.pod';
-my $pod_master = slurp_or_die($filename);
+write_or_die($index_file_spec, $pod_master);
+git_add_modified($index_file_spec);
 
-$pod_master =~ s{^(\s*perl5)($was_major$was_minor)(delta\s+Perl changes in version )(5\.\d+\.\d+)(.*)}
-    {$1 . $old_major . $old_minor .$3 . "5.$old_major.$old_minor" . $5 . "\n" .
-         "$1$2$3$4$5"}me
-    or warn "Couldn't find perldelta line (for perl5$was_major${was_minor}delta) in $filename";
-
-write_or_die($filename, $pod_master);
-git_add_modified($filename);
-
-my $command = "$^X Porting/pod_rules.pl";
-system $command
-    and die "Could not run '$command', \$? = $?";
-git_add_modified(map {chomp $_; $_} `$^X Porting/pod_rules.pl --showfiles`);
+# The new draft and archive determine the POD rules for the next build.
+system($^X, 'Porting/pod_rules.pl') == 0
+    or die "POD metadata regeneration failed. Review the partial rotation "
+        . "in git status before retrying.\n";
+git_add_modified(split ' ', command_output($^X, 'Porting/pod_rules.pl', '--showfiles'));
 
 notify_success();
 

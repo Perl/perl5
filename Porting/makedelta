@@ -14,6 +14,7 @@ require './Porting/pod_lib.pl';
 my $source_dir = 'pod/perldelta';
 my $template_file_spec = "$source_dir/base.pod.in";
 my $delta_file_spec = 'pod/perldelta.pod';
+my $record_prefix = '=for comment makedelta-consumed';
 
 sub default_version {
     my $header = slurp_or_die('patchlevel.h');
@@ -110,6 +111,356 @@ sub fragment_text ($file_spec) {
     return clean_fragment(slurp_or_die($file_spec));
 }
 
+# Grouping can change headings and list markup when the draft is assembled.
+# For the release audit, compare paragraphs and keep verbatim spacing intact.
+sub note_paragraphs ($text, $include_markup = 0) {
+    $text =~ s/\r\n/\n/g;
+    my @paragraphs;
+
+    for my $paragraph (split /\n(?:\h*\n)+/, $text) {
+        if ($paragraph =~ /^=/) {
+            next unless $include_markup
+                && $paragraph =~ /^=(?:head[1-4]|item|for)\b/;
+            next if $paragraph =~ /^=(?:item\h+\*\h*$|for\h+comment\b)/;
+        }
+
+        $paragraph =~ s/\s+\z//;
+        next unless length $paragraph;
+
+        $paragraph =~ s/\s+/ /g unless $paragraph =~ /^\h/;
+        push @paragraphs, $paragraph;
+    }
+
+    return @paragraphs;
+}
+
+sub delta_version ($text) {
+    return ($text =~ /^perl(?:\d+)?delta - what is new for perl v?(\d+\.\d+\.\d+)\r?$/m)[0];
+}
+
+sub same_release_line ($older, $target) {
+    my ($old_rev, $old_series, $old_point) = split /\./, $older;
+    my ($rev, $series, $point) = split /\./, $target;
+    return 0 if $old_rev != $rev || $old_series > $series
+        || ($old_series == $series && $old_point > $point);
+
+    # Maint backports are independent of blead and of other maint series.
+    return $old_series == $series if $series % 2 == 0 && $point;
+
+    # Blead and a stable .0 release follow the development and .0 deltas.
+    return $old_series % 2 || $old_point == 0;
+}
+
+sub git_output (@args) {
+    open my $in_fh, '-|', 'git', @args or die "Failed to start 'git @args': $!\n";
+    binmode $in_fh or die "Failed to set binary mode for 'git @args': $!\n";
+    my $output = do { local $/; <$in_fh> // '' };
+    close $in_fh or die "'git @args' failed with status $?\n";
+    return $output;
+}
+
+sub fragment_records ($text) {
+    my @records;
+
+    # Capture the whole POD paragraph so wrapped records cannot pass unnoticed.
+    while ($text =~ /^(\Q$record_prefix\E\b([^\r\n]*(?:\r?\n[^\r\n]+)*))\r?$/mg) {
+        my ($line, $fields) = ($1, $2);
+        my ($release, $path_hex, $hash, $outcome, $detail) = split ' ', $fields, 5;
+
+        my $digest = qr/\A[0-9a-f]{64}\z/;
+        my $hex = qr/\A(?:[0-9a-f]{2})+\z/;
+        die "Malformed perldelta record: $line\n"
+            unless $fields !~ /[\r\n]/ && defined $outcome
+                && $release =~ /\A\d+\.\d+\.\d+\z/ && $path_hex =~ $hex
+                && $hash =~ $digest
+                && ($outcome eq 'included' && !defined $detail
+                    || $outcome eq 'edited' && defined $detail && $detail =~ $digest);
+
+        # Hex keeps paths containing spaces in one field.
+        my $file_spec = pack 'H*', $path_hex;
+        die "Invalid fragment path in perldelta record: $file_spec\n"
+            unless $file_spec =~ m{\Apod/perldelta/[^/]+/[^/]+\.pod\z}
+                && $file_spec !~ /[\r\n]/;
+
+        push @records, {
+            release => $release,
+            path    => $file_spec,
+            hash    => $hash,
+            outcome => $outcome,
+            detail  => $detail,
+            line    => $line,
+        };
+    }
+
+    return @records;
+}
+
+sub draft_prose ($delta) {
+    $delta =~ s/^\Q$record_prefix\E\b[^\r\n]*\r?\n(?:\h*\r?\n)?//mg;
+    return $delta;
+}
+
+sub prose_hash ($prose) {
+    return sha256_hex($prose =~ s/\r\n/\n/gr);
+}
+
+sub shipped_notes ($version, $draft_version, $ignore_tip_tags = 0) {
+    my $notes = {fragments => {}, paths => {}};
+
+    my $index_notes = sub ($text, $label) {
+        for my $record (fragment_records($text)) {
+            # A stable delta can carry records from development releases.
+            next unless same_release_line($record->{release}, $version);
+            $notes->{fragments}{$record->{hash}} = $label;
+            $notes->{paths}{$record->{path}} = $label;
+        }
+    };
+
+    for my $file_spec (sort glob 'pod/perl[0-9]*delta.pod') {
+        my $text = slurp_or_die($file_spec);
+
+        # A built checkout also has an unversioned draft under its install name.
+        next unless $text =~ /^perl\d+delta - what is new for perl /m;
+
+        my $release = delta_version($text);
+        next unless defined $release && same_release_line($release, $version);
+        $index_notes->($text, "v$release");
+    }
+
+    if (-e '.git') {
+        # Stable candidates share the draft's NAME. Tags identify the copies
+        # that have shipped even before the versioned archive is written.
+        my @releases = ($version);
+        push @releases, $draft_version
+            if defined $draft_version && $draft_version ne $version
+                && same_release_line($draft_version, $version);
+
+        my @patterns = map { ("v$_", "v$_-RC[0-9]*") } @releases;
+        my @tags = split /\r?\n/,
+            git_output('tag', '--merged', 'HEAD', '--list', @patterns);
+        my $tip = $ignore_tip_tags && git_output('rev-parse', 'HEAD');
+
+        for my $tag (@tags) {
+            next if $ignore_tip_tags && git_output('rev-list', '-1', $tag) eq $tip;
+            $index_notes->(git_output('show', "$tag:$delta_file_spec"), $tag);
+        }
+    }
+
+    return $notes;
+}
+
+sub check_shipped ($files, $version, $mode) {
+    return unless @$files;
+
+    my $draft = -f $delta_file_spec ? slurp_or_die($delta_file_spec) : '';
+    my $draft_version = delta_version($draft);
+    my $shipped = shipped_notes($version, $draft_version);
+
+    # Draft records can flag incomplete cleanup. Pruning needs a shipped copy.
+    my %draft_records;
+    if ($mode ne 'record' && defined $draft_version
+            && same_release_line($draft_version, $version)) {
+        %draft_records = map { ($_->{hash} => 1) }
+            grep { same_release_line($_->{release}, $version) } fragment_records($draft);
+    }
+
+    my (@removable, @problems);
+    for my $file_spec (@$files) {
+        my $path_release = $shipped->{paths}{$file_spec};
+
+        # Catch a correction left at its old path before recording can consume it.
+        if (defined $path_release && $mode =~ /\A(?:check-release|record)\z/) {
+            push @problems, "'$file_spec' is at a path recorded as shipped in $path_release. "
+                . "Fold the correction into the released perldelta and delete this copy.";
+            next;
+        }
+
+        my $hash = sha256_hex(fragment_text($file_spec));
+        if (my $release = $shipped->{fragments}{$hash}) {
+            push @removable, [$file_spec, $hash];
+            push @problems, "'$file_spec' was recorded in $release. Run --prune-shipped."
+                unless $mode eq 'prune-shipped';
+            next;
+        }
+
+        if ($draft_records{$hash}) {
+            push @problems, "'$file_spec' matches a record in '$delta_file_spec'. "
+                . "Remove the paths printed by --record on the release branch. "
+                . "Fetch the release tags before pruning on blead.";
+            next;
+        }
+
+        if (defined $path_release) {
+            warn "'$file_spec' differs from the note recorded at this path in $path_release. "
+                . "Review it as a possible correction.\n";
+        }
+    }
+
+    if (@problems) {
+        push @problems, 'Nothing was removed.' if $mode eq 'prune-shipped';
+        die join("\n", @problems) . "\n";
+    }
+
+    # Recheck the contents before unlinking, in case the fragment was edited.
+    for my $removal (@removable) {
+        my ($file_spec, $hash) = @$removal;
+        die "'$file_spec' changed during the check. Run --prune-shipped again.\n"
+            unless sha256_hex(fragment_text($file_spec)) eq $hash;
+        unlink $file_spec or die "Failed to unlink '$file_spec': $!\n";
+        print "$file_spec\n";
+    }
+}
+
+sub missing_paragraphs ($entry, $version, $file_spec, $included) {
+    my $rendered = expand_variables($entry, { DELTA_VERSION => $version }, $file_spec);
+    return grep { !$included->{$_} } note_paragraphs($rendered, 1);
+}
+
+sub record_fragments ($files, $version, $edited) {
+    my $delta = slurp_or_die($delta_file_spec);
+    die "'$delta_file_spec' must describe v$version before recording fragments\n"
+        unless (delta_version($delta) // '') eq $version;
+
+    my %edited = map { $_ => 1 } @$edited;
+
+    # Compare against the draft text without the records from earlier passes.
+    my $prose = draft_prose($delta);
+    my %included = map { $_ => 1 } note_paragraphs($prose, 1);
+    my %recorded = map {
+        (join("\0", @{$_}{qw(release path hash)}) => $_->{line})
+    } fragment_records($delta);
+
+    my @missing;
+    my $digest = prose_hash($prose);
+    for my $file_spec (@$files) {
+        my $entry = fragment_text($file_spec);
+        my $confirmed_edit = delete $edited{$file_spec};
+
+        if (!$confirmed_edit
+                && missing_paragraphs($entry, $version, $file_spec, \%included)) {
+            push @missing, $file_spec;
+            next;
+        }
+
+        # A confirmed rewrite records both the source and the draft reviewed.
+        my $hash = sha256_hex($entry);
+        my @outcome = $confirmed_edit ? ('edited', $digest) : ('included');
+        my $key = "$version\0$file_spec\0$hash";
+        warn "Confirming the edited note for '$file_spec'. Original fragment follows.\n$entry\n"
+            if $confirmed_edit;
+        $recorded{$key} = join ' ', $record_prefix,
+            $version, unpack('H*', $file_spec), $hash, @outcome;
+    }
+
+    die "Unknown pending fragment in --edited: " . join(', ', sort keys %edited) . "\n"
+        if %edited;
+    die "Text missing from '$delta_file_spec' for:\n  " . join("\n  ", @missing)
+        . "\nInclude the notes or verify the final wording and confirm with --edited PATH.\n"
+        if @missing;
+
+    if (%recorded) {
+        my $eol = $delta =~ /\r\n/ ? "\r\n" : "\n";
+        my $content = join($eol x 2, sort(values %recorded), $prose);
+        replace_file($delta_file_spec, $content) if $content ne $delta;
+    }
+
+    print "$_\n" for @$files;
+}
+
+sub fragment_removals ($version) {
+    die "Run the release checks in a Git checkout with its history.\n" unless -e '.git';
+    die "Fetch the full Git history before running the release checks.\n"
+        if git_output('rev-parse', '--is-shallow-repository') =~ /\Atrue\r?\n\z/;
+
+    # Compare with the last final release on this line. RCs can share a version.
+    my $previous;
+
+    for my $tag (split /\r?\n/, git_output('tag', '--merged', 'HEAD', '--list',
+            '--sort=-version:refname', 'v[0-9]*')) {
+        my ($release) = $tag =~ /\Av(\d+\.\d+\.\d+)\z/;
+        next unless defined $release && $release ne $version
+            && same_release_line($release, $version);
+
+        $previous = $tag;
+        last;
+    }
+
+    my @range = defined $previous ? ("$previous..HEAD") : ('HEAD');
+
+    # A release commit can explain a withdrawal after the deletion has landed.
+    # Tie the explanation to the deleted blob so reuse of a path is harmless.
+    my %withdrawn = map { $_ => 1 }
+        git_output('log', '--first-parent', '--format=%(trailers:key=Perldelta-Withdrawn,valueonly)',
+            @range) =~ /^([0-9a-f]{40}|[0-9a-f]{64})\h+\S[^\r\n]*\r?$/mg;
+
+    # Follow the release branch. Git can pair a rename with its destination
+    # while the fragment remains pending. Include working-tree deletions too.
+    my @diff = qw(--raw --no-abbrev --find-renames --diff-filter=D -z);
+    my @paths = ('--', "$source_dir/");
+    my $deleted = git_output('log', '--first-parent', '-m', '--format=',
+        @diff, @range, @paths);
+    $deleted .= git_output('diff', @diff, 'HEAD', @paths);
+
+    my (%seen, @fragments);
+    while ($deleted =~ /:[0-7]+ [0-7]+ ([0-9a-f]+) [0-9a-f]+ D\0([^\0]+)\0/g) {
+        my ($blob, $file_spec) = ($1, $2);
+        next unless $file_spec =~ m{\Apod/perldelta/[^/]+/[^/]+\.pod\z};
+        next if $seen{"$file_spec\0$blob"}++;
+        push @fragments, [$file_spec, $blob];
+    }
+
+    return (\@fragments, \%withdrawn);
+}
+
+sub audit_consumption ($version) {
+    my $delta = slurp_or_die($delta_file_spec);
+    die "'$delta_file_spec' must describe v$version before packaging\n"
+        unless (delta_version($delta) // '') eq $version;
+
+    my %recorded = map { ("$_->{path}\0$_->{hash}" => $_) }
+        grep { $_->{release} eq $version } fragment_records($delta);
+
+    # Exclude a tag on HEAD so the candidate cannot vouch for its own removals.
+    my $shipped = shipped_notes($version, $version, 1);
+    my $prose = draft_prose($delta);
+    my $digest = prose_hash($prose);
+    my %included = map { $_ => 1 } note_paragraphs($prose, 1);
+
+    my ($removals, $withdrawn) = fragment_removals($version);
+    my @missing;
+    for my $deletion (@$removals) {
+        my ($file_spec, $blob) = @$deletion;
+        next if $withdrawn->{$blob};
+
+        my $entry = clean_fragment(git_output('cat-file', 'blob', $blob));
+        my $hash = sha256_hex($entry);
+        next if exists $shipped->{fragments}{$hash};
+
+        my $record = $recorded{"$file_spec\0$hash"};
+        if (!$record) {
+            # A stale copy can have a correction made after the release cut.
+            next if exists $shipped->{paths}{$file_spec};
+            push @missing, "'$file_spec' has no release record (Git blob $blob).";
+            next;
+        }
+
+        # Check the final text or the release manager's confirmation of a rewrite.
+        if ($record->{outcome} eq 'edited') {
+            push @missing, "The draft changed after confirming '$file_spec' (Git blob $blob). "
+                . "Restore the fragment and confirm again with --record --edited PATH."
+                unless $record->{detail} eq $digest;
+        } elsif (missing_paragraphs($entry, $version, $file_spec, \%included)) {
+            push @missing, "The draft no longer contains the recorded text of '$file_spec' (Git blob $blob). "
+                . "Restore it and run --record or confirm a rewrite with --record --edited PATH.";
+        }
+    }
+
+    die join("\n", @missing) . "\nRestore fragments that still need to ship. "
+        . "For an intentional removal, use the commit trailer Perldelta-Withdrawn: BLOB REASON.\n"
+        if @missing;
+}
+
+# Format entries according to their position in the base template.
 sub render_entries ($paths, $style, $level, $version) {
     my @entries;
     my @headings_in_order;
@@ -127,6 +478,7 @@ sub render_entries ($paths, $style, $level, $version) {
         my @headings = $entry =~ /^=head([1-4])\b/mg;
         die "Unexpected document directive in '$file_spec'\n"
             if $entry =~ /^=(?:encoding|cut)\b/m
+            || $entry =~ /^=for\h+comment\h+makedelta-consumed\b/m
             || grep { $style eq 'list' || $_ <= $level } @headings;
 
         $entry = expand_variables($entry, { DELTA_VERSION => $version },
@@ -208,8 +560,12 @@ sub update_delta ($content, $force) {
     if (-f $delta_file_spec) {
         my $current = slurp_or_die($delta_file_spec);
         return if $current eq $content;
-        $current =~ s/\r\n/\n/g;
+
+        die "'$delta_file_spec' contains release records. Use --stdout for new entries.\n"
+            if $current =~ /^=for comment makedelta-consumed /m;
+
         # A digest lets a stale generated draft be refreshed without Git.
+        $current =~ s/\r\n/\n/g;
         my $generated = $current =~ s/\A=for comment makedelta ([a-f0-9]{64})\n\n//
             && sha256_hex($current) eq $1;
         die "'$delta_file_spec' contains edits or was not generated by makedelta. "
@@ -283,22 +639,54 @@ my $usage = <<'USAGE';
 Usage: perl Porting/makedelta [--stdout | --list | --force] [--empty]
                              [--version X.Y.Z] [--previous X.Y.Z]
                              [--earlier X.Y.Z] [--help]
+       perl Porting/makedelta --check-shipped [--version X.Y.Z]
+       perl Porting/makedelta --check-release [--version X.Y.Z]
+       perl Porting/makedelta --prune-shipped [--version X.Y.Z]
+       perl Porting/makedelta --record [--edited PATH ...] [--version X.Y.Z]
 
-Requires Perl 5.36 or later.
+Requires Perl 5.36 or later. Run directly or with make delta.
+Fill in the new fragment and commit it with your change. Use --stdout
+to preview the assembled POD. {{DELTA_VERSION}} expands to the target release.
 
   --stdout    Print the draft instead of updating pod/perldelta.pod.
   --list      Print the fragment paths without rendering a draft.
+  --record    Verify and record notes in the release POD and print their paths.
+  --edited PATH  Confirm that you reviewed a rewritten note.
+  --check-shipped  Reject exact shipped matches and warn about reused paths.
+  --check-release  Reject pending fragments at shipped paths and audit removals.
+  --prune-shipped  Remove only exact matches to recorded released fragments.
   --empty     Render the skeleton without fragments.
-  --version   Set the target release.
-  --previous  Set the comparison release.
+  --version   Set the target release. In-place retargeting also updates the
+              build rules for the versioned POD. Run make to rebuild the alias.
+  --previous  Set the comparison release. Defaults to the preceding point
+              release or, for a new series, the preceding stable release.
   --earlier   Set the comparison used by the previous release's delta.
   --force     Replace pod/perldelta.pod even if it has been edited.
+
+On the release branch, save the output of --list and refresh
+pod/perldelta.pod before the final editorial pass. For later release
+candidates, use --stdout to preview new entries for the existing delta.
+Run --record after editing. Commit the reviewed POD and removal of the
+recorded fragments together. After merging a release branch back, run
+--check-shipped. Use --prune-shipped for exact matches to release records.
+After tagging the release, perl Porting/new-perldelta.pl archives the
+tagged POD.
 USAGE
+
 my %opt;
-GetOptions(\%opt, qw(stdout list empty force version=s previous=s earlier=s help))
+GetOptions(\%opt, qw(stdout list empty force version=s previous=s earlier=s
+                     record edited=s@ check-shipped check-release prune-shipped help))
     or die $usage;
-die $usage if @ARGV || ($opt{stdout} && $opt{list})
-    || ($opt{force} && ($opt{stdout} || $opt{list}));
+die $usage if @ARGV;
+
+my @actions = grep { $opt{$_} }
+    qw(stdout list record check-shipped check-release prune-shipped);
+my $action = $actions[0] // 'assemble';
+
+die $usage if @actions > 1
+    || ($opt{force} && @actions) || ($opt{edited} && !$opt{record});
+die $usage if $opt{empty} && $action !~ /\A(?:assemble|list|stdout)\z/;
+
 if ($opt{help}) {
     print $usage;
     exit;
@@ -325,6 +713,16 @@ if ($opt{list}) {
 my $version = $opt{version} // default_version();
 die "Invalid perldelta version '$version'\n"
     unless $version =~ /\A\d+\.\d+\.\d+\z/;
+
+my @files = sort map { @$_ } values %$paths;
+check_shipped(\@files, $version, $action);
+
+if ($opt{'check-release'}) {
+    audit_consumption($version);
+    exit;
+}
+exit if $opt{'prune-shipped'} || $opt{'check-shipped'};
+
 my $previous = $opt{previous} // previous_version($version);
 die "Invalid previous version '$previous'\n"
     unless $previous =~ /\A\d+\.\d+\.\d+\z/;
@@ -334,6 +732,12 @@ die "Invalid earlier version '$earlier'\n"
     if defined $earlier && $earlier !~ /\A\d+\.\d+\.\d+\z/;
 
 my $draft = render_delta($base, $paths, $version, $previous, $earlier);
+
+if ($opt{record}) {
+    record_fragments(\@files, $version, $opt{edited} // []);
+    exit;
+}
+
 my $content = '=for comment makedelta ' . sha256_hex($draft) . "\n\n" . $draft;
 if ($opt{stdout}) {
     binmode STDOUT or die "Failed to set binary mode for stdout: $!\n";
