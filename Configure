@@ -3557,6 +3557,8 @@ EOM
 			esac
 			$test -f /system/lib/libandroid.so && osname=linux-android
 			;;
+		midnightbsd) osname=midnightbsd
+			osvers="$3" ;;
 		MiNT)	osname=mint
 			;;
 		minix)	osname=minix
@@ -8851,7 +8853,7 @@ if "$useshrplib"; then
 	solaris)
 		xxx="-R $shrpdir"
 		;;
-	freebsd|minix|mirbsd|netbsd|openbsd|interix|dragonfly|bitrig)
+	freebsd|midnightbsd|minix|mirbsd|netbsd|openbsd|interix|dragonfly|bitrig)
 		xxx="-Wl,-R$shrpdir"
 		;;
 	bsdos|linux|irix*|dec_osf|gnu*|haiku)
