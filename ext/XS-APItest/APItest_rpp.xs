@@ -230,6 +230,9 @@ call_rpp_fn(     \
         case 2:
             sv = &PL_sv_yes; /* an immortal */
             break;
+
+        default:
+            croak("call_rpp_fn(): panic: unknown RPP_IS_LONE action value: %" IVdf "\n", action);
         }
 
         rpp_replace_at_norc(PL_stack_sp, sv);
