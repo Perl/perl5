@@ -1103,7 +1103,7 @@ symbol would not be defined on C<L</EBCDIC>> platforms.
 #endif
 
 /* These exist only for back-compat with XS modules.
-=for apidoc_section $compiler
+=for apidoc_section $directives
 =for apidoc ABmn||VOL
 
 This was used to declare a C variable C<volatile> in C compilers that
@@ -1113,12 +1113,14 @@ program could at least compile, regardless.
 But such crippled compilers are long gone, so this always expands to
 C<volatile>, and you might as well just type the actual C keyword.
 
+=for apidoc_section $compiler
 =for apidoc AB#||CAN_PROTOTYPE
 
 This is defined if and only if the compiler being used understands function
 prototypes.  Nowadays it is always defined, since perl won't compile at all on
 compilers without that capability.
 
+=for apidoc_section $directives
 =for apidoc ADT||_|...
 
 This is now a deprecated no-op.  It was earlier used to convert C function
@@ -1126,6 +1128,7 @@ declarations that comply with all C language standards (starting with C89) into
 ones that would compile even under a K&R compiler, which doesn't accept
 prototypes.
 
+=for apidoc_section $compiler
 =for apidoc AB#||I_LIMITS
 
 This is defined if and only if the compiler being used has F<limits.h>.
