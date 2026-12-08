@@ -343,8 +343,8 @@ our %Modules = (
     },
 
     'CPAN::Meta::YAML' => {
-        'DISTRIBUTION' => 'ETHER/CPAN-Meta-YAML-0.020.tar.gz',
-        'SYNCINFO'     => 'jkeenan on Wed Dec 18 08:00:14 2024',
+        'DISTRIBUTION' => 'ETHER/CPAN-Meta-YAML-0.021.tar.gz',
+        'SYNCINFO'     => 'ether on Tue Dec  8 12:38:46 2026',
         'FILES'        => q[cpan/CPAN-Meta-YAML],
         'EXCLUDED'     => [
             't/00-report-prereqs.t',
