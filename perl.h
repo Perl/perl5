@@ -1119,7 +1119,12 @@ This is defined if and only if the compiler being used understands function
 prototypes.  Nowadays it is always defined, since perl won't compile at all on
 compilers without that capability.
 
-=for apidoc ABT||_|...
+=for apidoc ADT||_|...
+
+This is now a deprecated no-op.  It was earlier used to convert C function
+declarations that comply with all C language standards (starting with C89) into
+ones that would compile even under a K&R compiler, which doesn't accept
+prototypes.
 
 =for apidoc AB#||I_LIMITS
 
