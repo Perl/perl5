@@ -7469,8 +7469,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                                 true:  used as a condition: (?(?=foo))
                             */
     bool seen_nonregular = false; /* we've encountered a non-regular node
-                                     type such as \1 or (??{...}. For more
-                                     details, see
+                                     type such as \1 or (??{...}).
+                                     For more details, see
                                      L<perlreguts/The super-linear cache> */
     U32 maxopenparen = 0;       /* max '(' index seen so far */
     int to_complement;  /* Invert the result? */
@@ -9254,6 +9254,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
 
                 if (logical != 2) {
                     if (logical == 1) {
+                        /* note that seen_nonregular will be set later in
+                         * IFTHEN */
                         sw = !!re_sv;
                         logical = 0;
                     }
