@@ -3108,11 +3108,11 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                 goto got_it;
             }
 
-            /* Didn't match.  Try at the next position (if there is one) */
-            s++;
+            /* Try the next position, including the end boundary. */
             if (UNLIKELY(s >= reginfo->strend)) {
                 break;
             }
+            s++;
         }
 
         switch((bound_type) BOUNDARY_TYPE(c)) {
@@ -3282,11 +3282,11 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                 goto got_it;
             }
 
-            /* Didn't match.  Try at the next position (if there is one) */
-            s += UTF8_SAFE_SKIP(s, reginfo->strend);
+            /* Try the next position, including the end boundary. */
             if (UNLIKELY(s >= reginfo->strend)) {
                 break;
             }
+            s += UTF8_SAFE_SKIP(s, reginfo->strend);
         }
 
         switch((bound_type) BOUNDARY_TYPE(c)) {

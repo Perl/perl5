@@ -148,6 +148,27 @@ a[^]b]c	adc	y	$&	adc
 \b{ sb }		n	-	-
 \b{ wb }		n	-	-
 \b{wb}		n	-	-
+# Unicode boundary scans must try the end of a one-character subject.
+\b{lb}	a	y	$-[0]	1	-	line boundary at end of one-character subject
+\b{lb}	ab	y	$-[0]	2	-	line boundary at end of longer subject
+\b{wb}(?!.)	a	y	$-[0]	1	-	word boundary after one character
+\b{sb}(?![\s\S])	a	y	$-[0]	1	-	sentence boundary after one character
+\b{gcb}(?![\s\S])	a	y	$-[0]	1	-	grapheme boundary after one character
+\b{lb}\z	a	y	$-[0]	1	-	anchored line boundary control
+\b{wb}\z	a	y	$-[0]	1	-	anchored word boundary control
+\b{lb}	\x{100}	y	$-[0]	1	-	line boundary after one multibyte character
+\b{wb}(?![\s\S])	\x{100}	y	$-[0]	1	-	word boundary after one multibyte character
+\b{sb}(?![\s\S])	\x{100}	y	$-[0]	1	-	sentence boundary after one multibyte character
+\b{gcb}(?![\s\S])	\x{100}	y	$-[0]	1	-	grapheme boundary after one multibyte character
+\b{gcb}(?![\s\S])	\x{1F1E6}	y	$-[0]	1	-	grapheme boundary after one Regional Indicator
+\b{wb}(?![\s\S])	\x{1F1E6}	y	$-[0]	1	-	word boundary after one Regional Indicator
+\b{gcb}(?![\s\S])	\r\n	y	$-[0]	2	-	CRLF has no internal grapheme boundary
+\B{lb}(?![\s\S])	a	n	-	-	-	end is a line boundary
+\B{wb}(?![\s\S])	a	n	-	-	-	end is a word boundary
+\B{sb}(?![\s\S])	a	n	-	-	-	end is a sentence boundary
+\B{gcb}(?![\s\S])	a	n	-	-	-	end is a grapheme boundary
+\b{wb}(?:a(*SKIP)(*F)|\z)	a	y	$-[0]	1	-	skip can advance to the end boundary
+\b{wb}(?:a(*COMMIT)(*F)|\z)	a	n	-	-	-	commit forbids retrying at the end boundary
 \B		y	-	-
 \B{gcb}		y	-	-
 \B{ gcb }		y	-	-
