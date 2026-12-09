@@ -51,6 +51,12 @@ XXX For a release on a stable branch, this section aspires to be:
 
 [ List each incompatible change as a =head2 entry ]
 
+=head2 Capture values after scalar C</g> matches
+
+Scalar C</g> matches can borrow the subject when copy-on-write is
+unavailable.  Changing or destroying the subject makes borrowed captures
+undefined.  Use C</p> to preserve them.
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.
@@ -112,6 +118,11 @@ start with C<a> or C<e>, so it can skip other characters.
 The optimizer now combines the starting characters from each alternative
 to restore that filter.  The earlier fix for nested trie merging remains
 in place.  [GH #25059]
+
+=item *
+
+Reading UTF-8 capture offsets and iterating over a string with scalar
+C</g> can do less repeated work.
 
 =back
 
@@ -437,6 +448,11 @@ well.
 
 XXX
 
+=item *
+
+The SV body allocation table now uses wider size fields.  XS code using
+the old table layout must be rebuilt against the updated headers.
+
 =back
 
 =head1 Selected Bug Fixes
@@ -473,6 +489,11 @@ could also drop the classes of all but one alternative.
 The optimizer now keeps the code points above Latin-1 for these classes,
 and keeps the classes of every alternative.
 
+=item *
+
+Various edge case regular expressions now give the expected results,
+including Unicode boundaries at the end of strings, matches with control
+verbs, and patterns with nested repeats or subpattern calls.
 
 =back
 
