@@ -1756,6 +1756,48 @@ ab[c\\\](??{"x"})]{3}d	ab\\](d	y	-	-
 /[[:lower:]]/i	\N{U+3400}	n	-	-
 /[[:upper:]]/i	\N{U+01BB}	n	-	-
 
+# Search hints must not bypass backtracking control verbs.
+(?:ab(*COMMIT))?xyz	ab xyz	n	-	-	-	optional commit before required literal
+(?:ab(*COMMIT))?xyz	abxyz	y	$&	abxyz	-	optional commit successful path
+(?:ab(*COMMIT)){0,2}xyz	ab xyz	n	-	-	-	bounded optional commit before required literal
+(?:(?:ab(*COMMIT))?)?xyz	ab xyz	n	-	-	-	nested optional commit
+(?:ab(*COMMIT)c?)?xyz	ab xyz	n	-	-	-	verb barrier survives a later verb-free quantifier
+(?:ab(*COMMIT)c?)?xyz	abxyz	y	$&	abxyz	-	verb-free quantifier after commit successful path
+(?:ab(*COMMIT)|cd)xyz	ab cdxyz	n	-	-	-	branch commit before required literal
+ab(*COMMIT)xyz	ab xyz	n	-	-	-	top-level commit control
+(*COMMIT)ab	xab	n	-	-	-	start class must not bypass commit
+(?:(*COMMIT)ab)?xyz	xyz	n	-	-	-	optional body must execute commit before failing
+aa(*SKIP)bc	aaabc	n	-	-	-	literal must not span skip
+aa(*SKIP)bc	aabc	y	$&	aabc	-	literal around skip successful path
+aa(*MARK:cut)(*SKIP:cut)bc	aaabc	n	-	-	-	literal must not span named skip
+a(*MARK:cut)a(*SKIP:cut)bc	aaabc	y	$&	aabc	-	named skip resumes at mark
+(?:ab(*SKIP)){2}xyz	abababxyz	n	-	-	-	quantified body retains skip state
+(?:ab(*SKIP)){0,2}xyz	abababxyz	y	$&	abxyz	-	bounded skip resumes after last completed iteration
+(?:(*SKIP)ab)?xyz	xyz	n	-	-	-	optional body must execute skip before failing
+(?:(*PRUNE)ab)?xyz	xyz	n	-	-	-	optional body must execute prune before failing
+(?:(*THEN)ab)?xyz	xyz	n	-	-	-	optional body must execute then before failing
+(?(DEFINE)(?<p>ab(*COMMIT)))(?&p)?xyz	ab xyz	n	-	-	-	commit in optional subpattern call
+\x{100}\x{100}(*SKIP)bc	\x{100}\x{100}\x{100}bc	n	-	-	-	UTF-8 literal must not span skip
+(?:\x{100}b(*COMMIT))?xyz	\x{100}b xyz	n	-	-	-	UTF-8 optional commit
+
+# Word boundaries after (*SKIP).
+\b(?:\w+=(*SKIP)(*F)|admin)\b	admin	y	$&	admin	-	bare deny word
+\b(?:\w+=(*SKIP)(*F)|admin)\b	role=admin	y	$&	admin	-	word boundary after skipped prefix
+/(?a)\b(?:\w+=(*SKIP)(*F)|admin)\b/	role=admin	y	$&	admin	-	ASCII word boundary after skipped prefix
+/(?u)\b(?:\w+=(*SKIP)(*F)|admin)\b/	role=admin	y	$&	admin	-	Unicode word boundary after skipped prefix
+/(?l)\b(?:\w+=(*SKIP)(*F)|admin)\b/	role=admin	y	$&	admin	-	locale word boundary after skipped prefix
+\b(?:\w+=(*MARK:prefix)(*SKIP:prefix)(*F)|admin)\b	role=admin	y	$&	admin	-	word boundary after named skip
+\b(?:\w+=(*SKIP)(*F)|admin)\b	role=administer	n	-	-	-	trailing word boundary is required
+\b(?:\w+(*SKIP)(*F)|admin)\b	roleadmin	n	-	-	-	skip does not create a word boundary
+\b(?:\w+=(*SKIP)(*F)|\x{100}dmin)\b	role=\x{100}dmin	y	$&	\x{100}dmin	-	Unicode word after skipped prefix
+/(?a)\b(?:\w+\x{100}(*SKIP)(*F)|admin)\b/	role\x{100}admin	y	$&	admin	-	ASCII boundary after skipped multibyte nonword
+\B(?:\w+=(*SKIP)(*F)|admin)	xrole=admin	n	-	-	-	skip does not create a non-boundary
+\B(?:\w+(*SKIP)(*F)|admin)	xroleadmin	n	-	-	-	skipped word stays exempt
+\B(?:=a(*SKIP)(*F)|dmin)	==admin	y	$&	dmin	-	non-boundary after skipped word character
+\B(?:=\x{100}(*SKIP)(*F)|dmin)	==\x{100}dmin	y	$&	dmin	-	non-boundary after skipped multibyte word character
+\b(?:a!(*SKIP)(*F)|\z)	a!	n	-	-	-	no word boundary at end after skipped nonword
+\B(?:!a(*SKIP)(*F)|\z)	!!a	n	-	-	-	no non-boundary at end after skipped word
+
 # [perl #110648]
 [^\p{Alphabetic}]	\x{100}	n	-	-
 
@@ -2488,6 +2530,16 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 #
 # Be aware that the test infra counts blank lines and comment lines as a passing
 # test. Thus the test number corresponds to the line in the file.
+
+# An (*ACCEPT) inside a later alternation must not raise the minimum length
+# that an earlier (*ACCEPT) established.
+ab(*ACCEPT)(?:\d(*ACCEPT)|xy)zzzzzz	ab	y	$&	ab	-	earlier ACCEPT keeps the shorter minimum
+ab(*ACCEPT)(?:\d|xy)zzzzzz	ab	y	$&	ab	-	control without the second ACCEPT
+x?ab(*ACCEPT)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	y	$&	ab	-	earlier ACCEPT after an optional prefix
+ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	abc	y	$&	abc	-	ACCEPT in an earlier alternation
+ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	abdefg12	y	$&	abdefg12	-	ACCEPT in the later alternation
+ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either ACCEPT
+
 
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment

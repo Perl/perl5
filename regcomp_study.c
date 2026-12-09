@@ -1636,6 +1636,18 @@ Perl_study_chunk(pTHX_
     }
     );
     while ( scan && OP(scan) != END && scan < last ){
+        /* A nested study may have encountered a verb.  Search hints must
+         * not skip attempts where that verb could change backtracking. */
+        if (data && (data->flags & SF_HAS_VERB)) {
+            if (flags & SCF_DO_SUBSTR) {
+                scan_commit(pRExC_state, data, minlenp, is_inf);
+                flags &= ~SCF_DO_SUBSTR;
+            }
+            if (flags & SCF_DO_STCLASS) {
+                ssc_anything(data->start_class);
+                flags &= ~SCF_DO_STCLASS;
+            }
+        }
         UV min_subtract = 0;    /* How mmany chars to subtract from the minimum
                                    node length to get a real minimum (because
                                    the folded version may be shorter) */
@@ -1778,15 +1790,18 @@ Perl_study_chunk(pTHX_
                     if (data_fake.flags & (SF_HAS_PAR|SF_IN_PAR))
                         pars++;
                     if (data_fake.flags & SCF_SEEN_ACCEPT) {
-                        if ( stopmin > minnext)
+                        /* stopmin counts from the start of this chunk, but
+                         * minnext only from the start of the branch.
+                         * Compare like with like, so that we never raise a
+                         * smaller stopmin set by an earlier (*ACCEPT). */
+                        if ( stopmin > min + min1)
                             stopmin = min + min1;
                         flags &= ~SCF_DO_SUBSTR;
                         if (data)
                             data->flags |= SCF_SEEN_ACCEPT;
                     }
                     if (data) {
-                        if (data_fake.flags & SF_HAS_EVAL)
-                            data->flags |= SF_HAS_EVAL;
+                        data->flags |= data_fake.flags & (SF_HAS_EVAL|SF_HAS_VERB);
                     }
                     if (flags & SCF_DO_STCLASS) {
                         /* Seed ordinary alternations from their first branch.
@@ -2624,7 +2639,7 @@ Perl_study_chunk(pTHX_
                 }
                 if (data) {
                     fl = data->flags;
-                    data->flags &= ~(SF_HAS_PAR|SF_IN_PAR|SF_HAS_EVAL);
+                    data->flags &= ~(SF_HAS_PAR|SF_IN_PAR|SF_HAS_EVAL|SF_HAS_VERB);
                     if (is_inf)
                         data->flags |= SF_IS_INF;
                 }
@@ -2657,6 +2672,11 @@ Perl_study_chunk(pTHX_
                                    ? (f & ~SCF_DO_SUBSTR)
                                    : f)
                                   , depth+1, mutate_ok);
+
+                /* Do not repeat or extend a substring across a verb in the
+                 * quantified body, including an optional body. */
+                if (data && (data->flags & SF_HAS_VERB))
+                    flags &= ~SCF_DO_SUBSTR;
 
                 if (data && data->flags & SCF_SEEN_ACCEPT) {
                     if (mincount > 1)
@@ -2800,7 +2820,9 @@ Perl_study_chunk(pTHX_
                      && !(RExC_seen & REG_PESSIMIZE_SEEN) /* XXX: for now disable whenever a
                                                             non optimistic eval is seen
                                                             anywhere.*/
-                     && !(data->flags & SF_HAS_PAR) /* no parens! */
+                     /* CURLYM does not preserve the backtracking state of
+                      * control verbs across its separate body matches. */
+                     && !(data->flags & (SF_HAS_PAR|SF_HAS_VERB))
                      /* CURLYM can emulate a capture around its whole body,
                       * but cannot restore captures inside a nested quantifier
                       * when an iteration fails or is backtracked. */
@@ -3015,8 +3037,8 @@ Perl_study_chunk(pTHX_
                     }
                     SvREFCNT_dec(last_str);
                 }
-                if (data && (fl & SF_HAS_EVAL))
-                    data->flags |= SF_HAS_EVAL;
+                if (data)
+                    data->flags |= fl & (SF_HAS_EVAL|SF_HAS_VERB);
               optimize_curly_tail:
                 rck_elide_nothing(oscan);
                 continue;
@@ -3419,8 +3441,7 @@ Perl_study_chunk(pTHX_
                 if (data) {
                     if (data_fake.flags & (SF_HAS_PAR|SF_IN_PAR))
                         pars++;
-                    if (data_fake.flags & SF_HAS_EVAL)
-                        data->flags |= SF_HAS_EVAL;
+                    data->flags |= data_fake.flags & (SF_HAS_EVAL|SF_HAS_VERB);
                 }
                 if (f & SCF_DO_STCLASS_AND) {
                     if (flags & SCF_DO_STCLASS_OR) {
@@ -3529,8 +3550,7 @@ Perl_study_chunk(pTHX_
                 if (data) {
                     if (data_fake.flags & (SF_HAS_PAR|SF_IN_PAR))
                         pars++;
-                    if (data_fake.flags & SF_HAS_EVAL)
-                        data->flags |= SF_HAS_EVAL;
+                    data->flags |= data_fake.flags & (SF_HAS_EVAL|SF_HAS_VERB);
                     if ((flags & SCF_DO_SUBSTR) && data_fake.last_found) {
                         int i;
                         if (RExC_rx->minlen < *minnextp)
@@ -3591,14 +3611,22 @@ Perl_study_chunk(pTHX_
                     stopmin = min;
             }
         }
-        else if (OP(scan) == COMMIT) {
-            /* gh18770: m{abc(*COMMIT)xyz} must fail on "abc abcxyz", so we
-             * must not end up with "abcxyz" as a fixed substring else we'll
-             * skip straight to attempting to match at offset 4.
-             */
+        else if (OP(scan) == COMMIT || OP(scan) == SKIP
+                 || OP(scan) == PRUNE || OP(scan) == MARKPOINT
+                 || OP(scan) == CUTGROUP)
+        {
+            /* Keep hints from before the verb, but do not let later literals
+             * move the first attempt past a commit, skip point, or mark.
+             * Callers must respect this barrier when their study resumes. */
+            if (data)
+                data->flags |= SF_HAS_VERB;
             if (flags & SCF_DO_SUBSTR) {
                 scan_commit(pRExC_state, data, minlenp, is_inf);
                 flags &= ~SCF_DO_SUBSTR;
+            }
+            if (flags & SCF_DO_STCLASS) {
+                ssc_anything(data->start_class);
+                flags &= ~SCF_DO_STCLASS;
             }
         }
         else if (OP(scan) == LOGICAL && LOGICAL_MODE(scan) == 2) /* Embedded follows */
@@ -3712,8 +3740,7 @@ Perl_study_chunk(pTHX_
                             data->flags |= SCF_SEEN_ACCEPT;
                     }
                     if (data) {
-                        if (data_fake.flags & SF_HAS_EVAL)
-                            data->flags |= SF_HAS_EVAL;
+                        data->flags |= data_fake.flags & (SF_HAS_EVAL|SF_HAS_VERB);
                     }
                     if (flags & SCF_DO_STCLASS)
                         ssc_or(pRExC_state, &accum, (regnode_charclass *) &this_class);
