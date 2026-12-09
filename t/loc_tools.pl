@@ -145,7 +145,7 @@ my $gathering_platform_locales = 0; # Should we gather locales, or use the
                                     # cache?
 my %seen;   # Used to avoid duplicates
 
-sub _trylocale ($$$$) { # For use only by other functions in this file!
+sub _trylocale ($$$$;$) { # For use only by other functions in this file!
 
     # Adds the locale given by the first parameter to the list given by the
     # 3rd iff the platform supports the locale in each of the category numbers
@@ -157,11 +157,18 @@ sub _trylocale ($$$$) { # For use only by other functions in this file!
     # will set
     #   $hash->{$first_parameter} = "reason for incompatibility"
     # This is skipped if the locale has already been dealt with
+    #
+    # The optional 5th parameter is true if the locale being tried is just
+    # prospective; that is, the caller thinks the name could be one on this
+    # platform, but is unsure -- it's on a fishing expedition of possible
+    # locales.  When true, this routine doesn't consider it a problem worth
+    # noting that the locale doesn't exist.
 
     my $locale = shift;
     my $categories = shift;
     my $list = shift;
     my $allow_incompatible = shift;
+    my $just_fishing = shift // 0;
 
     my $normalized_locale = lc ($locale =~ s/\W//gr);
     return if ! $locale
@@ -231,7 +238,8 @@ sub _trylocale ($$$$) { # For use only by other functions in this file!
 
         my $cur_result = setlocale($category, $locale);
         unless (defined $cur_result) {
-            $bad_reason = "setlocale() failed to set to this locale";
+            $bad_reason = "setlocale() failed to set to this locale"
+                                                         unless $just_fishing;
             goto do_return;
         }
 
@@ -590,7 +598,7 @@ sub find_locales ($;$) {
                                      isolatin isolatin- iso_latin_))
             {
                 _trylocale("$spelling$_", \@categories, \@Locale,
-                           $allow_incompatible);
+                           $allow_incompatible, 'just-fishing');
             }
         }
 
@@ -684,34 +692,34 @@ sub find_locales ($;$) {
                 my @enc = _decode_encodings($encodings);
                 foreach my $loc (split(/ /, $locale_name)) {
                     _trylocale($loc, \@categories, \@Locale,
-                               $allow_incompatible);
+                               $allow_incompatible, 'just-fishing');
                     foreach my $enc (@enc) {
                         _trylocale("$loc.$enc", \@categories, \@Locale,
-                                   $allow_incompatible);
+                                   $allow_incompatible, 'just-fishing');
                     }
                     $loc = lc $loc;
                     foreach my $enc (@enc) {
                         _trylocale("$loc.$enc", \@categories, \@Locale,
-                                   $allow_incompatible);
+                                   $allow_incompatible, 'just-fishing');
                     }
                 }
                 foreach my $lang (split(/ /, $language_codes)) {
                     _trylocale($lang, \@categories, \@Locale,
-                               $allow_incompatible);
+                               $allow_incompatible, 'just-fishing');
                     foreach my $country (split(/ /, $country_codes)) {
                         my $lc = "${lang}_${country}";
                         _trylocale($lc, \@categories, \@Locale,
-                                   $allow_incompatible);
+                                   $allow_incompatible, 'just-fishing');
                         foreach my $enc (@enc) {
                             _trylocale("$lc.$enc", \@categories, \@Locale,
-                                       $allow_incompatible);
+                                       $allow_incompatible, 'just-fishing');
                         }
                         my $lC = "${lang}_\U${country}";
                         _trylocale($lC, \@categories, \@Locale,
-                                   $allow_incompatible);
+                                   $allow_incompatible, 'just-fishing');
                         foreach my $enc (@enc) {
                             _trylocale("$lC.$enc", \@categories, \@Locale,
-                                       $allow_incompatible);
+                                       $allow_incompatible, 'just-fishing');
                         }
                     }
                 }
