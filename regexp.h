@@ -1104,8 +1104,9 @@ typedef struct regmatch_state {
             CHECKPOINT  lastcp;     /* see note above "struct branchlike" */
             char        *maxpos;    /* highest possible point in string to match */
             char        *oldloc;    /* the previous locinput */
-            int         count;
-            int         min, max;   /* {m,n} */
+            SSize_t     count;
+            SSize_t     min;        /* {m,n}; can be raised to count */
+            int         max;
             regnode     *A, *B;     /* the nodes corresponding to /A*B/  */
             struct next_matchable_info Binfo;
         } curly; /* and CURLYN/PLUS/STAR */
