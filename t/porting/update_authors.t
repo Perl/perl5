@@ -9,54 +9,6 @@ BEGIN {
 use TestInit qw(T);    # T is chdir to the top level
 use strict;
 
-find_git_or_skip('all');
-
-my $ok= do "./Porting/updateAUTHORS.pl";
-my $error= !$ok && $@;
-is($ok,1,"updateAUTHORS.pl compiles correctly");
-is($error, "", "updateAUTHORS.pl compiles without error");
-my $small_range= "544171f79ec3e50bb5003007e9f4ebb9a7e9fe84^^^"
-               . "..544171f79ec3e50bb5003007e9f4ebb9a7e9fe84";
-my $large_range= "6d02a9e121d037896df9b91ac623c1ab4c98c99a.."
-               . "544171f79ec3e50bb5003007e9f4ebb9a7e9fe8";
-my $with_unknown_range= "96a91e01636d3050d38ae3373a362c7d47a6647e^^^.."
-                      . "96a91e01636d3050d38ae3373a362c7d47a6647e";
-
-foreach my $tuple (
-    [ "--who", $small_range,
-               "James E Keenan, Karl Williamson, Mark Shelor." ],
-    [ "--files", $small_range, files_expected() ],
-    [ "--rank", $large_range, rank_expected()],
-    [ "--rank --percentage", $large_range, rank_percentage_expected()],
-    [ "--rank --percentage --cumulative", $large_range,
-        rank_percentage_cumulative_expected()],
-    [ "--thanks-applied", $large_range, thanks_applied_expected() ],
-    [ "--stats", $large_range, stats_expected() ],
-    [ "--stats --numstat", $large_range, stats_numstat_expected() ],
-    [ "--who" , $with_unknown_range, "Jarkko Hietaniemi.", "(no 'unknown' authors)" ],
-) {
-    my ($arg,$range,$expect, $msg_extra)= @$tuple;
-    my $skip_it;
-    for my $endpoint (split /\.+/, $range) {
-        my $parsed= `git rev-parse --verify -q $endpoint\{commit}`;
-        if (!$parsed or $?) {
-            $skip_it = 1;
-        }
-    }
-    SKIP: {
-        if ($skip_it) {
-            skip "commit range '$range' not available (this happens in CI)", 1;
-        }
-        $msg_extra= $msg_extra ? " $msg_extra" : "";
-        my $cmd= join " ", "$^X ./Porting/updateAUTHORS.pl",
-                           $arg, $range;
-        my $result= `$cmd`;
-        is(_clean($result), _clean($expect),"Option '$arg' works as expected$msg_extra")
-            or print STDERR "$cmd\n",$result
-    }
-}
-done_testing();
-exit 0;
 sub _clean {
     my ($str)= @_;
     $str=~s/\s+\z//;
@@ -64,8 +16,47 @@ sub _clean {
     return $str;
 }
 
-sub files_expected {
-    return <<'END_OF_REPORT';
+find_git_or_skip('all');
+
+my $ok= do "./Porting/updateAUTHORS.pl";
+my $error= !$ok && $@;
+is($ok,1,"updateAUTHORS.pl compiles correctly");
+is($error, "", "updateAUTHORS.pl compiles without error");
+
+# read the test data from the __DATA__ section
+( undef, my @tests ) = split /^%/m, do { local $/; <DATA> };
+
+@tests = @tests[@ARGV] if @ARGV;
+
+for my $test (@tests) {
+    my ( $cmd, $expected ) = split /\n/, $test, 2;
+    $cmd =~ s/^ *perl/$^X/;
+
+    # check if the commits are available
+  SKIP: {
+        my @cmd       = split / /, $cmd;
+        my @endpoints = map split(/\.\./), grep /\.\./, @cmd;
+        my $skip_it;
+        for my $endpoint (@endpoints) {
+            my $parsed = `git rev-parse --verify -q $endpoint^{commit}`;
+            if ( !$parsed or $? ) {
+                skip "commit '$endpoint' not available (this happens in CI)", 1;
+            }
+        }
+
+        # run the command
+        my $got = `$cmd`;
+        is( $? >> 8, 0, "$cmd (command succeeded)" );
+        is( _clean($got), _clean($expected), $cmd );
+    }
+}
+
+done_testing();
+
+__DATA__
+% perl Porting/updateAUTHORS.pl --who 544171f79ec3e50bb5003007e9f4ebb9a7e9fe84^^^..544171f79ec3e50bb5003007e9f4ebb9a7e9fe84
+James E Keenan, Karl Williamson, Mark Shelor.
+% perl Porting/updateAUTHORS.pl --files 544171f79ec3e50bb5003007e9f4ebb9a7e9fe84^^^..544171f79ec3e50bb5003007e9f4ebb9a7e9fe84
 #Pos | commits | L++ | L-- | L+- | binary_change | Name
 #----+---------+-----+-----+-----+---------------+----------------------------------
 #1   |       1 |  28 |   0 |  28 |             0 | pod/perlfunc.pod
@@ -77,11 +68,7 @@ sub files_expected {
 #7   |       1 |   3 |   3 |   0 |             0 | cpan/Digest-SHA/src/sha.h
 #8   |       1 |   1 |   1 |   0 |             0 | Porting/Maintainers.pl
 #9   |       1 |   1 |   0 |   1 |             0 | AUTHORS
-END_OF_REPORT
-}
-
-sub rank_expected {
-    return <<'END_OF_REPORT';
+% perl Porting/updateAUTHORS.pl --rank 6d02a9e121d037896df9b91ac623c1ab4c98c99a..544171f79ec3e50bb5003007e9f4ebb9a7e9fe8
 #Pos | Authored | Name
 #----+----------+-----------------
 #1   |       40 | Karl Williamson
@@ -97,11 +84,7 @@ sub rank_expected {
 #11  |        1 | Graham Knop
 #12  |        1 | Mark Shelor
 #13  |        1 | Tomasz Konojacki
-END_OF_REPORT
-}
-
-sub rank_percentage_expected {
-    return <<'END_OF_REPORT';
+% perl Porting/updateAUTHORS.pl --rank --percentage 6d02a9e121d037896df9b91ac623c1ab4c98c99a..544171f79ec3e50bb5003007e9f4ebb9a7e9fe8
 #Pos | %Authored | Name
 #----+-----------+-----------------
 #1   |     38.83 | Karl Williamson
@@ -117,11 +100,7 @@ sub rank_percentage_expected {
 #11  |      0.97 | Graham Knop
 #12  |      0.97 | Mark Shelor
 #13  |      0.97 | Tomasz Konojacki
-END_OF_REPORT
-}
-
-sub rank_percentage_cumulative_expected {
-    return <<'END_OF_REPORT';
+% perl Porting/updateAUTHORS.pl --rank --percentage --cumulative 6d02a9e121d037896df9b91ac623c1ab4c98c99a..544171f79ec3e50bb5003007e9f4ebb9a7e9fe8
 #Pos | %Authored | Name
 #----+-----------+-----------------
 #1   |     38.83 | Karl Williamson
@@ -137,20 +116,12 @@ sub rank_percentage_cumulative_expected {
 #11  |     98.06 | Graham Knop
 #12  |     99.03 | Mark Shelor
 #13  |    100.00 | Tomasz Konojacki
-END_OF_REPORT
-}
-
-sub thanks_applied_expected {
-    return <<'END_OF_REPORT';
+% perl Porting/updateAUTHORS.pl --thanks-applied 6d02a9e121d037896df9b91ac623c1ab4c98c99a..544171f79ec3e50bb5003007e9f4ebb9a7e9fe8
 #Pos | Applied | Name
 #----+---------+----------------
 #1   |       7 | Karl Williamson
 #2   |       4 | James E Keenan
-END_OF_REPORT
-}
-
-sub stats_expected {
-    return <<'END_OF_REPORT';
+% perl Porting/updateAUTHORS.pl --stats 6d02a9e121d037896df9b91ac623c1ab4c98c99a..544171f79ec3e50bb5003007e9f4ebb9a7e9fe8
 #Pos | Authored | Applied | Committed | Name
 #----+----------+---------+-----------+-----------------
 #1   |       40 |       7 |        47 | Karl Williamson
@@ -166,11 +137,7 @@ sub stats_expected {
 #11  |        1 |       0 |         0 | David Golden
 #12  |        1 |       0 |         0 | Graham Knop
 #13  |        1 |       0 |         0 | Mark Shelor
-END_OF_REPORT
-}
-
-sub stats_numstat_expected {
-    return <<'END_OF_REPORT';
+% perl Porting/updateAUTHORS.pl --stats --numstat 6d02a9e121d037896df9b91ac623c1ab4c98c99a..544171f79ec3e50bb5003007e9f4ebb9a7e9fe8
 #Pos | Authored | Applied | Committed | NFiles |  L++ |  L-- |  L+- | Name
 #----+----------+---------+-----------+--------+------+------+------+-----------------
 #1   |       40 |       7 |        47 |     14 | 1179 |  874 |  305 | Karl Williamson
@@ -186,5 +153,5 @@ sub stats_numstat_expected {
 #11  |        1 |       0 |         0 |      5 |   93 |    7 |   86 | Graham Knop
 #12  |        1 |       0 |         0 |      4 |    9 |    4 |    5 | Dan Kogai
 #13  |        1 |       0 |         0 |      2 |   19 |    6 |   13 | David Golden
-END_OF_REPORT
-}
+% perl Porting/updateAUTHORS.pl --who 96a91e01636d3050d38ae3373a362c7d47a6647e^^^..96a91e01636d3050d38ae3373a362c7d47a6647e
+Jarkko Hietaniemi.
