@@ -1,3 +1,5 @@
+name: Tag pull requests with conflicts
+
 on:
   push:
     branches:
