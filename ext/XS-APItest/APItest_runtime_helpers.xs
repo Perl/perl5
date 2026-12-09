@@ -239,6 +239,48 @@ CODE:
 OUTPUT:
     RETVAL
 
+bool
+SvCANCOW(SV *sv)
+CODE:
+#ifdef PERL_COPY_ON_WRITE
+    RETVAL = SvCANCOW(sv);
+#else
+    RETVAL = false;
+#endif
+OUTPUT:
+    RETVAL
+
+SV *
+new_uncowable_string(SV *source, bool borrowed)
+CODE:
+{
+    STRLEN len;
+    const char *pv = SvPV(source, len);
+    SV *subject = newSV_type(SVt_PV);
+    SV *owner = borrowed ? newSVpvn(pv, len) : NULL;
+
+    SvPV_set(subject, owner ? SvPVX(owner) : savepvn(pv, len));
+    SvCUR_set(subject, len);
+    SvLEN_set(subject, borrowed ? 0 : len + 1);
+    SvPOK_on(subject);
+    if (SvUTF8(source))
+        SvUTF8_on(subject);
+
+    /* LEN == 0 leaves buffer ownership elsewhere.  Retain its owner without
+     * get/set callbacks so the borrowed subject is not get-magical.  The
+     * owned form has room for its NUL but no spare byte for a COW refcount. */
+    if (owner) {
+        sv_magicext(subject, owner, PERL_MAGIC_ext, NULL, NULL, 0);
+        SvREFCNT_dec(owner);
+    }
+
+    RETVAL = newRV_noinc(subject);
+    if (borrowed)
+        sv_bless(RETVAL, gv_stashpvs("XS::APItest::BorrowedString", GV_ADD));
+}
+OUTPUT:
+    RETVAL
+
 void
 pad_scalar(...)
 PROTOTYPE: $$

@@ -2834,6 +2834,7 @@ my %needed_by_ext_re = map { $_ => 1 } qw(
     invlist_union_complement_2nd_
     PARSE_IDENT_ERROR_POSITION
     PARSE_IDENT_ERROR_TEXT
+    REXEC_BORROW_STR
     RExC_parse_advance
     LATIN_SMALL_LIGATURE_LONG_S_WITH_DESCENDER_S
     LATIN_SMALL_LIGATURE_LONG_S_WITH_DESCENDER_S_UTF8

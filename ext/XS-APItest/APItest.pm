@@ -90,6 +90,15 @@ if ($WARNINGS_ON_BOOTSTRAP) {
 # This XS function needs the lvalue attr applied.
 eval 'use attributes __PACKAGE__, \\&lv_temp_object, "lvalue"; 1' or die;
 
+{
+    package XS::APItest::BorrowedString;
+
+    sub new { XS::APItest::new_uncowable_string($_[1], 1) }
+
+    # A child interpreter cannot borrow its parent's buffer. Skip this fixture.
+    sub CLONE_SKIP { 1 }
+}
+
 1;
 __END__
 

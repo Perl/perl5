@@ -13849,6 +13849,7 @@ Perl_pregfree2(pTHX_ REGEXP *rx)
     SvREFCNT_dec(r->saved_copy);
 #endif
     Safefree(RXp_OFFSp(r));
+    Safefree(r->offs_utf8);
     if (r->offs_spare)
         Safefree(r->offs_spare);
     if (r->logical_to_parno) {
@@ -13965,6 +13966,9 @@ Perl_reg_temp_copy(pTHX_ REGEXP *dsv, REGEXP *ssv)
     /* If the copy needs offs_spare, it will lazily allocate it.*/
     drx->offs_spare = NULL;
     drx->offs_spare_used = FALSE;
+    drx->offs_utf8 = NULL;
+    drx->offs_utf8_valid = FALSE;
+    drx->subvalid = SvREFCNT_inc(srx->subvalid);
 
     if (srx->substrs) {
         int i;
@@ -14182,6 +14186,9 @@ Perl_re_dup_guts(pTHX_ const REGEXP *sstr, REGEXP *dstr, CLONE_PARAMS *param)
     /* If the clone needs offs_spare, it will lazily allocate it.*/
     ret->offs_spare = NULL;
     ret->offs_spare_used = FALSE;
+    ret->offs_utf8 = NULL;
+    ret->offs_utf8_valid = FALSE;
+    ret->subvalid = r->subvalid ? newSVuv(0) : NULL;
 
     if (ret->substrs) {
         /* Do it this way to avoid reading from *r after the StructCopy().

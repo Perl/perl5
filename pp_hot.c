@@ -3770,7 +3770,7 @@ PP(pp_match)
     const char *strend;
     SSize_t curpos = 0; /* initial pos() or current $+[0] */
     I32 global;
-    U8 r_flags = 0;
+    U32 r_flags = 0;
     const char *truebase;			/* Start of string  */
     REGEXP *rx = PM_GETRE(pm);
     regexp *prog = ReANY(rx);
@@ -3904,6 +3904,66 @@ PP(pp_match)
         /* handle KEEPCOPY in pmop but not rx, eg $r=qr/a/; /$r/p */
         r_flags &= ~(REXEC_COPY_SKIP_PRE|REXEC_COPY_SKIP_POST);
 #endif
+
+#ifdef PERL_ANY_COW
+    /* The matcher keeps the subject available for $1, $& and so on by
+     * sharing its buffer copy-on-write.  If the buffer cannot be shared it
+     * copies the whole string instead, on every successful match, which
+     * makes a scalar //g loop over a long string quadratic.
+     *
+     * Two things that prevent sharing are only accidents of how the
+     * buffer is laid out: an offset left by removing a prefix (as
+     * substr($s, 0, $n, "") does), and a buffer with no spare byte for
+     * the share count.  Remove those now, once, so that this match and
+     * the following ones can share.
+     *
+     * This can move the buffer, so it must not be done while another
+     * match is in progress: a match on the same scalar could be running
+     * the code block that got us here.  Every match in progress has
+     * reserved slots in PL_regmatch_state. */
+    if (   (r_flags & REXEC_COPY_STR)
+        && SvPOK(TARG)
+        && !SvIsCOW(TARG)
+        && !SvGMAGICAL(TARG)
+        && SvLEN(TARG)
+        && (SvFLAGS(TARG) & (CAN_COW_MASK & ~SVf_OOK)) == CAN_COW_FLAGS
+        && (SvOOK(TARG) || SvCUR(TARG) + 1 >= SvLEN(TARG))
+        && (   !PL_regmatch_slab
+            || (   !PL_regmatch_slab->prev
+                && PL_regmatch_state == &PL_regmatch_slab->states[0])))
+    {
+        if (SvOOK(TARG))
+            sv_backoff(TARG);
+        if (SvCUR(TARG) + 1 >= SvLEN(TARG))
+            SvGROW(TARG, SvCUR(TARG) + 2);
+        truebase = SvPVX_const(TARG);
+        strend = truebase + len;
+    }
+#endif
+
+    /* Copying a non-COW subject on every scalar /g match makes a linear
+     * scan quadratic.  Unless /p requests preservation, borrow the string
+     * and invalidate the captures if the subject changes or goes away.
+     * Temporary values can disappear after the call, and get-magic or
+     * overloading can supply a different string.  Preserve the capture
+     * text separately in those cases. */
+    if (global && !all_matches
+        && !(RXp_EXTFLAGS(prog) & RXf_PMf_KEEPCOPY)
+        && !(dynpm->op_pmflags & PMf_KEEPCOPY)
+        && !SvTEMP(TARG) && !SvAMAGIC(TARG)
+        && !SvPADTMP(TARG) && !SvGMAGICAL(TARG)
+        && !SvROK(TARG) && !SvOBJECT(TARG) && SvPOK(TARG)
+#ifdef PERL_RC_STACK
+        && (!(PL_op->op_flags & OPf_STACKED) || SvREFCNT(TARG) > 1)
+#endif
+#ifdef PERL_ANY_COW
+        && !SvCANCOW(TARG)
+#endif
+    )
+    {
+        r_flags &= ~REXEC_COPY_STR;
+        r_flags |= REXEC_BORROW_STR;
+    }
 
     s = truebase;
 

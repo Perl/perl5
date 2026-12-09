@@ -3948,10 +3948,22 @@ S_reg_set_capture_string(pTHX_ REGEXP * const rx,
                             bool utf8_target)
 {
     struct regexp *const prog = ReANY(rx);
+    const bool borrow_source_valid = !(flags & REXEC_BORROW_STR)
+        || (SvPOK(sv) && !SvGMAGICAL(sv) && !SvROK(sv)
+            && SvPVX_const(sv) == strbeg
+            && SvCUR(sv) == (STRLEN)(strend - strbeg));
+
+    SvREFCNT_dec(prog->subvalid);
+    prog->subvalid = NULL;
+
+    if (!borrow_source_valid)
+    {
+        flags |= REXEC_COPY_STR;
+    }
 
     if (flags & REXEC_COPY_STR) {
 #ifdef PERL_ANY_COW
-        if (SvCANCOW(sv)) {
+        if (borrow_source_valid && SvCANCOW(sv)) {
             DEBUG_C(re_printf(
                               "Copy on write: regexp capture, type %d\n",
                                     (int) SvTYPE(sv)));
@@ -3974,6 +3986,17 @@ S_reg_set_capture_string(pTHX_ REGEXP * const rx,
             else {
                 /* create new COW SV to share string */
                 RXp_MATCH_COPY_FREE(prog);
+
+                /* The old snapshot can carry a cache of character
+                 * positions, used to convert @- and @+.  Those describe
+                 * the old text, and sv_setsv_cow() expects a plain
+                 * destination.  Start again with a new SV. */
+                if (RXp_SAVED_COPY(prog)
+                    && SvTYPE(RXp_SAVED_COPY(prog)) >= SVt_PVMG)
+                {
+                    SvREFCNT_dec_NN(RXp_SAVED_COPY(prog));
+                    RXp_SAVED_COPY(prog) = NULL;
+                }
                 RXp_SAVED_COPY(prog) = sv_setsv_cow(RXp_SAVED_COPY(prog), sv);
             }
             RXp_SUBBEG(prog) = (char *)SvPVX_const(RXp_SAVED_COPY(prog));
@@ -4089,6 +4112,11 @@ S_reg_set_capture_string(pTHX_ REGEXP * const rx,
         RXp_SUBOFFSET(prog) = 0;
         RXp_SUBCOFFSET(prog) = 0;
         RXp_SUBLEN(prog) = strend - strbeg;
+        if (flags & REXEC_BORROW_STR) {
+            prog->subvalid = reg_capture_token(sv);
+            prog->subvalid_utf8 = cBOOL(SvUTF8(sv));
+            prog->subvalid_match_utf8 = utf8_target;
+        }
     }
 }
 
@@ -4135,6 +4163,8 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     if (prog == NULL) {
         croak("NULL regexp parameter");
     }
+
+    prog->offs_utf8_valid = FALSE;
 
     DEBUG_EXECUTE_r(
         debug_start_match(rx, utf8_target, stringarg, strend,
@@ -4848,6 +4878,8 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
                                     strbeg, reginfo->strend,
                                     sv, flags, utf8_target);
 
+    /* Code blocks can populate the cache for a recursive match. */
+    prog->offs_utf8_valid = FALSE;
     return 1;
 
   phooey:
@@ -4886,6 +4918,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
 
     LEAVE_SCOPE(oldsave);
 
+    prog->offs_utf8_valid = FALSE;
     return 0;
 }
 
@@ -9308,6 +9341,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                 regexp *re = ReANY(re_sv);
 
                 RXp_MATCH_COPIED_off(re);
+                SvREFCNT_dec(re->subvalid);
+                re->subvalid = NULL;
                 RXp_SUBBEG(re) = RXp_SUBBEG(rex);
                 RXp_SUBLEN(re) = RXp_SUBLEN(rex);
                 RXp_SUBOFFSET(re) = RXp_SUBOFFSET(rex);
@@ -12223,11 +12258,10 @@ S_setup_eval_state(pTHX_ regmatch_info *const reginfo)
     eval_state->curpm = PL_curpm;
     PL_curpm_under = PL_curpm;
     PL_curpm = PL_reg_curpm;
-    /* Temporarily set RXp_SUBBEG to the current string so that $1 etc are
-     * valid during code execution. We must save any existing copied or COW
-     * backed state so that cleanup can restore both the pointer values and
-     * the ownership flags. */
-    if (RXp_MATCH_COPIED(rex)
+    /* Inside a regex code block, $1 refers to the match in progress.  Save
+     * the previous buffer, its ownership and any validity token before
+     * exposing the live subject.  Restore them when this state unwinds. */
+    if (RXp_MATCH_COPIED(rex) || rex->subvalid
 #ifdef PERL_ANY_COW
         || RXp_SAVED_COPY(rex)
 #endif
@@ -12236,6 +12270,10 @@ S_setup_eval_state(pTHX_ regmatch_info *const reginfo)
         if (RXp_MATCH_COPIED(rex))
             eval_state->subbeg_flags |= EVAL_STATE_SUBBEG_COPIED;
         eval_state->subbeg     = RXp_SUBBEG(rex);
+        eval_state->subvalid = rex->subvalid;
+        eval_state->subvalid_utf8 = rex->subvalid_utf8;
+        eval_state->subvalid_match_utf8 = rex->subvalid_match_utf8;
+        rex->subvalid = NULL;
         eval_state->sublen     = RXp_SUBLEN(rex);
         eval_state->suboffset  = RXp_SUBOFFSET(rex);
         eval_state->subcoffset = RXp_SUBCOFFSET(rex);
@@ -12297,6 +12335,10 @@ S_cleanup_regmatch_info_aux(pTHX_ void *arg)
 
         if (eval_state->subbeg_flags & EVAL_STATE_HAS_SUBBEG) {
             regexp * const rex = ReANY(eval_state->rx);
+            SvREFCNT_dec(rex->subvalid);
+            rex->subvalid = eval_state->subvalid;
+            rex->subvalid_utf8 = eval_state->subvalid_utf8;
+            rex->subvalid_match_utf8 = eval_state->subvalid_match_utf8;
             RXp_SUBBEG(rex) = eval_state->subbeg;
             RXp_SUBLEN(rex)     = eval_state->sublen;
             RXp_SUBOFFSET(rex)  = eval_state->suboffset;
@@ -13017,27 +13059,35 @@ Perl_reg_named_buff_fetch(pTHX_ REGEXP * const r, SV * const namesv,
     if (rx && RXp_PAREN_NAMES(rx)) {
         HE *he_str = hv_fetch_ent( RXp_PAREN_NAMES(rx), namesv, 0, 0 );
         if (he_str) {
+            const bool borrowed = rx->subvalid != NULL;
             IV i;
             SV* sv_dat = HeVAL(he_str);
             I32 *nums = (I32*)SvPVX(sv_dat);
             AV * const retarray = (flags & RXapif_ALL) ? newAV_alloc_x(SvIVX(sv_dat)) : NULL;
+            /* An invalid capture can raise a fatal warning during the fetch. */
+            if (borrowed && retarray)
+                sv_2mortal(MUTABLE_SV(retarray));
             for ( i = 0; i < SvIVX(sv_dat); i++ ) {
                 if ((I32)(rx->nparens) >= nums[i]
                     && RXp_OFFS_VALID(rx,nums[i]))
                 {
                     ret = newSVpvs("");
+                    if (borrowed)
+                        sv_2mortal(ret);
                     reg_numbered_buff_fetch_flags(r, nums[i], ret, REG_FETCH_ABSOLUTE);
                     if (!retarray)
-                        return ret;
+                        return borrowed ? SvREFCNT_inc_simple_NN(ret) : ret;
                 } else {
                     if (retarray)
-                        ret = newSV_type(SVt_NULL);
+                        ret = borrowed ? sv_newmortal() : newSV_type(SVt_NULL);
                 }
                 if (retarray)
-                    av_push_simple(retarray, ret);
+                    av_push_simple(retarray,
+                                   borrowed ? SvREFCNT_inc_simple_NN(ret) : ret);
             }
             if (retarray)
-                return newRV_noinc(MUTABLE_SV(retarray));
+                return borrowed ? newRV_inc(MUTABLE_SV(retarray))
+                                : newRV_noinc(MUTABLE_SV(retarray));
         }
     }
     return NULL;
@@ -13054,6 +13104,19 @@ Perl_reg_named_buff_exists(pTHX_ REGEXP * const r, SV * const key,
     if (rx && RXp_PAREN_NAMES(rx)) {
         if (flags & RXapif_ALL) {
             return hv_exists_ent(RXp_PAREN_NAMES(rx), key, 0);
+        } else if (rx->subvalid) {
+            /* Existence asks whether a capture participated, not for its text. */
+            HE *he = hv_fetch_ent(RXp_PAREN_NAMES(rx), key, 0, 0);
+            if (he) {
+                SV *data = HeVAL(he);
+                I32 *nums = (I32 *)SvPVX(data);
+                for (IV i = 0; i < SvIVX(data); i++) {
+                    if ((I32)rx->nparens >= nums[i]
+                        && RXp_OFFS_VALID(rx, nums[i]))
+                        return true;
+                }
+            }
+            return false;
         } else {
             SV *sv = CALLREG_NAMED_BUFF_FETCH(r, key, flags);
             if (sv) {
@@ -13219,7 +13282,7 @@ Perl_reg_numbered_buff_fetch_flags(pTHX_ REGEXP * const re, const I32 paren,
             goto ret_undef;
     }
 
-    if (!RXp_SUBBEG(rx))
+    if (!rx->subbeg && !rx->subvalid)
         goto ret_undef;
 
     if (n == RX_BUFF_IDX_CARET_FULLMATCH)
@@ -13230,15 +13293,18 @@ Perl_reg_numbered_buff_fetch_flags(pTHX_ REGEXP * const re, const I32 paren,
         && (i = RXp_OFFS_START(rx,0)) != -1)
     {
         /* $`, ${^PREMATCH} */
-        s = RXp_SUBBEG(rx);
+        s1 = 0;
+        t1 = i;
+        goto found_it;
     }
     else
     if ((n == RX_BUFF_IDX_POSTMATCH || n == RX_BUFF_IDX_CARET_POSTMATCH)
         && (t = RXp_OFFS_END(rx,0)) != -1)
     {
         /* $', ${^POSTMATCH} */
-        s = RXp_SUBBEG(rx) - RXp_SUBOFFSET(rx) + t;
-        i = RXp_SUBLEN(rx) + RXp_SUBOFFSET(rx) - t;
+        s1 = t;
+        t1 = RXp_SUBLEN(rx) + RXp_SUBOFFSET(rx);
+        goto found_it;
     }
     else /* when flags is true we do an absolute lookup, and compare against rx->nparens */
     if (inRANGE(n, 0, flags ? (I32)rx->nparens : logical_nparens)) {
@@ -13249,8 +13315,6 @@ Perl_reg_numbered_buff_fetch_flags(pTHX_ REGEXP * const re, const I32 paren,
                 ((t1 = RXp_OFFS_END(rx,true_parno)) != -1))
             {
                 /* $&, ${^MATCH}, $1 ... */
-                i = t1 - s1;
-                s = RXp_SUBBEG(rx) + s1 - RXp_SUBOFFSET(rx);
                 goto found_it;
             }
             else if (map) {
@@ -13266,6 +13330,10 @@ Perl_reg_numbered_buff_fetch_flags(pTHX_ REGEXP * const re, const I32 paren,
     }
 
   found_it:
+    if (rx->subvalid && !reg_capture_valid(re, s1, t1, TRUE))
+        goto ret_undef;
+    i = t1 - s1;
+    s = RXp_SUBBEG(rx) + s1 - RXp_SUBOFFSET(rx);
     assert(s >= RXp_SUBBEG(rx));
     assert((STRLEN)RXp_SUBLEN(rx) >= (STRLEN)((s - RXp_SUBBEG(rx)) + i) );
     if (i >= 0) {
@@ -13330,8 +13398,8 @@ Perl_reg_numbered_buff_length(pTHX_ REGEXP * const r, const SV * const sv,
     PERL_ARGS_ASSERT_REG_NUMBERED_BUFF_LENGTH;
 
     struct regexp *const rx = ReANY(r);
-    I32 i,j;
-    I32 s1, t1;
+    SSize_t i, j;
+    SSize_t s1, t1;
     I32 logical_nparens = rx->logical_nparens ? rx->logical_nparens : rx->nparens;
 
     if (   paren == RX_BUFF_IDX_CARET_PREMATCH
@@ -13357,7 +13425,7 @@ Perl_reg_numbered_buff_length(pTHX_ REGEXP * const r, const SV * const sv,
       case RX_BUFF_IDX_CARET_PREMATCH: /* ${^PREMATCH} */
       case RX_BUFF_IDX_PREMATCH:       /* $` */
         if ( (i = RXp_OFFS_START(rx,0)) != -1) {
-            if (i > 0) {
+            if (i > 0 || rx->subvalid) {
                 s1 = 0;
                 t1 = i;
                 goto getlen;
@@ -13369,7 +13437,7 @@ Perl_reg_numbered_buff_length(pTHX_ REGEXP * const r, const SV * const sv,
       case RX_BUFF_IDX_POSTMATCH:       /* $' */
         if ( (j = RXp_OFFS_END(rx,0)) != -1 ) {
             i = RXp_SUBLEN(rx) - j;
-            if (i > 0) {
+            if (i > 0 || rx->subvalid) {
                 s1 = j;
                 t1 = RXp_SUBLEN(rx);
                 goto getlen;
@@ -13401,6 +13469,8 @@ Perl_reg_numbered_buff_length(pTHX_ REGEXP * const r, const SV * const sv,
         return 0;
     }
   getlen:
+    if (rx->subvalid && !reg_capture_valid(r, s1, t1, TRUE))
+        return 0;
     if (i > 0 && RXp_MATCH_UTF8(rx)) {
         const char * const s = RXp_SUBBEG(rx) - RXp_SUBOFFSET(rx) + s1;
         const U8 *ep;

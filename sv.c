@@ -3704,6 +3704,9 @@ Perl_sv_utf8_upgrade_flags_grow(pTHX_ SV *const sv, const I32 flags, STRLEN extr
         return SvCUR(sv);
     }
 
+    if (SvRMAGICAL(sv))
+        reg_capture_invalidate(sv);
+
     if (SvIsCOW(sv)) {
         S_sv_uncow(aTHX_ sv, 0);
     }
@@ -3893,6 +3896,8 @@ Perl_sv_utf8_downgrade_flags(pTHX_ SV *const sv, const bool fail_ok, const U32 f
             SvCUR_set(sv, len);
         }
     }
+    if (SvUTF8(sv) && SvRMAGICAL(sv))
+        reg_capture_invalidate(sv);
     SvUTF8_off(sv);
     return TRUE;
 }
@@ -3918,6 +3923,8 @@ Perl_sv_utf8_encode(pTHX_ SV *const sv)
         S_sv_uncow(aTHX_ sv, 0);
     }
     (void) sv_utf8_upgrade(sv);
+    if (SvUTF8(sv) && SvRMAGICAL(sv))
+        reg_capture_invalidate(sv);
     SvUTF8_off(sv);
 }
 
@@ -3954,6 +3961,8 @@ Perl_sv_utf8_decode(pTHX_ SV *const sv)
         if (! is_utf8_invariant_string_loc(c, SvCUR(sv), &first_variant)) {
             if (!is_utf8_string(first_variant, SvCUR(sv) - (first_variant -c)))
                 return FALSE;
+            if (SvRMAGICAL(sv))
+                reg_capture_invalidate(sv);
             SvUTF8_on(sv);
         }
         if (SvTYPE(sv) >= SVt_PVMG && SvMAGIC(sv)) {
@@ -6137,7 +6146,9 @@ Perl_sv_force_normal_flags(pTHX_ SV *const sv, const U32 flags)
 
     if (SvREADONLY(sv))
         croak_no_modify();
-    else if (SvIsCOW(sv) && LIKELY(SvTYPE(sv) != SVt_PVHV))
+    if (SvRMAGICAL(sv))
+        reg_capture_invalidate(sv);
+    if (SvIsCOW(sv) && LIKELY(SvTYPE(sv) != SVt_PVHV))
         S_sv_uncow(aTHX_ sv, flags);
     if (SvROK(sv))
         sv_unref_flags(sv, flags);
@@ -7813,6 +7824,10 @@ Perl_sv_replace(pTHX_ SV *const sv, SV *const nsv)
         croak("panic: reference miscount on nsv in sv_replace()"
                    " (%" UVuf " != 1)", (UV) SvREFCNT(nsv));
     }
+    /* The source's magic can move without its free callback being called.
+     * Its borrowed captures must not retain the retired SV's address. */
+    if (SvRMAGICAL(nsv))
+        reg_capture_invalidate(nsv);
     if (SvMAGICAL(sv)) {
         if (SvMAGICAL(nsv))
             mg_free(nsv);

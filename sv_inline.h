@@ -108,9 +108,10 @@ Perl_new_sv(pTHX_ const char *file, int line, const char *func)
 
 typedef struct xpvhv_with_aux XPVHV_WITH_AUX;
 
+/* Alignment can round a regex body up to 256 bytes. */
 struct body_details {
-    U8 body_size;      /* Size to allocate  */
-    U8 copy;           /* Size of structure to copy (may be shorter)  */
+    U16 body_size;     /* Size to allocate  */
+    U16 copy;          /* Size of structure to copy (may be shorter)  */
     U8 offset;         /* Size of unalloced ghost fields to first alloced field*/
     PERL_BITFIELD8 type : 5;        /* We have space for a sanity check. */
     PERL_BITFIELD8 cant_upgrade : 1;/* Cannot upgrade this type */
@@ -125,7 +126,9 @@ struct body_details {
         name align_me;                         \
         NV nv;                         \
         IV iv;                         \
-    } ALIGNED_TYPE_NAME(name)
+    } ALIGNED_TYPE_NAME(name);              \
+    typedef char name##_size_fits_U16[                       \
+        sizeof(ALIGNED_TYPE_NAME(name)) <= U16_MAX ? 1 : -1]
 
 ALIGNED_TYPE(regexp);
 ALIGNED_TYPE(XPVGV);
