@@ -16008,6 +16008,8 @@ S_invlist_trim(SV *invlist)
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;             \
     } STMT_END
 
+# define PERL_ARGS_ASSERT_STUDY_ADD_REPEAT
+
 # define PERL_ARGS_ASSERT_STUDY_EXACT           \
      STMT_START { Perl_assert_aTHX; assert(pRExC_state); assert(scan);  \
                   assert(min_subtract); assert(unfolded_multi_char);    \
@@ -16093,6 +16095,10 @@ S_unwind_scan_frames(pTHX_ void *p)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1);
 # endif /* defined(PERL_CORE) || defined(PERL_EXT) */
+# if defined(PERL_CORE) || defined(PERL_EXT_RE_BUILD)
+static SSize_t
+S_study_add_repeat(const SSize_t base, const SSize_t width, const SSize_t count);
+# endif
 #endif /* defined(PERL_IN_REGCOMP_STUDY_C) */
 #if defined(PERL_IN_REGEXEC_C)
 # define PERL_ARGS_ASSERT_ADVANCE_ONE_LB        \

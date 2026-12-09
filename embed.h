@@ -2246,6 +2246,9 @@
 # endif /* defined(PERL_CORE) || defined(PERL_EXT) */
 # if defined(PERL_CORE) || defined(PERL_EXT_RE_BUILD)
 #   define optimize_invariant_class(a,b)        Perl_optimize_invariant_class(aTHX_ a,b)
+#   if defined(PERL_IN_REGCOMP_STUDY_C)
+#     define study_add_repeat                   S_study_add_repeat
+#   endif
 # endif
 # if defined(PERL_CORE) || defined(PERL_USE_VOLATILE_API)
 #   define finalize_optree(a)                   Perl_finalize_optree(aTHX_ a)

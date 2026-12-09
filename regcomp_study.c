@@ -39,6 +39,19 @@
  * once the result needs more than this many ranges of code points. */
 #define SSC_BRANCH_MAX_RANGES 256
 
+/* Return base + width * count, using the optimizer's infinity sentinel
+ * when the finite bound cannot be represented.  All terms are nonnegative. */
+static SSize_t
+S_study_add_repeat(const SSize_t base, const SSize_t width, const SSize_t count)
+{
+    PERL_ARGS_ASSERT_STUDY_ADD_REPEAT;
+
+    assert(base >= 0 && width >= 0 && count >= 0);
+    if (width && count > (OPTIMIZE_INFTY - base) / width)
+        return OPTIMIZE_INFTY;
+    return base + width * count;
+}
+
 static void
 S_unwind_scan_frames(pTHX_ void *p)
 {
@@ -2792,15 +2805,17 @@ Perl_study_chunk(pTHX_
 
                 min += minnext * mincount;
                 chunk_is_inf |= deltanext == OPTIMIZE_INFTY
-                         || (maxcount == REG_INFTY && minnext + deltanext > 0);
+                         || (maxcount == REG_INFTY
+                             && (minnext > 0 || deltanext > 0));
                 is_inf |= chunk_is_inf;
 
                 /* GH#24915: "is this chunk infinite?" (not: "Is the pattern infinite?") */
                 if (chunk_is_inf) {
                     delta = OPTIMIZE_INFTY;
                 } else {
-                    delta += (minnext + deltanext) * maxcount
-                             - minnext * mincount;
+                    delta = study_add_repeat(delta, minnext,
+                                              maxcount - mincount);
+                    delta = study_add_repeat(delta, deltanext, maxcount);
                 }
 
                 if (data && data->flags & SCF_SEEN_ACCEPT) {
@@ -3044,34 +3059,23 @@ Perl_study_chunk(pTHX_
                         } else {
                             /* start offset must point into the last copy */
                             data->last_start_min += minnext * (mincount - 1);
-                            data->last_start_max =
-                              is_inf
-                               ? OPTIMIZE_INFTY
-                               : data->last_start_max +
-                                 (maxcount - 1) * (minnext + data->pos_delta);
+                            data->last_start_max = is_inf
+                                ? OPTIMIZE_INFTY
+                                : study_add_repeat(
+                                    study_add_repeat(data->last_start_max,
+                                                     minnext, maxcount - 1),
+                                    data->pos_delta, maxcount - 1);
                         }
                     }
                     /* It is counted once already... */
                     data->pos_min += minnext * (mincount - counted);
-#if 0
-    re_printf("counted = %" UVuf " deltanext = %" UVuf
-                              " OPTIMIZE_INFTY = %" UVuf " minnext = %" UVuf
-                              " maxcount = %" UVuf " mincount = %" UVuf
-                              " data->pos_delta = %" UVuf "\n",
-        (UV)counted, (UV)deltanext, (UV)OPTIMIZE_INFTY, (UV)minnext,
-        (UV)maxcount, (UV)mincount, (UV)data->pos_delta);
-    if (deltanext != OPTIMIZE_INFTY)
-        re_printf("LHS = %" UVuf " RHS = %" UVuf "\n",
-            (UV)(-counted * deltanext + (minnext + deltanext) * maxcount
-            - minnext * mincount), (UV)(OPTIMIZE_INFTY - data->pos_delta));
-#endif
-                    if (deltanext == OPTIMIZE_INFTY
-                        || data->pos_delta == OPTIMIZE_INFTY
-                        || -counted * deltanext + (minnext + deltanext) * maxcount - minnext * mincount >= OPTIMIZE_INFTY - data->pos_delta)
-                        data->pos_delta = OPTIMIZE_INFTY;
-                    else
-                        data->pos_delta += - counted * deltanext +
-                        (minnext + deltanext) * maxcount - minnext * mincount;
+                    /* The body delta is already counted once when mincount
+                     * is nonzero.  Keep the remaining terms nonnegative so
+                     * each multiply and add can saturate before overflowing. */
+                    data->pos_delta = study_add_repeat(data->pos_delta,
+                                        minnext, maxcount - mincount);
+                    data->pos_delta = study_add_repeat(data->pos_delta,
+                                        deltanext, maxcount - counted);
                     if (mincount != maxcount) {
                          /* Cannot extend fixed substrings found inside
                             the group.  */
@@ -3088,7 +3092,10 @@ Perl_study_chunk(pTHX_
                             data->last_start_min = data->pos_min - last_chrs;
                             data->last_start_max = is_inf
                                 ? OPTIMIZE_INFTY
-                                : data->pos_min + data->pos_delta - last_chrs;
+                                : study_add_repeat(data->pos_min,
+                                                     data->pos_delta, 1);
+                            if (data->last_start_max != OPTIMIZE_INFTY)
+                                data->last_start_max -= last_chrs;
                         }
                         data->cur_is_floating = 1; /* float */
                     }

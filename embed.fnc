@@ -6168,6 +6168,10 @@ ES	|void	|ssc_or 	|NN const RExC_state_t *pRExC_state	\
 ES	|void	|ssc_union	|NN regnode_ssc *ssc			\
 				|NN SV * const invlist			\
 				|const bool invert_2nd
+QST	|SSize_t|study_add_repeat					\
+				|const SSize_t base			\
+				|const SSize_t width			\
+				|const SSize_t count
 ES	|U8	|study_exact	|NN const RExC_state_t *pRExC_state	\
 				|NN const regnode *scan 		\
 				|NN UV *min_subtract			\

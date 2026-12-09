@@ -10420,10 +10420,22 @@ NULL
                 /* avoid taking address of locinput, so it can remain
                  * a register var */
                 char *li = locinput;
-                if (ST.max)
+                ST.count = 0;
+                if (ST.max == REG_INFTY) {
+                    /* regrepeat takes and returns an I32, so one call
+                     * cannot count more than that many characters.  Keep
+                     * calling it while it fills its chunk.  Keep each
+                     * chunk below REG_INFTY, which it treats as a special
+                     * value. */
+                    I32 got;
+                    do {
+                        got = regrepeat(rex, &li, ST.A, loceol, reginfo,
+                                        REG_INFTY - 1);
+                        ST.count += got;
+                    } while (got == REG_INFTY - 1);
+                }
+                else if (ST.max)
                     ST.count = regrepeat(rex, &li, ST.A, loceol, reginfo, ST.max);
-                else
-                    ST.count = 0;
                 if (ST.count < ST.min)
                     sayNO;
                 SET_locinput(li);
@@ -10470,7 +10482,7 @@ NULL
                     sayNO;
             }
             else {
-                int n;
+                STRLEN n;
                 /* Couldn't or didn't -- move forward. */
                 ST.oldloc = locinput;
                 if (utf8_target)
@@ -10555,9 +10567,20 @@ NULL
                      * between oldloc and locinput matches */
                     char *li = ST.oldloc;
                     ST.count += n;
-                    if (regrepeat(rex, &li, ST.A, loceol, reginfo, n) < n)
+
+                    /* regrepeat takes an I32 limit.  Keep each chunk below
+                     * REG_INFTY, which it treats as a special value. */
+                    while (n) {
+                        const I32 chunk = (I32) MIN(n, REG_INFTY - 1);
+                        if (regrepeat(rex, &li, ST.A, loceol, reginfo, chunk)
+                            < chunk)
+                        {
+                            sayNO;
+                        }
+                        n -= chunk;
+                    }
+                    if (locinput != li)
                         sayNO;
-                    assert(n == REG_INFTY || locinput == li);
                 }
             }
 
@@ -11319,7 +11342,7 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
         /* Set up termination info, and quit if we can rule out that we've
          * gotten a match of the termination criteria */
         if (   ! S_setup_EXACTISH_ST(aTHX_ p, &Binfo, reginfo)
-            ||   scan + Binfo.min_length > this_eol
+            ||   Binfo.min_length > this_eol - scan
             || ! S_test_EXACTISH_ST(scan, Binfo))
         {
             break;
@@ -11397,9 +11420,10 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
 
                 /* The first bytes were definitive.  Look at the remaining */
                 for (i = 0; i < Binfo.count; i++) {
-                    if (memEQ(scan + definitive_len,
-                              matches + definitive_len,
-                              Binfo.lengths[i] - definitive_len))
+                    if (   Binfo.lengths[i] <= this_eol - scan
+                        && memEQ(scan + definitive_len,
+                                 matches + definitive_len,
+                                 Binfo.lengths[i] - definitive_len))
                     {
                         goto found_a_completion;
                     }
@@ -11419,7 +11443,7 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
                 scan += Binfo.lengths[i];
 
             } while (   hardcount < max
-                     && scan + definitive_len < this_eol
+                     && Binfo.min_length <= this_eol - scan
                      && S_test_EXACTISH_ST(scan, Binfo));
 
             /* Here, have advanced as far as possible */
@@ -11429,12 +11453,15 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
         /* Here, we can't rule out that we have found the beginning of 'B', but
          * there were no initial bytes that could rule out anything
          * definitively. Use brute force to examine all the possibilities */
-        while (scan < this_eol && hardcount < max) {
+        while (Binfo.min_length <= this_eol - scan && hardcount < max) {
             int i;
             U8 * matches = Binfo.matches;
 
             for (i = 0; i < Binfo.count; i++) {
-                if (memEQ(scan, matches, Binfo.lengths[i])) {
+                /* Fold candidates can have different encoded lengths. */
+                if (   Binfo.lengths[i] <= this_eol - scan
+                    && memEQ(scan, matches, Binfo.lengths[i]))
+                {
                     goto found1;
                 }
 
