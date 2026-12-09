@@ -278,6 +278,13 @@ aa(*THEN)bc	4	0+aa	-	-	keep literal before then only
 (?:ab(*COMMIT)){0,2}xyz	3	-	-	-	bounded optional commit blocks later literal
 (?:ab(*COMMIT)|cd)xyz	5	-	-	stclass=AHOCORASICK-EXACT	branch commit preserves prefixes before the verb
 (*COMMIT)ab	2	-	-	-	commit blocks later start class
+(?iu)(?1)(ss)	2	-	-	-	forward call includes folded minimum
+(?iu)(ss)(?1)	2	-	-	stclass=EXACTFUP <ss>	backward call includes folded minimum
+(?iu)(?1)(ss){2}	3	-	-	-	quantified group includes folded minimum
+(?iu)(?1)(\x{17F}\x{17F})	2	-	-	-	UTF-8 group includes folded minimum
+(?iu)(?1)(\x{FB00})	2	-	-	-	ligature group includes folded minimum
+(?iu)(?1)((?:s)s)	1	-	-	-	forward call into a fold split across two literals
+(?iu)((?:s)s)(?1)	2	-	-	stclass=EXACTFUP <ss>	backward call sees the joined fold
 abc(*ACCEPT)xyz	3	0+abc	-	-
 # Must not have stclass=[x]
 (*ACCEPT)xyz	0	-	-	-

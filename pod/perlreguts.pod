@@ -406,7 +406,7 @@ LNBREAK          none       generic newline pattern
 TRIE             trie 1     Match many EXACT(F[ALU]?)? at once.
                             flags==type
 AHOCORASICK      trie 1     Aho Corasick stclass. flags==type
-LTRIE            trie 2     Same as TRIE, but with longjump support
+LTRIE            trie 2 1   Same as TRIE, but with longjump support
 
 # Do nothing types
 NOTHING          no         Match empty string.

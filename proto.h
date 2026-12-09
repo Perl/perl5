@@ -16008,6 +16008,12 @@ S_invlist_trim(SV *invlist)
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;             \
     } STMT_END
 
+# define PERL_ARGS_ASSERT_STUDY_EXACT           \
+     STMT_START { Perl_assert_aTHX; assert(pRExC_state); assert(scan);  \
+                  assert(min_subtract); assert(unfolded_multi_char);    \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                  \
+    } STMT_END
+
 # define PERL_ARGS_ASSERT_UNWIND_SCAN_FRAMES    \
      STMT_START { Perl_assert_aTHX; assert(p);          \
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
@@ -16075,6 +16081,13 @@ S_ssc_union(pTHX_ regnode_ssc *ssc, SV * const invlist, const bool invert_2nd)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1)
         Perl_attribute_nonnull(pTHX_2);
+static U8
+S_study_exact(pTHX_ const RExC_state_t *pRExC_state, const regnode *scan, UV *min_subtract, bool *unfolded_multi_char)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2)
+        Perl_attribute_nonnull(pTHX_3)
+        Perl_attribute_nonnull(pTHX_4);
 static void
 S_unwind_scan_frames(pTHX_ void *p)
         Perl_attribute_nonnull_aTHX

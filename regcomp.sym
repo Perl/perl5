@@ -1042,6 +1042,7 @@ return {
               "TYPE" => "TRIE",
               "attr" => {
                   "arg_spec" => "trie",
+                  "off_by_arg" => 1,
                 },
               "desc" => "Same as TRIE, but with longjump support",
               "line" => __LINE__,

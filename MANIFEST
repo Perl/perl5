@@ -6729,6 +6729,7 @@ t/re/gcopy.t				Test scalar /g capture preservation
 t/re/gh14081-assertion-failure.t	Test assertion failure
 t/re/keep_tabs.t			Tests where \t can't be expanded.
 t/re/no_utf8_pm.t			Verify utf8.pm doesn't get loaded unless required
+t/re/octal_backref.t			Octal escapes and backreferences after a branch reset
 t/re/offsets.t				Test capture offsets and their UTF-8 cache
 t/re/opt.t				Test regexp optimizations
 t/re/overload.t				Test against string corruption in pattern matches on overloaded objects

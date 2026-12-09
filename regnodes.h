@@ -2388,7 +2388,7 @@ EXTCONST struct regnode_meta PL_regnode_info[]  INIT( {
         .type = TRIE,
         .arg_len = EXTRA_SIZE(tregnode_LTRIE),
         .arg_len_varies = 0,
-        .off_by_arg = 0
+        .off_by_arg = 1
     },
     {
         /* #63 op NOTHING */

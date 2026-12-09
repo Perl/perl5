@@ -10,13 +10,36 @@ BEGIN {
 use strict;
 use warnings;
 
-plan tests => 39;
+plan tests => 49;
 
 my $trie = qr/(?:ab|ac|ad|ae)/;
 
 ok('ab' =~ $trie, 'ASCII trie matches a native target');
 ok('ac' =~ $trie, 'ASCII trie matches another native alternative');
 ok('ae' =~ $trie, 'ASCII trie matches the final native alternative');
+
+# These alternations straddle the 16-bit next-offset limit.  Check every
+# word so an incorrect continuation cannot hide behind a successful compile.
+{
+    my @all_words = ('aaa' .. 'zzz');
+    for my $count (16383, 16384) {
+        my @words = @all_words[0 .. $count - 1];
+        my $source = join '|', @words;
+        my $jump_source = join '|', map { "$_(?=!)" } @words;
+        my @cases = (
+            [qr/$source/, '', '', 'unanchored'],
+            [qr/\A(?:$source)!\z/, '', '!', 'with continuation'],
+            [qr/\Aprefix(?:$source)!\z/, 'prefix', '!', 'after prefix'],
+            [qr/\A(?:$jump_source)!\z/, '', '!', 'with branch jumps'],
+            [qr/\A(?:$source)!\z/i, '', '!', 'case insensitive'],
+        );
+        for my $case (@cases) {
+            my ($re, $prefix, $suffix, $label) = @$case;
+            my $matched = grep { "$prefix$_$suffix" =~ $re } @words;
+            is($matched, $count, "$count alternatives $label all match");
+        }
+    }
+}
 
 my $utf8 = 'ad';
 utf8::upgrade($utf8);
