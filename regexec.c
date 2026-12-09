@@ -2194,11 +2194,13 @@ STMT_START {                                                                \
  * complement.  But in that branch we complement tmp, meaning that at the
  * bottom of the loop tmp is always going to be equal to TEST_NON_UTF8(s),
  * which means at the top of the loop in the next iteration, it is
- * TEST_NON_UTF8(s-1) */
+ * TEST_NON_UTF8(s-1).  If regtry() moves s for (*SKIP), refresh tmp at the
+ * new position before the scan advances to the next candidate. */
 #define FBC_UTF8_A(TEST_NON_UTF8, IF_SUCCESS, IF_FAIL)                      \
     tmp = (s != reginfo->strbeg) ? UCHARAT(s - 1) : '\n';                   \
     tmp = TEST_NON_UTF8(tmp);                                               \
     REXEC_FBC_UTF8_SCAN( /* advances s while s < strend */                  \
+        const char * const previous_s = s;                                  \
         if (tmp == ! TEST_NON_UTF8((U8) *s)) {                              \
             tmp = !tmp;                                                     \
             IF_SUCCESS; /* Is a boundary if values for s-1 and s differ */  \
@@ -2206,6 +2208,8 @@ STMT_START {                                                                \
         else {                                                              \
             IF_FAIL;                                                        \
         }                                                                   \
+        if (UNLIKELY(s != previous_s) && s < reginfo->strend)                 \
+            tmp = TEST_NON_UTF8((U8) *s);                                   \
     );                                                                      \
 
 /* Like FBC_UTF8_A, but TEST_UV is a macro which takes a UV as its input, and
@@ -2222,6 +2226,7 @@ STMT_START {                                                                \
     }                                                                       \
     tmp = TEST_UV(tmp);                                                     \
     REXEC_FBC_UTF8_SCAN(/* advances s while s < strend */                   \
+        const char * const previous_s = s;                                  \
         if (tmp == ! (TEST_UTF8((U8 *) s, (U8 *) reginfo->strend))) {       \
             tmp = !tmp;                                                     \
             IF_SUCCESS;                                                     \
@@ -2229,6 +2234,8 @@ STMT_START {                                                                \
         else {                                                              \
             IF_FAIL;                                                        \
         }                                                                   \
+        if (UNLIKELY(s != previous_s) && s < reginfo->strend)                 \
+            tmp = TEST_UTF8((U8 *) s, (U8 *) reginfo->strend);                \
     );
 
 /* Like the above two macros, for a UTF-8 target string.  UTF8_CODE is the
@@ -2251,6 +2258,7 @@ STMT_START {                                                                \
     tmp = (s != reginfo->strbeg) ? UCHARAT(s - 1) : '\n';                   \
     tmp = TEST_NON_UTF8(tmp);                                               \
     REXEC_FBC_NON_UTF8_SCAN(/* advances s while s < strend */               \
+        const char * const previous_s = s;                                  \
         if (tmp == ! TEST_NON_UTF8(UCHARAT(s))) {                           \
             IF_SUCCESS;                                                     \
             tmp = !tmp;                                                     \
@@ -2258,6 +2266,8 @@ STMT_START {                                                                \
         else {                                                              \
             IF_FAIL;                                                        \
         }                                                                   \
+        if (UNLIKELY(s != previous_s) && s < reginfo->strend)                 \
+            tmp = TEST_NON_UTF8(UCHARAT(s));                                 \
     );                                                                      \
     /* Here, things have been set up by the previous code so that tmp is    \
      * the return of TEST_NON_UTF8(s-1).   We also have to check if this    \

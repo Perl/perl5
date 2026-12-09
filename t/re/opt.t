@@ -270,10 +270,20 @@ a(b|bb)c	3	-ab	1-bc	Tfloating,Tfloating min offset
 a(b|bb){2}c	4	-abb	1-bbc	Tanchored,Tfloating,Tfloating min offset
 
 abc(*COMMIT)xyz	6	0+abc	-	-
+aa(*SKIP)bc	4	0+aa	-	-	keep literal before skip only
+aa(*PRUNE)bc	4	0+aa	-	-	keep literal before prune only
+aa(*MARK:cut)bc	4	0+aa	-	-	keep literal before mark only
+aa(*THEN)bc	4	0+aa	-	-	keep literal before then only
+(?:ab(*COMMIT))?xyz	3	-	-	-	optional commit blocks later literal
+(?:ab(*COMMIT)){0,2}xyz	3	-	-	-	bounded optional commit blocks later literal
+(?:ab(*COMMIT)|cd)xyz	5	-	-	stclass=AHOCORASICK-EXACT	branch commit preserves prefixes before the verb
+(*COMMIT)ab	2	-	-	-	commit blocks later start class
 abc(*ACCEPT)xyz	3	0+abc	-	-
 # Must not have stclass=[x]
 (*ACCEPT)xyz	0	-	-	-
 (a(*ACCEPT)){2}	1	0+a	-	-
+ab(*ACCEPT)(?:\d(*ACCEPT)|xy)zzzzzz	2	0+ab	-	-	an (*ACCEPT) in a later branch must not raise the minimum length
+ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	3	0+ab	-	-	the shortest of several (*ACCEPT) paths sets the minimum length
 
 # Nested branches that should be flattened
 # GH #25059: retain a synthetic start class when an extracted prefix keeps
