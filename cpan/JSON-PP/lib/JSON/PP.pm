@@ -1,7 +1,5 @@
 package JSON::PP;
 
-# JSON-2.0
-
 use 5.008;
 use strict;
 
@@ -13,14 +11,10 @@ use JSON::PP::Boolean;
 
 use Carp ();
 use Scalar::Util qw(blessed reftype refaddr);
-#use Devel::Peek;
 
-our $VERSION = '4.18';
+our $VERSION = '4.19';
 
 our @EXPORT = qw(encode_json decode_json from_json to_json);
-
-# instead of hash-access, i tried index-access for speed.
-# but this method is not faster than what i expected. so it will be changed.
 
 use constant P_ASCII                => 0;
 use constant P_LATIN1               => 1;
@@ -262,7 +256,7 @@ sub get_boolean_values {
 }
 
 sub filter_json_object {
-    if (defined $_[1] and ref $_[1] eq 'CODE') {
+    if (defined $_[1] and ref $_[1] and (reftype($_[1]) || '') eq 'CODE') {
         $_[0]->{cb_object} = $_[1];
     } else {
         delete $_[0]->{cb_object};
@@ -275,7 +269,7 @@ sub filter_json_single_key_object {
     if (@_ == 1 or @_ > 3) {
         Carp::croak("Usage: JSON::PP::filter_json_single_key_object(self, key, callback = undef)");
     }
-    if (defined $_[2] and ref $_[2] eq 'CODE') {
+    if (defined $_[2] and ref $_[2] and (reftype($_[2]) || '') eq 'CODE') {
         $_[0]->{cb_sk_object}->{$_[1]} = $_[2];
     } else {
         delete $_[0]->{cb_sk_object}->{$_[1]};
@@ -373,7 +367,10 @@ sub allow_bigint {
                             ) );
                         }
                     }
-                    return '("'.$obj_class.'")['.join(',', @results).']';
+                    # FREEZE results are perl values: encode them like array elements, but
+                    # without a nesting level of their own, as JSON::XS does
+                    my $values = join(',', map { ref($_) ? $self->object_to_json($_) : $self->value_to_json($_) } @results);
+                    return '(' . $self->string_to_json($obj_class) . ')[' . $values . ']';
                 }
 
                 if ( $self->{PROPS}[P_CONVERT_BLESSED] and $obj->can('TO_JSON') ) {
@@ -390,7 +387,16 @@ sub allow_bigint {
                     return $self->object_to_json( $result );
                 }
 
-                return "$obj" if ( $self->{PROPS}[P_ALLOW_BIGNUM] and _is_bignum($obj) );
+                if ( $self->{PROPS}[P_ALLOW_BIGNUM] and _is_bignum($obj) ) {
+                    if ( $obj->isa('Math::BigFloat') ) {
+                        # Inspect the compact form before stringification can
+                        # expand an untrusted exponent into millions of zeros.
+                        my $compact = $obj->bsstr;
+                        return $compact if $compact =~ /e[+-]?([0-9]+)\z/
+                            and (length($1) > 2 or $1 > 64);
+                    }
+                    return "$obj";
+                }
 
                 if ($self->{PROPS}[P_ALLOW_BLESSED]) {
                     return $self->blessed_to_json($obj) if ($self->{PROPS}[P_AS_NONBLESSED]); # will be removed.
@@ -468,7 +474,7 @@ sub allow_bigint {
             # detect numbers
             # string & "" -> ""
             # number & "" -> 0 (with warning)
-            # nan and inf can detect as numbers, so check with * 0
+            # nan and inf can be detected as numbers, so check with * 0
             return unless length((my $dummy = "") & $value);
             return unless 0 + $value eq $value;
             return 1 if $value * 0 == 0;
@@ -689,35 +695,44 @@ BEGIN {
     }
 
     sub PP_decode_json {
-        my ($self, $text, $want_offset) = @_;
+        my ($self, undef, $want_offset, $start) = @_;
 
-        @$self{qw/at ch depth/} = (0, '', 0);
+        @$self{qw/at ch depth start/} = ($start || 0, '', 0, $start || 0);
 
-        if ( !defined $text or ref $text ) {
+        if ( !defined $_[1] or ref $_[1] ) {
             $self->_decode_error("malformed JSON string, neither array, object, number, string or atom");
         }
 
         my $props = $self->{PROPS};
 
-        if ( $self->{PROPS}[P_UTF8] ) {
-            my $encoding = _detect_utf_encoding($text);
-            if ($encoding ne 'UTF-8' and $encoding ne 'unknown') {
-                require Encode;
-                Encode::from_to($text, $encoding, 'utf-8');
-            } else {
-                utf8::downgrade( $text, 1 ) or Carp::croak("Wide character in subroutine entry");
+        # Incremental batches are already encoded and use absolute byte offsets.
+        # They are read in place through a reference: after any copy of the
+        # incremental buffer, the next append to it costs its whole length.
+        my $text;
+        my $text_ref = \$_[1];
+        if (!defined $start) {
+            $text     = $_[1];
+            $text_ref = \$text;
+            if ( $self->{PROPS}[P_UTF8] ) {
+                my $encoding = _detect_utf_encoding($text);
+                if ($encoding ne 'UTF-8' and $encoding ne 'unknown') {
+                    require Encode;
+                    Encode::from_to($text, $encoding, 'utf-8');
+                } else {
+                    utf8::downgrade( $text, 1 ) or Carp::croak("Wide character in subroutine entry");
+                }
+            }
+            else {
+                utf8::encode( $text );
             }
         }
-        else {
-            utf8::encode( $text );
-        }
 
-        $self->{len}  = length $text;
-        $self->{text} = $text;
+        $self->{len}  = length $$text_ref;
+        $self->{text} = $text_ref;
 
         if ($self->{max_size} > 1) {
             use bytes;
-            my $bytes = length $text;
+            my $bytes = length($$text_ref) - ($start || 0); # not the text already returned
             $self->_decode_error(
                 sprintf("attempted decode of JSON text of %s bytes size, but max_size is set to %s"
                     , $bytes, $self->{max_size}), 1
@@ -730,7 +745,8 @@ BEGIN {
 
         my $result = $self->_value();
 
-        if ( !$props->[ P_ALLOW_NONREF ] and !ref $result ) {
+        # true and false decode to JSON::PP::Boolean objects, but are not JSON texts either
+        if ( !$props->[ P_ALLOW_NONREF ] and ( !ref $result or ref $result eq 'JSON::PP::Boolean' ) ) {
                 $self->_decode_error(
                 'JSON text must be an object or array (but found number, string, true, false or null,'
                        . ' use allow_nonref to allow this)', 1);
@@ -753,7 +769,7 @@ BEGIN {
     sub _next_chr {
         my $self = shift;
         return $self->{ch} = undef if($self->{at} >= $self->{len});
-        $self->{ch} = substr($self->{text}, $self->{at}++, 1);
+        $self->{ch} = substr(${$self->{text}}, $self->{at}++, 1);
     }
 
 
@@ -786,11 +802,12 @@ BEGIN {
             OUTER: while( defined($ch = $self->_next_chr()) ){
 
                 if($ch eq $boundChar){
-                    $self->_next_chr();
-
-                    if ($utf16) {
+                    if (defined $utf16) {
+                        $self->{at}--;
                         $self->_decode_error("missing low surrogate character in surrogate pair");
                     }
+
+                    $self->_next_chr();
 
                     utf8::decode($s) if($is_utf8);
 
@@ -798,6 +815,11 @@ BEGIN {
                 }
                 elsif($ch eq '\\'){
                     $ch = $self->_next_chr();
+                    # a high surrogate must be followed by a \u escape
+                    if (defined $utf16 and defined $ch and $ch ne 'u') {
+                        $self->{at} -= 2;
+                        $self->_decode_error("missing low surrogate character in surrogate pair");
+                    }
                     if(exists $escapes{$ch}){
                         $s .= $escapes{$ch};
                     }
@@ -812,6 +834,9 @@ BEGIN {
 
                         # U+D800 - U+DBFF
                         if ($u =~ /^[dD][89abAB][0-9a-fA-F]{2}/) { # UTF-16 high surrogate?
+                            if (defined $utf16) {
+                                $self->_decode_error("surrogate pair expected");
+                            }
                             $utf16 = $u;
                         }
                         # U+DC00 - U+DFFF
@@ -829,9 +854,9 @@ BEGIN {
                             }
 
                             my $hex = hex( $u );
-                            if ( chr $u =~ /[[:^ascii:]]/ ) {
+                            if ( chr($hex) =~ /[[:^ascii:]]/ ) {
                                 $is_utf8 = 1;
-                                $s .= _decode_unicode($u) || next;
+                                $s .= _decode_unicode($u);
                             }
                             else {
                                 $s .= chr $hex;
@@ -848,6 +873,11 @@ BEGIN {
                     }
                 }
                 else{
+
+                    if (defined $utf16) {
+                        $self->{at}--;
+                        $self->_decode_error("missing low surrogate character in surrogate pair");
+                    }
 
                     if ( $ch =~ /[[:^ascii:]]/ ) {
                         unless( $ch = $self->_is_valid_utf8($ch, \$utf8_len) ) {
@@ -920,9 +950,9 @@ BEGIN {
             }
             else{
                 if ($self->{PROPS}[P_RELAXED] and $ch eq '#') { # correctly?
-                    pos($self->{text}) = $self->{at};
-                    $self->{text} =~ /\G([^\n]*(?:\r\n|\r|\n|$))/g;
-                    $self->{at} = pos($self->{text});
+                    pos(${$self->{text}}) = $self->{at};
+                    ${$self->{text}} =~ /\G([^\n]*(?:\r\n|\r|\n|$))/g;
+                    $self->{at} = pos(${$self->{text}});
                     $ch = $self->_next_chr;
                     next;
                 }
@@ -991,6 +1021,12 @@ BEGIN {
         my $self = shift;
         $self->_decode_error('malformed JSON string, neither array, object, number, string or atom') unless $self->{PROPS}[P_ALLOW_TAGS];
 
+        # a tag is one nesting level, around both its name and its value, as in JSON::XS 4.05
+        if (++$self->{depth} > $self->{max_depth}) {
+            $self->{at}--; # report the "(" itself, as JSON::XS does
+            $self->_decode_error('json text or perl structure exceeds maximum nesting level (max_depth set too low?)');
+        }
+
         $self->_next_chr();
         $self->_white();
 
@@ -1009,6 +1045,7 @@ BEGIN {
         $self->_white();
 
         my $val = $self->_value();
+        --$self->{depth};
         return unless defined $val;
         $self->_decode_error('malformed JSON string, tag value must be an array') unless ref $val eq 'ARRAY';
 
@@ -1105,7 +1142,7 @@ BEGIN {
 
     sub _word {
         my $self = shift;
-        my $word =  substr($self->{text},$self->{at}-1,4);
+        my $word =  substr(${$self->{text}},$self->{at}-1,4);
 
         if($word eq 'true'){
             $self->{at} += 3;
@@ -1119,7 +1156,7 @@ BEGIN {
         }
         elsif($word eq 'fals'){
             $self->{at} += 3;
-            if(substr($self->{text},$self->{at},1) eq 'e'){
+            if(substr(${$self->{text}},$self->{at},1) eq 'e'){
                 $self->{at}++;
                 $self->_next_chr;
                 return defined $self->{false} ? $self->{false} : $JSON::PP::false;
@@ -1153,7 +1190,7 @@ BEGIN {
 
         # According to RFC4627, hex or oct digits are invalid.
         if($ch eq '0'){
-            my $peek = substr($self->{text},$self->{at},1);
+            my $peek = substr(${$self->{text}},$self->{at},1);
             if($peek =~ /^[0-9a-dfA-DF]/){ # e may be valid (exponential)
                 $self->_decode_error("malformed number (leading zero must not be followed by another digit)");
             }
@@ -1247,7 +1284,7 @@ BEGIN {
         # comprise a well-formed UTF-8 encoded character, in which case,
         # return those bytes, setting $utf8_len to their count.
 
-        my $start_point = substr($self->{text}, $self->{at} - 1);
+        my $start_point = substr(${$self->{text}}, $self->{at} - 1, $max_unicode_length);
 
         # Look no further than the maximum number of bytes in a single
         # character
@@ -1288,11 +1325,15 @@ BEGIN {
         my $self   = shift;
         my $error  = shift;
         my $no_rep = shift;
-        my $str    = defined $self->{text} ? substr($self->{text}, $self->{at}) : '';
+        # take only the part that can be shown, not a copy of the rest of the text
+        my $str    = defined $self->{text} ? substr(${$self->{text}}, $self->{at}, 20 * $max_unicode_length) : '';
+        my $offset = $self->{at} - ($self->{start} || 0); # relative to the current JSON text
         my $mess   = '';
         my $type   = 'U*';
 
-        for my $c ( unpack( $type, $str ) ) { # emulate pv_uni_display() ?
+        # At most 20 characters are shown, so unpack only the bytes they can
+        # occupy rather than turning the whole rest of the text into a list.
+        for my $c ( unpack( $type, substr( $str, 0, 20 * $max_unicode_length ) ) ) { # emulate pv_uni_display() ?
             my $chr_c = chr($c);
             $mess .=  $chr_c eq '\\' ? '\\\\'
                     : $chr_c =~ /[[:print:]]/ ? $chr_c
@@ -1314,7 +1355,7 @@ BEGIN {
         }
 
         Carp::croak (
-            $no_rep ? "$error" : "$error, at character offset $self->{at} (before \"$mess\")"
+            $no_rep ? "$error" : "$error, at character offset $offset (before \"$mess\")"
         );
 
     }
@@ -1385,9 +1426,11 @@ sub incr_reset {
 sub incr_text : lvalue {
     $_[0]->{_incr_parser} ||= JSON::PP::IncrParser->new;
 
+    $_[0]->{_incr_parser}->_incr_compact;
     if ( $_[0]->{_incr_parser}->{incr_pos} ) {
         Carp::croak("incr_text cannot be called when the incremental parser already started parsing");
     }
+    $_[0]->{_incr_parser}->_incr_text_unencode;
     $_[0]->{_incr_parser}->{incr_text};
 }
 
@@ -1435,7 +1478,7 @@ use constant INCR_M_C1   => 5;
 use constant INCR_M_TFN  => 6;
 use constant INCR_M_NUM  => 7;
 
-our $VERSION = '1.01';
+our $VERSION = '4.19';
 
 sub new {
     my ( $class ) = @_;
@@ -1444,7 +1487,9 @@ sub new {
         incr_nest    => 0,
         incr_text    => undef,
         incr_pos     => 0,
+        incr_start   => 0, # offset of the text not yet returned; see _incr_compact
         incr_mode    => 0,
+        incr_encoded => 0, # incr_text holds UTF-8 encoded character input
     }, $class;
 }
 
@@ -1454,48 +1499,86 @@ sub incr_parse {
 
     $self->{incr_text} = '' unless ( defined $self->{incr_text} );
 
+    # the buffer is kept UTF-8 encoded between calls only for character input
+    $self->_incr_text_unencode if $coder->get_utf8;
+
     if ( defined $text ) {
+        # reject wide characters before appending, as JSON::XS does, so that
+        # they do not stay in the buffer and fail every later call
+        if ( $coder->get_utf8 ) {
+            utf8::downgrade( $text, 1 ) or Carp::croak("Wide character in subroutine entry");
+        }
+        utf8::encode( $text ) if $self->{incr_encoded};
         $self->{incr_text} .= $text;
     }
 
+    my $max_size = $coder->get_max_size;
+
     if ( defined wantarray ) {
-        my $max_size = $coder->get_max_size;
-        my $p = $self->{incr_pos};
+        my $wantarray = wantarray;
+        my $character_input = !$coder->get_utf8;
+        # Work on byte offsets: repeated character-offset lookups into a long
+        # Unicode buffer can take quadratic time. Character input is encoded
+        # once and then kept encoded, with new chunks encoded as they are
+        # appended, so a call costs nothing in proportion to the whole buffer.
+        if ($character_input) {
+            unless ( $self->{incr_encoded} ) {
+                $self->_incr_compact;
+                my $prefix = substr($self->{incr_text}, 0, $self->{incr_pos});
+                utf8::encode($prefix);
+                $self->{incr_pos} = length $prefix;
+                utf8::encode($self->{incr_text});
+                $self->{incr_encoded} = 1;
+            }
+        } else {
+            utf8::downgrade($self->{incr_text}, 1) or Carp::croak("Wide character in subroutine entry");
+        }
+        my $start = $self->{incr_start}; # byte offset of the text not yet returned
         my @ret;
-        {
-            do {
+        my $ok = eval {
+            while (1) {
                 unless ( $self->{incr_nest} <= 0 and $self->{incr_mode} == INCR_M_JSON ) {
                     $self->_incr_parse( $coder );
 
-                    if ( $max_size and $self->{incr_pos} > $max_size ) {
-                        Carp::croak("attempted decode of JSON text of $self->{incr_pos} bytes size, but max_size is set to $max_size");
+                    # the completed JSON text once there is one, else everything buffered
+                    my $size = ( ( $self->{incr_nest} <= 0 and $self->{incr_mode} == INCR_M_JSON )
+                               ? $self->{incr_pos} : length $self->{incr_text} ) - $start;
+                    if ( $max_size and $size > $max_size ) {
+                        Carp::croak("attempted decode of JSON text of $size bytes size, but max_size is set to $max_size");
                     }
                     unless ( $self->{incr_nest} <= 0 and $self->{incr_mode} == INCR_M_JSON ) {
                         # as an optimisation, do not accumulate white space in the incr buffer
                         if ( $self->{incr_mode} == INCR_M_WS and $self->{incr_pos} ) {
-                            $self->{incr_pos} = 0;
-                            $self->{incr_text} = '';
+                            $start = $self->{incr_pos};
                         }
                         last;
                     }
                 }
 
-                unless ( $coder->get_utf8 ) {
-                    utf8::decode( $self->{incr_text} );
-                }
-
-                my ($obj, $offset) = $coder->PP_decode_json( $self->{incr_text}, 0x00000001 );
+                # Decode in place instead of copying and transcoding the
+                # remaining buffer for every value.
+                my ($obj, $offset) = $coder->PP_decode_json( $self->{incr_text}, 0x00000001, $start );
                 push @ret, $obj;
-                use bytes;
-                $self->{incr_text} = substr( $self->{incr_text}, $offset || 0 );
-                $self->{incr_pos} = 0;
+                $start = $offset;
+                $self->{incr_pos} = $start;
                 $self->{incr_nest} = 0;
                 $self->{incr_mode} = 0;
-                last unless wantarray;
-            } while ( wantarray );
-        }
+                last unless $wantarray;
+            }
+            1;
+        };
+        my $error = $@;
+        # Keep the returned values in the buffer and only note where the rest
+        # starts, also on failure, so that incr_skip still refers to the value
+        # that failed. Removing them on every call made later copies of and
+        # appends to the buffer cost its whole length, so taking many small
+        # texts one per call took quadratic time; compacting once they fill
+        # half the buffer keeps it linear.
+        $self->{incr_start} = $start;
+        $self->_incr_compact if $start * 2 >= length $self->{incr_text};
+        die $error unless $ok;
 
-        if ( wantarray ) {
+        if ( $wantarray ) {
             return @ret;
         }
         else { # in scalar context
@@ -1507,19 +1590,19 @@ sub incr_parse {
 
 sub _incr_parse {
     my ($self, $coder) = @_;
-    my $text = $self->{incr_text};
-    my $len = length $text;
+    my $text = \$self->{incr_text}; # a reference: a copy would make the next append cost the whole buffer
+    my $len = length $$text;
     my $p = $self->{incr_pos};
 
 INCR_PARSE:
     while ( $len > $p ) {
-        my $s = substr( $text, $p, 1 );
+        my $s = substr( $$text, $p, 1 );
         last INCR_PARSE unless defined $s;
         my $mode = $self->{incr_mode};
 
         if ( $mode == INCR_M_WS ) {
             while ( $len > $p ) {
-                $s = substr( $text, $p, 1 );
+                $s = substr( $$text, $p, 1 );
                 last INCR_PARSE unless defined $s;
                 if ( ord($s) > ord " " ) {
                     if ( $s eq '#' ) {
@@ -1530,27 +1613,30 @@ INCR_PARSE:
                         redo INCR_PARSE;
                     }
                 }
+                $self->_incr_nul($p) if $s eq "\x00";
                 $p++;
             }
         } elsif ( $mode == INCR_M_BS ) {
+            $self->_incr_nul($p) if $s eq "\x00";
             $p++;
             $self->{incr_mode} = INCR_M_STR;
             redo INCR_PARSE;
         } elsif ( $mode == INCR_M_C0 or $mode == INCR_M_C1 ) {
             while ( $len > $p ) {
-                $s = substr( $text, $p, 1 );
+                $s = substr( $$text, $p, 1 );
                 last INCR_PARSE unless defined $s;
                 if ( $s eq "\n" ) {
                     $self->{incr_mode} = $self->{incr_mode} == INCR_M_C0 ? INCR_M_WS : INCR_M_JSON;
                     last;
                 }
+                $self->_incr_nul($p) if $s eq "\x00";
                 $p++;
             }
             next;
         } elsif ( $mode == INCR_M_TFN ) {
             last INCR_PARSE if $p >= $len && $self->{incr_nest};
             while ( $len > $p ) {
-                $s = substr( $text, $p++, 1 );
+                $s = substr( $$text, $p++, 1 );
                 next if defined $s and $s =~ /[rueals]/;
                 last;
             }
@@ -1560,20 +1646,21 @@ INCR_PARSE:
             last INCR_PARSE unless $self->{incr_nest};
             redo INCR_PARSE;
         } elsif ( $mode == INCR_M_NUM ) {
-            last INCR_PARSE if $p >= $len && $self->{incr_nest};
             while ( $len > $p ) {
-                $s = substr( $text, $p++, 1 );
-                next if defined $s and $s =~ /[0-9eE.+\-]/;
-                last;
+                last unless substr( $$text, $p, 1 ) =~ /[0-9eE.+\-]/;
+                $p++;
             }
-            $p--;
+            # a number that reaches the end of the buffer may continue in the
+            # next chunk, even at the top level, so wait for a delimiter
+            last INCR_PARSE if $p >= $len;
+            $self->_incr_nul($p) if substr( $$text, $p, 1 ) eq "\x00";
             $self->{incr_mode} = INCR_M_JSON;
 
             last INCR_PARSE unless $self->{incr_nest};
             redo INCR_PARSE;
         } elsif ( $mode == INCR_M_STR ) {
             while ( $len > $p ) {
-                $s = substr( $text, $p, 1 );
+                $s = substr( $$text, $p, 1 );
                 last INCR_PARSE unless defined $s;
                 if ( $s eq '"' ) {
                     $p++;
@@ -1584,19 +1671,22 @@ INCR_PARSE:
                 }
                 elsif ( $s eq '\\' ) {
                     $p++;
-                    if ( !defined substr($text, $p, 1) ) {
+                    if ( !defined substr($$text, $p, 1) ) {
                         $self->{incr_mode} = INCR_M_BS;
                         last INCR_PARSE;
                     }
+                    $self->_incr_nul($p) if substr( $$text, $p, 1 ) eq "\x00";
+                }
+                elsif ( $s eq "\x00" ) {
+                    $self->_incr_nul($p);
                 }
                 $p++;
             }
         } elsif ( $mode == INCR_M_JSON ) {
             while ( $len > $p ) {
-                $s = substr( $text, $p++, 1 );
+                $s = substr( $$text, $p++, 1 );
                 if ( $s eq "\x00" ) {
-                    $p--;
-                    last INCR_PARSE;
+                    $self->_incr_nul($p - 1);
                 } elsif ( $s =~ /^[\t\n\r ]$/) {
                     if ( !$self->{incr_nest} ) {
                         $p--; # do not eat the whitespace, let the next round do it
@@ -1634,11 +1724,46 @@ INCR_PARSE:
 }
 
 
+sub _incr_nul {
+    my ($self, $p) = @_;
+    # a NUL byte is never valid, and stopping at it would buffer input forever;
+    # skip it so that incr_skip gets past it, as JSON::XS 4.05 does
+    $self->{incr_pos} = $p + 1;
+    Carp::croak("invalid NUL character in JSON text");
+}
+
+
 sub incr_text {
+    $_[0]->_incr_compact;
     if ( $_[0]->{incr_pos} ) {
         Carp::croak("incr_text cannot be called when the incremental parser already started parsing");
     }
+    $_[0]->_incr_text_unencode;
     $_[0]->{incr_text};
+}
+
+
+# remove the text that incr_parse has already returned; it stays in the buffer
+# between calls until then (see incr_parse)
+sub _incr_compact {
+    my $self = shift;
+    my $start = $self->{incr_start} or return;
+    $self->{incr_text}  = substr( $self->{incr_text}, $start ); # a new string, not a chopped one
+    $self->{incr_pos}  -= $start;
+    $self->{incr_start} = 0;
+}
+
+
+# turn a buffer kept encoded for character input back into characters
+sub _incr_text_unencode {
+    my $self = shift;
+    return unless $self->{incr_encoded};
+    $self->_incr_compact;
+    my $prefix = substr($self->{incr_text}, 0, $self->{incr_pos});
+    utf8::decode($prefix);
+    $self->{incr_pos} = length $prefix;
+    utf8::decode($self->{incr_text});
+    $self->{incr_encoded} = 0;
 }
 
 
@@ -1646,6 +1771,7 @@ sub incr_skip {
     my $self  = shift;
     $self->{incr_text} = substr( $self->{incr_text}, $self->{incr_pos} );
     $self->{incr_pos}     = 0;
+    $self->{incr_start}   = 0;
     $self->{incr_mode}    = 0;
     $self->{incr_nest}    = 0;
 }
@@ -1655,8 +1781,10 @@ sub incr_reset {
     my $self = shift;
     $self->{incr_text}    = undef;
     $self->{incr_pos}     = 0;
+    $self->{incr_start}   = 0;
     $self->{incr_mode}    = 0;
     $self->{incr_nest}    = 0;
+    $self->{incr_encoded} = 0;
 }
 
 ###############################
@@ -1695,9 +1823,9 @@ JSON::PP - JSON::XS compatible pure-Perl module.
 
 =head1 DESCRIPTION
 
-JSON::PP is a pure perl JSON decoder/encoder, and (almost) compatible to much
+JSON::PP is a pure perl JSON decoder/encoder, and (almost) compatible with the much
 faster L<JSON::XS> written by Marc Lehmann in C. JSON::PP works as
-a fallback module when you use L<JSON> module without having
+a fallback module when you use the L<JSON> module without having
 installed JSON::XS.
 
 Because of this fallback feature of JSON.pm, JSON::PP tries not to
@@ -1705,8 +1833,8 @@ be more JavaScript-friendly than JSON::XS (i.e. not to escape extra
 characters such as U+2028 and U+2029, etc),
 in order for you not to lose such JavaScript-friendliness silently
 when you use JSON.pm and install JSON::XS for speed or by accident.
-If you need JavaScript-friendly RFC7159-compliant pure perl module,
-try L<JSON::Tiny>, which is derived from L<Mojolicious> web
+If you need a JavaScript-friendly RFC7159-compliant pure perl module,
+try L<JSON::Tiny>, which is derived from the L<Mojolicious> web
 framework and is also smaller and faster than JSON::PP.
 
 JSON::PP has been in the Perl core since Perl 5.14, mainly for
@@ -1734,8 +1862,8 @@ Except being faster.
 
     $perl_scalar = decode_json $json_text
 
-The opposite of C<encode_json>: expects an UTF-8 (binary) string and tries
-to parse that as an UTF-8 encoded JSON text, returning the resulting
+The opposite of C<encode_json>: expects a UTF-8 (binary) string and tries
+to parse that as a UTF-8 encoded JSON text, returning the resulting
 reference. Croaks on error.
 
 This function call is functionally identical to:
@@ -1750,9 +1878,9 @@ Except being faster.
 
 Returns true if the passed scalar represents either JSON::PP::true or
 JSON::PP::false, two constants that act like C<1> and C<0> respectively
-and are also used to represent JSON C<true> and C<false> in Perl strings.
+and are also used to represent JSON C<true> and C<false> in Perl.
 
-On perl 5.36 and above, will also return true when given one of perl's
+On perl 5.36 and above, it will also return true when given one of perl's
 standard boolean values, such as the result of a comparison.
 
 See L</MAPPING>, below, for more information on how JSON values are mapped to
@@ -1844,7 +1972,7 @@ in files or databases, not when talking to other JSON encoders/decoders.
 
 If C<$enable> is true (or missing), then the C<encode> method will encode
 the JSON result into UTF-8, as required by many protocols, while the
-C<decode> method expects to be handled an UTF-8-encoded string.  Please
+C<decode> method expects to be handled a UTF-8-encoded string.  Please
 note that UTF-8-encoded strings do not contain any characters outside the
 range C<0..255>, they are thus useful for bytewise/binary I/O. In future
 versions, enabling this option might enable autodetection of the UTF-16
@@ -1940,7 +2068,7 @@ Example, space_before and indent disabled, space_after enabled:
 
 If C<$enable> is true (or missing), then C<decode> will accept some
 extensions to normal JSON syntax (see below). C<encode> will not be
-affected in anyway. I<Be aware that this option makes you accept invalid
+affected in any way. I<Be aware that this option makes you accept invalid
 JSON texts as if they were valid!>. I suggest only to use this option to
 parse application-specific files written by humans (configuration files,
 resource files etc.)
@@ -1956,7 +2084,7 @@ Currently accepted extensions are:
 
 JSON I<separates> array elements and key-value pairs with commas. This
 can be annoying if you write JSON texts manually and want to be able to
-quickly append elements, so this extension accepts comma at the end of
+quickly append elements, so this extension accepts a comma at the end of
 such items not just between them:
 
    [
@@ -2029,7 +2157,7 @@ onwards).
 
 This option is useful if you want the same data structure to be encoded as
 the same JSON text (given the same overall settings). If it is disabled,
-the same hash might be encoded differently even if contains the same data,
+the same hash might be encoded differently even if it contains the same data,
 as key-value pairs have no inherent ordering in Perl.
 
 This setting has no effect when decoding JSON texts.
@@ -2071,7 +2199,7 @@ If C<$enable> is true (or missing), then C<encode> will I<not> throw an
 exception when it encounters values it cannot represent in JSON (for
 example, filehandles) but instead will encode a JSON C<null> value. Note
 that blessed objects are not included here and are handled separately by
-c<allow_blessed>.
+C<allow_blessed>.
 
 If C<$enable> is false (the default), then C<encode> will throw an
 exception when it encounters anything it cannot encode as JSON.
@@ -2175,10 +2303,10 @@ the empty list when they are set to the default.
 
     $json->core_bools([$enable]);
 
-If C<$enable> is true (or missing), then C<decode>, will produce standard
+If C<$enable> is true (or missing), then C<decode> will produce standard
 perl boolean values. Equivalent to calling:
 
-    $json->boolean_values(!!1, !!0)
+    $json->boolean_values(!!0, !!1)
 
 C<get_core_bools> will return true if this has been set. On perl 5.36, it will
 also return true if the boolean values have been set to perl's core booleans
@@ -2193,7 +2321,7 @@ for compatibility with L<Cpanel::JSON::XS>.
 
 When C<$coderef> is specified, it will be called from C<decode> each
 time it decodes a JSON object. The only argument is a reference to
-the newly-created hash. If the code references returns a single scalar
+the newly-created hash. If the code reference returns a single scalar
 (which need not be a reference), this value (or rather a copy of it) is
 inserted into the deserialised data structure. If it returns an empty
 list (NOTE: I<not> C<undef>, which is a valid scalar), the original
@@ -2229,7 +2357,7 @@ single-key callback were specified.
 If C<$coderef> is omitted or undefined, the corresponding callback will be
 disabled. There can only ever be one callback for a given key.
 
-As this callback gets called less often then the C<filter_json_object>
+As this callback gets called less often than the C<filter_json_object>
 one, decoding speed will not usually suffer as much. Therefore, single-key
 objects make excellent targets to serialise Perl objects into, especially
 as single-key JSON objects are as close to the type-tagged value concept
@@ -2291,7 +2419,7 @@ or decoding. If a higher nesting level is detected in JSON text or a Perl
 data structure, then the encoder and decoder will stop and croak at that
 point.
 
-Nesting level is defined by number of hash- or arrayrefs that the encoder
+Nesting level is defined by the number of hash- or arrayrefs that the encoder
 needs to traverse to reach a given point or the number of C<{> or C<[>
 characters without their matching closing parenthesis crossed to reach a
 given character in a string.
@@ -2312,12 +2440,17 @@ See L<JSON::XS/SECURITY CONSIDERATIONS> for more info on why this is useful.
 
 Set the maximum length a JSON text may have (in bytes) where decoding is
 being attempted. The default is C<0>, meaning no limit. When C<decode>
-is called on a string that is longer then this many bytes, it will not
+is called on a string that is longer than this many bytes, it will not
 attempt to decode the string but throw an exception. This setting has no
 effect on C<encode> (yet).
 
 If no argument is given, the limit check will be deactivated (same as when
 C<0> is specified).
+
+The limit also applies to the incremental parser: C<incr_parse> croaks when
+a JSON text, or the input buffered while waiting for a complete one, exceeds
+it. A call in void context only appends to the buffer, as in JSON::XS; the
+next call in scalar or list context checks everything buffered.
 
 See L<JSON::XS/SECURITY CONSIDERATIONS> for more info on why this is useful.
 
@@ -2354,7 +2487,7 @@ and you need to know where the JSON text ends.
 
 The following flags and properties are for JSON::PP only. If you use
 any of these, you can't make your application run faster by replacing
-JSON::PP with JSON::XS. If you need these and also speed boost,
+JSON::PP with JSON::XS. If you need these and also a speed boost,
 you might want to try L<Cpanel::JSON::XS>, a fork of JSON::XS by
 Reini Urban, which supports some of these (with a different set of
 incompatibilities). Most of these historical flags are only kept
@@ -2369,7 +2502,7 @@ If C<$enable> is true (or missing), then C<decode> will accept
 invalid JSON texts that contain strings that begin and end with
 single quotation marks. C<encode> will not be affected in any way.
 I<Be aware that this option makes you accept invalid JSON texts
-as if they were valid!>. I suggest only to use this option to
+as if they were valid!>. I suggest using this option only to
 parse application-specific files written by humans (configuration
 files, resource files etc.)
 
@@ -2389,7 +2522,7 @@ If C<$enable> is true (or missing), then C<decode> will accept
 invalid JSON texts that contain JSON objects whose names don't
 begin and end with quotation marks. C<encode> will not be affected
 in any way. I<Be aware that this option makes you accept invalid JSON
-texts as if they were valid!>. I suggest only to use this option to
+texts as if they were valid!>. I suggest using this option only to
 parse application-specific files written by humans (configuration
 files, resource files etc.)
 
@@ -2404,10 +2537,15 @@ valid JSON texts.
     $enabled = $json->get_allow_bignum
 
 If C<$enable> is true (or missing), then C<decode> will convert
-big integers Perl cannot handle as integer into L<Math::BigInt>
-objects and convert floating numbers into L<Math::BigFloat>
+big integers Perl cannot handle as integers into L<Math::BigInt>
+objects and convert floating-point numbers into L<Math::BigFloat>
 objects. C<encode> will convert C<Math::BigInt> and C<Math::BigFloat>
 objects into JSON numbers.
+
+For C<Math::BigFloat> values whose mantissa exponent has an absolute value
+greater than 64, C<encode> uses scientific notation. This preserves the numeric
+value without expanding a short exponent into an arbitrarily large string.
+Smaller exponents retain the usual decimal representation.
 
    $json->allow_nonref->allow_bignum;
    $bigfloat = $json->decode('2.000000000000000000000000001');
@@ -2443,12 +2581,12 @@ valid JSON texts.
 If C<$enable> is true (or missing), then C<encode> will explicitly
 escape I<slash> (solidus; C<U+002F>) characters to reduce the risk of
 XSS (cross site scripting) that may be caused by C<< </script> >>
-in a JSON text, with the cost of bloating the size of JSON texts.
+in a JSON text, at the cost of bloating the size of JSON texts.
 
 This option may be useful when you embed JSON in HTML, but embedding
 arbitrary JSON in HTML (by some HTML template toolkit or by string
 interpolation) is risky in general. You must escape necessary
-characters in correct order, depending on the context.
+characters in the correct order, depending on the context.
 
 C<decode> will not be affected in any way.
 
@@ -2461,7 +2599,7 @@ This option is only useful when you also enable C<indent> or C<pretty>.
 
 JSON::XS indents with three spaces when you C<encode> (if requested
 by C<indent> or C<pretty>), and the number cannot be changed.
-JSON::PP allows you to change/get the number of indent spaces with these
+JSON::PP allows you to change/get the number of indent spaces with this
 mutator/accessor. The default number of spaces is three (the same as
 JSON::XS), and the acceptable range is from C<0> (no indentation;
 it'd be better to disable indentation by C<indent(0)>) to C<15>.
@@ -2472,16 +2610,16 @@ it'd be better to disable indentation by C<indent(0)>) to C<15>.
     $json = $json->sort_by($subroutine_name)
 
 If you just want to sort keys (names) in JSON objects when you
-C<encode>, enable C<canonical> option (see above) that allows you to
+C<encode>, enable the C<canonical> option (see above) that allows you to
 sort object keys alphabetically.
 
 If you do need to sort non-alphabetically for whatever reasons,
 you can give a code reference (or a subroutine name) to C<sort_by>,
-then the argument will be passed to Perl's C<sort> built-in function.
+and it will be passed to Perl's C<sort> built-in function.
 
 As the sorting is done in the JSON::PP scope, you usually need to
-prepend C<JSON::PP::> to the subroutine name, and the special variables
-C<$a> and C<$b> used in the subroutine used by C<sort> function.
+prepend C<JSON::PP::> to the subroutine name and to the special variables
+C<$a> and C<$b> in the subroutine used by C<sort> function.
 
 Example:
 
@@ -2497,7 +2635,7 @@ Example:
 
 Note that C<sort_by> affects all the plain hashes in the data structure.
 If you need finer control, C<tie> necessary hashes with a module that
-implements ordered hash (such as L<Hash::Ordered> and L<Tie::IxHash>).
+implements an ordered hash (such as L<Hash::Ordered> and L<Tie::IxHash>).
 C<canonical> and C<sort_by> don't affect the key order in C<tie>d
 hashes.
 
@@ -2527,7 +2665,7 @@ early as the full parser, for example, it doesn't detect mismatched
 parentheses. The only thing it guarantees is that it starts decoding as
 soon as a syntactically valid JSON text has been seen. This means you need
 to set resource limits (e.g. C<max_size>) to ensure the parser will stop
-parsing in the presence if syntax errors.
+parsing in the presence of syntax errors.
 
 The following methods implement this incremental parser.
 
@@ -2565,6 +2703,12 @@ concatenated back-to-back. If an error occurs, an exception will be
 raised as in the scalar context case. Note that in this case, any
 previously-parsed JSON texts will be lost.
 
+The parser extracts the longest unambiguous JSON prefix. In particular,
+a top-level number requires one character of lookahead that is not part
+of the number before it can be returned: C<12> alone might still become
+C<123> or C<12.3>, while C<12 > or C<12[> allows C<12> to be returned.
+Other JSON values can be returned as soon as their end is recognized.
+
 Example: Parse some JSON arrays/objects in a given string and return
 them.
 
@@ -2578,7 +2722,7 @@ This method returns the currently stored JSON fragment as an lvalue, that
 is, you can manipulate it. This I<only> works when a preceding call to
 C<incr_parse> in I<scalar context> successfully returned an object. Under
 all other circumstances you must not call this function (I mean it.
-although in simple tests it might actually work, it I<will> fail under
+Although in simple tests it might actually work, it I<will> fail under
 real world conditions). As a special exception, you can also call this
 method before having parsed anything.
 
@@ -2597,7 +2741,7 @@ JSON object or b) parsing multiple JSON objects separated by non-JSON text
 This will reset the state of the incremental parser and will remove
 the parsed text from the input buffer so far. This is useful after
 C<incr_parse> died, in which case the input buffer and incremental parser
-state is left unchanged, to skip the text parsed so far and to reset the
+state are left unchanged, to skip the text parsed so far and to reset the
 parse state.
 
 The difference to C<incr_reset> is that only text until the parse error
@@ -2696,7 +2840,7 @@ anywhere outside strings and go till the end of the line.
 =item tagged values (C<< (I<tag>)I<value> >>).
 
 Another nonstandard extension to the JSON syntax, enabled with the
-C<allow_tags> setting, are tagged values. In this implementation, the
+C<allow_tags> setting, is tagged values. In this implementation, the
 I<tag> must be a perl package/class name encoded as a JSON string, and the
 I<value> must be a JSON array encoding optional constructor arguments.
 
@@ -2736,7 +2880,7 @@ C<1>, which get turned into C<false> and C<true> atoms in JSON. You can
 also use C<JSON::PP::false> and C<JSON::PP::true> to improve
 readability.
 
-   to_json [\0, JSON::PP::true]      # yields [false,true]
+   encode_json [\0, JSON::PP::true]  # yields [false,true]
 
 =item JSON::PP::true, JSON::PP::false
 
@@ -2758,7 +2902,7 @@ below, for details.
 Simple Perl scalars (any scalar that is not a reference) are the most
 difficult objects to encode: JSON::PP will encode undefined scalars as
 JSON C<null> values, scalars that have last been used in a string context
-before encoding as JSON strings, and anything else as number value:
+before encoding as JSON strings, and anything else as a number value:
 
    # dump as number
    encode_json [2]                      # yields [2]
@@ -2778,7 +2922,7 @@ You can force the type to be a JSON string by stringifying it:
    "$x";        # stringified
    $x .= "";    # another, more awkward way to stringify
    print $x;    # perl does it for you, too, quite often
-                # (but for older perls)
+                # (but only on older perls)
 
 You can force the type to be a JSON number by numifying it:
 
@@ -2789,23 +2933,23 @@ You can force the type to be a JSON number by numifying it:
 You can not currently force the type in other, less obscure, ways.
 
 Since version 2.91_01, JSON::PP uses a different number detection logic
-that converts a scalar that is possible to turn into a number safely.
-The new logic is slightly faster, and tends to help people who use older
-perl or who want to encode complicated data structure. However, this may
-results in a different JSON text from the one JSON::XS encodes (and
+that converts a scalar that can safely be turned into a number.
+The new logic is slightly faster, and tends to help people who use an older
+perl or who want to encode complicated data structures. However, this may
+result in a different JSON text from the one JSON::XS encodes (and
 thus may break tests that compare entire JSON texts). If you do
 need the previous behavior for compatibility or for finer control,
-set PERL_JSON_PP_USE_B environmental variable to true before you
+set the PERL_JSON_PP_USE_B environmental variable to true before you
 C<use> JSON::PP (or JSON.pm).
 
 Note that numerical precision has the same meaning as under Perl (so
 binary to decimal conversion follows the same rules as in Perl, which
-can differ to other languages). Also, your perl interpreter might expose
+can differ from other languages). Also, your perl interpreter might expose
 extensions to the floating point numbers of your platform, such as
-infinities or NaN's - these cannot be represented in JSON, and it is an
+infinities or NaNs - these cannot be represented in JSON, and it is an
 error to pass those in.
 
-JSON::PP (and JSON::XS) trusts what you pass to C<encode> method
+JSON::PP (and JSON::XS) trust that what you pass to the C<encode> method
 (or C<encode_json> function) is a clean, validated data structure with
 values that can be represented as valid JSON values only, because it's
 not from an external data source (as opposed to JSON texts you pass to
@@ -2900,12 +3044,12 @@ C<JSON::PP> throws an exception.
 
 For deserialisation there are only two cases to consider: either
 nonstandard tagging was used, in which case C<allow_tags> decides,
-or objects cannot be automatically be deserialised, in which
+or objects cannot automatically be deserialised, in which
 case you can use postprocessing or the C<filter_json_object> or
 C<filter_json_single_key_object> callbacks to get some real objects our of
 your JSON.
 
-This section only considers the tagged value case: a tagged JSON object
+This section only considers the tagged value case: if a tagged JSON object
 is encountered during decoding and C<allow_tags> is disabled, a parse
 error will result (as if tagged values were not part of the grammar).
 
@@ -2944,7 +3088,7 @@ some confusion on what these do, so here is a short comparison:
 C<utf8> controls whether the JSON text created by C<encode> (and expected
 by C<decode>) is UTF-8 encoded or not, while C<latin1> and C<ascii> only
 control whether C<encode> escapes character values outside their respective
-codeset range. Neither of these flags conflict with each other, although
+codeset range. Neither of these flags conflicts with each other, although
 some combinations make less sense than others.
 
 Care has been taken to make all flags symmetrical with respect to
@@ -2987,7 +3131,7 @@ of the input string must have any value > 255, as UTF-8 does not allow
 that.
 
 The C<utf8> flag therefore switches between two modes: disabled means you
-will get a Unicode string in Perl, enabled means you get an UTF-8 encoded
+will get a Unicode string in Perl, enabled means you get a UTF-8 encoded
 octet/binary string in Perl.
 
 =item C<latin1> or C<ascii> flags enabled
@@ -3004,7 +3148,7 @@ the same thing as an ASCII string in Perl).
 
 If C<utf8> is enabled, you still get a correct UTF-8-encoded string,
 regardless of these flags, just some more characters will be escaped using
-C<\uXXXX> then before.
+C<\uXXXX> than before.
 
 Note that ISO-8859-1-I<encoded> strings are not compatible with UTF-8
 encoding, while ASCII-encoded strings are. That is because the ISO-8859-1
@@ -3013,10 +3157,10 @@ a subset of Unicode), while ASCII is.
 
 Surprisingly, C<decode> will ignore these flags and so treat all input
 values as governed by the C<utf8> flag. If it is disabled, this allows you
-to decode ISO-8859-1- and ASCII-encoded strings, as both strict subsets of
+to decode ISO-8859-1- and ASCII-encoded strings, as both are strict subsets of
 Unicode. If it is enabled, you can correctly decode UTF-8 encoded strings.
 
-So neither C<latin1> nor C<ascii> are incompatible with the C<utf8> flag -
+So neither C<latin1> nor C<ascii> is incompatible with the C<utf8> flag -
 they only govern when the JSON output engine escapes a character or not.
 
 The main use for C<latin1> is to relatively efficiently store binary data
@@ -3024,7 +3168,7 @@ as JSON, at the expense of breaking compatibility with most JSON decoders.
 
 The main use for C<ascii> is to force the output to not contain characters
 with values > 127, which means you can interpret the resulting string
-as UTF-8, ISO-8859-1, ASCII, KOI8-R or most about any character set and
+as UTF-8, ISO-8859-1, ASCII, KOI8-R or almost any character set and
 8-bit-encoding, and still get the same data structure back. This is useful
 when your channel for JSON transfer is not 8-bit clean or the encoding
 might be mangled in between (e.g. in mail), and works because ASCII is a

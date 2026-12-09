@@ -85,12 +85,19 @@ run_test('1', sub {
     my $coder = JSON::PP->new;
     my $res = eval { $coder->incr_parse($input) };
     my $e = $@; # test more clobbers $@, we need it twice
-    ok ($res, "truncated input='$input'");
+    { #SKIP_UNLESS_PP 4.19, 1
+    { #SKIP_UNLESS_XS 4.06, 1
+    { #SKIP_IF_CPANEL
+    ok (!defined $res, "truncated input='$input' waits for a delimiter");
+    }
+    }
+    }
     ok (!$e, "no error for input='$input'");
     unlike ($e, qr/malformed JSON string/, "'malformed JSON string' json string error for input='$input'");
 });
 
-run_test('1', sub {
+# a delimiter completes the number, which then fails the allow_nonref check
+run_test('1 ', sub {
     my $input = shift;
     my $coder = JSON::PP->new->allow_nonref(0);
     my $res = eval { $coder->incr_parse($input) };

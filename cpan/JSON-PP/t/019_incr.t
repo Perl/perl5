@@ -3,7 +3,7 @@
 use strict;
 no warnings;
 use Test::More;
-BEGIN { plan tests => 745 };
+BEGIN { plan tests => 748 };
 
 BEGIN { $ENV{PERL_JSON_BACKEND} = 0; }
 
@@ -38,7 +38,7 @@ splitter +JSON::PP->new->allow_nonref (0), '  ["x\\"","\\u1000\\\\n\\nx",1,{"\\\
 splitter +JSON::PP->new->allow_nonref (0), '[ "x\\"","\\u1000\\\\n\\nx" , 1,{"\\\\ " :5 , "": " x"} ] ';
 splitter +JSON::PP->new                  , '"test"';
 splitter +JSON::PP->new                  , ' "5" ';
-splitter +JSON::PP->new                  , '-1e5';
+splitter +JSON::PP->new                  , '-1e5 ';
 { #SKIP_UNLESS_PP 3, 33
 splitter +JSON::PP->new                  , ' 0.00E+00 ';
 }

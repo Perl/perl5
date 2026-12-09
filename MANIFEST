@@ -1559,12 +1559,27 @@ cpan/JSON-PP/t/118_boolean_values.t			Test file related to JSON::PP
 cpan/JSON-PP/t/119_incr_parse_utf8.t			Test file related to JSON::PP
 cpan/JSON-PP/t/120_incr_parse_truncated.t		Test file related to JSON::PP
 cpan/JSON-PP/t/121_reentrant.t				JSON-PP
+cpan/JSON-PP/t/122_incr_max_size.t			JSON-PP
+cpan/JSON-PP/t/123_decode_scaling.t			JSON-PP
+cpan/JSON-PP/t/124_tag_depth.t				JSON-PP
+cpan/JSON-PP/t/125_bignum_output.t			JSON-PP
+cpan/JSON-PP/t/126_incr_numbers.t			JSON-PP
 cpan/JSON-PP/t/core_bools.t				Test file related to JSON::PP
 cpan/JSON-PP/t/gh_28_json_test_suite.t			Test file related to JSON::PP
 cpan/JSON-PP/t/gh_29_trailing_false_value.t		Test file related to JSON::PP
+cpan/JSON-PP/t/gh_54_context_sensitive_read_file.t	JSON-PP
+cpan/JSON-PP/t/gh_89_space_after_comma.t		JSON-PP
+cpan/JSON-PP/t/incr_nul.t				JSON-PP
+cpan/JSON-PP/t/incr_scalar_drain.t			JSON-PP
+cpan/JSON-PP/t/incr_wide_char.t				JSON-PP
+cpan/JSON-PP/t/large_input_error.t			JSON-PP
+cpan/JSON-PP/t/nonref_boolean.t				JSON-PP
 cpan/JSON-PP/t/rt_116998_wrong_character_offset.t	Test file related to JSON::PP
 cpan/JSON-PP/t/rt_122270_old_xs_boolean.t		Test file related to JSON::PP
 cpan/JSON-PP/t/rt_90071_incr_parse.t			Test file related to JSON::PP
+cpan/JSON-PP/t/surrogate_pair.t				JSON-PP
+cpan/JSON-PP/t/tag_encode.t				JSON-PP
+cpan/JSON-PP/t/unicode_escape.t				JSON-PP
 cpan/JSON-PP/t/zero-mojibake.t				Test file related to JSON::PP
 cpan/libnet/lib/Net/Cmd.pm		Module related to libnet
 cpan/libnet/lib/Net/Config.pm		Module related to libnet
