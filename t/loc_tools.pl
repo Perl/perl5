@@ -549,20 +549,12 @@ sub find_locales ($;$) {
                         if defined $Config{d_setlocale_accepts_any_locale_name};
 
         foreach (1..16) {
-            _trylocale("ISO8859-$_", \@categories, \@Locale,
-                       $allow_incompatible);
-            _trylocale("iso8859$_", \@categories, \@Locale,
-                       $allow_incompatible);
-            _trylocale("iso8859-$_", \@categories, \@Locale,
-                       $allow_incompatible);
-            _trylocale("iso_8859_$_", \@categories, \@Locale,
-                       $allow_incompatible);
-            _trylocale("isolatin$_", \@categories, \@Locale,
-                       $allow_incompatible);
-            _trylocale("isolatin-$_", \@categories, \@Locale,
-                       $allow_incompatible);
-            _trylocale("iso_latin_$_", \@categories, \@Locale,
-                       $allow_incompatible);
+            foreach my $spelling (qw(ISO8859- iso8859 iso8859- iso_8859_
+                                     isolatin isolatin- iso_latin_))
+            {
+                _trylocale("$spelling$_", \@categories, \@Locale,
+                           $allow_incompatible);
+            }
         }
 
         # Sanitize the environment so that we can run the external 'locale'
