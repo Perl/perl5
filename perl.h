@@ -5503,7 +5503,7 @@ to
    code_debugging
  #else
    code_nondebugging
- #end
+ #endif
 
 but prettier.
 
@@ -5534,7 +5534,6 @@ time internal variable PL_debug is non-zero.
 =for apidoc_item mu||DEBUG_T|code
 =for apidoc_item mu||DEBUG_t|code
 =for apidoc_item mu||DEBUG_u|code
-=for apidoc_item mu||DEBUG_V|code
 =for apidoc_item mu||DEBUG_X|code
 =for apidoc_item mu||DEBUG_x|code
 =for apidoc_item mu||DEBUG_Xv|code
