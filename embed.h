@@ -2197,6 +2197,7 @@
 #     define ssc_is_cp_posixl_init              S_ssc_is_cp_posixl_init
 #     define ssc_or(a,b,c)                      S_ssc_or(aTHX_ a,b,c)
 #     define ssc_union(a,b,c)                   S_ssc_union(aTHX_ a,b,c)
+#     define study_exact(a,b,c,d)               S_study_exact(aTHX_ a,b,c,d)
 #     define unwind_scan_frames(a)              S_unwind_scan_frames(aTHX_ a)
 #   endif /* defined(PERL_IN_REGCOMP_STUDY_C) */
 #   if defined(PERL_IN_REGEXEC_C)

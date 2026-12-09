@@ -6168,6 +6168,10 @@ ES	|void	|ssc_or 	|NN const RExC_state_t *pRExC_state	\
 ES	|void	|ssc_union	|NN regnode_ssc *ssc			\
 				|NN SV * const invlist			\
 				|const bool invert_2nd
+ES	|U8	|study_exact	|NN const RExC_state_t *pRExC_state	\
+				|NN const regnode *scan 		\
+				|NN UV *min_subtract			\
+				|NN bool *unfolded_multi_char
 ES	|void	|unwind_scan_frames					\
 				|NN void *p
 #endif /* defined(PERL_IN_REGCOMP_STUDY_C) */

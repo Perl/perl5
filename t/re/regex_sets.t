@@ -242,6 +242,22 @@ for my $char ("٠", "٥", "٩") {
           "/x modifier works with nested sets");
 }
 
+for my $name (qw(IsA IsAB IsABC IsABCD IsABCDE IsABCDEF)) {
+    fresh_perl_like(
+        'qr/(?[\p{utf8::' . $name . '~}])/',
+        qr/Unknown user-defined property name "utf8::\Q$name\E"/,
+        {},
+        "utf8::${name}~ in a regex set reports an unknown property");
+}
+
+for my $name (qw(IsLu IsAlpha)) {
+    for my $marker ('', '~') {
+        my $pat = '(?[\p{utf8::' . $name . $marker . '}])';
+        like('A', qr/$pat/, "utf8::${name}${marker} in a regex set matches");
+        unlike('1', qr/$pat/, "utf8::${name}${marker} in a regex set excludes digits");
+    }
+}
+
 done_testing();
 
 1;

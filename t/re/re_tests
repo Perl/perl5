@@ -2541,6 +2541,29 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	abdefg12	y	$&	abdefg12	-	ACCEPT 
 ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either ACCEPT
 
 
+# Subpattern calls must account for multi-character folds in target groups.
+/(?1)(ss)/iu	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	forward call matches ss against sharp s
+/(ss)(?1)/iu	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	backward call matches ss against sharp s
+/(?&pair)(?<pair>ss)/iu	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	named forward call matches ss against sharp s
+/(?1)(ss){2}/iu	\x{DF}\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}\x{DF}	-	quantified folded target group
+/(?1)(ssss)/iu	\x{DF}\x{DF}\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}\x{DF}\x{DF}	-	multiple folds in target group
+/(?1)(ss)/ia	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	ASCII character classes allow Unicode literal folding
+/(?1)(ss)/iaa	\x{DF}\x{DF}	n	-	-	-	/aa keeps ASCII ss distinct from sharp s
+/(?1)(\x{17F}\x{17F})/iu	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	UTF-8 folded target contracts to Latin1
+/(?1)(\x{FB00})/iu	\x{FB00}\x{FB00}	y	$&	\x{FB00}\x{FB00}	-	UTF-8 ligature target
+/(?1)(\x{DF})/iaa	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	already classified unfolded multi-character fold
+/(?1)((?:s)s)/iu	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	forward call into a fold split across two literals
+/((?:s)s)(?1)/iu	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	backward call into a fold split across two literals
+/(?1)(s(?:s))/iu	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	forward call into a fold split before its last literal
+/(?1)((?:s)(?:s)(?:s)(?:s))/iu	\x{DF}\x{DF}\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}\x{DF}\x{DF}	-	forward call into folds split across four literals
+/(?1)((?:f)fi)/iu	\x{FB03}\x{FB03}	y	$&	\x{FB03}\x{FB03}	-	forward call into a three-character fold split in two
+/(?1)((?:f)(?:f)i)/iu	\x{FB03}\x{FB03}	y	$&	\x{FB03}\x{FB03}	-	forward call into a three-character fold split in three
+/(?&pair)(?<pair>(?:s)s)/iu	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	named forward call into a split fold
+/(?1)((?:s)s)/iu	\x{DF}s	n	-	-	-	split fold still needs both halves
+/(?1)((?:s)s)/iaa	\x{DF}\x{DF}	n	-	-	-	/aa keeps a split ss distinct from sharp s
+/(?1)(_(?:s)s)x/iu	_\x{DF}_\x{DF}x	y	$&	_\x{DF}_\x{DF}x	-	split fold beside a non-folding literal
+
+
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment
 # vim: softtabstop=0 noexpandtab
