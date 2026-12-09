@@ -330,8 +330,8 @@ sub install {
     my ($script) = @_;
 
     my $common = common_dir();
-    my $src    = (File::Spec->splitpath(File::Spec->rel2abs($script)))[1];
-    $src = File::Spec->rel2abs($src);
+    my ($volume, $dirs) = File::Spec->splitpath(File::Spec->rel2abs($script));
+    my $src    = File::Spec->catpath($volume, $dirs, '');
     my $dest   = File::Spec->catdir($common, $INSTALL_SUBDIR);
 
     # Copy the drivers out of the working tree, so they keep working in
