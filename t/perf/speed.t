@@ -24,7 +24,7 @@ use 5.010;
 
 $| = 1;
 
-plan tests => 2;
+plan tests => 4;
 
 watchdog(60);
 
@@ -49,6 +49,28 @@ SKIP: {
     my $part;
     $part = substr($s, 500_000, 10) for 1..100_000;
     is($part, "\x{100}" x 10, 'repeated substr on a UTF-8 string');
+}
+
+{
+    local ${^UTF8CACHE} = 1;
+    my $captures = 200;
+    my $pattern = '(.)' x $captures;
+    my $s = "\x{100}" x 1_000_000;
+    $s =~ /$pattern\z/ or die 'offset performance match failed';
+    my $end;
+    for (1..100) {
+        $end = $+[$_] for 0..$captures;
+    }
+    is($end, 1_000_000, 'repeated UTF-8 capture offset reads');
+}
+
+{
+    my $s = 'x' x 2_000_000;
+    substr($s, 0, 1) = 'x';
+    Internals::SvREADONLY($s, 1);
+    my $count = 0;
+    ++$count while $s =~ /(.)/g;
+    is($count, 2_000_000, 'scalar /g on a non-COW subject');
 }
 
 watchdog(0);

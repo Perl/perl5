@@ -706,6 +706,7 @@ values.
         regexp_paren_pair *offs; /* Array of offsets for (@-) and (@+) */
         regexp_paren_pair *offs_spare; /* To minimise allocation churn when this
                                         * regex was the last successful match */
+        SSize_t *offs_utf8;      /* Cached character offsets, start/end pairs */
         char **recurse_locinput; /* used to detect infinite recursion, XXX: move to internal */
 
 
@@ -721,10 +722,14 @@ values.
 
         /* Is offs_spare already in use? */
         PERL_BITFIELD32 offs_spare_used:1;
+        PERL_BITFIELD32 offs_utf8_valid:1;
+        PERL_BITFIELD32 subvalid_utf8:1;
+        PERL_BITFIELD32 subvalid_match_utf8:1;
 
         /*---------------------------------------------------------------------- */
 
-        char *subbeg;       /* saved or original string so \digit works forever. */
+        char *subbeg;       /* capture buffer; borrowed results require subvalid */
+        SV *subvalid;       /* shared validity token for borrowed captures */
         SV_SAVED_COPY       /* If non-NULL, SV which is COW from original */
         SSize_t sublen;     /* Length of string pointed by subbeg */
         SSize_t suboffset;  /* byte offset of subbeg from logical start of str */
@@ -881,6 +886,19 @@ C<< ->offs[0].start/end >> represents C<$&> (or
 C<${^MATCH}> under C</p>) and C<< ->offs[paren].end >> matches C<$$paren> where
 C<$paren >= 1>.
 
+=head2 C<offs_utf8> C<offs_utf8_valid>
+
+The core engine can cache the character offsets reported by C<@-> and
+C<@+> when it has a stable copy of the subject.  The first fetch that
+uses the cache allocates C<offs_utf8>.  It holds a start and end offset
+for each physical capture, including capture zero.  Unmatched captures
+have offsets of C<-1>.  C<offs_utf8_valid> records whether the offsets
+belong to the current match.
+
+Borrowed subjects, custom engines and reads inside regex code blocks
+use the usual conversion on each fetch.  Disabling the UTF-8 cache with
+C<${^UTF8CACHE}> also disables this cache.
+
 =head2 C<RX_PRECOMP> C<RX_PRELEN>
 
 Used for optimisations.  C<RX_PRECOMP> holds a copy of the pattern that
@@ -917,8 +935,13 @@ and for providing the text for C<$&>, C<$1> etc. C<subbeg> points to a
 buffer (either the original string, or a copy in the case of
 C<RX_MATCH_COPIED(rx_sv)>), and C<sublen> is the length of the buffer.  The
 C<RX_OFFS_START(rx_sv,n)> and C<RX_OFFS_END(rx_sv,n)> macros index into this
-buffer. as does the data structure returned by C<RX_OFFSp(rx_sv)> but you
+buffer, as does the data structure returned by C<RX_OFFSp(rx_sv)> but you
 should not use that directly.
+
+Use C<CALLREG_NUMBUF_FETCH> to read captures borrowed by a scalar C</g>
+match.  The subject's buffer may have changed or been freed.  The accessor
+then returns C<undef> and issues a C<regexp> warning if enabled.  C</p>
+preserves the original text.
 
 =for apidoc Amh||RX_MATCH_COPIED|const REGEXP * rx_sv
 

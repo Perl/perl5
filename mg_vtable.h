@@ -13,6 +13,7 @@
  */
 
 #define PERL_MAGIC_sv             '\0' /* Special scalar variable */
+#define PERL_MAGIC_regex_capture  '!' /* Validity of borrowed regex captures */
 #define PERL_MAGIC_arylen         '#' /* Array length ($#ary) */
 #define PERL_MAGIC_rhash          '%' /* Extra data for restricted hashes */
 #define PERL_MAGIC_debugvar       '*' /* $DB::single, signal, trace vars */
@@ -89,6 +90,7 @@ enum {		/* pass one of these to get_vtbl */
     want_vtbl_pack,
     want_vtbl_packelem,
     want_vtbl_pos,
+    want_vtbl_regcapture,
     want_vtbl_regdata,
     want_vtbl_regdatum,
     want_vtbl_regexp,
@@ -129,6 +131,7 @@ EXTCONST char * const PL_magic_vtable_names[magic_vtable_max] INIT( {
     "pack",
     "packelem",
     "pos",
+    "regcapture",
     "regdata",
     "regdatum",
     "regexp",
@@ -190,6 +193,7 @@ EXT_MGVTBL PL_magic_vtables[magic_vtable_max] = {
   { 0, 0, Perl_magic_sizepack, Perl_magic_wipepack, 0, 0, 0, 0 },
   { Perl_magic_getpack, Perl_magic_setpack, 0, Perl_magic_clearpack, 0, 0, 0, 0 },
   { Perl_magic_getpos, Perl_magic_setpos, 0, 0, 0, 0, 0, 0 },
+  { 0, Perl_magic_setregcapture, 0, Perl_magic_setregcapture, Perl_magic_setregcapture, 0, Perl_magic_dupregcapture, 0 },
   { 0, 0, Perl_magic_regdata_cnt, 0, 0, 0, 0, 0 },
   { Perl_magic_regdatum_get, Perl_magic_regdatum_set, 0, 0, 0, 0, 0, 0 },
   { 0, Perl_magic_setregexp, 0, 0, 0, 0, 0, 0 },
@@ -236,6 +240,7 @@ EXT_MGVTBL PL_magic_vtables[magic_vtable_max];
 #define PL_vtbl_pack PL_magic_vtables[want_vtbl_pack]
 #define PL_vtbl_packelem PL_magic_vtables[want_vtbl_packelem]
 #define PL_vtbl_pos PL_magic_vtables[want_vtbl_pos]
+#define PL_vtbl_regcapture PL_magic_vtables[want_vtbl_regcapture]
 #define PL_vtbl_regdata PL_magic_vtables[want_vtbl_regdata]
 #define PL_vtbl_regdatum PL_magic_vtables[want_vtbl_regdatum]
 #define PL_vtbl_regexp PL_magic_vtables[want_vtbl_regexp]

@@ -2194,11 +2194,8 @@ Options (specified by the following modifiers) are:
         square-bracketed character classes
     p   When matching preserve a copy of the matched string so
         that ${^PREMATCH}, ${^MATCH}, and ${^POSTMATCH} will
-        be defined; since v5.20, copy-on-write has largely
-        removed the old performance penalty, but the modifier
-        still controls whether these variables are guaranteed
-        to be defined, and may still matter for operations
-        such as scalar matches with /g
+        defined. This also preserves captures after scalar /g
+        matches when copy-on-write is unavailable.
     o   Compile pattern only once.
     a   ASCII-restrict: Use ASCII for \d, \s, \w and [[:posix:]]
         character classes; specifying two a's adds the further

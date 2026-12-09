@@ -141,6 +141,9 @@ my %mg =
              readonly_acceptable => 1, desc => "Formline ('compiled' format)" },
      regex_global => { char => 'g', vtable => 'mglob', value_magic => 1,
                        readonly_acceptable => 1, desc => 'm//g target' },
+     regex_capture => { char => '!', vtable => 'regcapture', value_magic => 1,
+                        readonly_acceptable => 1,
+                        desc => 'Validity of borrowed regex captures' },
      hints => { char => 'H', vtable => 'hints', desc => '%^H hash' },
      hintselem => { char => 'h', vtable => 'hintselem',
                     desc => '%^H hash element' },
@@ -258,6 +261,8 @@ my %mg =
 
 my %vtable_conf =
     (
+     regcapture => { set => 'setregcapture', clear => 'setregcapture',
+                     free => 'setregcapture', dup => 'dupregcapture' },
      'sv' => {get => 'get', set => 'set'},
      'env' => {set => 'set_all_env', clear => 'clear_all_env'},
      'envelem' => {set => 'setenv', clear => 'clearenv'},

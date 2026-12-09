@@ -852,6 +852,15 @@ which makes no sense.
 (F) You tried printing an infinity or not-a-number as a character (%c),
 which makes no sense.  Maybe you meant '%s', or just stringifying it?
 
+=item Cannot read a capture after its subject changed or became unavailable
+
+(W regexp) A scalar C</g> match borrowed the subject's string buffer.
+The subject was then changed or destroyed, or the match was cloned into
+another thread.  Perl can no longer read the original captured text.
+
+The capture returns C<undef>.  Use C</p> if you need the captured text
+after changing or destroying the subject.
+
 =item Cannot reopen existing class "%s"
 
 (F) You tried to begin a C<class> definition for a class that already exists.

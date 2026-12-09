@@ -191,6 +191,7 @@ typedef struct regexp {
     regexp_paren_pair *offs; /* Array of offsets for (@-) and (@+) */
     regexp_paren_pair *offs_spare; /* To minimise allocation churn when this
                                     * regex was the last successful match */
+    SSize_t *offs_utf8;      /* Cached character offsets, start/end pairs */
     char **recurse_locinput; /* used to detect infinite recursion, XXX: move to internal */
 
     /*---------------------------------------------------------------------- */
@@ -205,10 +206,14 @@ typedef struct regexp {
 
     /* Is offs_spare already in use? */
     PERL_BITFIELD32 offs_spare_used:1;
+    PERL_BITFIELD32 offs_utf8_valid:1;
+    PERL_BITFIELD32 subvalid_utf8:1;
+    PERL_BITFIELD32 subvalid_match_utf8:1;
 
     /*---------------------------------------------------------------------- */
 
-    char *subbeg;       /* saved or original string so \digit works forever. */
+    char *subbeg;       /* capture buffer; borrowed results require subvalid */
+    SV *subvalid;       /* shared validity token for borrowed captures */
     SV_SAVED_COPY       /* If non-NULL, SV which is COW from original */
     SSize_t sublen;     /* Length of string pointed by subbeg */
     SSize_t suboffset;  /* byte offset of subbeg from logical start of str */
@@ -701,6 +706,8 @@ and check for NULL.
             Safefree(RXp_SUBBEG(prog));                             \
             RXp_MATCH_COPIED_off(prog);                             \
         }                                                           \
+        SvREFCNT_dec((prog)->subvalid);                              \
+        (prog)->subvalid = NULL;                                     \
     } STMT_END
 #else
 #  define RXp_MATCH_COPY_FREE(prog)                     \
@@ -709,6 +716,8 @@ and check for NULL.
             Safefree(RXp_SUBBEG(prog));                 \
             RXp_MATCH_COPIED_off(prog);                 \
         }                                               \
+        SvREFCNT_dec((prog)->subvalid);                  \
+        (prog)->subvalid = NULL;                         \
     } STMT_END
 #endif
 #define RX_MATCH_COPY_FREE(rx_sv)       RXp_MATCH_COPY_FREE(ReANY(rx_sv))
@@ -745,6 +754,7 @@ and check for NULL.
 #define REXEC_FAIL_ON_UNDERFLOW 0x80 /* fail the match if $& would start before
                                         the start pos (so s/.\G// would fail
                                         on second iteration */
+#define REXEC_BORROW_STR 0x100 /* track the ordinary scalar /g borrowed subject */
 
 #if defined(PERL_USE_GCC_BRACE_GROUPS)
 #  define ReREFCNT_inc(re)						\
@@ -794,6 +804,7 @@ typedef struct {
     SV      *saved_copy; /* saved saved_copy field from rex */
 #endif
     char    *subbeg;    /* saved subbeg     field from rex */
+    SV      *subvalid;  /* saved borrowed-capture validity record */
     STRLEN  sublen;     /* saved sublen     field from rex */
     STRLEN  suboffset;  /* saved suboffset  field from rex */
     STRLEN  subcoffset; /* saved subcoffset field from rex */
@@ -803,6 +814,8 @@ typedef struct {
     SV   *final_replsv; /* the final value of $^R. */
     U8      pos_flags;  /* flags to be restored; currently only MGf_BYTES*/
     U8   subbeg_flags;  /* flags describing the original subbeg state */
+    U8   subvalid_utf8;
+    U8   subvalid_match_utf8;
 } regmatch_info_aux_eval;
 
 

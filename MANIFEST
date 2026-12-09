@@ -6716,6 +6716,7 @@ t/re/anyof.t				See if bracketed char classes [...] compile properly
 t/re/begin-once.t			Checking that /o freeze a variable in a RegExp
 t/re/bigfuzzy_not_utf8.t		Big and ugly tests not storable as UTF-8
 t/re/charset.t				See if regex modifiers like /d, /u work properly
+t/re/cow_subject.t			Scalar //g on subjects that needed copying for each match
 t/re/fold_grind.pl			Core file to see if regex case folding works properly
 t/re/fold_grind_8.t			Wrapper for fold_grind.pl for /l testing with a UTF-8 locale
 t/re/fold_grind_a.t			Wrapper for fold_grind.pl for /a testing
@@ -6724,9 +6725,11 @@ t/re/fold_grind_d.t			Wrapper for fold_grind.pl for /d testing
 t/re/fold_grind_l.t			Wrapper for fold_grind.pl for /l testing with a C locale
 t/re/fold_grind_T.t			Wrapper for fold_grind.pl for /l testing with a Turkic locale
 t/re/fold_grind_u.t			Wrapper for fold_grind.pl for /u testing
+t/re/gcopy.t				Test scalar /g capture preservation
 t/re/gh14081-assertion-failure.t	Test assertion failure
 t/re/keep_tabs.t			Tests where \t can't be expanded.
 t/re/no_utf8_pm.t			Verify utf8.pm doesn't get loaded unless required
+t/re/offsets.t				Test capture offsets and their UTF-8 cache
 t/re/opt.t				Test regexp optimizations
 t/re/overload.t				Test against string corruption in pattern matches on overloaded objects
 t/re/pat.t				See if esoteric patterns work

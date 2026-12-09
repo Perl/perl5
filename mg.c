@@ -1366,6 +1366,91 @@ Perl_magic_regdata_cnt(pTHX_ SV *sv, MAGIC *mg)
 
 /* @-, @+ */
 
+struct regdatum_offset {
+    SSize_t byte;
+    SSize_t *character;
+};
+
+static int
+S_compare_regdatum_offsets(const void *va, const void *vb)
+{
+    const struct regdatum_offset *a = (const struct regdatum_offset *)va;
+    const struct regdatum_offset *b = (const struct regdatum_offset *)vb;
+
+    return (a->byte > b->byte) - (a->byte < b->byte);
+}
+
+static void
+S_regdatum_utf8_offsets(pTHX_ regexp *rx)
+{
+    const Size_t count = (Size_t)rx->nparens + 1;
+    struct regdatum_offset *offsets;
+    Size_t used = 0;
+    SSize_t byte = rx->suboffset;
+    SSize_t character = rx->subcoffset;
+    SV *saved = NULL;
+
+    if (!rx->offs_utf8)
+        Newx(rx->offs_utf8, count * 2, SSize_t);
+
+#ifdef PERL_ANY_COW
+    /* Successive scalar /g matches on an unchanged subject keep the same
+     * copy-on-write snapshot of it.  Convert through that SV, so that its
+     * position cache carries over from one match to the next, as it does
+     * for pos().  Otherwise reading one offset after each match counts
+     * from the start of the string every time, which is quadratic.  The
+     * matcher replaces the snapshot SV when the subject changes, so the
+     * cached positions cannot outlive the text they describe. */
+    if (   rx->saved_copy
+        && SvIsCOW(rx->saved_copy)
+        && SvPOKp(rx->saved_copy)
+        && SvUTF8(rx->saved_copy)
+        && SvPVX_const(rx->saved_copy) == rx->subbeg
+        && SvCUR(rx->saved_copy) == (STRLEN)rx->sublen
+        && rx->suboffset == 0
+        && rx->subcoffset == 0)
+    {
+        saved = rx->saved_copy;
+    }
+#endif
+
+    ENTER;
+    Newx(offsets, count * 2, struct regdatum_offset);
+    SAVEFREEPV(offsets);
+
+    /* Captures can overlap or come from different iterations.  Sort their
+     * boundaries so we count each part of the UTF-8 subject only once. */
+    for (Size_t n = 0; n < count; n++) {
+        rx->offs_utf8[2*n] = rx->offs_utf8[2*n + 1] = -1;
+        if (RXp_OFFS_VALID(rx, n)) {
+            offsets[used].byte = RXp_OFFS_START(rx, n);
+            offsets[used++].character = &rx->offs_utf8[2*n];
+            offsets[used].byte = RXp_OFFS_END(rx, n);
+            offsets[used++].character = &rx->offs_utf8[2*n + 1];
+        }
+    }
+    qsort(offsets, used, sizeof(*offsets), S_compare_regdatum_offsets);
+
+    for (Size_t n = 0; n < used; n++) {
+        const SSize_t next = offsets[n].byte;
+        const U8 *s = (const U8 *)rx->subbeg + byte - rx->suboffset;
+
+        assert(next >= byte);
+        assert(next - rx->suboffset <= rx->sublen);
+        if (next != byte) {
+            if (saved)
+                character = (SSize_t)sv_pos_b2u_flags(saved, (STRLEN)next, 0);
+            else
+                character += utf8_length(s, s + next - byte);
+        }
+        *offsets[n].character = character;
+        byte = next;
+    }
+
+    LEAVE;
+    rx->offs_utf8_valid = TRUE;
+}
+
 int
 Perl_magic_regdatum_get(pTHX_ SV *sv, MAGIC *mg)
 {
@@ -1405,6 +1490,12 @@ Perl_magic_regdatum_get(pTHX_ SV *sv, MAGIC *mg)
                 {
                     SSize_t i;
 
+                    if (ReANY(rx)->subvalid
+                        && !reg_capture_valid(rx, s, t, TRUE)) {
+                        sv_set_undef(sv);
+                        return 0;
+                    }
+
                     if (n == '+')               /* @+ */
                         i = t;
                     else                        /* @- */
@@ -1412,10 +1503,45 @@ Perl_magic_regdatum_get(pTHX_ SV *sv, MAGIC *mg)
 
                     if (RX_MATCH_UTF8(rx)) {
                         const char * const b = RX_SUBBEG(rx);
-                        if (b)
-                            i = RX_SUBCOFFSET(rx) +
-                                    utf8_length((U8*)b,
-                                        (U8*)(b-RX_SUBOFFSET(rx)+i));
+                        if (b) {
+                            regexp * const re = ReANY(rx);
+
+                            /* During (?{...}), captures are changing as we
+                             * execute and backtrack.  Custom engines retain
+                             * their existing offset conversion path.  A
+                             * borrowed subject can change between reads,
+                             * so cache only offsets into a saved string. */
+                            if (RX_ENGINE(rx)->exec == Perl_regexec_flags
+                                && PL_curpm != PL_reg_curpm
+                                && (RX_MATCH_COPIED(rx)
+#ifdef PERL_ANY_COW
+                                    || (RX_SAVED_COPY(rx)
+                                        && SvIsCOW(RX_SAVED_COPY(rx))
+                                        && SvPOKp(RX_SAVED_COPY(rx))
+                                        && SvPVX(RX_SAVED_COPY(rx)) == b)
+#endif
+                                   )
+                                && PL_utf8cache)
+                            {
+                                if (!re->offs_utf8_valid)
+                                    S_regdatum_utf8_offsets(aTHX_ re);
+                                i = re->offs_utf8[2*(Size_t)true_paren
+                                                 + (n == '+')];
+                                if (PL_utf8cache < 0) {
+                                    const SSize_t offset = n == '+' ? t : s;
+                                    const SSize_t actual = RX_SUBCOFFSET(rx)
+                                        + utf8_length((const U8 *)b,
+                                            (const U8 *)b - RX_SUBOFFSET(rx)
+                                                + offset);
+                                    if (i != actual)
+                                        croak("panic: regex UTF-8 offset cache");
+                                }
+                            }
+                            else
+                                i = RX_SUBCOFFSET(rx) +
+                                        utf8_length((U8*)b,
+                                            (U8*)(b-RX_SUBOFFSET(rx)+i));
+                        }
                     }
 
                     sv_setuv(sv, i);
@@ -3502,6 +3628,133 @@ Perl_magic_killbackrefs(pTHX_ SV *sv, MAGIC *mg)
     PERL_ARGS_ASSERT_MAGIC_KILLBACKREFS;
     Perl_sv_kill_backrefs(aTHX_ sv, MUTABLE_AV(mg->mg_obj));
     return 0;
+}
+
+/* Scalar /g can borrow the subject's buffer for $1 and the other captures.
+ * The subject and the match share a token containing the subject's address.
+ * Changing or freeing the subject clears the token.  Reading a capture
+ * from that match then warns and returns undef, even after a later match on
+ * the same scalar gets a new token.
+ *
+ * Repeated /g matches reuse the token without copying the string or keeping
+ * the subject alive.  Keeping the subject alive could create a reference
+ * cycle if the scalar later held the pattern.  A Perl weak reference would
+ * need access to the subject's magic when cleared, but mg_clear hides that
+ * magic while running callbacks.
+ *
+ * The clear callback makes standard setters check the scalar before writing
+ * to it.  We invalidate the token in sv_force_normal_flags(), so setters
+ * that skip SvSETMAGIC are covered too.  UTF-8 conversion can change the
+ * buffer without taking that path.  sv_replace() can move the value to
+ * another SV.  Those routines invalidate the token explicitly.
+ * A COW snapshot or an explicit /p match preserves the capture text. */
+SV *
+Perl_reg_capture_token(pTHX_ SV *sv)
+{
+    PERL_ARGS_ASSERT_REG_CAPTURE_TOKEN;
+
+    MAGIC *mg = SvMAGICAL(sv) ? mg_find(sv, PERL_MAGIC_regex_capture) : NULL;
+
+    if (!mg) {
+        mg = sv_magicext(sv, NULL, PERL_MAGIC_regex_capture,
+                         &PL_vtbl_regcapture, NULL, 0);
+        mg->mg_flags |= MGf_DUP;
+    }
+    if (!mg->mg_obj || !SvUV(mg->mg_obj)) {
+        SV *old = mg->mg_obj;
+        SV *token = newSVuv(PTR2UV(sv));
+
+        mg->mg_obj = token;
+        mg->mg_flags |= MGf_REFCOUNTED;
+        SvREFCNT_dec(old);
+    }
+
+    return SvREFCNT_inc_simple_NN(mg->mg_obj);
+}
+
+int
+Perl_magic_setregcapture(pTHX_ SV *sv, MAGIC *mg)
+{
+    PERL_ARGS_ASSERT_MAGIC_SETREGCAPTURE;
+    PERL_UNUSED_ARG(sv);
+
+    if (mg->mg_obj && !(PL_in_clean_all && SvIS_FREED(mg->mg_obj)))
+        sv_setuv(mg->mg_obj, 0);
+    return 0;
+}
+
+int
+Perl_magic_dupregcapture(pTHX_ MAGIC *mg, CLONE_PARAMS *param)
+{
+    PERL_ARGS_ASSERT_MAGIC_DUPREGCAPTURE;
+    PERL_UNUSED_ARG(param);
+
+    /* A child interpreter cannot use an address borrowed from its parent. */
+    if (mg->mg_obj)
+        sv_setuv(mg->mg_obj, 0);
+    return 0;
+}
+
+void
+Perl_reg_capture_invalidate(pTHX_ SV *sv)
+{
+    PERL_ARGS_ASSERT_REG_CAPTURE_INVALIDATE;
+
+    if (SvTYPE(sv) >= SVt_PVMG && SvMAGIC(sv)) {
+        MAGIC *mg = mg_find(sv, PERL_MAGIC_regex_capture);
+        if (mg && mg->mg_obj
+            && !(PL_in_clean_all && SvIS_FREED(mg->mg_obj)))
+            sv_setuv(mg->mg_obj, 0);
+    }
+}
+
+bool
+Perl_reg_capture_valid(pTHX_ REGEXP *const re, SSize_t start, SSize_t end,
+                       bool warn_on_invalid)
+{
+    PERL_ARGS_ASSERT_REG_CAPTURE_VALID;
+
+    regexp *rx = ReANY(re);
+    SV *token = rx->subvalid;
+    SV *subject;
+
+    if (!token)
+        return rx->subbeg != NULL;
+    if (!SvUV(token))
+        goto invalid;
+    subject = INT2PTR(SV *, SvUV(token));
+    if (!SvPOK(subject) || SvROK(subject) || SvGMAGICAL(subject)
+        || SvCUR(subject) != (STRLEN)rx->sublen
+        || cBOOL(SvUTF8(subject)) != rx->subvalid_utf8)
+    {
+        goto invalid;
+    }
+
+    /* Derive pointers from the current SV, never from a retired allocation.
+     * These checks also bound readers if a buffer changes without set-magic. */
+    if (start < 0 || end < start || end > rx->sublen)
+        goto invalid;
+    rx->subbeg = SvPVX(subject);
+    /* A later attempt can fail on a string with a different encoding.  Read
+     * captures using the successful match's encoding.  Under 'use bytes',
+     * even a UTF-8 subject was matched as bytes. */
+    RXp_MATCH_UTF8_set(rx, rx->subvalid_match_utf8);
+    if (RXp_MATCH_UTF8(rx)
+        && ((start < rx->sublen && UTF8_IS_CONTINUATION(rx->subbeg[start]))
+            || (end < rx->sublen && UTF8_IS_CONTINUATION(rx->subbeg[end]))))
+    {
+        goto invalid;
+    }
+    return true;
+
+  invalid:
+    sv_setuv(token, 0);
+    rx->subbeg = NULL;
+    rx->offs_utf8_valid = FALSE;
+    if (warn_on_invalid)
+        ck_warner(packWARN(WARN_REGEXP),
+                  "Cannot read a capture after its subject changed or became unavailable");
+    return false;
 }
 
 int

@@ -15,7 +15,7 @@ BEGIN {
 
 use Config;
 
-plan tests => 158;
+plan tests => 161;
 
 # run some code N times. If the number of SVs at the end of loop N is
 # greater than (N-1)*delta at the end of loop 1, we've got a leak
@@ -92,6 +92,39 @@ def_neg;
 leak(2, 0, \&def_neg, 'defined *{"-"} vivifying GV');
 
 # Fatal warnings
+# Keep these subjects unshareable during matching to exercise borrowed captures.
+{
+    use warnings FATAL => 'regexp';
+    for my $read (sub { my $value = $+{word} },
+                  sub { my $value = $-{word} }) {
+        leak(5, 0, sub {
+            my $subject = XS::APItest::new_uncowable_string('foofoo', 0);
+            Internals::SvREADONLY($$subject, 1);
+            $$subject =~ /(?<word>foo)(?<word>foo)/g or die 'match failed';
+            Internals::SvREADONLY($$subject, 0);
+            substr($$subject, 0, 3) = 'bar';
+            eval { $read->() };
+            die 'expected invalid-capture exception'
+                unless $@ =~ /Cannot read a capture after its subject changed/;
+        }, 'fatal invalid-capture warning does not leak named results');
+    }
+}
+
+{
+    use warnings 'regexp';
+    local $SIG{__WARN__} = sub { die "capture warning handler\n" };
+    leak(5, 0, sub {
+        my $subject = XS::APItest::new_uncowable_string('foofoo', 0);
+        Internals::SvREADONLY($$subject, 1);
+        $$subject =~ /(?<word>foo)(?<word>foo)/g or die 'match failed';
+        Internals::SvREADONLY($$subject, 0);
+        substr($$subject, 0, 3) = 'bar';
+        eval { my $values = $-{word} };
+        die 'expected warning handler exception'
+            unless $@ eq "capture warning handler\n";
+    }, 'dying capture warning handler does not leak named results');
+}
+
 my $f = "use warnings FATAL =>";
 my $all = "$f 'all';";
 eleak(2, 0, "$f 'deprecated'; qq|\\c\{|", 'qq|\c{| with fatal warnings');
