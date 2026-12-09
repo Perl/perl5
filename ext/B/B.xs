@@ -2371,7 +2371,7 @@ MODULE = B	PACKAGE = B::PADNAME	PREFIX = Padname
 #define PN_ourstash_ix \
 	sv_SVp | STRUCT_OFFSET(struct padname,xpadn_ourstash)
 #define PN_len_ix \
-	sv_U8p | STRUCT_OFFSET(struct padname,xpadn_len)
++	sv_STRLENp | STRUCT_OFFSET(struct padname,xpadn_len)
 #define PN_refcnt_ix \
 	sv_U32p | STRUCT_OFFSET(struct padname, xpadn_refcnt)
 #define PN_cop_seq_range_low_ix \
@@ -2412,6 +2412,9 @@ PadnameTYPE(pn)
 	    break;
 	case (U8)(sv_U32p >> 16):
 	    ret = sv_2mortal(newSVuv(*((U32 *)ptr)));
+	    break;
+	case (U8)(sv_STRLENp >> 16):
+	    ret = sv_2mortal(newSVuv(*((STRLEN *)ptr)));
 	    break;
 	case (U8)(sv_U8p >> 16):
 	    ret = sv_2mortal(newSVuv(*((U8 *)ptr)));
