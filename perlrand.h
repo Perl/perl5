@@ -29,7 +29,7 @@ typedef struct { U64 state;  U64 inc; } pcg64_random_t;
     (Perl_pcg64_seed_r(&PL_internal_random_state, (seed)))
 #endif
 
-#endif /* PERL_UTIL_H_ */
+#endif /* PERL_PERLRAND_H_ */
 
 /*
  * ex: set ts=8 sts=4 sw=4 et:

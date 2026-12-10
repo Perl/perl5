@@ -2878,6 +2878,7 @@ Adpx	|OP *	|parse_termexpr |U32 flags
 : Used in locale.c and perl.c
 p	|U32	|parse_unicode_opts					\
 				|NN const char **popt
+: Defined in random.c
 TXop	|NV	|pcg64_random_NV_r					\
 				|NN PL_RANDOM_STATE_TYPE *state
 TXop	|void	|pcg64_seed_r	|NN PL_RANDOM_STATE_TYPE *state 	\
