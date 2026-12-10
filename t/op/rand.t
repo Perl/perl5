@@ -31,7 +31,7 @@ my $reps = 100_000;	# How many times to try rand each time.
 my $bits = 8;  # how many significant bits we check on each random number
 my $nslots = (1<< $bits); # how many different numbers
 
-plan(tests => 7 + $nslots);
+plan(tests => 9 + $nslots);
 
 # First, let's see whether randbits is set right and that rand() returns
 # an even distribution of values
@@ -137,4 +137,26 @@ EOM
     srand(1);
     is(int rand(1000), 870, "our own implementation behaves consistently");
     is(int rand(1000), 878, "and still consistently");
+}
+
+{ # rand() has 53-bit granularity. The odd check is what distinguishes
+  # this from 48-bit granularity: with only 48 bits, rand() * 2**53
+  # would always be a multiple of 32, and hence never odd.
+    srand(12345);
+
+    my $non_whole = 0;
+    my $odd       = 0;
+
+    for (1..500) {
+        my $v = rand() * 2**53;
+
+        if ($v != int $v) {
+            $non_whole++;
+        } elsif ($v % 2) {
+            $odd++;
+        }
+    }
+
+    is($non_whole, 0, 'rand() * 2**53 is always a whole number');
+    ok($odd, 'rand() has more than 48-bit granularity');
 }
