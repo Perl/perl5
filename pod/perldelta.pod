@@ -453,6 +453,13 @@ XXX
 The SV body allocation table now uses wider size fields.  XS code using
 the old table layout must be rebuilt against the updated headers.
 
+=item *
+
+C<PERL_IF_DEBUGGING()> and C<PERL_IF_DEBUGGING_ELSE()> select code at
+compile time based on whether Perl was built with C<DEBUGGING>.  The old
+names, C<PERL_DEB()> and C<PERL_DEB2()>, remain available to XS code for
+compatibility.
+
 =back
 
 =head1 Selected Bug Fixes

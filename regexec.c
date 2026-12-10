@@ -7782,8 +7782,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     DEBUG_TRIE_EXECUTE_r(re_exec_indentf(
                         "TRIE: native input, fused octet transitions\n", depth));
                     while (state) {
-                        PERL_DEB(U32 old_state = state);
-                        PERL_DEB(U32 middle_state = 0);
+                        PERL_IF_DEBUGGING(U32 old_state = state);
+                        PERL_IF_DEBUGGING(U32 middle_state = 0);
                         const U32 wordnum = trie->states[state].wordnum;
                         U32 base = trie->states[state].trans.base;
                         if (wordnum) {
@@ -7819,7 +7819,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
 
                         /* A nonzero high octet means a two-octet UTF encoding. */
                         if (encoded > 0xFF) {
-                            PERL_DEB(middle_state = state);
+                            PERL_IF_DEBUGGING(middle_state = state);
                             base = trie->states[state].trans.base;
                             offset = base + (encoded >> 8);
                             if (!base || trie->trans[offset].check != state) {
@@ -7851,7 +7851,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     assert(state < trie->statecount);
                     U32 base = trie->states[ state ].trans.base;
                     U32 wordnum = trie->states[ state ].wordnum;
-                    PERL_DEB(U32 old_state = state);
+                    PERL_IF_DEBUGGING(U32 old_state = state);
 
                     if (wordnum) { /* it's an accept state */
                         if (!accepted) {

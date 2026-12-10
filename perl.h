@@ -5552,10 +5552,11 @@ switches.
 =cut
 */
 
-/* these are for backwards compatibility, just in case anything out
- * in the wild (eg CPAN) is using them. */
-#define PERL_DEB(a)     PERL_IF_DEBUGGING(a)
-#define PERL_DEB2(a,b)  PERL_IF_DEBUGGING_ELSE(a,b)
+#ifndef PERL_CORE
+/* Compatibility for XS modules that use the old macro names. */
+#  define PERL_DEB(a)     PERL_IF_DEBUGGING(a)
+#  define PERL_DEB2(a,b)  PERL_IF_DEBUGGING_ELSE(a,b)
+#endif
 
 
 #define DEBUG_SCOPE(where) \
