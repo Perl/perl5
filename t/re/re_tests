@@ -2158,8 +2158,8 @@ AB\s+\x{100}	AB \x{100}X	y	-	-
 /(A(A|B(*ACCEPT)|C(?<=C))D)(E)/	ABCDE	y	$&	AB	-	# ACCEPT with IFMATCH in pattern
 /(A(A|B(*ACCEPT)|C(?<!Q))D)(E)/	ABCDE	y	$1-$2	AB-B	-	# ACCEPT with UNLESSM in pattern
 /(A(A|B(*ACCEPT)|C(?<!Q))D)(E)/	ABCDE	y	$&	AB	-	# ACCEPT with UNLESSM in pattern
-(\w(?:|\w(*ACCEPT)(z)))(\w)w	xyy	Ty	$1-$2	xy-	-	# ACCEPT must not close a group it is not inside
-(a)((?1)(*ACCEPT))	aa	Ty	$1-$2	a-a	-	# ACCEPT must close the group it is inside after recursion
+(\w(?:|\w(*ACCEPT)(z)))(\w)w	xyy	y	$1-$2	xy-	-	# ACCEPT must not close a group it is not inside
+(a)((?1)(*ACCEPT))	aa	y	$1-$2	a-a	-	# ACCEPT must close the group it is inside after recursion
 /(?(DEFINE)(?<a>(?:[ab]|[cd](*ACCEPT)|[ef])g))(?&a)(?&a)/	cc	y	$&	cc	-	# ACCEPT in GOSUB
 /(?(DEFINE)(?<a>(?:[ab]|[cd](*ACCEPT)|[ef])g))(?&a)(?&a)/	agag	y	$&	agag	-	# (not) ACCEPT in GOSUB
 /(?(DEFINE)(?<a>(?:[ab]|[cd](*ACCEPT)|[ef])g))(?&a)(?&a)/	agcq	y	$&	agc	-	# (not) ACCEPT in GOSUB

@@ -3742,8 +3742,10 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
             } else {
                 VERB_HAS_ARG_SET(REGNODE_p(ret), FALSE);
             }
-            if ( internal_argval != -1 )
+            if ( internal_argval != -1 ) {
                 ACCEPT_CLOSE_TO_CAPTURE_SET(REGNODE_p(ret), internal_argval);
+                ACCEPT_LAST_CAPTURE_SET(REGNODE_p(ret), RExC_npar - 1);
+            }
             nextchar(pRExC_state);
             return ret;
         }
