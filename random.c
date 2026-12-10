@@ -53,12 +53,60 @@ splitmix64(U64 *state)
     return z ^ (z >> 31);
 }
 
-//////////////////////////////////////////////////////////////
-// PCG64 functions
-//////////////////////////////////////////////////////////////
+/*
+ * PCG generator used for rand() and for internal randomness.
+ *
+ * This is the PCG "RXS-M-XS 64/64" variant in its "setseq" form
+ * (pcg_setseq_64_rxs_m_xs_64_random_r in pcg-c), as described by
+ * Melissa E. O'Neill in "PCG: A Family of Simple Fast
+ * Space-Efficient Statistically Good Algorithms for Random Number
+ * Generation" (Harvey Mudd College technical report
+ * HMC-CS-2014-0905, 2014).
+ *
+ * The underlying generator is a 64-bit linear congruential
+ * generator (LCG),
+ *
+ *     state = state * 6364136223846793005 + inc
+ *
+ * whose multiplier is PCG_DEFAULT_MULTIPLIER_64 from pcg-c's
+ * pcg_variants.h (as used by pcg_setseq_64_step_r).  The increment
+ * inc selects the stream (hence "setseq") and is forced odd by
+ * Perl_pcg64_seed_r() below, which together with a multiplier of
+ * 1 mod 4 gives a full period of 2^64 for every stream.
+ *
+ * The raw LCG state is not returned directly; it is passed through
+ * the RXS-M-XS output permutation from pcg-c's pcg_variants.h,
+ * pcg_output_rxs_m_xs_64_64:
+ *
+ *     word   = ((state >> ((state >> 59) + 5)) ^ state)
+ *              * 12605985483714917081
+ *     output = (word >> 43) ^ word
+ *
+ * where 12605985483714917081 is the output permutation multiplier
+ * used by pcg_output_rxs_m_xs_64_64.  Perl_pcg64_random_NV_r()
+ * then returns the top 53 bits of that 64-bit output scaled to
+ * an NV in [0, 1) (see uint64_to_NV() above).
+ *
+ * Note the naming: the functions here are called "pcg64" because
+ * both the state and the permuted output are 64 bits wide, as in
+ * the "64/64" above.  This is not the 128-bit-state generator
+ * commonly called "PCG64" elsewhere (for example NumPy's PCG64,
+ * the PCG XSL-RR 128/64, or the PCG64DXSM / DXSM 128/64 variant),
+ * which has a 2^128 period.  Ours has a 2^64 period.
+ *
+ * Seeding: Perl provides a single 64-bit seed, so
+ * Perl_pcg64_seed_r() expands it with splitmix64 (above) into the
+ * (state, inc) pair, forcing inc odd.  This differs from pcg-c's
+ * two-argument setseq seeding (initstate, initseq).
+ *
+ * This is a general-purpose PRNG, not a cryptographically secure
+ * one: its state is recoverable from observed output (in the same
+ * way drand48's was), so rand() output remains predictable to
+ * anyone who observes enough of it and must not be relied on for
+ * security-sensitive purposes.  See the rand/srand documentation
+ * in perlfunc.pod.
+ */
 
-// Perl can only send one seed, so we have to deterministically
-// create the other seeds needed for our PRNG
 void
 Perl_pcg64_seed_r(pcg64_random_t *state, U64 seed)
 {
