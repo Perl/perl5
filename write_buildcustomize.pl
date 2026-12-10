@@ -24,6 +24,7 @@ if ( @ARGV ) {
 # allow miniperl to build everything else.
 # Getopt::Long is here because it's used by podlators, which is one of the
 # nonxs modules.
+# mktables needs parent before the nonxs modules have been built.
 # Term::ReadLine is not here for building but for allowing the debugger to
 # run under miniperl when nothing but miniperl will build :-(.
 # Text::ParseWords is required in ExtUtils::Liblist::Kid
@@ -45,6 +46,7 @@ my @toolchain = qw(
     dist/constant/lib
     cpan/version/lib
     cpan/Getopt-Long/lib
+    cpan/parent/lib
     cpan/Text-ParseWords/lib
     cpan/ExtUtils-PL2Bat/lib
 );
@@ -53,7 +55,6 @@ my @toolchain = qw(
 # on Win32 if parallel building
 push @toolchain, qw(
     dist/ExtUtils-ParseXS/lib
-    cpan/parent/lib
     cpan/ExtUtils-Constant/lib
     dist/base/lib
 ) if $^O eq 'MSWin32';

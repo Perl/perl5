@@ -460,6 +460,12 @@ compile time based on whether Perl was built with C<DEBUGGING>.  The old
 names, C<PERL_DEB()> and C<PERL_DEB2()>, remain available to XS code for
 compatibility.
 
+=item *
+
+Parallel Unix builds can start C<mktables> as soon as C<miniperl> and
+F<Config.pm> are available. This allows Unicode table generation to
+overlap extension builds.
+
 =back
 
 =head1 Selected Bug Fixes
