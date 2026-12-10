@@ -37,13 +37,24 @@ L</Selected Bug Fixes> section.
 
 =head1 Incompatible Changes
 
-XXX For a release on a stable branch, this section aspires to be:
+=head2 C<rand()> now uses a different generator
 
-    There are no changes intentionally incompatible with 5.XXX.XXX
-    If any exist, they are bugs, and we request that you submit a
-    report. See L</Reporting Bugs> below.
+C<rand()> and C<srand()> now use the PCG RXS-M-XS 64/64 generator,
+replacing the C<drand48(3)>-based generator used since v5.20.0.
+Seeded sequences therefore differ from previous releases for every
+seed, including those from C<PERL_RAND_SEED>; a seed still
+reproduces the same sequence within a single build.  Internal
+randomness (hash seeds, temporary file names) uses the new
+generator too.  [GH #24105]
 
-[ List each incompatible change as a =head2 entry ]
+=head2 C<Perl_drand48*> C API removed
+
+The C<Perl_drand48*> functions and macros, C<Perl_internal_drand48>,
+and the C<perl_drand48_t> type have been removed, with no
+compatibility aliases; use the C<Perl_pcg64_*> equivalents and
+C<pcg64_random_t> instead.  C<PL_RANDOM_STATE_TYPE> is now that
+16-byte struct rather than the previous 8-byte scalar type, changing
+the layout of C<PerlInterpreter>.
 
 =head1 Deprecations
 
