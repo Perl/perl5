@@ -28,11 +28,11 @@ BOOLEAN NTAPI SystemFunction036(PVOID RandomBuffer, ULONG RandomBufferLength);
 
 // https://prng.di.unimi.it/#remarks
 static NV
-uint64_to_NV(U64 num)
+u64_to_NV(U64 num)
 {
-    const uint64_t mantissa = num >> 11;              // Most significant 53 bits
-    const double scale      = 1.0 / 9007199254740992; // 1 / 2^53
-    const NV ret            = mantissa * scale;
+    const U64 mantissa = num >> 11;              // Most significant 53 bits
+    const double scale = 1.0 / 9007199254740992; // 1 / 2^53
+    const NV ret       = mantissa * scale;
 
     //DEBUG_U(PerlIO_printf(Perl_error_log, "PRNG U642NV: %20lu => %0.15f\n", num, ret));
 
@@ -85,7 +85,7 @@ splitmix64(U64 *state)
  * where 12605985483714917081 is the output permutation multiplier
  * used by pcg_output_rxs_m_xs_64_64.  Perl_pcg64_random_NV_r()
  * then returns the top 53 bits of that 64-bit output scaled to
- * an NV in [0, 1) (see uint64_to_NV() above).
+ * an NV in [0, 1) (see u64_to_NV() above).
  *
  * Note the naming: the functions here are called "pcg64" because
  * both the state and the permuted output are 64 bits wide, as in
@@ -124,7 +124,7 @@ Perl_pcg64_seed_r(pcg64_random_t *state, U64 seed)
 static U64
 pcg64_rand64_r(pcg64_random_t *state)
 {
-    const uint64_t word = ((state->state >> ((state->state >> 59) + 5)) ^ state->state) * 12605985483714917081ull;
+    const U64 word = ((state->state >> ((state->state >> 59) + 5)) ^ state->state) * 12605985483714917081ull;
     state->state = state->state * 6364136223846793005ull + state->inc;
     return (word >> 43) ^ word;
 }
@@ -135,7 +135,7 @@ Perl_pcg64_random_NV_r(pcg64_random_t *state)
     PERL_ARGS_ASSERT_PCG64_RANDOM_NV_R;
 
     U64 num = pcg64_rand64_r(state);
-    NV ret  = uint64_to_NV(num);
+    NV ret  = u64_to_NV(num);
 
     //DEBUG_U(PerlIO_printf(Perl_error_log, "PCG64 Doubl: %20lu => %0.15" NVff "\n", num, ret));
 

@@ -12,7 +12,7 @@
 #ifndef PERL_PERLRAND_H_
 #define PERL_PERLRAND_H_
 
-typedef struct { uint64_t state;  uint64_t inc; } pcg64_random_t;
+typedef struct { U64 state;  U64 inc; } pcg64_random_t;
 
 #define PL_RANDOM_STATE_TYPE pcg64_random_t
 
