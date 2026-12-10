@@ -4645,10 +4645,6 @@ Perl_parse_unicode_opts(pTHX_ const char **popt)
   return opt;
 }
 
-#ifdef VMS
-#  include <starlet.h>
-#endif
-
 void
 Perl_get_hash_seed(pTHX_ unsigned char * const seed_buffer)
 {

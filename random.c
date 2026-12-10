@@ -22,6 +22,10 @@
 BOOLEAN NTAPI SystemFunction036(PVOID RandomBuffer, ULONG RandomBufferLength);
 #endif
 
+#ifdef VMS
+#  include <starlet.h>
+#endif
+
 // https://prng.di.unimi.it/#remarks
 static NV
 uint64_to_NV(U64 num)
@@ -150,6 +154,14 @@ Perl_seed(pTHX)
         if (seed) {
             return seed;
         }
+    }
+#endif
+
+#if defined(__VMS) && __VMS_VER >= 90200000
+    /* Use the native entropy if available. Can supply up to 256 bytes
+     * in one call. */
+    if ($VMS_STATUS_SUCCESS(sys$get_entropy(&seed, sizeof(seed)))) {
+        return seed;
     }
 #endif
 
