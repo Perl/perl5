@@ -1806,7 +1806,7 @@ sub read_file {
     my ($self, $file_name, $callback)= @_;
     $self= $self->new() unless ref $self;
     local $self->{parse_source}= $file_name;
-    open my $fh, "<", $file_name
+    open my $fh, "<:crlf", $file_name
         or confess "Failed to open '$file_name' for read: $!";
     my $lines= $self->parse_fh($fh);
     if ($callback) {

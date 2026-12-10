@@ -14,15 +14,15 @@ require './t/test.pl';
 our $IS_EBCDIC;
 skip_all("HeaderParser hasn't been ported to EBCDIC") if $IS_EBCDIC;
 
+# Load HeaderParser only after the platform check above.
 require './regen/embed.pl';
 
 my $dir= tempdir(CLEANUP => 1);
 my $embed_fnc= "$dir/embed.fnc";
-
-open my $fnc, '>', $embed_fnc or die "Can't write $embed_fnc: $!";
+my $crlf_fnc= "$dir/crlf-embed.fnc";
 
 # Pointer size controls both the arguments and whether a context is needed.
-print {$fnc} <<'POINTER_SIGNATURES';
+my $fixture= <<'POINTER_SIGNATURES';
 #if PTRSIZE >= 8
 pT|int|embed_test_guarded|NN const char *str
 #else
@@ -31,24 +31,26 @@ p|int|embed_test_guarded|NN const char *str|int len
 POINTER_SIGNATURES
 
 # In the matrix, the context varies independently within each size branch.
-print {$fnc} <<'CONTEXT_MATRIX';
+# Use a fixture-only name in the C compiler's diagnostics.
+$fixture .= <<'CONTEXT_MATRIX';
 #if PTRSIZE >= 8
-# if defined(MULTIPLICITY) && (defined(PERL_IMPLICIT_SYS) || defined(PERL_TRACK_MEMPOOL) || defined(DEBUGGING))
-p|int|embed_test_matrix|NN const char *str|int len|unsigned hash
+# if defined(MULTIPLICITY) && \
+     (defined(PERL_IMPLICIT_SYS) || defined(PERL_TRACK_MEMPOOL) || defined(DEBUGGING))
+h|int|embed_test_matrix|NN const char *str|int len|unsigned hash
 # else
-pT|int|embed_test_matrix|NN const char *str|int len|unsigned hash
+hT|int|embed_test_matrix|NN const char *str|int len|unsigned hash
 # endif
 #else
 # if defined(MULTIPLICITY) && (defined(PERL_IMPLICIT_SYS) || defined(PERL_TRACK_MEMPOOL) || defined(DEBUGGING))
-p|int|embed_test_matrix|NN const char *str|unsigned long packed
+h|int|embed_test_matrix|NN const char *str|unsigned long packed
 # else
-pT|int|embed_test_matrix|NN const char *str|unsigned long packed
+hT|int|embed_test_matrix|NN const char *str|unsigned long packed
 # endif
 #endif
 CONTEXT_MATRIX
 
 # Each arm supplies a different signature for the same public macro wrapper.
-print {$fnc} <<'MACRO_WRAPPERS';
+$fixture .= <<'MACRO_WRAPPERS';
 #if defined(EMBED_TEST_A)
 ATmp|int|embed_test_macro|int arg
 #elif defined(EMBED_TEST_B)
@@ -58,10 +60,25 @@ ATmp|int|embed_test_macro|int left|int middle|int right
 #endif
 MACRO_WRAPPERS
 
-close $fnc or die "Can't close $embed_fnc: $!";
+for my $file ($embed_fnc, $crlf_fnc) {
+    my $input= $file eq $crlf_fnc ? $fixture =~ s/\n/\r\n/gr : $fixture;
+    open my $fnc, '>:raw', $file or die "Can't write $file: $!";
+    print {$fnc} $input or die "Can't write $file: $!";
+    close $fnc or die "Can't close $file: $!";
+}
 
-runperl(progfile => 'regen/tidy_embed.pl', args => [$embed_fnc]);
-is($?, 0, 'tidy_embed.pl accepts the fixture');
+my @tidied;
+for my $file ($embed_fnc, $crlf_fnc) {
+    runperl(progfile => 'regen/tidy_embed.pl', args => [$file]);
+    my $ending= $file eq $crlf_fnc ? 'CRLF' : 'LF';
+    is($?, 0, "tidy_embed.pl accepts the $ending fixture");
+    open my $fnc, '<:raw', $file or die "Can't read $file: $!";
+    local $/;
+    push @tidied, scalar <$fnc>;
+    close $fnc or die "Can't close $file: $!";
+}
+is($tidied[1], $tidied[0], 'CRLF input tidies to the same bytes as LF input');
+unlike($tidied[1], qr/\r/, 'tidy_embed.pl writes LF line endings');
 
 like(
     runperl(progfile => 'regen/tidy_embed.pl', args => [ '--tap', $embed_fnc ]),
@@ -143,7 +160,7 @@ defined(EMBED_TEST_A): Perl_embed_test_macro(int arg)
 EOF
 
 my @declarations= split /\n/,
-    guarded_lines('proto.h', qr/^Perl_embed_test_matrix\(/);
+    guarded_lines('proto.h', qr/^embed_test_matrix\(/);
 is(scalar @declarations,
     4, 'each pointer-size and context variant has one declaration');
 
@@ -154,14 +171,14 @@ is(scalar @declarations,
     my $file= "$dir/matrix.c";
 
     my $check= eval {
-        for my $ptrsize (4, 8) {
+        for my $ptrsize (4, 8, 16) {
             for my $multiplicity (0, 1) {
                 for my $mode ('',
                     qw(PERL_IMPLICIT_SYS PERL_TRACK_MEMPOOL DEBUGGING))
                 {
                     my $context=
                         $multiplicity && length($mode) ? 'void *, ' : '';
-                    my $key= $ptrsize == 8 ? 'int, unsigned' : 'unsigned long';
+                    my $key= $ptrsize >= 8 ? 'int, unsigned' : 'unsigned long';
 
                     open my $fh, '>', $file or die "Can't write $file: $!";
 
@@ -190,8 +207,8 @@ EOF
 #define __attribute__visibility__(mode)
 #define pTHX_ void *context,
 #include "proto.h"
-typedef char matrix_declaration_exists[sizeof(&Perl_embed_test_matrix) ? 1 : -1];
-int Perl_embed_test_matrix(${context}const char *, $key);
+typedef char matrix_declaration_exists[sizeof(&embed_test_matrix) ? 1 : -1];
+int embed_test_matrix(${context}const char *, $key);
 EOF
                     close $fh or die "Can't close $file: $!";
 
