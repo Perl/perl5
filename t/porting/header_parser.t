@@ -883,8 +883,9 @@ EOF_BLURB
         EOF
     my ($second)= grep { $_->is_content && $_->flat eq 'second' }
         @{ $hp->group_content() };
-    like(join(' && ', map { @$_ } @{ $second->cond }),
-        qr/\b0\b/, "a regrouped elif retains its literal zero guard");
+    is(join(' && ', map { @$_ } @{ $second->cond }),
+        '!defined(B) && 0 && ( defined(A) || defined(C) )',
+        "a regrouped elif retains its literal zero guard");
 }
 {
     my @warn;
