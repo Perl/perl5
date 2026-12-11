@@ -611,7 +611,7 @@ foreach my $file (@old_files) {
 }
 
 # See if we can automatically extract the Changes file entry for
-# this release. We use heurstics to deal with this, as the formats
+# this release. We use heuristics to deal with this, as the formats
 # of these files are not well defined. This currently works
 # for the distributions we bundle, but if the Changes file format
 # is modified for any of the distributions, or if we add a new
@@ -624,6 +624,8 @@ if (!$changes_file) {
     print
       "########################################################\n",
       "Could not find a changes file for this distribution!\n",
+      "The update will continue without an automatic commit.\n",
+      "Commit it manually using the command shown at the end.\n",
       "If this is not correct and there is one, please consider\n",
       "updating this script to detect it!\n";
     pause_for_input();
@@ -673,8 +675,8 @@ if (!$changes_file) {
           "We were NOT able to detect an entry for this version ($new_version)\n",
           "in $changes_file. This may mean you need to update the heuristics for\n",
           "detecting the entry for this distribution in $0.\n",
-          "This can be ignored for now, but it would be nice to fix the code to\n",
-          "do the right thing.\n";
+          "The update will continue without an automatic commit.\n",
+          "Commit it manually using the command shown at the end.\n";
         pause_for_input();
         print "\n";
     } else {
