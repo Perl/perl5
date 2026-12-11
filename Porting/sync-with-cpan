@@ -953,7 +953,7 @@ EOF
     print <<"EOF";
 Once all tests pass, you can commit it with a command like:
 
-    git commit -m${shell_quote}$type_dir/$pkg_dir - Update to version $new_version${shell_quote} $type_dir/$pkg_dir
+    git commit -m${shell_quote}$type_dir/$pkg_dir - Update to version $new_version${shell_quote} $type_dir/$pkg_dir MANIFEST Porting/Maintainers.pl
 
 and then push it upstream with a command like
 
