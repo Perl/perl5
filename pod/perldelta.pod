@@ -366,14 +366,18 @@ manager will later use a regex to expand these into links.
 
 =item *
 
-Relative backreferences now count logical capture numbers consistently
-after branch-reset groups, rather than counting private capture slots.
+Relative backreferences such as C<\g{-1}> after a branch-reset group now
+count the capture groups the pattern shows, rather than the separate copy
+of each group that the branch reset keeps for every alternative. Such a
+reference can now refer to a different group than before, and one that
+counts back past the first group, as in C</^(?|(a)|(b))\g{-2}$/>, is now
+a compile-time error. [GH #25102]
 
 =item *
 
 C<$+> now finds the highest defined capture when a later iteration leaves
 a higher capture unset. C<@-> and C<@{^CAPTURE}> use the same logical search
-to determine their lengths.
+to determine their lengths. [GH #25102]
 
 =item *
 
