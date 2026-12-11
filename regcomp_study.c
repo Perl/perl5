@@ -1064,11 +1064,7 @@ S_study_exact(pTHX_ const RExC_state_t *pRExC_state, const regnode *scan,
             *min_subtract += total_count_delta;
             Safefree(folded);
         }
-        else if (op == EXACTFAA_NO_TRIE) {
-            /* A previous study already found the unfolded sharp s. */
-            *unfolded_multi_char = true;
-        }
-        else if (op == EXACTFAA) {
+        else if (op == EXACTFAA || op == EXACTFAA_NO_TRIE) {
 
             /* No multi-character fold stays entirely within non-ASCII
              * Latin-1, and /aa rules out folding to ASCII.  A sharp s still
@@ -1085,7 +1081,7 @@ S_study_exact(pTHX_ const RExC_state_t *pRExC_state, const regnode *scan,
                 s++;
             }
         }
-        else {
+        else if (op != EXACTFAA_NO_TRIE) {
 
             /* Look for sequences of Latin-1 characters that can match one
              * input character.  EXACTF and EXACTFL also need to recognize
@@ -2562,14 +2558,6 @@ Perl_study_chunk(pTHX_
                 if (data)
                     data->flags |= SF_UNFOLDED_MULTI;
             }
-            else if (!mutate_ok && data
-                     && (OP(scan) == EXACTFL || OP(scan) == EXACTF
-                         || (!UTF && (OP(scan) == EXACTFAA
-                                      || OP(scan) == EXACTFAA_NO_TRIE))))
-            {
-                /* Read-only study skips join_exact's fold analysis. */
-                data->flags |= SF_UNFOLDED_MULTI;
-            }
             min += charlen - min_subtract;
             assert (min >= 0);
             if ((SSize_t)min_subtract < OPTIMIZE_INFTY
@@ -3898,12 +3886,8 @@ Perl_study_chunk(pTHX_
                 if (trie->maxlen != trie->minlen)
                     data->cur_is_floating = 1; /* float */
             }
-            if (trie->jump) {
-                /* The unstudied branch tails may contain unfolded folds. */
-                if (data)
-                    data->flags |= SF_UNFOLDED_MULTI;
-               flags &= ~SCF_DO_SUBSTR;
-            }
+            if (trie->jump)
+                flags &= ~SCF_DO_SUBSTR;
         }
 
 #endif /* old or new */
