@@ -6843,6 +6843,7 @@ t/test.pl				Simple testing library
 t/test_pl.pod				Documentation for test.pl
 t/test_pl/_num_to_alpha.t		Tests for the simple testing library
 t/test_pl/can_isa_ok.t			Tests for the simple testing library
+t/test_pl/charset_tools.t		Test the conversion of escapes in charset_tools.pl
 t/test_pl/display.t			Tests for the simple testing library
 t/test_pl/examples.t			Tests for the simple testing library
 t/test_pl/plan_skip_all.t		Tests for the simple testing library
