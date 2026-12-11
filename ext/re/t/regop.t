@@ -27,6 +27,9 @@ is( scalar @tests, $NUM_SECTS,
 ok( defined $out, 'regop.pl returned something defined' );
 
 $out ||= "";
+# GH #25127: the optimizer does not yet use CURLYN or CURLYM for these.
+my %todo = map { $_ => 'GH #25127' }
+    '\A(\x{100}){2}\z', '\A(\x{212B}){2}\z', '\x{DF}(xy)+';
 my $test= 1;
 foreach my $testout ( @tests ) {
     my ( $pattern )= $testout=~/Compiling REx "([^"]+)"/;
@@ -39,6 +42,7 @@ foreach my $testout ( @tests ) {
         next if /^\s*#/;
         s/^\s+//;
         s/\s+$//;
+        local $::TODO = $_ eq '%MATCHED%' ? undef : $todo{$pattern};
         ok( $testout=~/\Q$_\E/, "$_: /$pattern/" )
             or do {
                 !$diaged++ and diag("PATTERN: /$pattern/\n\n"
@@ -55,7 +59,7 @@ foreach my $testout ( @tests ) {
 # that the tests for this result set are finished.
 # If you add a test make sure you update $NUM_SECTS
 # the commented output is just for legacy/debugging purposes
-BEGIN{ $NUM_SECTS= 14 }
+BEGIN{ $NUM_SECTS= 19 }
 
 __END__
 #Compiling REx "X(A|[B]Q||C|D)Y"
@@ -356,4 +360,19 @@ EXACT_NF <_>
 TRIE-EXACTFU
 <_a>
 <_b>
+%MATCHED%
+---
+CURLYN
+%MATCHED%
+---
+CURLYN
+%MATCHED%
+---
+CURLYN
+%MATCHED%
+---
+CURLYM
+%MATCHED%
+---
+CURLYM
 %MATCHED%
