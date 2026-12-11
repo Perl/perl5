@@ -514,6 +514,12 @@ Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.
 
+=item *
+
+Calling a capture group that has a C<{0}> quantifier, as in
+C<< "ab" =~ /(?<n>ab){0}(?&n)/ >>, could fail to match if the group always
+matches the same number of characters.
+
 =back
 
 =head1 Known Problems
