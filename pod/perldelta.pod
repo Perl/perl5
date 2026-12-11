@@ -514,6 +514,15 @@ Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.
 
+=item *
+
+Under C<use re 'strict'>, an unescaped literal C<]> or C<}> now always
+gives an "Unescaped literal" warning.  Previously the warning was missed
+when the bracket came first in a run of literal characters, for example
+at the start of the pattern, after a C<|>, or after a group or bracketed
+character class, as in C</]/> or C</[a]]/>.
+[GH #23336]
+
 =back
 
 =head1 Known Problems
