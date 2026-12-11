@@ -521,6 +521,12 @@ repeat that is part of a recursive subpattern or a C<(??{ })> pattern,
 where it could make the match fail. After a lookaround it could also end
 the match too early.
 
+=item *
+
+A variable length lookbehind used as a condition, as in
+C<< (?(?<=bc|a)x|y) >>, now tries every length it can match. It only tried
+the longest.
+
 =back
 
 =head1 Known Problems

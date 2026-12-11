@@ -2188,8 +2188,8 @@ AB\s+\x{100}	AB \x{100}X	y	-	-
 (?<=(?:ab(*ACCEPT)|ab){1,2}x)c	abxc	y	$&	c	-	# lookbehind tries other branches of a CURLYM after ACCEPT
 ^(??{"a(?=b(*ACCEPT)x)b"})(??{"(?=c(*ACCEPT))"})c$	abc	y	$&	abc	-	# ACCEPT in a lookahead in (??{})
 (?:(a)|(b)(??{ "(x)?(?=c(*ACCEPT))" }))+	abc	y	$&-$2	ab-b	-	# ACCEPT in a lookahead in (??{}) with fewer groups than its caller
-(?(?<=bc|a)x|y)	zax	Tyb	$&	x	-	# lookbehind condition tries every length
-(?(?<!bc|a)x|y)	zay	Tyb	$&	y	-	# negative lookbehind condition tries every length
+(?(?<=bc|a)x|y)	zax	y	$&	x	-	# lookbehind condition tries every length
+(?(?<!bc|a)x|y)	zay	y	$&	y	-	# negative lookbehind condition tries every length
 (?(?<=bc|a)x|y)	zbcx	y	$&	x	-	# longest lookbehind condition
 (?(?<=bc|a)x|y)	zbx	n	-	-	-	# lookbehind condition that fails
 (?<=a(*ACCEPT)x)c	abc	Tn	-	-	-	# ACCEPT must not let a lookbehind end early
