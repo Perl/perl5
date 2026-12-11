@@ -2174,6 +2174,41 @@ AB\s+\x{100}	AB \x{100}X	y	-	-
 /a?(*ACCEPT)b/	a	y	>$&<	>a<	-	# Test minlen for ACCEPT
 /a?(*ACCEPT)b/	b	y	>$&<	><	-	# Test minlen for ACCEPT
 / (A (*ACCEPT) | BC){2} D{0,4}/x	A	y	$1	A	-	# ACCEPT optimizer check
+^(?=a(*ACCEPT)x)(ab|ac){1,3}z	abacz	Tyb	$&-$1	abacz-ac	-	# ACCEPT in a lookahead must not end a later CURLYM
+^(?=a(*ACCEPT)x)(ab|ac){1,3}z	abac	n	-	-	-	# ACCEPT in a lookahead must not end a later CURLYM
+^(?(DEFINE)(?<a>a(?=b(*ACCEPT)x)q))(?&a)c$	abc	n	-	-	-	# ACCEPT in a lookahead ends the lookahead, not the GOSUB
+^(?(DEFINE)(?<a>(?(?=a(*ACCEPT)x)ab|z)))(?&a)c$	abc	Tyb	$&	abc	-	# ACCEPT in a lookahead condition in GOSUB
+^(?(DEFINE)(?<a>(?>a(*ACCEPT)x)b))(?&a)c$	abc	Tyb	$&	abc	-	# ACCEPT in SUSPEND in GOSUB
+^(?(DEFINE)(?<a>(ab|cd(*ACCEPT)){1,3}x))(?&a)c$	abcdc	Tyb	$&	abcdc	-	# ACCEPT in CURLYM in GOSUB
+^(?(DEFINE)(?<a>(ab|cd(*ACCEPT)){1,3}x))(?&a)abc$	abcdabd	n	-	-	-	# ACCEPT in CURLYM in GOSUB
+^(?(DEFINE)(?<a>(ab|cd(*ACCEPT)){1,3}))(?&a)cde$	abcde	y	$&	abcde	-	# backtrack into a CURLYM that ACCEPT ended in GOSUB
+^(?(DEFINE)(?<a>(?:ab|cd(*ACCEPT)){1,3}))(?&a)cde$	abcde	y	$&	abcde	-	# the same, with no capture
+^(?(DEFINE)(?<a>(?:a(*ACCEPT)|a){1,3}b))(?&a)c$	aabc	y	$&	aabc	-	# try another branch of a CURLYM that ACCEPT ended in GOSUB
+^(??{"(ab|cd(*ACCEPT)){1,3}"})cde$	abcde	y	$&	abcde	-	# backtrack into a CURLYM that ACCEPT ended in (??{})
+(?<=(?:ab(*ACCEPT)|ab){1,2}x)c	abxc	y	$&	c	-	# lookbehind tries other branches of a CURLYM after ACCEPT
+^(??{"a(?=b(*ACCEPT)x)b"})(??{"(?=c(*ACCEPT))"})c$	abc	Tyb	$&	abc	-	# ACCEPT in a lookahead in (??{})
+(?:(a)|(b)(??{ "(x)?(?=c(*ACCEPT))" }))+	abc	y	$&-$2	ab-b	-	# ACCEPT in a lookahead in (??{}) with fewer groups than its caller
+(?(?<=bc|a)x|y)	zax	Tyb	$&	x	-	# lookbehind condition tries every length
+(?(?<!bc|a)x|y)	zay	Tyb	$&	y	-	# negative lookbehind condition tries every length
+(?(?<=bc|a)x|y)	zbcx	y	$&	x	-	# longest lookbehind condition
+(?(?<=bc|a)x|y)	zbx	n	-	-	-	# lookbehind condition that fails
+(?<=a(*ACCEPT)x)c	abc	Tn	-	-	-	# ACCEPT must not let a lookbehind end early
+(?<!a(*ACCEPT)x)c	abc	Tyb	$&	c	-	# ACCEPT must not let a negative lookbehind end early
+(?<=a(*ACCEPT)x)b	aab	y	$&	b	-	# ACCEPT in a lookbehind
+(?<!a(*ACCEPT)x)b	aab	n	-	-	-	# ACCEPT in a negative lookbehind
+(?(?<=a(*ACCEPT)x)b|c)	aab	y	$&	b	-	# ACCEPT in a lookbehind condition
+^(?>a(*ACCEPT)x)b(ab|ac){1,3}z	abacz	Tyb	$&-$1	abacz-ac	-	# ACCEPT in SUSPEND must not end a later CURLYM
+^a(?<=a(*ACCEPT))(ab|ac){1,3}z	aabacz	Tyb	$&-$1	aabacz-ac	-	# ACCEPT in a lookbehind must not end a later CURLYM
+^(?:a(?!b(*ACCEPT)x))+ab	aab	Tyb	$&	aab	-	# ACCEPT in a negative lookahead must not end the CURLYM it is in
+^(?(DEFINE)(?<a>b(?<=a(*ACCEPT)x)))a(?&a)	abc	Tn	-	-	-	# ACCEPT must not let a lookbehind in GOSUB end early
+^a(??{"b(?<=a(*ACCEPT)x)"})	abc	Tn	-	-	-	# ACCEPT must not let a lookbehind in (??{}) end early
+(?<=a(*MARK:t)(?:a?(*ACCEPT)x|b))c	abc	y	$&	c	-	# lookbehind tries other branches after ACCEPT
+(?=(?>a)b(*ACCEPT)x)abc	abc	y	$&	abc	-	# ACCEPT in a lookahead, after SUSPEND
+(?<=a(?>b)(*ACCEPT)x)d	abcd	Tn	-	-	-	# ACCEPT in a lookbehind, after SUSPEND
+(?<=(?>a(*ACCEPT)x)(*ACCEPT)b)c	abc	Tn	-	-	-	# ACCEPT in a lookbehind, after ACCEPT in SUSPEND
+(?>a(*ACCEPT)x)b	abc	y	$&	ab	-	# ACCEPT in SUSPEND ends only the SUSPEND
+(?:a(*ACCEPT)x)++bc	abc	y	$&	abc	-	# ACCEPT in a possessive quantifier ends only the SUSPEND
+(?:a(*ACCEPT)x)+bc	abc	y	$&	a	-	# ACCEPT in an ordinary quantifier ends the pattern
 
 \p{nv=-0}	\x{660}	y	$&	\x{660}
 (?:a|xx){0,4}?b	aaaaab 	y	$&	aaaab		# Bug is GH #8369; test is GH #19781
@@ -2569,6 +2604,8 @@ x?ab(*ACCEPT)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	y	$&	ab	-	earlier ACCEPT after an opt
 ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	abc	y	$&	abc	-	ACCEPT in an earlier alternation
 ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	abdefg12	y	$&	abdefg12	-	ACCEPT in the later alternation
 ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either ACCEPT
+^(?(DEFINE)(?<b>(?:ab|cd(*ACCEPT)){1,3})(?<a>(?&b)(?:e(*ACCEPT)|ef)))(?&a)g$	abcdefg	Tyb	$&	abcdefg	-	a finished call inside stays ended when the outer one is retried
+^(?(DEFINE)(?<b>(?:ab|cd(*ACCEPT))+)(?<a>(?&b)(?:e(*ACCEPT)|ef)))(?&a)g$	abcdefg	Tyb	$&	abcdefg
 
 
 # Subpattern calls must account for multi-character folds in target groups.

@@ -28,7 +28,7 @@ skip_all_without_unicode_tables();
 my $has_locales = locales_enabled('LC_CTYPE');
 my $utf8_locale = find_utf8_ctype_locale();
 
-plan tests => 6832 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
+plan tests => 6833 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -3524,6 +3524,12 @@ PROG
         my $c = "c" x 150000;
         print "ok" if "1a" =~ /^(?:(?:\da|$b)|$c)/;
         PROG
+    }
+
+    {
+        local $::TODO = '(*ACCEPT) affects a later attempt to match';
+        my @got = "ababc" =~ /(?:(*ACCEPT)|(?:ab){1,3}c)/g;
+        is("@got", " ababc ", "(*ACCEPT) that matches too little does not end a later CURLYM");
     }
 
 } # End of sub run_tests
