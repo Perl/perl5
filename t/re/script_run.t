@@ -127,4 +127,13 @@ foreach my $type ('script_run', 'sr', 'atomic_script_run', 'asr') {
     fresh_perl_is('print scalar "0" =~ m!(((*sr:()|)0)(*sr:)0|)!;',
                   1, {}, '[perl #133997]');
 
+    # A code point above 0xFF makes us restart parsing the pattern
+    TODO: {
+        local $::TODO = "script run is ignored if parsing restarts inside it";
+        unlike("a\x{44f}x", qr/^(*sr:\w\w\x{100}?)x/,
+               "Script run works when parsing restarts inside it");
+        unlike("a\x{44f}x", qr/^(*asr:\w\w\x{100}?)x/,
+               "Atomic script run works when parsing restarts inside it");
+    }
+
 done_testing();
