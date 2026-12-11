@@ -194,16 +194,21 @@ sub check_tree {
 # Install
 
 my $installer = "$top/Porting/merge_manifest";
+my $common = git($repo, qw(rev-parse --path-format=absolute
+                           --git-common-dir));
+chomp $common;
+my $unrelated_attr = "/README -text\n";
+spew("$common/info/attributes", $unrelated_attr);
+git($repo, 'config', 'merge.perl-manifest.recursive', 'binary');
+git($repo, 'config', 'test.preserved', 'keep');
+
 for my $round (1, 2) {
     my ($rc, $out) = run_in($repo, $perl, "-I$lib", $installer, '--install');
     is($rc, 0, "--install, round $round") or diag($out);
 }
 
-my $common = git($repo, qw(rev-parse --path-format=absolute
-                           --git-common-dir));
-chomp $common;
 my $attr = slurp("$common/info/attributes");
-is($attr, "/Porting/Maintainers.pl merge=perl-maintainers\n"
+is($attr, $unrelated_attr . "/Porting/Maintainers.pl merge=perl-maintainers\n"
         . "/MANIFEST merge=perl-manifest\n",
    'attributes added once');
 like(git($repo, qw(check-attr merge MANIFEST Porting/Maintainers.pl
@@ -289,9 +294,13 @@ reset_to($repo, 'scratch');
     my ($rc, $out) = run_in($repo, $perl, "-I$lib", $installer,
                             '--uninstall');
     is($rc, 0, '--uninstall') or diag($out);
-    is(slurp("$common/info/attributes"), '', 'attributes removed');
-    ($rc) = run_in($repo, qw(git config --get-regexp ^merge\.perl-));
-    is($rc, 1, 'configuration removed');
+    is(slurp("$common/info/attributes"), $unrelated_attr,
+       'only the driver attributes were removed');
+    is(git($repo, 'config', '--get-regexp', '^merge\.perl-'),
+       "merge.perl-manifest.recursive binary\n",
+       'only the installed driver settings were removed');
+    is(git($repo, 'config', 'test.preserved'), "keep\n",
+       'unrelated configuration was preserved');
     ok(!-e "$common/perl-merge-drivers", 'installed copies removed');
 }
 

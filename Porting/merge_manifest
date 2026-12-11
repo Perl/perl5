@@ -60,9 +60,9 @@ section does not cause a conflict. Otherwise lines are compared exactly,
 untouched lines are kept byte for byte and new lines are inserted as the
 side that added them wrote them.
 
-Declining produces the same result as git's own text merge, by way of
-C<git merge-file>, including its exit status. Line endings and the final
-newline are preserved.
+When the driver declines a merge, it runs C<git merge-file> and returns
+its exit status. It labels the conflict sides C<ours>, C<base> and
+C<theirs>. Line endings and the final newline are preserved.
 
 =head1 EXAMPLE
 
@@ -116,10 +116,12 @@ drivers to F</MANIFEST> and F</Porting/Maintainers.pl>, and the local
 configuration defines C<merge.perl-manifest.driver> and
 C<merge.perl-maintainers.driver>. Running it again refreshes the copies.
 Git runs the drivers with the C<perl> found in C<PATH>.
+Installation requires Git 2.31 or later.
 
 =item B<--uninstall>
 
-Remove what B<--install> added.
+Remove the installed drivers, their attribute rules, and their C<name>
+and C<driver> settings. This also requires Git 2.31 or later.
 
 =item B<--marker-size>=I<N>
 

@@ -282,25 +282,6 @@ XXX
 
 =back
 
-=head2 F<Porting/merge_manifest> and F<Porting/merge_maintainers>
-
-=over 4
-
-=item *
-
-These new git merge drivers resolve conflicts in F<MANIFEST> and
-F<Porting/Maintainers.pl> that are only about neighbouring lines, such as
-two branches each adding a file. Conflicts that need a decision are left
-as usual. Nothing changes until you enable them in your clone, once, from
-the top of a checkout:
-
-    perl Porting/merge_manifest --install
-
-Git then uses them for merges, rebases and cherry-picks in every worktree.
-C<perldoc Porting/merge_manifest> has the details and an example.
-
-=back
-
 =head1 Configuration and Compilation
 
 XXX Changes to F<Configure>, F<installperl>, F<installman>, and analogous tools
@@ -417,6 +398,17 @@ well.
 [ List each change as an =item entry ]
 
 =over 4
+
+=item *
+
+Optional Git merge drivers can resolve neighbouring edits in F<MANIFEST>
+and F<Porting/Maintainers.pl>, such as two branches each adding a file.
+Enable both drivers for the clone with Git 2.31 or later:
+
+    perl Porting/merge_manifest --install
+
+See C<perldoc Porting/merge_manifest> for an example and uninstall
+instructions.
 
 =item *
 

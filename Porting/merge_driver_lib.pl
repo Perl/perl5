@@ -388,16 +388,15 @@ sub uninstall {
         write_attributes($attr, grep { !$drop{$_} } read_attributes($attr));
     }
 
-    # Fails harmlessly when a section is absent, so hide git's complaint.
-    open my $saved_out, '>&', \*STDOUT or die "Can't dup STDOUT: $!\n";
-    open my $saved_err, '>&', \*STDERR or die "Can't dup STDERR: $!\n";
-    open STDOUT, '>', File::Spec->devnull or die "Can't redirect STDOUT: $!\n";
-    open STDERR, '>&', \*STDOUT or die "Can't redirect STDERR: $!\n";
     for my $drv (sort keys %DRIVERS) {
-        system 'git', 'config', '--local', '--remove-section', "merge.$drv";
+        for my $key (qw(name driver)) {
+            my $setting = "merge.$drv.$key";
+            my $status = system 'git', 'config', '--local', '--unset-all', $setting;
+            # Git returns 5 if the key is already absent.
+            die "git config failed to remove '$setting'\n"
+                unless $status == 0 || $status == (5 << 8);
+        }
     }
-    open STDOUT, '>&', $saved_out or die "Can't restore STDOUT: $!\n";
-    open STDERR, '>&', $saved_err or die "Can't restore STDERR: $!\n";
 
     my $dest = File::Spec->catdir($common, $INSTALL_SUBDIR);
     if (-d $dest) {
