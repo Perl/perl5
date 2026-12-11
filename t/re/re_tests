@@ -2469,6 +2469,26 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 (?i:_\x{2029}|_#)\z	_\x{2029}	y	$&	_\x{2029}	-	wide non-folding trie word after shared prefix
 (?i:\x{2029}|_)\z	_	y	$&	_	-	narrow non-folding trie word alongside wide word
 
+# GH #24971: a trie must find the end of a word with the same folds it
+# used to match it. Under /aa a non-ASCII character may not fold to
+# ASCII, so U+FB00 stays one character and U+00DF folds to two U+017F.
+(?iaa)\x{DF}\x{FB00}a|zz	\x{DF}\x{FB00}a	Ty	$+[0]	3	-	/aa ligature after sharp s in a trie word
+(?iaa)\x{DF}\x{FB01}a|zz	\x{DF}\x{FB01}a	Ty	$+[0]	3	-	/aa fi ligature after sharp s
+(?iaa)\x{DF}\x{FB03}a|zz	\x{DF}\x{FB03}a	Ty	$+[0]	3	-	/aa three-character ligature after sharp s
+(?iaa)\x{DF}a\x{FB00}|zz	\x{DF}a\x{FB00}	Ty	$+[0]	3	-	/aa ligature at the end of a trie word
+(?iaa)\x{FB00}\x{DF}|zz	\x{FB00}\x{DF}	Ty	$+[0]	2	-	/aa ligature before sharp s
+(?iaa)\x{DF}\x{130}a|zz	\x{DF}\x{130}a	Ty	$+[0]	3	-	/aa dotted capital I after sharp s
+(?iaa)\x{DF}\x{149}a|zz	\x{DF}\x{149}a	Ty	$+[0]	3	-	/aa n preceded by apostrophe after sharp s
+(?iaa)\x{DF}\x{1F0}a|zz	\x{DF}\x{1F0}a	Ty	$+[0]	3	-	/aa j with caron after sharp s
+(?iaa)\x{DF}\x{1E96}a|zz	\x{DF}\x{1E96}a	Ty	$+[0]	3	-	/aa h with line below after sharp s
+(?iaa)\x{DF}\x{1E9A}a|zz	\x{DF}\x{1E9A}a	Ty	$+[0]	3	-	/aa a with right half ring after sharp s
+(?iaa)\x{DF}\x{FB05}a|zz	\x{DF}\x{FB05}a	Ty	$+[0]	3	-	/aa long s t ligature after sharp s
+(?iaa)\x{DF}\x{FB06}a|zz	\x{DF}\x{FB06}a	Ty	$+[0]	3	-	/aa st ligature after sharp s
+(?iaa)\x{DF}a|zz	\x{DF}a\x{100}	y	$+[0]	2	-	/aa sharp s alone in a trie word
+(?iaa)\x{DF}a|zz	\x{DF}a	y	$+[0]	2	-	/aa sharp s alone, Latin-1 target
+(?iaa)\x{DF}\x{FB00}a|zz	\x{DF}ffa	n	-	-	-	/aa ligature does not match ASCII ff in a trie
+(?iu)\x{DF}\x{FB00}a|zz	\x{DF}\x{FB00}a	y	$+[0]	3	-	/u ligature after sharp s in a trie word
+
 # GH #24945: captures from failed iterations of nested fixed-width quantifiers
 (?:(aa){2})*	aa	y	${\(defined($1) ? $1 : q(undef))}	undef	-	failed first outer iteration must not leave a capture
 (?:([ab]{2}){2})*	aabbaa	y	$&-$1	aabb-bb	-	failed next outer iteration must restore the last completed capture
