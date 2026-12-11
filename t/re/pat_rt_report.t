@@ -21,7 +21,7 @@ use 5.010;
 use utf8;
 use Config;
 
-plan tests => 2515;  # Update this when adding/deleting tests.
+plan tests => 2533;  # Update this when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -29,6 +29,86 @@ run_tests() unless caller;
 # Tests start here.
 #
 sub run_tests {
+
+    {
+        local $::gh25084_value = 'outer';
+        my @seen;
+        '' =~ /(?{ 'before' })
+               (?(?!(?{ local $::gh25084_value = 'inner'; 'inside' }))
+                   X | (?{ push @seen, "$::gh25084_value:$^R" })) /x;
+        local $::TODO = 'restore state set by code in an abandoned assertion';
+        is(join(',', @seen) . ":$::gh25084_value", 'outer:before:outer',
+           'GH #25084: capture-free negative condition restores local values and $^R');
+    }
+
+    {
+        local $::gh25084_value = 'outer';
+        my @seen;
+        'abc' =~ /^(?:(?{ push @seen, $::gh25084_value })[ab])*?
+                  (?=(?{ local $::gh25084_value = 'inner' }))c/x;
+        local $::TODO = 'restore state set by code in an abandoned assertion';
+        is("@seen", 'outer outer',
+           'GH #25084: a lazy repeat unwinds an assertion it goes back past');
+    }
+
+    {
+        local $::gh25084_value = 'outer';
+        my @seen;
+        'ab' =~ /()(?:(?=(?{local $::gh25084_value = 'inner'}))ac|a(?{push @seen, $::gh25084_value}))b/;
+        is(join(',', @seen) . ":$::gh25084_value", 'outer:outer',
+           'GH #25084: abandoning a capture-free assertion unwinds localized values');
+    }
+
+    {
+        # GH #25081: reuse the match stack before entering an atomic group
+        # inside a lookbehind. Run in fresh processes so earlier tests cannot
+        # determine the saved endpoint in the reused stack slot.
+        my @cases = (
+            [ 'plain lookbehind', '"a"', '(?<=a)', 'match' ],
+            [ 'atomic lookbehind', '"a"', '(?<=(?>a))', 'match' ],
+            [ 'atomic lookbehind rejects wrong text',
+              '"b"', '(?<=(?>a))\\z', 'no match' ],
+            [ 'negative atomic lookbehind',
+              '"a"', '(?<!(?>a))\\z', 'no match' ],
+            [ 'negative atomic lookbehind accepts wrong text',
+              '"b"', '(?<!(?>a))\\z', 'match' ],
+            [ 'negative atomic lookbehind accepts empty text',
+              '""', '(?<!(?>a))\\z', 'match' ],
+            [ 'atomic group before suffix',
+              '"ab"', '(?<=(?>a)b)\\z', 'match' ],
+            [ 'atomic group after prefix',
+              '"ab"', '(?<=a(?>b))\\z', 'match' ],
+            [ 'nested atomic groups',
+              '"a"', '(?<=(?>(?>a)))\\z', 'match' ],
+            [ 'lookahead inside atomic group',
+              '"a"', '(?<=(?>(?=a)a))\\z', 'match' ],
+            [ 'atomic group in lookahead',
+              '"a"', '(?=(?>a))a\\z', 'match' ],
+            [ 'wide atomic lookbehind',
+              '"\\x{100}"', '(?<=(?>\\x{100}))\\z', 'match' ],
+            [ 'variable lookbehind rejects an early atomic endpoint',
+              '"ab"', '(?<=(?>a)|bc)\\z', 'no match' ],
+            [ 'negative variable lookbehind rejects an early endpoint',
+              '"ab"', '(?<!(?>a)|bc)\\z', 'match' ],
+            [ 'variable lookbehind accepts the longer alternative',
+              '"bc"', '(?<=(?>a)|bc)\\z', 'match' ],
+        );
+
+        my %todo = map { $_ => 1 } (
+            'variable lookbehind rejects an early atomic endpoint',
+            'negative variable lookbehind rejects an early endpoint',
+        );
+
+        for my $case (@cases) {
+            my ($name, $subject, $pattern, $expected) = @$case;
+            local $::TODO = $todo{$name} ? 'keep the lookbehind boundary across atomic groups' : undef;
+            my $program = <<"END_PROGRAM";
+"" =~ /x?y?/;
+print(($subject =~ /$pattern/) ? "match\\n" : "no match\\n");
+END_PROGRAM
+            fresh_perl_is($program, "$expected\n", {}, "GH #25081: $name");
+        }
+    }
 
     like("A \x{263a} B z C", qr/A . B (??{ "z" }) C/,
 	 "Match UTF-8 char in presence of (??{ }); Bug 20000731.001 (#3600)");
