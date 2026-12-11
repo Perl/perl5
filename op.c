@@ -1266,7 +1266,7 @@ Perl_op_clear(pTHX_ OP *o)
         break;
 
     case OP_MULTIPARAM:
-        {
+        if (cUNOP_AUXo->op_aux) {  /* this might be an empty one about to be op_null()ed */
             struct op_multiparam_aux *aux = (struct op_multiparam_aux *)cUNOP_AUXo->op_aux;
             if(aux->named) {
                 for(size_t namedix = 0; namedix < aux->n_named; namedix++) {
@@ -18345,9 +18345,9 @@ Perl_subsignature_finish(pTHX)
        This serves two purposes. First, it makes the arg list a separate
        subtree from the body of the sub, and secondly the null op may in future
        be upgraded to an OP_SIGNATURE when implemented. For now leave it as
-       ex-argcheck */
+       ex-multiparam */
 
-    OP *ret = newUNOP_AUX(OP_ARGCHECK, 0, sigops, NULL);
+    OP *ret = newUNOP_AUX(OP_MULTIPARAM, 0, sigops, NULL);
     op_null(ret);
 
     return ret;
