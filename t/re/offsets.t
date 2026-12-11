@@ -198,16 +198,15 @@ for my $cache (-1, 0, 1) {
 }
 
 {
-    # Reading one offset after each scalar /g match used to count
-    # characters from the start of the string every time, making the loop
-    # quadratic.  That takes minutes for a string of this length, rather
-    # than under a second.
+    # Successive matches should reuse the UTF-8 offsets in the saved
+    # subject. Request the saved subject explicitly so the test exercises
+    # that path even when PERL_SAWAMPERSAND would otherwise borrow it.
     local ${^UTF8CACHE} = 1;
     my $length = 2_000_000;
     my $s = "\x{100}" x $length;
     my $sum = 0;
     watchdog(120);
-    $sum += $-[0] while $s =~ /\x{100}/g;
+    $sum += $-[0] while $s =~ /\x{100}/gp;
     watchdog(0);
     is($sum, $length * ($length - 1) / 2,
        'UTF-8 match offset read after each scalar /g match');
