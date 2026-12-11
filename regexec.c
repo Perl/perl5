@@ -8093,6 +8093,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                 ST.after_paren = ST.j_after_paren[ST.nextword];
                 assert(ST.after_paren <= rex->nparens);
             } else {
+                /* A plain word has no captures to clear if it fails */
+                ST.before_paren = ST.after_paren = 0;
                 scan = ST.me + TRIE_NEXT(ST.me);
             }
 

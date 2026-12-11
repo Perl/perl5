@@ -2620,7 +2620,7 @@ a(?:x(1)|b)*	ax1b	y	${\(defined($1) ? $1 : q(undef))}	undef	-	starred group afte
 (?:a(b)|b)+	abab	y	${\(defined($1) ? $1 : q(undef))}	b	-	alternative that matches last sets its capture
 (?:yy|ba(b)|x(1))*	babx1	y	${\(defined($1) ? $1 : q(undef))}-$2	undef-1	-	every alternative in the trie
 (?i:(?:yy|ba(b)|x(1))*)	babx1	y	${\(defined($1) ? $1 : q(undef))}-$2	undef-1	-	/i keeps the last alternative out of the trie
-^(?:b|bc|x(1))+$	x1bc	Ty	$1	1	-	a plain word that is tried first and fails keeps later captures
+^(?:b|bc|x(1))+$	x1bc	y	$1	1	-	a plain word that is tried first and fails keeps later captures
 ^(?:b|x(1)|bc)+$	x1bc	y	${\(defined($1) ? $1 : q(undef))}	undef	-	an alternative between two words that are tried is cleared
 
 
