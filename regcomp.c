@@ -1712,6 +1712,7 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     RExC_have_flattened = false;
     RExC_maxlen = 0;
     RExC_in_lookaround = false;
+    RExC_in_script_run = false;
     RExC_seen_zerolen = *exp == '^' ? -1 : 0;
     RExC_recode_x_to_native = false;
     RExC_in_multi_char_class = false;

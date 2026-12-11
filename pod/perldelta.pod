@@ -514,6 +514,12 @@ Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.
 
+=item *
+
+The script run check in C<(*sr:...)> and C<(*asr:...)> is no longer lost
+when the pattern has to be parsed again, for instance because it has a code
+point above 0xFF in the script run.
+
 =back
 
 =head1 Known Problems
