@@ -366,6 +366,13 @@ manager will later use a regex to expand these into links.
 
 =item *
 
+A case-insensitive repeat of a character with a variable-width fold,
+such as sharp s matching C<ss>, could fail to match or return a
+truncated capture. The repeat optimizer now accounts for the run-time
+width. [GH #25127]
+
+=item *
+
 XXX
 
 =back
