@@ -475,6 +475,13 @@ mismatched comparison of old and new flags.
 
 =item *
 
+A case-insensitive repeat of a character with a variable-width fold,
+such as sharp s matching C<ss>, could fail to match or return a
+truncated capture. The repeat optimizer now accounts for the run-time
+width. [GH #25127]
+
+=item *
+
 Exiting a list loop with C<last> could fail an assertion when a deferred
 block ran after the loop's stack items had been discarded. The loop's saved
 stack boundary is now adjusted before cleanup.
