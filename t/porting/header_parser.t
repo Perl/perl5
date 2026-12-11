@@ -142,8 +142,8 @@ EOF_BLURB
         rename "$0.tmp", "$0" or die "Failed to rename '$0.tmp' to '$0': $!";
     }
 
-    is($lines_dump,
-        <<~'EOF_DUMP', "Simple data structure as expected") or show_text($lines_dump, 1);
+    #start-no-tidy
+    is($lines_dump, <<~'EOF_DUMP', "Simple data structure as expected") or show_text($lines_dump, 1);
         $VAR1 = [
           bless( {
             "cond" => [
@@ -639,9 +639,10 @@ EOF_BLURB
           }, 'HeaderLine' )
         ];
         EOF_DUMP
+    #end-no-tidy
 
-    is($normal,
-        <<~'EOF_NORMAL', "Normalized text as expected") || show_text($normal, 1);
+    #start-no-tidy
+    is($normal, <<~'EOF_NORMAL', "Normalized text as expected") || show_text($normal, 1);
         #if defined(A)
         # if defined(B)
         #   define AB
@@ -683,6 +684,7 @@ EOF_BLURB
         # define MATCH 0
         #endif
         EOF_NORMAL
+    #end-no-tidy
     {
         local $::TODO =
             "We currently don't handle comments in expressions properly";
