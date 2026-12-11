@@ -492,7 +492,10 @@ C<"a" =~ /\A(?:|(?:)a)\z/> failed, although an empty group should not
 change which strings match.
 
 The optimizer now looks past empty groups when identifying the contents
-of an alternative, preserving the literals that follow them.  [GH #25083]
+of an alternative, preserving the literals that follow them. Collapsing
+an all-empty group also preserves its enclosing alternatives. For example,
+C<a(?:|(?:)(?:))|\N> now matches C<b> and finds the leftmost match in
+C<xa>. [GH #25083]
 
 =item *
 
@@ -515,14 +518,6 @@ and keeps the classes of every alternative.
 Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.
-
-=item *
-
-An alternation containing an all-empty group could lose later enclosing
-alternatives during compilation.  For example,
-C<a(?:|(?:)(?:))|\N> missed C<b> or skipped the leftmost match in C<xa>.
-Collapsing the empty group now preserves the enclosing alternatives.
-
 
 =back
 
