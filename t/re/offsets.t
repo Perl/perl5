@@ -198,7 +198,7 @@ for my $cache (-1, 0, 1) {
 }
 
 SKIP: {
-    skip 'PERL_NO_COW', 1 if $Config{ccflags} =~ /\bPERL_NO_COW\b/;
+    skip 'PERL_NO_COW', 1 if $Config{ccflags} =~ /PERL_NO_COW/;
 
     # Successive matches should reuse the UTF-8 offsets in the saved
     # subject. PERL_SAWAMPERSAND needs /p to save the subject on this match.
