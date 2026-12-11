@@ -4,6 +4,7 @@ BEGIN {
     ${^RE_TRIE_MAXBUF} = 65536;
     chdir 't' if -d 't';
     require './test.pl';
+    require './charset_tools.pl';
     set_up_inc('../lib');
 }
 
@@ -48,13 +49,13 @@ ok($utf8 =~ $trie, 'ASCII trie matches an UTF-8 target');
 my $nonmatch = 'af';
 ok($nonmatch !~ $trie, 'ASCII trie rejects a non-matching native target');
 
-my $native_utf8_looking = pack('C*', 0xc3, 0xa9);
+my $native_utf8_looking = byte_utf8a_to_utf8n("\xc3\xa9");
 my $native_utf8_looking_trie = qr/(?:\Q$native_utf8_looking\E|abc)/;
 ok($native_utf8_looking =~ $native_utf8_looking_trie,
    'native octets that look like UTF-8 remain separate trie characters');
 
-my $unicode_trie = qr/(?:\x{e9}|\x{3a9}|abc)/;
-my $latin1 = pack('C', 0xe9);
+my $latin1 = uni_to_native("\xe9");
+my $unicode_trie = qr/(?:\Q$latin1\E|\x{3a9}|abc)/;
 ok($latin1 =~ $unicode_trie, 'UTF-8 byte trie accepts a native Latin-1 byte');
 
 my $wide = "\x{3a9}";
@@ -70,7 +71,7 @@ utf8::upgrade($fold_utf8);
 ok($fold_utf8 =~ qr/(?:Ω|ω|abc)/i,
    'folded UTF-8 trie matches a Unicode target');
 
-my $sharp_s = "\x{df}";
+my $sharp_s = uni_to_native("\xdf");
 utf8::upgrade($sharp_s);
 ok("ba$sharp_s" =~ qr/(?:foo|Ba$sharp_s|bar)/i,
    'folded trie preserves multi-character sharp-s folds');
@@ -88,11 +89,11 @@ my $capital_mu = chr 0x39C;
 my $grinning = chr 0x1F600;
 my $han = chr 0x4E2D;
 my $country = chr 0x56FD;
-my $micro_sign = chr 0xB5;
-my $angstrom = chr 0xC5;
-my $e_acute = chr 0xE9;
+my $micro_sign = uni_to_native("\xB5");
+my $angstrom = uni_to_native("\xC5");
+my $e_acute = uni_to_native("\xE9");
 my $kelvin = chr 0x212A;
-my $wide_sharp_s = chr 0xDF;
+my $wide_sharp_s = uni_to_native("\xDF");
 my $utf8_prefix = qr/(?:\Q$omega\Ex|\Q$omega\Ey)/u;
 my $han_country = $han . $country;
 my $wide_codepoints = qr/(?:\Q$omega\Emega|\Q$mu\Eicro|\Q$grinning\Eface|\Q$han_country\E|cafe)/u;

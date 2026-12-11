@@ -13,6 +13,22 @@ use Time::HiRes ();
 my $json      = JSON::PP->new->utf8->canonical;
 my @encodings = qw(native-ascii native utf8-latin1 utf8-wide);
 
+# The accented letters in the fixtures, and an ASCII letter to replace each
+# with. Their code points are different on ASCII and EBCDIC platforms.
+my ( $c_cedilla, $e_acute, $E_acute, $i_diaeresis, $sharp_s ) =
+  map { chr utf8::unicode_to_native($_) } 0xe7, 0xe9, 0xc9, 0xef, 0xdf;
+
+my %ascii_letter = (
+    $c_cedilla   => 'c',
+    $e_acute     => 'e',
+    $E_acute     => 'E',
+    $i_diaeresis => 'i',
+    $sharp_s     => 's',
+);
+
+# Latin-1 characters which are not ASCII
+my $latin1 = qr/[^[:ascii:]\x{100}-\x{10ffff}]/;
+
 sub read_file {
     my ($path) = @_;
 
@@ -89,7 +105,8 @@ sub build {
       read_file( File::Spec->catfile( $root, 'Porting', 'bench.pl' ) );
 
     my $note =
-      "caf\x{e9}, na\x{ef}ve, r\x{e9}sum\x{e9}, fa\x{e7}ade, Stra\x{df}e";
+      "caf$e_acute, na${i_diaeresis}ve, r${e_acute}sum$e_acute,"
+      . " fa${c_cedilla}ade, Stra${sharp_s}e";
     $note .= " \x{3a9} \x{4e2d}\x{6587} \x{1f600}" if $wide;
 
     my ( @words, $text, $prefix, $suffix );
@@ -140,7 +157,7 @@ sub build {
     }
     elsif ( $name =~ /^prose_/ ) {
         $text =
-"$note. STRASSE and CAF\x{c9} appear in translated documentation.\n$intro";
+"$note. STRASSE and CAF$E_acute appear in translated documentation.\n$intro";
         $text =~ s/^=\w+[^\n]*\n//mg;
         $text =~ s/\b[A-Z]<([^<>]*)>/$1/g for 1 .. 3;
 
@@ -149,8 +166,13 @@ sub build {
               module Unicode encoding pattern regular expression scope lexical return
               argument filename string number operator context list file program
               input output warning example document),
-            "caf\x{e9}",   "r\x{e9}sum\x{e9}", "Stra\x{df}e", "na\x{ef}ve",
-            "fa\x{e7}ade", "\x{3a9}",          "\x{4e2d}\x{6587}"
+            "caf$e_acute",
+            "r${e_acute}sum$e_acute",
+            "Stra${sharp_s}e",
+            "na${i_diaeresis}ve",
+            "fa${c_cedilla}ade",
+            "\x{3a9}",
+            "\x{4e2d}\x{6587}"
         );
 
         # Wide folded literals can compile into separate REQ8 branches and
@@ -299,12 +321,11 @@ sub prepare {
                 # Keep the dictionary and character offsets unchanged while
                 # making the subject entirely ASCII. The accented fixture
                 # letters have single-character ASCII counterparts here.
-                $target =~ tr/\x{e9}\x{ef}\x{e7}\x{df}\x{c9}/eicsE/;
-                $target =~ s/[^\x00-\x7f]/ /g;
+                $target =~ s{([[:^ascii:]])}{$ascii_letter{$1} // " "}ge;
             }
             else {
                 die "fixture lost its Latin-1 text: $name\n"
-                  unless $target =~ /[\x80-\xff]/;
+                  unless $target =~ $latin1;
             }
 
             die "fixture lost its wide text: $name\n"
@@ -330,7 +351,7 @@ sub prepare {
                 corpus_sha256  => sha256_hex($encoded),
                 characters     => length($target),
                 non_ascii_characters =>
-                  scalar( () = $target =~ /[^\x00-\x7f]/g ),
+                  scalar( () = $target =~ /[[:^ascii:]]/g ),
                 wide_characters => scalar( () = $target =~ /[^\x00-\xff]/g ),
                 octets          => do { use bytes; length($target) },
                 file            => "$id.utf8",

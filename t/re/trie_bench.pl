@@ -41,7 +41,9 @@ BEGIN {
     }
 }
 
-sub latin1 { pack 'C*', @_ }
+# These have different code points on ASCII and EBCDIC platforms.
+my ( $micro, $angstrom, $sharp_s, $c_cedilla, $e_acute, $i_diaeresis ) =
+  map { chr utf8::unicode_to_native($_) } 0xB5, 0xC5, 0xDF, 0xE7, 0xE9, 0xEF;
 
 my $grinning = chr 0x1F600;
 my $han      = chr 0x4E2D;
@@ -91,12 +93,8 @@ my @cases = (
     # Native, non-UTF-8 Latin-1 byte strings.
     benchmark_case(
         'latin1-native',
-        qr/(?:caf\xE9|na\xEFve|r\xE9sum\xE9|touch\xE9|fa\xE7ade)/,
-        [
-            latin1( 0x63, 0x61, 0x66, 0xE9 ),
-            latin1( 0x6E, 0x61, 0xEF, 0x76, 0x65 ),
-            latin1( 0x6E, 0x6F, 0x70, 0x65 )
-        ],
+        qr/(?:caf$e_acute|na${i_diaeresis}ve|r${e_acute}sum$e_acute|touch$e_acute|fa${c_cedilla}ade)/,
+        [ "caf$e_acute", "na${i_diaeresis}ve", 'nope' ],
         2, 10_000
     ),
 
@@ -111,15 +109,15 @@ my @cases = (
     # One trie mixing ASCII, Latin-1, and codepoints above Latin-1.
     benchmark_case(
         'mixed-ascii-and-wide',
-        qr/(?:abc|\x{E9}clair|\x{3A9}mega|abacus|\Q$han$country\E)/,
-        [ 'abc', 'abacus', "\x{E9}clair", "\x{3A9}mega", 'none' ],
+        qr/(?:abc|${e_acute}clair|\x{3A9}mega|abacus|\Q$han$country\E)/,
+        [ 'abc', 'abacus', "${e_acute}clair", "\x{3A9}mega", 'none' ],
         4, 10_000
     ),
 
     # Unicode case folding, including Greek mu, Kelvin, and sharp-s.
     benchmark_case(
         'unicode-folding',
-        qr/(?:\x{39C}u|\x{3BC}u|\x{212A}elvin|kelvin|Stra\x{DF}e)/i,
+        qr/(?:\x{39C}u|\x{3BC}u|\x{212A}elvin|kelvin|Stra${sharp_s}e)/i,
         [ "\x{3BC}u", "\x{39C}u", 'KELVIN', 'strasse', 'nothing' ],
         4, 10_000
     ),
@@ -127,8 +125,8 @@ my @cases = (
     # Latin-1 and Unicode fold equivalents for micro sign and Angstrom.
     benchmark_case(
         'latin1-folding',
-        qr/(?:\x{B5}unit|\x{39C}unit|\x{C5}ngstrom|\x{212B}ngstrom)/i,
-        [ "\x{B5}unit", "\x{39C}unit", "\x{C5}ngstrom", 'nothing' ],
+        qr/(?:${micro}unit|\x{39C}unit|${angstrom}ngstrom|\x{212B}ngstrom)/i,
+        [ "${micro}unit", "\x{39C}unit", "${angstrom}ngstrom", 'nothing' ],
         3, 10_000
     ),
 
