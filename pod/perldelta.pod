@@ -57,6 +57,13 @@ Scalar C</g> matches can borrow the subject when copy-on-write is
 unavailable.  Changing or destroying the subject makes borrowed captures
 undefined.  Use C</p> to preserve them.
 
+=head2 Repeated C<@INC> hooks during C<require>
+
+A single C<require> calls each hook reference in C<@INC> at most once,
+including a hook that reinserts itself. If a callback must run at
+multiple positions, wrap it in a separate array reference at each
+position. Directory entries are still searched in order.
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.

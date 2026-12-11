@@ -340,7 +340,6 @@ SKIP: {
     my $hook = sub { ++$calls; return };
     local @INC = ($hook, $hook, [$hook], [$hook]);
     eval { require 'MissingForDuplicateHookTest.pm' };
-    local $::TODO = q{each INC hook should be called once per lookup};
     is($calls, 3, 'identical hooks are skipped, distinct array wrappers are called');
 }
 
@@ -350,7 +349,6 @@ SKIP: {
     $hook = sub { push @INC, $hook unless $calls++; return };
     local @INC = ($hook);
     eval { require 'MissingForReinsertedHookTest.pm' };
-    local $::TODO = q{each INC hook should be called once per lookup};
     is($calls, 1, 'a hook is called once when it reinserts itself');
     undef $hook;
 }
