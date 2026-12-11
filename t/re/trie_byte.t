@@ -66,9 +66,8 @@ ok('abc' =~ $unicode_trie, 'UTF-8 byte trie retains ASCII alternatives');
 
 my $fold_trie = qr/(?:foo|bar|baz)/i;
 ok('BAR' =~ $fold_trie, 'folded ASCII trie matches a native target');
-my $fold_utf8 = "ω";
-utf8::upgrade($fold_utf8);
-ok($fold_utf8 =~ qr/(?:Ω|ω|abc)/i,
+my $fold_utf8 = "\x{3a9}";
+ok($fold_utf8 =~ qr/(?:\x{3b1}|\x{3c9}|abc)/i,
    'folded UTF-8 trie matches a Unicode target');
 
 my $sharp_s = uni_to_native("\xdf");
