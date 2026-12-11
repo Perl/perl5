@@ -7348,6 +7348,15 @@ immediately after execution of the hook, thus setting C<$INC> to some
 value prior to executing a C<require> will have no effect on how the
 require executes at all.
 
+During a single C<require>, each hook reference in C<@INC> is called
+at most once. This includes a hook that reinserts itself during lookup.
+Use a distinct array reference for each position if the same callback
+needs to run in several positions:
+
+    @INC = map { [$callback], $_ } @INC;
+
+Directory entries are searched in order, including repeated entries.
+
 As of 5.37.7 C<@INC> values of undef will be silently ignored.
 
 The function C<require()> is difficult to wrap properly. Many modules
