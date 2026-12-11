@@ -731,6 +731,7 @@ my @warning_only_under_strict = (
     "/[$low_mixed_digit-$high_mixed_digit]/" => "Ranges of ASCII printables should be some subset of \"0-9\", \"A-Z\", or \"a-z\" {#} m/[$low_mixed_digit-$high_mixed_digit\{#}]/",
     '/\b<GCB}/' => 'Unescaped literal \'}\' {#} m/\b<GCB}{#}/',
     '/[ ]def]/' => 'Unescaped literal \']\' {#} m/[ ]def]{#}/',
+    '/a]+/' => 'Unescaped literal \']\' {#} m/a]{#}+/',
     '/(?)/' => 'Empty (?) without any modifiers {#} m/(?){#}/', # [perl #132851]
 );
 
@@ -978,6 +979,58 @@ for my $strict ("",  "no warnings 'experimental::re_strict'; use re 'strict';") 
                 }
             }
         }
+    }
+}
+
+# GH #23336: under "use re 'strict'" a ']' or '}' that begins a run of
+# literal characters gets no "Unescaped literal" warning, although one
+# later in the run does.
+{
+    local $::TODO = "GH #23336: no warning for a stray ']' or '}' that"
+                  . " begins a literal run";
+
+    my @stray_bracket = (
+        # ']' at the start of the pattern, after an alternation, after a
+        # group and after a bracketed character class
+        '/]/'      => 'Unescaped literal \']\' {#} m/]{#}/',
+        '/a|]/'    => 'Unescaped literal \']\' {#} m/a|]{#}/',
+        '/(?:x)]/' => 'Unescaped literal \']\' {#} m/(?:x)]{#}/',
+        '/[a]]/'   => 'Unescaped literal \']\' {#} m/[a]]{#}/',
+
+        # The same for '}'
+        '/}/'      => 'Unescaped literal \'}\' {#} m/}{#}/',
+        '/a|}/'    => 'Unescaped literal \'}\' {#} m/a|}{#}/',
+
+        # A ']' or '}' followed by a quantifier
+        '/]{2}/'     => 'Unescaped literal \']\' {#} m/]{#}{2}/',
+        '/(?:x)}*/'  => 'Unescaped literal \'}\' {#} m/(?:x)}{#}*/',
+
+        # A '}' after a group, a bracketed class and a quantifier
+        '/(?:x)}/'   => 'Unescaped literal \'}\' {#} m/(?:x)}{#}/',
+        '/[a]}/'     => 'Unescaped literal \'}\' {#} m/[a]}{#}/',
+        '/a{2}}/'    => 'Unescaped literal \'}\' {#} m/a{2}}{#}/',
+
+        # Under /x, after skipped whitespace, and in a UTF-8 pattern
+        '/a | ]/x'   => 'Unescaped literal \']\' {#} m/a | ]{#}/',
+        mark_as_utf8(
+            '/ネ|]/' => 'Unescaped literal \']\' {#} m/ネ|]{#}/',
+            '/ネ|}/' => 'Unescaped literal \'}\' {#} m/ネ|}{#}/',
+        ),
+    );
+
+    for (my $i = 0; $i < @stray_bracket; $i += 2) {
+        my ($regex, $expect) = @stray_bracket[$i, $i + 1];
+        $expect = fixup_expect($expect, 1);
+
+        my @got = capture_warnings(sub {
+            eval "no warnings 'experimental::re_strict'; use re 'strict';"
+               . " $regex";
+        });
+
+        is(scalar @got, 1,
+           "GH #23336: " . display_rx($regex) . " warns once under re 'strict'");
+        like($got[0] // "", qr/^\Q$expect/,
+             "GH #23336: ... and gives the expected warning");
     }
 }
 
