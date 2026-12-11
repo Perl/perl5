@@ -956,6 +956,15 @@ since C<"\xC2\xA0"> are the UTF-8 bytes on an ASCII platform for that
 code point.  This function returns C<"\xC2\xA0"> on an ASCII platform, and
 C<"\x80\x41"> on an EBCDIC 1047 one.
 
+To name characters by number among others that are written literally, use
+C<uni_string()> or C<uni_pattern()>.  They convert only the hex and octal
+escapes in their argument, which should be single-quoted:
+
+ my $string  = uni_string('\xe0bc');
+ my $pattern = uni_pattern('^[\xe0\xe1]bc$');
+
+C<uni_to_native("\xe0bc")> would be wrong, as the C<"bc"> is native already.
+
 But easiest is, if the character is specifiable as a literal, like
 C<"A"> or C<"%">, to use that; if not so specificable, you can use
 C<\N{}> , if the side effects aren't troublesome.  Simply specify all
