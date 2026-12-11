@@ -36,7 +36,7 @@ __DATA__
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
-<title>Title::Codes - test a title from a NAME with codes</title>
+<title>Title::Codes - test a NAME with codes &amp; escapes</title>
 <meta http-equiv="content-type" content="text/html; charset=utf-8" />
 <link rev="made" href="mailto:[PERLADMIN]" />
 </head>
@@ -52,7 +52,7 @@ __DATA__
 
 <h1 id="NAME">NAME</h1>
 
-<p><code>Title::Codes</code> - test a title from a <b>NAME</b> with codes</p>
+<p><code>Title::Codes</code> - test a <a href="#DESCRIPTION"><b>NAME</b></a> with codes &amp; escapes</p>
 
 <h1 id="DESCRIPTION">DESCRIPTION</h1>
 

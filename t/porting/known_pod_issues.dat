@@ -176,7 +176,6 @@ indirect
 inetd(8)
 invoker
 IO::Pty
-IO::Socket::IP
 ioctl(2)
 IPC::Run
 IPC::Shareable
@@ -334,7 +333,6 @@ sigaction(2)
 signal(2)
 sleep(3)
 sock_init(3)
-Socket
 socketpair(2)
 socketpair(3)
 SOM
