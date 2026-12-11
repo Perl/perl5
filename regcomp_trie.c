@@ -1667,6 +1667,12 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
             OP( convert ) = trie_op;
             TRIE_NEXT_set(convert, tail - convert);
             TRIE_DATA_SLOT_set(convert, data_slot);
+            if (jump_base != first) {
+                /* The first branch stays in front of the trie, and now stands
+                 * for every branch the trie replaced. When it fails it must
+                 * clear the captures of all of them. */
+                BRANCH_LAST_CAPTURE_SET(first, trie->after_paren);
+            }
             /* Store the offset to the first unabsorbed branch in
                jump[0], which is otherwise unused by the jump logic.
                We use this when dumping a trie and during optimisation. */
