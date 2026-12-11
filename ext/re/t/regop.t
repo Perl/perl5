@@ -27,8 +27,6 @@ is( scalar @tests, $NUM_SECTS,
 ok( defined $out, 'regop.pl returned something defined' );
 
 $out ||= "";
-# Folded literals in a repeat around (?1) still block CURLYM.
-my %todo = map { $_ => 'GH #25127' } '(\x{E9})((?1)x){2}';
 my $test= 1;
 foreach my $testout ( @tests ) {
     my ( $pattern )= $testout=~/Compiling REx "([^"]+)"/;
@@ -41,7 +39,6 @@ foreach my $testout ( @tests ) {
         next if /^\s*#/;
         s/^\s+//;
         s/\s+$//;
-        local $::TODO = $_ eq '%MATCHED%' ? undef : $todo{$pattern};
         ok( $testout=~/\Q$_\E/, "$_: /$pattern/" )
             or do {
                 !$diaged++ and diag("PATTERN: /$pattern/\n\n"
