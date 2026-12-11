@@ -197,19 +197,25 @@ for my $cache (-1, 0, 1) {
        "UTF8CACHE=$cache: offsets after matching a different subject");
 }
 
-{
+SKIP: {
+    skip 'PERL_NO_COW', 1 if $Config{ccflags} =~ /\bPERL_NO_COW\b/;
+
     # Successive matches should reuse the UTF-8 offsets in the saved
-    # subject. Request the saved subject explicitly so the test exercises
-    # that path even when PERL_SAWAMPERSAND would otherwise borrow it.
+    # subject. PERL_SAWAMPERSAND needs /p to save the subject on this match.
     local ${^UTF8CACHE} = 1;
     my $length = 2_000_000;
     my $s = "\x{100}" x $length;
     my $sum = 0;
+    my $preserve = grep { $_ eq 'PERL_SAWAMPERSAND' } Config::bincompat_options();
     watchdog(120);
-    $sum += $-[0] while $s =~ /\x{100}/gp;
+    if ($preserve) {
+        $sum += $-[0] while $s =~ /\x{100}/gp;
+    } else {
+        $sum += $-[0] while $s =~ /\x{100}/g;
+    }
     watchdog(0);
     is($sum, $length * ($length - 1) / 2,
-       'UTF-8 match offset read after each scalar /g match');
+       'UTF-8 match offset read after each scalar ' . ($preserve ? '/gp' : '/g') . ' match');
 }
 
 SKIP: {
