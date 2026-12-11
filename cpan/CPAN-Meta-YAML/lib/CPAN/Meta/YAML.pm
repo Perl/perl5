@@ -1,11 +1,11 @@
 use 5.008001; # sane UTF-8 support
 use strict;
 use warnings;
-package CPAN::Meta::YAML; # git description: v1.76-5-g625bd31
+package CPAN::Meta::YAML; # git description: v1.77-3-g6ba8864
 # XXX-INGY is 5.8.1 too old/broken for utf8?
 # XXX-XDG Lancaster consensus was that it was sufficient until
 # proven otherwise
-$CPAN::Meta::YAML::VERSION = '0.021';
+$CPAN::Meta::YAML::VERSION = '0.022';
 ; # original $VERSION removed by Doppelgaenger
 
 #####################################################################
@@ -148,7 +148,7 @@ my %QUOTE = map +($_ => 1), qw{
 my $re_capture_double_quoted = qr/\"([^\\"]*(?:\\.[^\\"]*)*)\"/;
 my $re_capture_single_quoted = qr/\'([^\']*(?:\'\'[^\']*)*)\'/;
 # unquoted re gets trailing space that needs to be stripped
-my $re_capture_unquoted_key  = qr/([^:]+(?::+\S(?:[^:]*|.*?(?=:)))*)(?=\s*\:(?:\s+|$))/;
+my $re_capture_unquoted_key  = qr/([^:]+(?::+[^\s:](?:[^:]*|.*?(?=:)))*)(?=\s*\:(?:\s+|$))/;
 my $re_trailing_comment      = qr/(?:\s+\#.*)?/;
 my $re_key_value_separator   = qr/\s*:(?:\s+(?:\#.*)?|$)/;
 
@@ -402,7 +402,7 @@ sub _load_array {
             die \"CPAN::Meta::YAML found bad indenting in line '$lines->[0]'";
         }
 
-        if ( $lines->[0] =~ /^(\s*\-\s+)[^\'\"]\S*\s*:(?:\s+|$)/ ) {
+        if ( $lines->[0] =~ /^(\s*\-\s+)[^\'\"\s]\S*\s*:(?:\s+|\z)/ ) {
             # Inline nested hash
             my $indent2 = length("$1");
             $lines->[0] =~ s/-/ /;
@@ -438,11 +438,13 @@ sub _load_array {
                 die \"CPAN::Meta::YAML failed to classify line '$lines->[0]'";
             }
 
-        } elsif ( $lines->[0] =~ /^\s*\-(\s*)(.+?)\s*\z/ ) {
+        } elsif ( $lines->[0] =~ /^\s*-/ ) {
             # Array entry with a value
-            shift @$lines;
+            $lines->[0] =~ s/^\s*-\s*//;
+            $lines->[0] =~ s/\s+\z//;
             push @$array, $self->_load_scalar(
-                "$2", [ @$indent, undef ], $lines
+                shift @$lines,
+                [ @$indent, undef ], $lines
             );
 
         } elsif ( defined $indent->[-2] and $indent->[-1] == $indent->[-2] ) {
@@ -876,7 +878,7 @@ CPAN::Meta::YAML - Read and write a subset of YAML for CPAN Meta files
 
 =head1 VERSION
 
-version 0.021
+version 0.022
 
 =head1 SYNOPSIS
 

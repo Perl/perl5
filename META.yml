@@ -106,4 +106,4 @@ resources:
   license: https://dev.perl.org/licenses/
   repository: https://github.com/Perl/perl5
 version: '5.045006'
-x_serialization_backend: 'CPAN::Meta::YAML version 0.021'
+x_serialization_backend: 'CPAN::Meta::YAML version 0.022'
