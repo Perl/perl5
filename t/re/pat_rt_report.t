@@ -27,6 +27,12 @@ run_tests() unless caller;
 # Tests start here.
 #
 sub run_tests {
+    {
+        no warnings 'experimental::uniprop_wildcards';
+        my $rx = eval q{qr/\p{gc=:L(?:\RA)*:}/};
+        ok(defined($rx), 'GH #25085: preserve wildcard parsing for a group starting with \\R')
+            or diag($@);
+    }
 
     like("A \x{263a} B z C", qr/A . B (??{ "z" }) C/,
 	 "Match UTF-8 char in presence of (??{ }); Bug 20000731.001 (#3600)");
