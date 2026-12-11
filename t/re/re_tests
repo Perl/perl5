@@ -2181,11 +2181,11 @@ AB\s+\x{100}	AB \x{100}X	y	-	-
 ^(?(DEFINE)(?<a>(?>a(*ACCEPT)x)b))(?&a)c$	abc	y	$&	abc	-	# ACCEPT in SUSPEND in GOSUB
 ^(?(DEFINE)(?<a>(ab|cd(*ACCEPT)){1,3}x))(?&a)c$	abcdc	y	$&	abcdc	-	# ACCEPT in CURLYM in GOSUB
 ^(?(DEFINE)(?<a>(ab|cd(*ACCEPT)){1,3}x))(?&a)abc$	abcdabd	n	-	-	-	# ACCEPT in CURLYM in GOSUB
-^(?(DEFINE)(?<a>(ab|cd(*ACCEPT)){1,3}))(?&a)cde$	abcde	Tyb	$&	abcde	-	# backtrack into a CURLYM that ACCEPT ended in GOSUB
-^(?(DEFINE)(?<a>(?:ab|cd(*ACCEPT)){1,3}))(?&a)cde$	abcde	Tyb	$&	abcde	-	# the same, with no capture
-^(?(DEFINE)(?<a>(?:a(*ACCEPT)|a){1,3}b))(?&a)c$	aabc	Tyb	$&	aabc	-	# try another branch of a CURLYM that ACCEPT ended in GOSUB
-^(??{"(ab|cd(*ACCEPT)){1,3}"})cde$	abcde	Tyb	$&	abcde	-	# backtrack into a CURLYM that ACCEPT ended in (??{})
-(?<=(?:ab(*ACCEPT)|ab){1,2}x)c	abxc	Tyb	$&	c	-	# lookbehind tries other branches of a CURLYM after ACCEPT
+^(?(DEFINE)(?<a>(ab|cd(*ACCEPT)){1,3}))(?&a)cde$	abcde	y	$&	abcde	-	# backtrack into a CURLYM that ACCEPT ended in GOSUB
+^(?(DEFINE)(?<a>(?:ab|cd(*ACCEPT)){1,3}))(?&a)cde$	abcde	y	$&	abcde	-	# the same, with no capture
+^(?(DEFINE)(?<a>(?:a(*ACCEPT)|a){1,3}b))(?&a)c$	aabc	y	$&	aabc	-	# try another branch of a CURLYM that ACCEPT ended in GOSUB
+^(??{"(ab|cd(*ACCEPT)){1,3}"})cde$	abcde	y	$&	abcde	-	# backtrack into a CURLYM that ACCEPT ended in (??{})
+(?<=(?:ab(*ACCEPT)|ab){1,2}x)c	abxc	y	$&	c	-	# lookbehind tries other branches of a CURLYM after ACCEPT
 ^(??{"a(?=b(*ACCEPT)x)b"})(??{"(?=c(*ACCEPT))"})c$	abc	y	$&	abc	-	# ACCEPT in a lookahead in (??{})
 (?:(a)|(b)(??{ "(x)?(?=c(*ACCEPT))" }))+	abc	y	$&-$2	ab-b	-	# ACCEPT in a lookahead in (??{}) with fewer groups than its caller
 (?(?<=bc|a)x|y)	zax	y	$&	x	-	# lookbehind condition tries every length
