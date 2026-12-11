@@ -505,7 +505,6 @@ trie.  So C<"x1b" =~ /(?:x(1)|b)+/> left C<$1> as C<"1">, while
 C<"x1b" =~ /(?:x(1)|\w)+/> left it undefined.  Both now leave it
 undefined.
 
-
 =back
 
 =head1 Known Problems
