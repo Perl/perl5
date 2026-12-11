@@ -366,6 +366,13 @@ manager will later use a regex to expand these into links.
 
 =item *
 
+C<(*ACCEPT)> now works inside a lookaround, an atomic group or a simple
+repeat that is part of a recursive subpattern or a C<(??{ })> pattern,
+where it could make the match fail. After a lookaround it could also end
+the match too early.
+
+=item *
+
 XXX
 
 =back
