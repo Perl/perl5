@@ -44,13 +44,10 @@ EOF
 
     chdir "$tempdir/win32" or die "Can't chdir to $tempdir/win32: $!";
 
-    {
-        local $::TODO = "system libraries go through the lib/auto map";
-        is list_static_libs( $proj_root, $tempdir ),
-            '..\lib\auto\Foo\Foo.a ..\lib\auto\Bar\Baz\Baz.a'
-            . ' C:\gcc\lib\libadvapi32.a C:\gcc\lib\libwinhttp.a',
-            "system libraries come after the extensions, as they are";
-    }
+    is list_static_libs( $proj_root, $tempdir ),
+        '..\lib\auto\Foo\Foo.a ..\lib\auto\Bar\Baz\Baz.a'
+        . ' C:\gcc\lib\libadvapi32.a C:\gcc\lib\libwinhttp.a',
+        "system libraries come after the extensions, as they are";
 
     my @ext_libs = ( "../lib/auto/Foo/Foo.a", "../lib/auto/Bar/Baz/Baz.a" );
     write_file( $_, "" ) for @ext_libs;
@@ -62,11 +59,8 @@ EOF
     # Extensions_static without a sleep.
     my $later = time + 1000;
     utime $later, $later, $ext_libs[0];
-    {
-        local $::TODO = "\@libnames is a single joined string";
-        is list_static_libs( $proj_root, $tempdir, "-o", "Extensions_static" ), "",
-            "a newer extension library makes it write the list again";
-    }
+    is list_static_libs( $proj_root, $tempdir, "-o", "Extensions_static" ), "",
+        "a newer extension library makes it write the list again";
 
     chdir $cwd or die "Can't chdir back to $cwd: $!";
     rmtree $tempdir;
