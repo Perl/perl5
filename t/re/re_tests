@@ -1767,6 +1767,11 @@ ab[c\\\](??{"x"})]{3}d	ab\\](d	y	-	-
 ab(*COMMIT)xyz	ab xyz	n	-	-	-	top-level commit control
 (*COMMIT)ab	xab	n	-	-	-	start class must not bypass commit
 (?:(*COMMIT)ab)?xyz	xyz	n	-	-	-	optional body must execute commit before failing
+(A(*COMMIT)|B)(A|B)D	ABCABD	n	-	-	-	GH #16625: commit in a branch before a later literal
+(?:A(*COMMIT)|B)[AB]D	ABCABD	n	-	-	-	GH #16625: commit before a class and a later literal
+(A(*COMMIT)|B)(A|B)D	ABD	y	$&	ABD	-	GH #16625: successful path
+(A(*COMMIT)|B)(A|B)D	CBAD	y	$&	BAD	-	GH #16625: successful path at a later start
+(?:A(*COMMIT)|B)[AB]D	CBAD	y	$&	BAD	-	GH #16625: class form at a later start
 aa(*SKIP)bc	aaabc	n	-	-	-	literal must not span skip
 aa(*SKIP)bc	aabc	y	$&	aabc	-	literal around skip successful path
 aa(*MARK:cut)(*SKIP:cut)bc	aaabc	n	-	-	-	literal must not span named skip
