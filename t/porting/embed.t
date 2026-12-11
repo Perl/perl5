@@ -78,13 +78,31 @@ for my $file ($embed_fnc, $crlf_fnc) {
     close $fnc or die "Can't close $file: $!";
 }
 is($tidied[1], $tidied[0], 'CRLF input tidies to the same bytes as LF input');
-unlike($tidied[1], qr/\r/, 'tidy_embed.pl writes LF line endings');
+unlike($tidied[1], qr/\r/, 'tidy_embed.pl writes changed output with LF endings');
 
 like(
     runperl(progfile => 'regen/tidy_embed.pl', args => [ '--tap', $embed_fnc ]),
     qr/^ok - /,
     'tidying the fixture a second time makes no edits',
 );
+
+my $tidy_crlf = $tidied[1] =~ s/\n/\r\n/gr;
+{
+    open my $fnc, '>:raw', $crlf_fnc or die "Can't write $crlf_fnc: $!";
+    print {$fnc} $tidy_crlf or die "Can't write $crlf_fnc: $!";
+    close $fnc or die "Can't close $crlf_fnc: $!";
+}
+like(
+    runperl(progfile => 'regen/tidy_embed.pl', args => [ '--tap', $crlf_fnc ]),
+    qr/^ok - /,
+    'already tidy CRLF input passes the check',
+);
+{
+    open my $fnc, '<:raw', $crlf_fnc or die "Can't read $crlf_fnc: $!";
+    local $/;
+    is(scalar <$fnc>, $tidy_crlf, 'already tidy CRLF input keeps its line endings');
+    close $fnc or die "Can't close $crlf_fnc: $!";
+}
 
 mkdir "$dir/regen" or die "Can't make $dir/regen: $!";
 open my $ops, '>', "$dir/regen/opcodes" or die "Can't create opcodes: $!";
