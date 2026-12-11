@@ -10708,6 +10708,7 @@ NULL
                                       (long)(reginfo->till - startpos),
                                       PL_colors[5]));
 
+                is_accepted = false;
                 sayNO_SILENT;		/* Cannot match: too short. */
             }
             sayYES;			/* Success! */
