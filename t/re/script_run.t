@@ -138,18 +138,14 @@ foreach my $type ('script_run', 'sr', 'atomic_script_run', 'asr') {
             utf8::encode($src);
             my $utf8_re = eval "use utf8; $src" or die $@;
 
-            {
-                local $::TODO = "literal-only script run decided by intuit";
-
-                unlike($mixed, qr/^(*${type}:$mixed)/,
-                       "(*$type:) anchored literal rejects mixed scripts");
-                unlike($mixed, qr/(*${type}:$mixed)/,
-                       "(*$type:) floating literal rejects mixed scripts");
-                unlike("x$mixed", qr/(*${type}:$mixed)/,
-                       "(*$type:) literal rejects mixed scripts at offset 1");
-                unlike($mixed, $utf8_re,
-                       "(*$type:) literal under use utf8 rejects mixed scripts");
-            }
+            unlike($mixed, qr/^(*${type}:$mixed)/,
+                   "(*$type:) anchored literal rejects mixed scripts");
+            unlike($mixed, qr/(*${type}:$mixed)/,
+                   "(*$type:) floating literal rejects mixed scripts");
+            unlike("x$mixed", qr/(*${type}:$mixed)/,
+                   "(*$type:) literal rejects mixed scripts at offset 1");
+            unlike($mixed, $utf8_re,
+                   "(*$type:) literal under use utf8 rejects mixed scripts");
 
             unlike($mixed, qr/^(*${type}:$mixed)$/,
                    "(*$type:) literal with \$ rejects mixed scripts");
@@ -166,15 +162,11 @@ foreach my $type ('script_run', 'sr', 'atomic_script_run', 'asr') {
             is("$`|$&|$'", "x|abc|y",
                "(*$type:) floating ASCII literal sets \$`, \$& and \$'");
 
-            {
-                local $::TODO = "literal-only script run decided by intuit";
-
-                my @fields = split /(*${type}:$mixed)/, "x${mixed}y";
-                is(scalar @fields, 1,
-                   "(*$type:) split ignores a mixed-script literal");
-                is($fields[0], "x${mixed}y",
-                   "(*$type:) ... and leaves the string whole");
-            }
+            my @fields = split /(*${type}:$mixed)/, "x${mixed}y";
+            is(scalar @fields, 1,
+               "(*$type:) split ignores a mixed-script literal");
+            is($fields[0], "x${mixed}y",
+               "(*$type:) ... and leaves the string whole");
             is(join("|", split /(*${type}:bc)/, "abcd"), "a|d",
                "(*$type:) split on a single-script literal script run");
         }
