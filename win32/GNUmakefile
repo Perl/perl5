@@ -1908,7 +1908,7 @@ _test :
 	set PERL_STATIC_EXT=$(STATIC_EXT) && \
 	    cd ..\t && perl.exe harness $(TEST_ARGS) $(TEST_SWITCHES) $(TEST_FILES)
 
-_clean :
+define CLEAN_CORE
 	-@erase ..\.done_test_prep
 	-@erase miniperlmain$(o)
 	-@erase $(MINIPERL)
@@ -1938,10 +1938,21 @@ _clean :
 	-@erase *.ilk
 	-@erase *.pdb ..\*.pdb
 	-@erase Extensions_static
+endef
 
-clean : Extensions_clean _clean
+# Not used by any other target, but kept so that gmake _clean still
+# cleans up only the core.
+_clean :
+	$(CLEAN_CORE)
 
-realclean : Extensions_realclean _clean
+# Only clean up the core once the extension cleanup is done, because the
+# extension cleanup runs miniperl, which in turn runs perlglob.exe to
+# expand wildcards, and CLEAN_CORE deletes both.
+clean : Extensions_clean
+	$(CLEAN_CORE)
+
+realclean : Extensions_realclean
+	$(CLEAN_CORE)
 
 # Handy way to run perlbug -ok without having to install and run the
 # installed perlbug. We don't re-run the tests here - we trust the user.
