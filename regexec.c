@@ -10636,17 +10636,28 @@ NULL
 
         case END: /*  last op of main pattern  */
           fake_end:
-            if (cur_eval && is_accepted) {
+            if (is_accepted) {
                 /* An (*ACCEPT) in a lookaround, an atomic group or the body
-                 * of a CURLYM ends that first. Popping it returns here, or
-                 * carries on with the pattern that contains it. */
+                 * of a CURLYM ends that first. sayYES gets us there, as any
+                 * yes states pushed since then just say yes as well. After a
+                 * CURLYM we come back here to end what contains it. */
                 const regmatch_state *state = yes_state;
                 for (; state != cur_eval; state = state->u.yes.prev_yes_state) {
                     /* cur_eval was pushed as a yes state, so we reach it */
                     assert(state);
-                    if (   state->resume_state == IFMATCH_A
-                        || state->resume_state == CURLYM_A)
-                    {
+                    if (state->resume_state == CURLYM_A)
+                        sayYES;
+                    if (state->resume_state == IFMATCH_A) {
+                        const regnode *me = state->u.ifmatch.me;
+                        /* We bypassed LOOKBEHIND_END, so check here that a
+                         * lookbehind ends where it was entered. */
+                        if (   OP(me) != SUSPEND
+                            && LOOKBEHIND_MAX_CHARS(me)
+                            && locinput != state->locinput)
+                        {
+                            is_accepted = false;
+                            sayNO;
+                        }
                         sayYES;
                     }
                 }

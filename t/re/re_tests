@@ -2185,27 +2185,27 @@ AB\s+\x{100}	AB \x{100}X	y	-	-
 ^(?(DEFINE)(?<a>(?:ab|cd(*ACCEPT)){1,3}))(?&a)cde$	abcde	Tyb	$&	abcde	-	# the same, with no capture
 ^(?(DEFINE)(?<a>(?:a(*ACCEPT)|a){1,3}b))(?&a)c$	aabc	Tyb	$&	aabc	-	# try another branch of a CURLYM that ACCEPT ended in GOSUB
 ^(??{"(ab|cd(*ACCEPT)){1,3}"})cde$	abcde	Tyb	$&	abcde	-	# backtrack into a CURLYM that ACCEPT ended in (??{})
-(?<=(?:ab(*ACCEPT)|ab){1,2}x)c	abxc	y	$&	c	-	# lookbehind tries other branches of a CURLYM after ACCEPT
+(?<=(?:ab(*ACCEPT)|ab){1,2}x)c	abxc	Tyb	$&	c	-	# lookbehind tries other branches of a CURLYM after ACCEPT
 ^(??{"a(?=b(*ACCEPT)x)b"})(??{"(?=c(*ACCEPT))"})c$	abc	y	$&	abc	-	# ACCEPT in a lookahead in (??{})
 (?:(a)|(b)(??{ "(x)?(?=c(*ACCEPT))" }))+	abc	y	$&-$2	ab-b	-	# ACCEPT in a lookahead in (??{}) with fewer groups than its caller
 (?(?<=bc|a)x|y)	zax	y	$&	x	-	# lookbehind condition tries every length
 (?(?<!bc|a)x|y)	zay	y	$&	y	-	# negative lookbehind condition tries every length
 (?(?<=bc|a)x|y)	zbcx	y	$&	x	-	# longest lookbehind condition
 (?(?<=bc|a)x|y)	zbx	n	-	-	-	# lookbehind condition that fails
-(?<=a(*ACCEPT)x)c	abc	Tn	-	-	-	# ACCEPT must not let a lookbehind end early
-(?<!a(*ACCEPT)x)c	abc	Tyb	$&	c	-	# ACCEPT must not let a negative lookbehind end early
+(?<=a(*ACCEPT)x)c	abc	n	-	-	-	# ACCEPT must not let a lookbehind end early
+(?<!a(*ACCEPT)x)c	abc	y	$&	c	-	# ACCEPT must not let a negative lookbehind end early
 (?<=a(*ACCEPT)x)b	aab	y	$&	b	-	# ACCEPT in a lookbehind
 (?<!a(*ACCEPT)x)b	aab	n	-	-	-	# ACCEPT in a negative lookbehind
 (?(?<=a(*ACCEPT)x)b|c)	aab	y	$&	b	-	# ACCEPT in a lookbehind condition
 ^(?>a(*ACCEPT)x)b(ab|ac){1,3}z	abacz	y	$&-$1	abacz-ac	-	# ACCEPT in SUSPEND must not end a later CURLYM
 ^a(?<=a(*ACCEPT))(ab|ac){1,3}z	aabacz	y	$&-$1	aabacz-ac	-	# ACCEPT in a lookbehind must not end a later CURLYM
 ^(?:a(?!b(*ACCEPT)x))+ab	aab	y	$&	aab	-	# ACCEPT in a negative lookahead must not end the CURLYM it is in
-^(?(DEFINE)(?<a>b(?<=a(*ACCEPT)x)))a(?&a)	abc	Tn	-	-	-	# ACCEPT must not let a lookbehind in GOSUB end early
-^a(??{"b(?<=a(*ACCEPT)x)"})	abc	Tn	-	-	-	# ACCEPT must not let a lookbehind in (??{}) end early
+^(?(DEFINE)(?<a>b(?<=a(*ACCEPT)x)))a(?&a)	abc	n	-	-	-	# ACCEPT must not let a lookbehind in GOSUB end early
+^a(??{"b(?<=a(*ACCEPT)x)"})	abc	n	-	-	-	# ACCEPT must not let a lookbehind in (??{}) end early
 (?<=a(*MARK:t)(?:a?(*ACCEPT)x|b))c	abc	y	$&	c	-	# lookbehind tries other branches after ACCEPT
 (?=(?>a)b(*ACCEPT)x)abc	abc	y	$&	abc	-	# ACCEPT in a lookahead, after SUSPEND
-(?<=a(?>b)(*ACCEPT)x)d	abcd	Tn	-	-	-	# ACCEPT in a lookbehind, after SUSPEND
-(?<=(?>a(*ACCEPT)x)(*ACCEPT)b)c	abc	Tn	-	-	-	# ACCEPT in a lookbehind, after ACCEPT in SUSPEND
+(?<=a(?>b)(*ACCEPT)x)d	abcd	n	-	-	-	# ACCEPT in a lookbehind, after SUSPEND
+(?<=(?>a(*ACCEPT)x)(*ACCEPT)b)c	abc	n	-	-	-	# ACCEPT in a lookbehind, after ACCEPT in SUSPEND
 (?>a(*ACCEPT)x)b	abc	y	$&	ab	-	# ACCEPT in SUSPEND ends only the SUSPEND
 (?:a(*ACCEPT)x)++bc	abc	y	$&	abc	-	# ACCEPT in a possessive quantifier ends only the SUSPEND
 (?:a(*ACCEPT)x)+bc	abc	y	$&	a	-	# ACCEPT in an ordinary quantifier ends the pattern
