@@ -70,9 +70,9 @@ ignoring case, which is the order the file mostly follows. The merge is
 declined if the entries there are not already in that order, or if the
 sides order the existing entries differently.
 
-Declining produces the same result as git's own text merge, by way of
-C<git merge-file>, including its exit status. Line endings and the final
-newline are preserved.
+When the driver declines a merge, it runs C<git merge-file> and returns
+its exit status. It labels the conflict sides C<ours>, C<base> and
+C<theirs>. Line endings and the final newline are preserved.
 
 =head1 OPTIONS
 

@@ -698,7 +698,7 @@ When a rebase stops on a conflict, fix the files it names, C<git add>
 them and run C<git rebase --continue>.  L<perlgit> covers this in more
 detail.
 
-Most patches add or remove a file, so many conflicts are in F<MANIFEST>
+Patches that add or remove files can conflict in F<MANIFEST>
 or F<Porting/Maintainers.pl>, where two unrelated changes touch
 neighbouring lines.  Perl ships git merge drivers that resolve these for
 you and leave any conflict that needs a decision.  Enable them once in
