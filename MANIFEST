@@ -6057,9 +6057,8 @@ Porting/manifest_lib.pl				Library for checking and sorting the MANIFEST
 Porting/manisort				Sort the MANIFEST
 Porting/merge-deltas.pl				Merge developments deltas into the final perldelta
 Porting/mksample				Generate Porting/config_H and Porting/config.sh
-Porting/new-perldelta.pl			Generate a new perldelta
 Porting/newtests-perldelta.pl			Generate Perldelta stub for newly added tests
-Porting/perldelta_template.pod			Template for creating new perldelta.pod files
+Porting/perldelta_template.pod			Reference template for merging older perldeltas
 Porting/perlgov-team-update			Tool to update perlgov from perl-core-teaml
 Porting/perlhist_calculate.pl			Perform calculations to update perlhist
 Porting/pod_lib.pl				Code for handling generated pods
@@ -6698,6 +6697,7 @@ t/porting/makerel.t			Test that files used by Porting/makerel exist
 t/porting/manifest.t			Test that this MANIFEST file is well formed
 t/porting/merge-deltas.t		Test that the Porting/merge-deltas.pl script does its job
 t/porting/parser_order.t		Check parser C argument evaluation order
+t/porting/perldelta.t			Test assembly of perldelta fragments
 t/porting/perlfunc.t			Test that Functions_pm.PL can parse perlfunc.pod
 t/porting/pod_rules.t			Check that various pod lists are consistent
 t/porting/podcheck.t			Test the POD of shipped modules is well formed

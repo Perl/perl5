@@ -1369,6 +1369,9 @@ regen :
 	regen.pl
 	cd win32
 
+delta :
+	perl.exe ..\Porting\makedelta
+
 regen_headers regen-headers :
 	cd .. && regen.pl -v
 

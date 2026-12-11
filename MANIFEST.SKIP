@@ -9,3 +9,6 @@
 ^CLAUDE\.md$
 ^\.done_test_prep$
 ^Porting/check-ws-only-change
+^Porting/makedelta$
+^Porting/new-perldelta\.pl$
+^pod/perldelta/

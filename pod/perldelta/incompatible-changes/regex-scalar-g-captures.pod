@@ -1,0 +1,5 @@
+=head2 Capture values after scalar C</g> matches
+
+Scalar C</g> matches can borrow the subject when copy-on-write is
+unavailable.  Changing or destroying the subject makes borrowed captures
+undefined.  Use C</p> to preserve them.

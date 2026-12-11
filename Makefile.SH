@@ -1286,6 +1286,9 @@ CHMOD_W = chmod +w
 regen:	FORCE
 	-perl regen.pl
 
+delta:	FORCE
+	perl Porting/makedelta
+
 regen_headers regen-headers:	FORCE
 	-perl regen.pl -v
 

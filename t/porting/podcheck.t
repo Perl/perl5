@@ -596,6 +596,11 @@ sub suppressed {
 # List of known potential problems by pod and type.
 my %known_problems;
 
+# Give the in-memory perldelta preview a separate entry in the checker.
+my $delta_draft_file_spec = 'pod/.perldelta-draft.pod';
+my $delta_draft;
+my $delta_draft_failed;
+
 # Pods given by the keys contain an interior node that is referred to from
 # outside it.
 my %has_referred_to_node;
@@ -1429,19 +1434,28 @@ package My::Pod::Checker {      # Extend Pod::Checker
         # file, 0 if it didn't
 
         my $self = shift;
-        my $filename = shift;
+        my $file_spec = shift;
         # ignores 2nd param, which is output file.  Always uses undef
 
-        if (open my $in_fh, '<:bytes', $filename) {
+        if ($file_spec eq $delta_draft_file_spec && defined $delta_draft) {
+            open my $in_fh, '<', \$delta_draft
+                or die "Failed to open assembled POD for read: $!\n";
+
+            $self->SUPER::parse_from_file($in_fh, undef);
+            close $in_fh;
+            return 1;
+        }
+
+        if (open my $in_fh, '<:bytes', $file_spec) {
             $self->SUPER::parse_from_file($in_fh, undef);
             close $in_fh;
             return 1;
         }
 
         # If couldn't open file, perhaps it was transitory, and hence not an error
-        return 0 unless -e $filename;
+        return 0 unless -e $file_spec;
 
-        die "Can't open '$filename': $!\n";
+        die "Failed to open '$file_spec' for read: $!\n";
     }
 }
 
@@ -1661,8 +1675,9 @@ sub is_pod_file {
     if (-d) {
         # Don't look at files in directories that are for tests, nor those
         # beginning with a dot, nor those in the directory where Windows
-        # builds generate HTML from other POD sources.
-        if (m!/t\z! || m!/\.! || m!^./win32/html\z!) {
+        # builds generate HTML from other POD sources.  Check perldelta
+        # fragments as part of the assembled document.
+        if (m!/t\z! || m!/\.! || m!^\./(?:win32/html|pod/perldelta)\z!) {
             $File::Find::prune = 1;
         }
         return;
@@ -1815,6 +1830,40 @@ else { # No input files -- go find all the possibilities.
     # And look in this directory and all its subdirectories
     find( {wanted => \&is_pod_file, no_chdir => 1}, '.');
 
+    # Preview pending notes with the draft's version during a release bump.
+    my @pending = glob 'pod/perldelta/*/*.pod';
+
+    if (!$regen && -f 'Porting/makedelta' && @pending) {
+        my $file_spec = 'pod/perldelta.pod';
+        open my $in_fh, '<', $file_spec
+            or die "Failed to open '$file_spec' for read: $!\n";
+        my $current = do { local $/; <$in_fh> // '' };
+        close $in_fh or die "Failed to close '$file_spec': $!\n";
+
+        my ($version) = $current =~
+            /^perldelta - what is new for perl v(\d+\.\d+\.\d+)\r?$/m;
+        die "Can't find the target release in '$file_spec'\n"
+            unless defined $version;
+
+        open my $draft_in_fh, '-|', $^X, '-Ilib', 'Porting/makedelta',
+            '--stdout', '--version', $version
+            or die "Failed to start 'Porting/makedelta': $!\n";
+
+        binmode $draft_in_fh
+            or die "Failed to set binary mode for the draft: $!\n";
+        $delta_draft = do { local $/; <$draft_in_fh> // '' };
+
+        if (close $draft_in_fh) {
+            # Keep the draft's headings from shadowing the installed perldelta.
+            $delta_draft =~ s/^perldelta(?= - what is new)/perldelta-draft/m
+                or die "The assembled perldelta has no NAME\n";
+
+            push @files, $delta_draft_file_spec;
+        } else {
+            $delta_draft_failed = 1;
+        }
+    }
+
     # Add ourselves to the test
     push @files, "t/porting/podcheck.t";
 
@@ -1823,7 +1872,8 @@ else { # No input files -- go find all the possibilities.
 }
 
 # Now we know how many tests there will be.
-plan (tests => scalar @files) if ! $regen;
+plan (tests => scalar(@files) + ($delta_draft_failed || 0)) if !$regen;
+ok(0, 'perldelta fragments assemble') if $delta_draft_failed;
 
 
 # Sort file names so we get consistent results, and to put cpan last,
