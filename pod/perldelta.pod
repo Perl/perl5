@@ -371,14 +371,11 @@ C<"a" =~ /(?:)(?:a(*THEN)b|a)|a/> failed, although an empty group
 should not change which strings match.
 
 The optimizer now looks past empty groups when identifying the contents
-of an alternative, preserving the literals that follow them.  [GH #25083]
-
-=item *
-
-An alternation containing an all-empty group could lose later enclosing
-alternatives during compilation.  For example,
-C<a(?:|(?:)(?:))|\N> missed C<b> or skipped the leftmost match in C<xa>.
-Collapsing the empty group now preserves the enclosing alternatives.
+of an alternative, so an empty group no longer hides the control verbs
+that protect a nested trie or discards the literal that follows it.
+Collapsing an all-empty group also preserves its enclosing alternatives.
+For example, C<"b" =~ /a(?:|(?:)(?:))|\N/> now matches, and in C<"xa">
+the same pattern now matches the leading C<"x">. [GH #25083] [GH #25099]
 
 =item *
 
