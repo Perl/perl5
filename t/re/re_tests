@@ -1986,6 +1986,18 @@ A+(*PRUNE)BC(?{})	AAABC	y	$&	AAABC
 (?:(a(*SKIP)b)){0}(?:(?1)|ac)	x	n	-	-
 # RT #119073: PCRE regression test: {0} => NOTHING optimization
 (?1)(?:(b)){0}	b	y	$&	b
+# A call to a fixed-width group runs it once, whatever the group's quantifier
+(?:(ab)){0}(?1)	ab	Ty	$&	ab
+(?:(ab)){0}(?1)	a	n	-	-
+(?:(ab)){0}x(?1){2}	xabab	Ty	$&	xabab
+(?:(ab)){0}x(?1)+y	xababy	Ty	$&	xababy
+(?:(ab)){0}(?1)	ab	Ty	[$1]	[]
+(?<n>ab){0}(?&n)	ab	Ty	$&	ab
+(?:(ab)){0}?(?1)	ab	Ty	$&	ab
+(?:(ab))??x(?1)	xab	y	$&	xab
+(?1)x(?:(ab))??	abx	y	$&	abx
+(?:(ab)){2}x(?1)	ababxab	y	$&	ababxab
+(?:(a[bc])){0}(?1)(?1)	abac	Ty	$&	abac
 # RT #120041
 ^A*\z		y	$&	
 /\N* /x	ab	y	$&	ab	         # Under /x was ignoring the '*'
