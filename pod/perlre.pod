@@ -2883,9 +2883,8 @@ also don't cause a script run to not match.  But like other scripts, all
 digits in a run must come from the same set of 10.
 
 This construct is non-capturing.  You can add parentheses to I<pattern>
-to capture, if desired.  You will have to do this if you plan to use
-L</(*ACCEPT) (*ACCEPT:arg)> and not have it bypass the script run
-checking.
+to capture, if desired.  L</(*ACCEPT) (*ACCEPT:arg)> is not allowed inside
+it, as that would bypass the script run checking.
 
 The C<Script_Extensions> property as modified by UTS 39
 (L<https://unicode.org/reports/tr39/>) is used as the basis for this

@@ -57,6 +57,13 @@ Scalar C</g> matches can borrow the subject when copy-on-write is
 unavailable.  Changing or destroying the subject makes borrowed captures
 undefined.  Use C</p> to preserve them.
 
+=head2 C<(*ACCEPT)> is not allowed in a script run
+
+Using C<(*ACCEPT)> inside a script run, such as C<(*sr:...)>, is now an error.
+It ended the match without checking that the characters matched by the script
+run were all from the same script, and the workaround that L<perlre> gave for
+this did not work.
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.
@@ -282,7 +289,7 @@ and L</New Warnings>
 
 =item *
 
-XXX L<message|perldiag/"message">
+L<< (*ACCEPT) not permitted in a script run in regex; marked by E<lt>-- HERE in mE<sol>%sE<sol>|perldiag/"(*ACCEPT) not permitted in a script run in regex; marked by <-- HERE in m/%s/" >>
 
 =back
 
