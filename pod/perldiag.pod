@@ -4548,6 +4548,27 @@ scope before it could possibly have been used.
 real method in a real package, and it could not find such a context.
 See L<mro>.
 
+=item newARGDEFELEMOP() is deprecated
+
+(D deprecated) Some XS code (likely from a third-party module) called the
+deprecated API function C<newARGDEFELEMOP()>, which constructs older-style
+C<OP_ARGDEFELEM> optree fragments. This code should be updated to use the new
+API centred around C<subsignature_start()> instead.
+
+=item newUNOP_AUX(OP_ARGCHECK) is deprecated
+
+(D deprecated) Some XS code (likely from a third-party module) called the API
+function C<newUNOP_AUX()> to construct an older-style C<OP_ARGCHECK> op, which
+has now been replaced by C<OP_MULTIPARAM>. This code should be updated to use
+the new API centred around C<subsignature_start()> instead.
+
+=item newUNOP_AUX(OP_ARGELEM) is deprecated
+
+(D deprecated) Some XS code (likely from a third-party module) called the API
+function C<newUNOP_AUX()> to construct an older-style C<OP_ARGELEM> op, which
+has now been replaced by C<OP_MULTIPARAM>. This code should be updated to use
+the new API centred around C<subsignature_start()> instead.
+
 =item \N in a character class must be a named character: \N{...} in regex;
 marked by S<<-- HERE> in m/%s/
 

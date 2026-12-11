@@ -6550,6 +6550,11 @@ Perl_newUNOP_AUX(pTHX_ I32 type, I32 flags, OP *first, UNOP_AUX_item *aux)
 
     UNOP_AUX *unop;
 
+    if(type == OP_ARGCHECK)
+        ck_warner_d(packWARN(WARN_DEPRECATED), "newUNOP_AUX(OP_ARGCHECK) is deprecated");
+    else if(type == OP_ARGELEM)
+        ck_warner_d(packWARN(WARN_DEPRECATED), "newUNOP_AUX(OP_ARGELEM) is deprecated");
+
     assert((PL_opargs[type] & OA_CLASS_MASK) == OA_UNOP_AUX
         || type == OP_CUSTOM);
 
@@ -9567,6 +9572,10 @@ expression given by C<expr> for the signature parameter at the index given
 by C<argindex>. The expression optree is consumed by this function and
 becomes part of the returned optree.
 
+B<This function is now deprecated>; instead you should use the I<defexpr>
+parameter to the C<subsignature_append_...> function being used to operate on
+the signature.
+
 =cut
 */
 
@@ -9574,6 +9583,8 @@ OP *
 Perl_newARGDEFELEMOP(pTHX_ I32 flags, OP *expr, I32 argindex)
 {
     PERL_ARGS_ASSERT_NEWARGDEFELEMOP;
+
+    ck_warner_d(packWARN(WARN_DEPRECATED), "newARGDEFELEMOP() is deprecated");
 
     OP *o = (OP *)alloc_LOGOP(OP_ARGDEFELEM, expr, LINKLIST(expr));
     o->op_flags |= (U8)(flags);
