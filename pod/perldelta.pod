@@ -516,11 +516,10 @@ verbs, and patterns with nested repeats or subpattern calls.
 
 =item *
 
-C<(*ACCEPT)> now works inside a lookaround, an atomic group or a simple
-repeat that is part of a recursive subpattern or a C<(??{ })> pattern,
-where it could make the match fail. After a lookaround it could also end
-the match too early. In a lookbehind it no longer lets the lookbehind end
-somewhere other than the current position.
+C<(*ACCEPT)> in a lookaround or an atomic group now ends only that, even in
+a recursive subpattern or a C<(??{ })> pattern, where the match could fail.
+It could also make a later repeat end the match too early, and let a
+lookbehind end somewhere other than the current position.
 
 =item *
 
