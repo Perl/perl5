@@ -505,7 +505,6 @@ The optimizer now considers competing fold combinations to find the
 shortest possible input, and uses that calculation consistently for
 literal and trie length bounds.  [GH #25086]
 
-
 =back
 
 =head1 Known Problems
