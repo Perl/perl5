@@ -10130,8 +10130,12 @@ NULL
             ST.Binfo.count = -1;
             REGCP_SET(ST.cp);
 
+            /* A subpattern call such as (?1) runs A once, so the quantifier's
+             * limits do not apply to it. */
             if (!(ST.minmod ? CURLY_MIN_REPEAT(ST.me)
-                           : CURLY_MAX_REPEAT(ST.me)))
+                           : CURLY_MAX_REPEAT(ST.me))
+                && !EVAL_CLOSE_PAREN_IS_TRUE(cur_eval,
+                                             (U32)CURLY_CAPTURE_PARENS(ST.me)))
                 goto curlym_do_B;
 
           curlym_do_A: /* execute the A in /A{m,n}B/  */
