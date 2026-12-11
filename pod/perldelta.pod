@@ -342,6 +342,15 @@ L</Platform Support> section, instead.
 
 XXX
 
+=item *
+
+F<regen/HeaderParser.pm> no longer changes which branch of a regrouped
+C<#if> block selects a declaration. Lost parentheses around a comparison
+could duplicate F<embed.fnc> declarations in the generated headers.
+F<regen/embed.pl> now generates a separate F<long_names.c> wrapper for
+each conditional variant of a macro.
+[GH #25122]
+
 =back
 
 =head1 Testing
