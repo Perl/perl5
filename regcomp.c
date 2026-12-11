@@ -2179,6 +2179,7 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
              && !RExC_seen_zerolen
              && !(RExC_seen & REG_VERBARG_SEEN)
              && !(RExC_seen & REG_GPOS_SEEN)
+             && !(RExC_seen & REG_SCRIPT_RUN_SEEN)
         ){
             RExC_rx->extflags |= RXf_CHECK_ALL;
         }
@@ -3624,6 +3625,11 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                         paren = '>';
                         goto parse_rest;
                     }
+
+                    /* The script check happens only when SRCLOSE runs, so
+                     * the match must not be decided by intuit alone, as
+                     * RXf_CHECK_ALL would allow. */
+                    RExC_seen |= REG_SCRIPT_RUN_SEEN;
 
                     if (paren == 's') {
                         /* Here, we're starting a new regular script run */
