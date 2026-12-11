@@ -3179,9 +3179,10 @@ position. Other groups and quantifiers do not limit what is ended:
   'abc' =~ /(?:a(*ACCEPT)x)++bc/;  # matches "abc"
   'abc' =~ /(?:a(*ACCEPT)x)+bc/;   # matches "a"
 
-If the C<(*ACCEPT)> is inside of capturing groups then the groups are
-marked as ended at the point at which the C<(*ACCEPT)> was encountered.
-For instance:
+If the C<(*ACCEPT)> is inside of capturing groups then each of them captures
+what it has matched up to the C<(*ACCEPT)>. This does not mean that only the
+groups are ended: what follows them in the pattern is skipped as well. For
+instance:
 
   'AB' =~ /(A (A|B(*ACCEPT)|C) D)(E)/x;
 
