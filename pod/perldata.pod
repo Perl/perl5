@@ -1166,6 +1166,9 @@ scalar values.
     ($who, $home)  = @ENV{"USER", "HOME"};      # hash slice
     ($uid, $dir)   = (getpwnam("daemon"))[2,7]; # list slice
 
+To take a slice through an array or hash reference, see
+L<perlref/Postfix Reference Slicing>.
+
 Since you can assign to a list of variables, you can also assign to
 an array or hash slice.
 
