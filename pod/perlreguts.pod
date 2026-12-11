@@ -12,10 +12,9 @@ author's experience, comments in the source code, other papers on the
 regex engine, feedback on the perl5-porters mail list, and no doubt other
 places as well.
 
-B<NOTICE!> The behavior and structures described here reflect the core
-regex engine in Perl 5.45.6.  This is B<NOT> an API definition.  It is
-an internals guide for those who want to hack
-the regex engine, or understand how the regex engine works. Readers of
+B<NOTICE!> The behavior and structures described here are those of the
+core regex engine as of Perl 5.45.6. They may change in later releases.
+This guide explains the engine's internals. Readers of
 this document are expected to understand perl's regex syntax and its
 usage in detail. If you want to learn about the basics of Perl's
 regular expressions, see L<perlre>. And if you want to replace the

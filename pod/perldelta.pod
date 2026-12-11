@@ -220,12 +220,18 @@ Additionally, the following selected changes have been made:
 
 =head3 L<perlreguts>
 
+=over 4
+
+=item *
+
 The documentation of the core regex engine's internals is now up to date
 and should be complete. Some sections have been rewritten, with diagrams
 and more detailed explanations, especially of the rules for moving from
 one regnode to another. The documentation in F<regcomp.sym> now focuses
 on how to configure regex opcodes and refers readers to L<perlreguts> for
 the finer details.
+
+=back
 
 =head3 L<XXX>
 
