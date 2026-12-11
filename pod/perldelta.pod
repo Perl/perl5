@@ -500,6 +500,8 @@ verbs, and patterns with nested repeats or subpattern calls.
 Numbered capture conditions and numbered recursion conditions now use
 logical capture numbers across branch-reset alternatives. Named recursion
 conditions continue to distinguish the individual named definitions.
+For example, C<(?|(a)|(b))(?(2)Y|N)> now takes the C<N> branch even when
+C<b> matches, because the two alternatives share capture number 1.
 
 =back
 
