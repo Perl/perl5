@@ -498,6 +498,16 @@ XXX
 
 =item *
 
+Under C</iaa>, a match against alternatives compiled into a trie could
+end in the wrong place, or fail, when the target was UTF-8 and the word
+contained both a character with a multi-character fold, such as C<\x{DF}>,
+and a character whose full fold contains ASCII, such as the ligature
+C<\x{FB00}>.  For example C<"\x{DF}\x{FB00}a" =~ /(?iaa)\x{DF}\x{FB00}a|zz/>
+matched only the first two characters.
+[GH #24971]
+
+=item *
+
 Under C</l>, a match could be missed when the pattern could start with a
 class such as C<\w> or C<\d> and the optimizer had to work out the set of
 possible first characters.  For example C<"\x{661}x" =~ /(?l)\w?\dx/>
