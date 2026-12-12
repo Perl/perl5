@@ -53,6 +53,7 @@ Porting/checkansi.pl
 Porting/checkcfguse.pl
 Porting/checkcfgvar.pl
 Porting/checkpodencoding.pl
+Porting/clean-commit
 Porting/cmpVERSION.pl
 Porting/compare-perl-install-files
 Porting/config_h.pl

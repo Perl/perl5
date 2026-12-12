@@ -6019,6 +6019,7 @@ Porting/checkcfgvar.pl				Check that config scripts define all symbols
 Porting/checkpodencoding.pl			Check POD encoding
 Porting/checkURL.pl				Check whether we have working URLs
 Porting/checkVERSION.pl				Check whether we have $VERSIONs
+Porting/clean-commit				Cleanup whitespace issues in a commit using git blame
 Porting/cmpVERSION.pl				Compare whether two trees have changed modules
 Porting/compare-perl-install-files		Compare files installed by two perl versions
 Porting/config.sh				Sample config.sh
@@ -6676,6 +6677,7 @@ t/porting/bincompat.t			Check that {non_,}bincompat_options are ordered
 t/porting/check_config_defines.t	Check for rogue #defines in config.h
 t/porting/checkcase.t			Check whether we are case-insensitive-fs-friendly
 t/porting/checkcfgvar.t			Check that all config.sh-like files are good
+t/porting/clean_commit.t		Test changed-line whitespace cleanup
 t/porting/cmp_version.t			Test whether all changed module files have their VERSION bumped
 t/porting/copyright.t			Check that copyright years match
 t/porting/corelist.t			Check that Module-CoreList has perl versions for the current perl
