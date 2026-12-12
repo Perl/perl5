@@ -550,9 +550,10 @@ someone you did not intend to.
 =item C<--stats>
 
 Show detailed stats about committers and the work they did in a tabular
-form. If the C<--numstat> option is provided this report will provide
-additional data about the files a developer worked on. May be slow the
-first time it is used as git unpacks the relevant data.
+form. Co-authors are counted as authors, see L</CO-AUTHORS>. If the
+C<--numstat> option is provided this report will provide additional
+data about the files a developer worked on. May be slow the first time
+it is used as git unpacks the relevant data.
 
 =item C<--who>
 
@@ -570,7 +571,8 @@ C<--display-rank>.
 =item C<--rank>
 
 Shows a report of which commits did the most work. Modified by the
-C<--as-list> and C<--display-rank> options.
+C<--as-list> and C<--display-rank> options. Co-authors are counted as
+authors, see L</CO-AUTHORS>.
 
 =item C<--files>
 
@@ -663,6 +665,31 @@ argument after the options just like you might do with C<git log>.
 
 The script can also be used to produce various reports and other content
 about the commits it has analyzed.
+
+=head2 CO-AUTHORS
+
+A commit can credit more authors with C<Co-authored-by> trailers at the
+end of its message, one per person:
+
+    Co-authored-by: Their Name <their@email.example>
+
+Each co-author is treated like the author of the commit: they are
+listed by C<--who>, counted by the author reports, and mapped through
+F<.mailmap> in the same way. A trailer that does not have a name
+followed by an address in angle brackets is ignored.
+
+An author and co-authors who resolve to the same F<AUTHORS> entry are
+credited once for the commit. C<--stats> and C<--rank> therefore give
+each credited person one author count per commit, and C<--numstat>
+adds the lines of a commit to each of them once. A committer who is
+one of the authors of a commit is not counted by C<--thanks-applied>
+for it.
+
+C<--validate>, which runs as part of the porting tests, checks every
+recognized co-author who has not been excluded. A co-author who is new
+to the project needs an F<AUTHORS> entry, and a new name or address for
+a known contributor needs a F<.mailmap> entry. Running the tool without
+options adds both, as described in L</ADDING A NEW CONTRIBUTOR>.
 
 =head2 ADDING A NEW CONTRIBUTOR
 
