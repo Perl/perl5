@@ -771,6 +771,11 @@ dereferencing notation, with the following equivalencies:
   $aref->@[ ... ];  # same as @$aref[ ... ]
   $href->@{ ... };  # same as @$href{ ... }
 
+The reference can also come from an array or hash element:
+
+  $matrix[0]->@[1, 2];            # same as @{$matrix[0]}[1, 2]
+  $people{alice}->@{qw(city id)}; # same as @{$people{alice}}{qw(city id)}
+
 Postfix key/value pair slicing, added in 5.20.0 and documented in
 L<the KeyE<sol>Value Hash Slices section of perldata|perldata/"Key/Value Hash
 Slices">, also behaves as expected:
