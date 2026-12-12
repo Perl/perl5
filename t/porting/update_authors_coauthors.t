@@ -580,4 +580,12 @@ EOF_STATS
     unlike($out, qr/Solo/, "an excluded committer gets no applied credit");
 }
 
+{
+    my $person= ["André Accent", 'andre@example.com'];
+    my $dir= new_repo(authors => [$person]);
+    git($dir, "config", "i18n.logOutputEncoding", "ISO-8859-1");
+    my ($status, $out)= run_tool($dir, "--validate");
+    is($status, 0, "validates UTF-8 contributor files with another git display encoding");
+}
+
 done_testing();

@@ -317,7 +317,7 @@ sub read_commit_log {
 
     my $commits_read= 0;
     my @args= ($self->_git_command(),
-        qw(-c diff.algorithm=myers -c core.quotePath=false log),
+        qw(-c diff.algorithm=myers -c core.quotePath=false log --encoding=UTF-8),
         "--pretty=format:$tformat");
     push @args, "--numstat" if $self->{numstat};
     my $range= $self->{commit_range};
