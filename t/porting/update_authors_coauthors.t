@@ -564,7 +564,6 @@ EOF_STATS
     my $dir= new_repo(authors => [$Pat, $Oscar]);
     commit($dir, author => $Oscar, message => "A later change");
     my ($status, $out)= run_tool($dir, "--who", "HEAD", "^HEAD~1");
-    local $::TODO= "pass revisions separately and check git log";
     is($status, 0, "can select history with two revision arguments");
     is($out, "Oscar Other.\n", "excludes commits before the selected change");
 
