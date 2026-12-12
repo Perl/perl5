@@ -1079,10 +1079,7 @@ sub read_exclude_file {
     my $exclude_digest= $self->{exclude_digest} ||= {};
 
     open my $in_fh, "<", $exclude_file
-        or do {
-        warn "Failed to open '$exclude_file': $!";
-        return;
-        };
+        or die "Failed to open '$exclude_file': $!";
     my $head= "";
     my $orig= "";
     my $seen_data= 0;

@@ -549,7 +549,6 @@ EOF_STATS
     write_file("$dir/exclusions", "# Custom exclusions",
         sha256_base64('Pat Primary <pat@example.com>'));
     my ($status, $out)= run_tool($dir, "--exclude-file=exclusions", "--who");
-    local $::TODO= "require the selected exclusion file";
     is($status, 0, "can select an exclude file");
     is($out, ".\n", "reads the selected exclude file");
 
