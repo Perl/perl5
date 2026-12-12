@@ -475,7 +475,6 @@ EOF_STATS
 
     my ($status, $out)= run_tool($dir, "--who");
     is($status, 0, "--who succeeds");
-    local $::TODO= "give excluded authors no credit in reports";
     is($out, "Pat Primary.\n", "--who leaves out the excluded author");
 
     # The file totals still include every commit.
