@@ -28,7 +28,7 @@ skip_all_without_unicode_tables();
 my $has_locales = locales_enabled('LC_CTYPE');
 my $utf8_locale = find_utf8_ctype_locale();
 
-plan tests => 6832 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
+plan tests => 6833 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -3469,6 +3469,11 @@ SKIP:
 
         ok("aa;bbbbbbbbbbbbbbbbbbbb;cc"
             =~ /^(aa?)*;(bb?)*bbbbbbbbbbbbbbbbbb;(cc?)*$/, "SLC multi");
+
+        # (?(cond)yes|no)
+
+        my $count = 0;
+        ok("aaaabcd" =~ /^(aa?)*(?(?{$count++})bcd|xyz)/, "SLC cond");
     }
 
     {
