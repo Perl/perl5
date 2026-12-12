@@ -11857,28 +11857,6 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
         }
         break;
 
-      case LNBREAK_t8:
-        while (    hardcount < max && scan < this_eol
-               && (c = is_LNBREAK_utf8_safe(scan, this_eol)))
-        {
-            scan += c;
-            hardcount++;
-        }
-        break;
-
-      case LNBREAK_tb:
-        /* LNBREAK can match one or two latin chars, which is ok, but we have
-         * to use hardcount in this situation, and throw away the adjustment to
-         * <this_eol> done before the switch statement */
-        while (
-            hardcount < max && scan < loceol
-            && (c = is_LNBREAK_latin1_safe(scan, loceol))
-        ) {
-            scan += c;
-            hardcount++;
-        }
-        break;
-
     default:
         croak("panic: regrepeat() called with unrecognized"
                          " node type %d='%s'", OP(p), REGNODE_NAME(OP(p)));
