@@ -53,8 +53,8 @@ my $native_utf8_looking_trie = qr/(?:\Q$native_utf8_looking\E|abc)/;
 ok($native_utf8_looking =~ $native_utf8_looking_trie,
    'native octets that look like UTF-8 remain separate trie characters');
 
-my $unicode_trie = qr/(?:\x{e9}|\x{3a9}|abc)/;
-my $latin1 = pack('C', 0xe9);
+my $unicode_trie = qr/(?:\x{b6}|\x{3a9}|abc)/;
+my $latin1 = pack('C', 0xb6);
 ok($latin1 =~ $unicode_trie, 'UTF-8 byte trie accepts a native Latin-1 byte');
 
 my $wide = "\x{3a9}";
@@ -88,11 +88,11 @@ my $capital_mu = chr 0x39C;
 my $grinning = chr 0x1F600;
 my $han = chr 0x4E2D;
 my $country = chr 0x56FD;
-my $micro_sign = chr 0xB5;
-my $angstrom = chr 0xC5;
-my $e_acute = chr 0xE9;
+my $micro_sign = chr utf8::unicode_to_native(0xB5);
+my $angstrom = chr utf8::unicode_to_native(0xC5);
+my $e_acute = chr utf8::unicode_to_native(0xE9);
 my $kelvin = chr 0x212A;
-my $wide_sharp_s = chr 0xDF;
+my $wide_sharp_s = chr utf8::unicode_to_native(0xDF);
 my $utf8_prefix = qr/(?:\Q$omega\Ex|\Q$omega\Ey)/u;
 my $han_country = $han . $country;
 my $wide_codepoints = qr/(?:\Q$omega\Emega|\Q$mu\Eicro|\Q$grinning\Eface|\Q$han_country\E|cafe)/u;
