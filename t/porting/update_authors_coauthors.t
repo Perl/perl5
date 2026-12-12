@@ -533,10 +533,8 @@ EOF_STATS
     is($err, "", "updating the files gives no warnings");
     my $authors= read_file("$dir/AUTHORS");
     for my $name ("Cora Blank", "Eve Empty", "Uma Unknown") {
-        local $::TODO= "treat an empty address as unknown";
         like($authors, qr/^\Q$name\E$/m, "AUTHORS gains $name");
     }
-    local $::TODO= "treat an empty address as unknown";
     unlike($authors, qr/<(?:unknown)?>/, "AUTHORS has no empty or unknown address");
     is(read_file("$dir/.mailmap"), "# Scratch .mailmap file\n",
         ".mailmap is unchanged");
