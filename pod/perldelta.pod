@@ -432,6 +432,13 @@ Mac OS X 10.8 Mountain Lion (Darwin 12). It was deprecated in
 Mac OS X 10.9 Mavericks (Darwin 13) but the range in F<hints/darwin.sh> had
 switched over to L<isfinite(3)> from Darwin 9 onwards, rather than Mac OS X 10.9.
 
+=item Windows
+
+C<gmake -j clean> and C<gmake -j realclean> in F<win32> now remove the same
+files as a serial run. Previously they deleted F<perlglob.exe> while the
+extensions were still being cleaned, which left some of the extensions'
+build files behind, and F<miniperl.exe> could be left behind as well.
+
 =back
 
 =head1 Internal Changes
