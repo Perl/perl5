@@ -60,6 +60,7 @@ Porting/core-cpan-diff
 Porting/corecpan.pl
 Porting/corelist-perldelta.pl
 Porting/corelist.pl
+Porting/ebcdic/ebcdic-perl
 Porting/expand-macro.pl
 Porting/harness-timer-report.pl
 Porting/findrfuncs
