@@ -487,4 +487,16 @@ EOF_STATS
     ok(!-e "$dir/Porting/exclude_contrib.txt", "leaves the missing file alone");
 }
 
+{
+    my $dir= new_repo(authors => [$Pat, $Oscar]);
+    commit($dir, author => $Oscar, message => "A later change");
+    my ($status, $out)= run_tool($dir, "--who", "HEAD", "^HEAD~1");
+    is($status, 0, "can select history with two revision arguments");
+    is($out, "Oscar Other.\n", "excludes commits before the selected change");
+
+    ($status, $out, my $err)= run_tool($dir, "--who", "no-such-revision");
+    isnt($status, 0, "invalid revision fails");
+    like($err, qr/git log.*failed/i, "reports the failing log command");
+}
+
 done_testing();

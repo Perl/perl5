@@ -90,13 +90,13 @@ sub main {
             ref $_ ? $_ : s{\b([a-z]+(?:_[a-z]+)+)\b}{"$1|".($1 =~ tr/_/-/r)}egr
         } @OPTSPEC,
     ) or pod2usage(2);
-    $opts{commit_range}= join " ", @ARGV;
-    if (!$opts{commit_range}) {
-        if ($opts{from_commit}) {
-            $opts{to_commit} ||= "HEAD";
-            $opts{$_} =~ s/\.+\z// for qw(from_commit to_commit);
-            $opts{commit_range}= "$opts{from_commit}..$opts{to_commit}";
-        }
+    if (@ARGV && length $ARGV[0]) {
+        $opts{commit_range}= [@ARGV];
+    }
+    elsif ($opts{from_commit}) {
+        $opts{to_commit} ||= "HEAD";
+        $opts{$_} =~ s/\.+\z// for qw(from_commit to_commit);
+        $opts{commit_range}= "$opts{from_commit}..$opts{to_commit}";
     }
     pod2usage(1)             if $opts{help};
     pod2usage(-verbose => 2) if $opts{man};

@@ -301,13 +301,20 @@ sub read_commit_log {
     my $mailmap_info= $self->{mailmap_info} ||= {};
 
     my $commits_read= 0;
-    my @args= ("--pretty='format:$tformat'");
+    my @args= (qw(git -c diff.algorithm=myers log), "--pretty=format:$tformat");
     push @args, "--numstat" if $self->{numstat};
-    push @args, "'$self->{commit_range}'" if $self->{commit_range};
+    my $range= $self->{commit_range};
+    my @revs;
+    if (ref $range eq "ARRAY") {
+        @revs= @$range;
+    }
+    elsif (defined $range && length $range) {
+        @revs= ($range);
+    }
+    /^-/ and die "Expected a revision, got '$_'\n" for @revs;
+    push @args, @revs, "--";
 
     my $last_commit_info;
-    my $cmd= qq(git -c diff.algorithm=myers log @args);
-    $cmd =~ s/'/"/g if $^O =~ /Win/;
 
     # If we run under -Dmksymlinks git might not have access to the
     # .mailmap unless we chdir into the git working tree. Ideally we
@@ -325,7 +332,7 @@ sub read_commit_log {
             or die "Failed to chdir to '$self->{source_dir}': $!";
     }
 
-    open my $fh, "-|", $cmd
+    open my $fh, "-|", @args
         or die "Failed to open git log pipe: $!";
     $self->_start_check_mailmap();
 
@@ -441,9 +448,10 @@ sub read_commit_log {
     }
     $self->finalize_commit_info($last_commit_info) if $last_commit_info;
     $self->_stop_check_mailmap();
+    close $fh or die "git log failed: " . ($! || "child status $?") . "\n";
     if (!$commits_read) {
-        if ($self->{commit_range}) {
-            die "No commits in range '$self->{commit_range}'\n";
+        if (@revs) {
+            die "No commits in range '@revs'\n";
         }
         else {
             die "Panic! There are no commits!\n";
