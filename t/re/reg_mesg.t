@@ -585,7 +585,9 @@ my @warning = (
     '/\B{gcb}/a' => "Using /u for '\\B{gcb}' instead of /a {#} m/\\B{gcb}{#}/",
     'm/[:blank:]\x{100}/' => 'POSIX syntax [: :] belongs inside character classes {#} m/[:blank:]{#}\x{100}/',
     'm/[[:cntrl:]][:^ascii:]\x{100}/' =>  'POSIX syntax [: :] belongs inside character classes {#} m/[[:cntrl:]][:^ascii:]{#}\x{100}/',
-    'm/[[:ascii]]\x{100}/' => "Assuming NOT a POSIX class since there is no terminating ':' {#} m/[[:ascii{#}]]\\x{100}/",
+    'm/[[:ascii]]\x{100}/' => [ "Assuming NOT a POSIX class since there is no terminating ':' {#} m/[[:ascii{#}]]\\x{100}/",
+                                $only_strict_marker . 'Unescaped literal \']\' {#} m/[[:ascii]]{#}\x{100}/',
+                              ],
     'm/(?[[:word]])\x{100}/' => "Assuming NOT a POSIX class since there is no terminating ':' {#} m/(?[[:word{#}]])\\x{100}/",
     "m'\\y\\x{100}'"     => 'Unrecognized escape \y passed through {#} m/\y{#}\x{100}/',
     '/x{3,1}/'   => 'Quantifier {n,m} with n > m can\'t match {#} m/x{3,1}{#}/',
@@ -643,21 +645,27 @@ my @warning = (
     "/[alnum]/" => "",
     "/[^alnum]/" => "",
     '/[:blank]\x{100}/' => 'POSIX syntax [: :] belongs inside character classes (but this one isn\'t fully valid) {#} m/[:blank{#}]\x{100}/',
-    '/[[:digit]]\x{100}/' => 'Assuming NOT a POSIX class since there is no terminating \':\' {#} m/[[:digit{#}]]\x{100}/', # [perl # 8904]
+    '/[[:digit]]\x{100}/' => [ 'Assuming NOT a POSIX class since there is no terminating \':\' {#} m/[[:digit{#}]]\x{100}/',
+                              $only_strict_marker . 'Unescaped literal \']\' {#} m/[[:digit]]{#}\x{100}/',
+                            ], # [perl # 8904]
     '/[[:digit:foo]\x{100}/' => 'Assuming NOT a POSIX class since there is no terminating \']\' {#} m/[[:digit:{#}foo]\x{100}/',
     '/[[:di#it:foo]\x{100}/x' => 'Assuming NOT a POSIX class since there is no terminating \']\' {#} m/[[:di#it:{#}foo]\x{100}/',
-    '/[[:dgit]]\x{100}/' => 'Assuming NOT a POSIX class since there is no terminating \':\' {#} m/[[:dgit{#}]]\x{100}/',
+    '/[[:dgit]]\x{100}/' => [ 'Assuming NOT a POSIX class since there is no terminating \':\' {#} m/[[:dgit{#}]]\x{100}/',
+                              $only_strict_marker . 'Unescaped literal \']\' {#} m/[[:dgit]]{#}\x{100}/',
+                            ],
     '/[[:dgit:foo]\x{100}/' => 'Assuming NOT a POSIX class since there is no terminating \']\' {#} m/[[:dgit:{#}foo]\x{100}/',
-    '/[[:dgt]]\x{100}/' => "",      # Far enough away from a real class to not be recognized as one
+    '/[[:dgt]]\x{100}/' => $only_strict_marker . 'Unescaped literal \']\' {#} m/[[:dgt]]{#}\x{100}/',      # Far enough away from a real class to not be recognized as one
     '/[[:dgt:foo]\x{100}/' => "",
     '/[[:DIGIT]]\x{100}/' => [ 'Assuming NOT a POSIX class since the name must be all lowercase letters {#} m/[[:DIGIT{#}]]\x{100}/',
                                'Assuming NOT a POSIX class since there is no terminating \':\' {#} m/[[:DIGIT{#}]]\x{100}/',
+                               $only_strict_marker . 'Unescaped literal \']\' {#} m/[[:DIGIT]]{#}\x{100}/',
                            ],
     '/[[digit]\x{100}/' => [ 'Assuming NOT a POSIX class since there must be a starting \':\' {#} m/[[{#}digit]\x{100}/',
                              'Assuming NOT a POSIX class since there is no terminating \':\' {#} m/[[digit{#}]\x{100}/',
                            ],
     '/[[alpha]]\x{100}/' => [ 'Assuming NOT a POSIX class since there must be a starting \':\' {#} m/[[{#}alpha]]\x{100}/',
                               'Assuming NOT a POSIX class since there is no terminating \':\' {#} m/[[alpha{#}]]\x{100}/',
+                              $only_strict_marker . 'Unescaped literal \']\' {#} m/[[alpha]]{#}\x{100}/',
                            ],
     '/[[^word]\x{100}/' => [ 'Assuming NOT a POSIX class since the \'^\' must come after the colon {#} m/[[^{#}word]\x{100}/',
                               'Assuming NOT a POSIX class since there must be a starting \':\' {#} m/[[^{#}word]\x{100}/',
@@ -670,13 +678,17 @@ my @warning = (
                                                'Assuming NOT a POSIX class since no blanks are allowed in one {#} m/[[   ^   :   x d i g i t   :   ]{#}   ]\x{100}/',
                                                $only_strict_marker . 'Unescaped literal \']\' {#} m/[[   ^   :   x d i g i t   :   ]   ]{#}\x{100}/',
                             ],
-    '/[foo:lower:]]\x{100}/' => 'Assuming NOT a POSIX class since it doesn\'t start with a \'[\' {#} m/[foo{#}:lower:]]\x{100}/',
+    '/[foo:lower:]]\x{100}/' => [ 'Assuming NOT a POSIX class since it doesn\'t start with a \'[\' {#} m/[foo{#}:lower:]]\x{100}/',
+                                  $only_strict_marker . 'Unescaped literal \']\' {#} m/[foo:lower:]]{#}\x{100}/',
+                                ],
     '/[[;upper;]]\x{100}/' => [ 'Assuming NOT a POSIX class since a semi-colon was found instead of a colon {#} m/[[;{#}upper;]]\x{100}/',
                                 'Assuming NOT a POSIX class since a semi-colon was found instead of a colon {#} m/[[;upper;]{#}]\x{100}/',
+                                $only_strict_marker . 'Unescaped literal \']\' {#} m/[[;upper;]]{#}\x{100}/',
                               ],
     '/[foo;punct;]]\x{100}/' => [ 'Assuming NOT a POSIX class since it doesn\'t start with a \'[\' {#} m/[foo{#};punct;]]\x{100}/',
                                   'Assuming NOT a POSIX class since a semi-colon was found instead of a colon {#} m/[foo;{#}punct;]]\x{100}/',
                                   'Assuming NOT a POSIX class since a semi-colon was found instead of a colon {#} m/[foo;punct;]{#}]\x{100}/',
+                                  $only_strict_marker . 'Unescaped literal \']\' {#} m/[foo;punct;]]{#}\x{100}/',
                                 ],
    '/[][[:alpha:]]/' => "",        # [perl #127581]
    '/[][[:alpha:]\\@\\\\^_?]/' => "", # [perl #131522]
@@ -701,7 +713,7 @@ my @warnings_utf8 = mark_as_utf8(
         'Useless (?g) - use /g modifier {#} m/utf8 ネ (?og{#}c) ネ/',
         'Useless (?c) - use /gc modifier {#} m/utf8 ネ (?ogc{#}) ネ/',
     ],
-   '/ネ[[:ネ:]]ネ/' => "",
+   '/ネ[[:ネ:]]ネ/' => $only_strict_marker . 'Unescaped literal \']\' {#} m/ネ[[:ネ:]]{#}ネ/',
    '/ネ(?[[:ネ:]])ネ/' => "",
 
 );
@@ -731,10 +743,30 @@ my @warning_only_under_strict = (
     "/[$low_mixed_digit-$high_mixed_digit]/" => "Ranges of ASCII printables should be some subset of \"0-9\", \"A-Z\", or \"a-z\" {#} m/[$low_mixed_digit-$high_mixed_digit\{#}]/",
     '/\b<GCB}/' => 'Unescaped literal \'}\' {#} m/\b<GCB}{#}/',
     '/[ ]def]/' => 'Unescaped literal \']\' {#} m/[ ]def]{#}/',
+    '/a]+/' => 'Unescaped literal \']\' {#} m/a]{#}+/',
+
+    # A stray ']' or '}' that begins a run of literal characters [GH #23336]
+    '/]/'      => 'Unescaped literal \']\' {#} m/]{#}/',
+    '/a|]/'    => 'Unescaped literal \']\' {#} m/a|]{#}/',
+    '/(?:x)]/' => 'Unescaped literal \']\' {#} m/(?:x)]{#}/',
+    '/[a]]/'   => 'Unescaped literal \']\' {#} m/[a]]{#}/',
+    '/}/'      => 'Unescaped literal \'}\' {#} m/}{#}/',
+    '/a|}/'    => 'Unescaped literal \'}\' {#} m/a|}{#}/',
+
+    # Next to a quantifier, after a group or class, and under /x
+    '/]{2}/'     => 'Unescaped literal \']\' {#} m/]{#}{2}/',
+    '/(?:x)}*/'  => 'Unescaped literal \'}\' {#} m/(?:x)}{#}*/',
+    '/(?:x)}/'   => 'Unescaped literal \'}\' {#} m/(?:x)}{#}/',
+    '/[a]}/'     => 'Unescaped literal \'}\' {#} m/[a]}{#}/',
+    '/a{2}}/'    => 'Unescaped literal \'}\' {#} m/a{2}}{#}/',
+    '/a | ]/x'   => 'Unescaped literal \']\' {#} m/a | ]{#}/',
+
     '/(?)/' => 'Empty (?) without any modifiers {#} m/(?){#}/', # [perl #132851]
 );
 
 my @warning_utf8_only_under_strict = mark_as_utf8(
+ '/ネ|]/' => 'Unescaped literal \']\' {#} m/ネ|]{#}/', # [GH #23336]
+ '/ネ|}/' => 'Unescaped literal \'}\' {#} m/ネ|}{#}/', # [GH #23336]
  '/ネ[᪉-᪐]/; #no latin1' => "Ranges of digits should be from the same group of 10 {#} m/ネ[᪉-᪐{#}]/",
  '/ネ(?[ [ ᪉ - ᪐ ] ])/; #no latin1' => "Ranges of digits should be from the same group of 10 {#} m/ネ(?[ [ ᪉ - ᪐ {#}] ])/",
  '/ネ[᧙-᧚]/; #no latin1' => "Ranges of digits should be from the same group of 10 {#} m/ネ[᧙-᧚{#}]/",
@@ -794,6 +826,13 @@ my @deprecated = (
 {#} c]/",
 );
 
+# Fatal patterns that also contain a stray ']' or '}', which "use re
+# 'strict'" warns about before the error is found
+my %death_strict_warning = (
+    '/{(}/' => 'Unescaped literal \'}\' {#} m/{(}{#}/',
+);
+my %death_strict_warning_used;
+
 for my $strict ("", "use re 'strict';") {
 
     # First time just use @death; but under strict we add the things that fail
@@ -821,7 +860,12 @@ for my $strict ("", "use re 'strict';") {
             no warnings 'experimental::re_strict';
             no warnings 'experimental::uniprop_wildcards';
 
-            warning_is(sub {
+            my $warning = $strict && $death_strict_warning{$regex};
+            $warning = qr/^\Q@{[ fixup_expect($warning, $strict) ]}/
+                if $warning;
+            $death_strict_warning_used{$regex}++ if $warning;
+
+            my $check = sub {
                     my $meaning_of_life;
                     my $eval_string = "$strict $regex";
                     $_ = "x";
@@ -835,10 +879,23 @@ for my $strict ("", "use re 'strict';") {
                         diag("Have: " . display_rx(add_markers($error)));
                         diag("Want: " . display_rx($death[$i+1]));
                     }
-                }, undef, "... and no other warnings");
+                };
+
+            if ($warning) {
+                warning_like($check, $warning, "... and gave expected warning");
+            }
+            else {
+                warning_is($check, undef, "... and no other warnings");
+            }
         }
     }
 }
+
+# A %death_strict_warning key that matches no pattern in @death would
+# silently drop the warning it expects
+is(join(", ", grep { ! $death_strict_warning_used{$_} }
+                   sort keys %death_strict_warning),
+   "", "every %death_strict_warning entry matches a fatal pattern");
 
 for my $strict ("",  "no warnings 'experimental::re_strict'; use re 'strict';") {
     my @warning_tests = @warning;

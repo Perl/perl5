@@ -6978,7 +6978,7 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
                     goto normal_default;
                 case '}':
                 case ']':
-                    if (p > RExC_parse && RExC_strict) {
+                    if (RExC_strict) {
                         ckWARN2reg(p + 1, "Unescaped literal '%c'", *p);
                     }
                     /*FALLTHROUGH*/
