@@ -70,7 +70,7 @@ sub _make_name_author_info {
 
     unless (defined $line) {
         length $name or die encode_utf8 "No contributor name for <$email>\n";
-        $line= sprintf "%-31s<%s>", $name, $email;
+        $line= sprintf "%-30s <%s>", $name, $email;
     }
     $commit_info->{ $name_key . "_canon" }= $line;
     return $line;
@@ -552,8 +552,8 @@ EOFMT
         if (my $new_email= $self->{change_email_for_email}{$orig_email}) {
             $email= $new_email;
         }
-        $line= sprintf "%-31s%s", $name, $email =~ /^\@/ ? $email : "<$email>";
-        $line =~ s/\s+<unknown>\z//;
+        $line= sprintf "%-30s %s", $name, $email =~ /^\@/ ? $email : "<$email>";
+        $line =~ s/\s*<unknown>\z//;
         $email= lc($email);
 
         $line =~ s/\s+\z//;
@@ -618,7 +618,7 @@ sub update_authors_file {
             }
             # AUTHORS lists a contributor with no known address by name
             # alone, as read_authors_file() expects.
-            (my $line= $author) =~ s/\s+<unknown>\z//;
+            (my $line= $author) =~ s/\s*<unknown>\z//;
             print $out_fh encode_utf8($line), "\n"
                 or die "Failed to print to scalar buffer handle: $!";
         }

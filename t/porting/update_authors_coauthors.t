@@ -529,7 +529,6 @@ EOF_STATS
 
     my ($status, $out, $err)= run_tool($dir, "--who");
     is($status, 0, "--who succeeds");
-    local $::TODO= "keep a space after long names";
     is($out, "Bartholomew Maximilian Longname-Smith, Cora Blank, Eve Empty, "
         . "Pat Primary, Uma\nUnknown.\n",
         "--who lists the people with no address");
