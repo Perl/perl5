@@ -422,9 +422,10 @@ L</Modules and Pragmata> section.
 
 =over 4
 
-=item XXX-some-platform
+=item Windows
 
-XXX
+stat() would always fail on C<con>, C<conin$> and C<conout$>. [GH
+#25132]
 
 =item macOS (Darwin)
 
