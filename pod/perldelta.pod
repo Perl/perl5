@@ -438,6 +438,14 @@ Mac OS X 10.8 Mountain Lion (Darwin 12). It was deprecated in
 Mac OS X 10.9 Mavericks (Darwin 13) but the range in F<hints/darwin.sh> had
 switched over to L<isfinite(3)> from Darwin 9 onwards, rather than Mac OS X 10.9.
 
+=item FreeBSD
+
+Removed the workaround for FreeBSD renameat() bug
+L<222258|https://bugs.freebsd.org/bugzilla/show_bug.cgi?id=222258>
+which was fixed in FreeBSD 13.  On older releases we simply disable
+renameat() and fallback to another implementation that doesn't handle
+race conditions as well.
+
 =back
 
 =head1 Internal Changes
