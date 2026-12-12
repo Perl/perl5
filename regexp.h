@@ -690,7 +690,7 @@ and check for NULL.
           == RXp_OFFS_END(prog,0))
 #  define RX_ZERO_LEN(rx_sv)              (RXp_ZERO_LEN(ReANY(rx_sv)))
 #  define RXp_MATCH_MUST_ADVANCE(prog, cursor) \
-        ((void)(cursor), RXp_ZERO_LEN(prog))
+        (RXp_ZERO_LEN(prog) || RXp_OFFS_END(prog,0) == (cursor))
 
 #endif /* PLUGGABLE_RE_EXTENSION */
 

@@ -3778,7 +3778,7 @@ PP(pp_match)
     const U8 gimme = GIMME_V;
     STRLEN len;
     const I32 oldsave = PL_savestack_ix;
-    I32 had_zerolen = 0;
+    bool must_advance = FALSE;
     MAGIC *mg = NULL;
     SSize_t sp_base;
 
@@ -3877,9 +3877,9 @@ PP(pp_match)
         mg = mg_find_mglob(TARG);
         if (mg && mg->mg_len >= 0) {
             curpos = MgBYTEPOS(mg, TARG, truebase, len);
-            /* last time pos() was set, it was zero-length match */
+            /* The previous match requires this one to advance. */
             if (mg->mg_flags & MGf_MINMATCH)
-                had_zerolen = 1;
+                must_advance = TRUE;
         }
     }
 
@@ -3972,7 +3972,7 @@ PP(pp_match)
         s = truebase + curpos;
 
     if (!CALLREGEXEC(rx, (char*)s, (char *)strend, (char*)truebase,
-                     had_zerolen, TARG, NULL, r_flags))
+                     must_advance, TARG, NULL, r_flags))
         goto nope;
 
     PL_curpm = pm;
@@ -3987,13 +3987,16 @@ PP(pp_match)
         RXp_MATCH_TAINTED_on(prog);
     TAINT_IF(RXp_MATCH_TAINTED(prog));
 
-    /* update pos */
+    /* A match that starts before pos() can have a nonempty span and
+     * still leave pos() unchanged. Treat it as empty for the next match. */
+    if (global)
+        must_advance = RXp_MATCH_MUST_ADVANCE(prog, curpos);
 
     if (global && ((!all_matches) || (dynpm->op_pmflags & PMf_CONTINUE))) {
         if (!mg)
             mg = sv_magicext_mglob(TARG);
         MgBYTEPOS_set(mg, TARG, truebase, RXp_OFFS_END(prog,0));
-        if (RXp_MATCH_MUST_ADVANCE(prog, curpos))
+        if (must_advance)
             mg->mg_flags |= MGf_MINMATCH;
         else
             mg->mg_flags &= ~MGf_MINMATCH;
@@ -4101,7 +4104,6 @@ PP(pp_match)
         }
   carry_on:
         if (global) {
-            had_zerolen = RXp_MATCH_MUST_ADVANCE(prog, curpos);
             curpos = (UV)RXp_OFFS_END(prog,0);
             r_flags |= REXEC_IGNOREPOS | REXEC_NOT_FIRST;
             goto play_it_again;
