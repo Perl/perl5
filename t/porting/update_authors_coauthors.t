@@ -289,4 +289,48 @@ EOF_APPLIED
     }
 }
 
+{
+    note "Accented co-author names and aliases";
+    my $Renee= [ "Renée Bäcker", 'renee@example.com' ];
+    my $dir= new_repo(
+        authors => [ $Pat, $Renee ],
+        mailmap => [
+            "Renée Bäcker <renee\@example.com> Renee <renee\@old.example>",
+            "Renée Bäcker <renee\@example.com> Renée B <rb\@old.example>",
+        ],
+    );
+
+    # An ASCII alias that maps to an accented name, and an accented
+    # alias that only matches its .mailmap entry as UTF-8.
+    commit(
+        $dir,
+        author  => $Pat,
+        message => "Add a feature\n\n"
+            . "Co-authored-by: Renee <renee\@old.example>",
+    );
+    commit(
+        $dir,
+        author  => $Pat,
+        message => "Fix the feature\n\n"
+            . "Co-authored-by: Renée B <rb\@old.example>",
+    );
+
+    my ($status, $out)= run_tool($dir, "--who");
+    is($status, 0, "--who succeeds");
+    is($out, "Pat Primary, Renée Bäcker.\n",
+        "--who maps both aliases to the accented name");
+
+    ($status, $out)= run_tool($dir, "--rank");
+    is($status, 0, "--rank succeeds");
+    is(trim_lines($out), <<'EOF_RANK', "--rank credits both commits");
+#Pos | Authored | Name
+#----+----------+-------------
+#1   |        3 | Pat Primary
+#2   |        2 | Renée Bäcker
+EOF_RANK
+
+    ($status, $out)= run_tool($dir, "--validate");
+    is($status, 0, "--validate needs no new AUTHORS or .mailmap entries");
+}
+
 done_testing();
