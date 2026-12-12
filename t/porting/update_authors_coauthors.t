@@ -660,7 +660,6 @@ EOF_STATS
     my $dir= new_repo(authors => [$person]);
     git($dir, "config", "i18n.logOutputEncoding", "ISO-8859-1");
     my ($status, $out)= run_tool($dir, "--validate");
-    local $::TODO= "request UTF-8 identities from git log";
     is($status, 0, "validates UTF-8 contributor files with another git display encoding");
 }
 
