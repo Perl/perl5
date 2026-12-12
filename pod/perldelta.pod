@@ -455,6 +455,11 @@ build files behind, and F<miniperl.exe> could be left behind as well.
 C<gmake test-reonly> and C<nmake test-reonly> in F<win32> now run the regex
 engine tests in F<t/re> and F<ext/re/t>.
 
+A static build with MSVC (C<ALL_STATIC=define>) now keeps library paths
+with spaces whole when it links. It still fails to link until the fix in
+L<ExtUtils-MakeMaker #493|https://github.com/Perl-Toolchain-Gang/ExtUtils-MakeMaker/pull/493>,
+which keeps their quotes, reaches core. [GH #25195]
+
 =back
 
 =head1 Internal Changes
