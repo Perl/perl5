@@ -645,7 +645,6 @@ EOF_STATS
         message => "Credit the co-author\n\nCo-authored-by: Pat Primary <pat\@example.com>");
     my ($status, $out)= run_tool($dir, "--rank", "HEAD^..HEAD");
     is($status, 0, "can report a co-author after an excluded alias");
-    local $::TODO= "count eligible aliases before deduplicating credit";
     like(trim_lines($out), qr/\|\s*1 \| Pat Primary$/m,
         "an excluded alias does not use up the co-author's credit");
 
