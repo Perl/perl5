@@ -512,4 +512,15 @@ EOF_STATS
     like(trim_lines($out), qr/\| café file => renamed file$/m, "prints both rename paths");
 }
 
+{
+    my $src= new_repo(authors => [$Pat]);
+    my $build= new_repo(authors => [$Pat]);
+    commit($src, author => [ "Patrick Alias", $Pat->[1] ],
+        message => "A change from the source repository");
+    my $orig= read_file("$build/.mailmap");
+    run_tool($build, "--source-dir=$src");
+    like(read_file("$src/.mailmap"), qr/Patrick Alias/, "updates the source mailmap");
+    is(read_file("$build/.mailmap"), $orig, "preserves the unrelated build mailmap");
+}
+
 done_testing();

@@ -5,7 +5,7 @@ use Encode qw(encode_utf8 decode_utf8 decode);
 use Digest::SHA qw(sha256_base64);
 use Text::Wrap qw(wrap);
 use Unicode::Collate;
-use Cwd qw(getcwd);
+use File::Spec;
 use IPC::Open2 qw(open2);
 $Text::Wrap::columns= 80;
 
@@ -244,8 +244,7 @@ sub co_author_mailmap ($self, $co_author_raw) {
     my ($name, $email)= $co_author_raw =~ $mm_re
         or return;
 
-    my $git= $self->{check_mailmap}
-        or die "panic: co_author_mailmap() called outside read_commit_log()";
+    my $git= $self->{check_mailmap} //= $self->_start_check_mailmap();
 
     # The log line was decoded from UTF-8, and the pipe carries bytes.
     print { $git->{stdin} } encode_utf8("$co_author_raw\n")
@@ -268,15 +267,16 @@ sub co_author_mailmap ($self, $co_author_raw) {
     };
 }
 
-# Start a `git check-mailmap` child to map co-author trailers the same
-# way git log maps the primary author. It must run in the same
-# directory as the git log it serves, so read_commit_log() starts it
-# while it is in the source directory, and stops it when the log has
-# been read.
+sub _git_command {
+    my ($self)= @_;
+    return $self->{source_dir} ? ("git", "-C", $self->{source_dir}) : ("git");
+}
+
 sub _start_check_mailmap {
     my ($self)= @_;
-    my $pid= open2(my $out, my $in, qw(git check-mailmap --stdin));
-    $self->{check_mailmap}= {
+    my $pid= open2(my $out, my $in, $self->_git_command(),
+        qw(check-mailmap --stdin));
+    return {
         pid    => $pid,
         stdin  => $in,
         stdout => $out,
@@ -301,7 +301,8 @@ sub read_commit_log {
     my $mailmap_info= $self->{mailmap_info} ||= {};
 
     my $commits_read= 0;
-    my @args= (qw(git -c diff.algorithm=myers -c core.quotePath=false log),
+    my @args= ($self->_git_command(),
+        qw(-c diff.algorithm=myers -c core.quotePath=false log),
         "--pretty=format:$tformat");
     push @args, "--numstat" if $self->{numstat};
     my $range= $self->{commit_range};
@@ -317,28 +318,8 @@ sub read_commit_log {
 
     my $last_commit_info;
 
-    # If we run under -Dmksymlinks git might not have access to the
-    # .mailmap unless we chdir into the git working tree. Ideally we
-    # would prefer to pass in the location of the .mailmap file to git,
-    # but it doesn't support that as a command line option. We can't
-    # just chdir into the source_dir as that would break scalar PerlIO
-    # layer operations which are loaded late. So we chdir before we
-    # read the git log, and then chdir right back after we have opened
-    # the handle. Note there is related code in read_mailmap_file(),
-    # if you change this also change that.
-
-    my $cwd = getcwd();
-    if ($self->{source_dir}) {
-        chdir $self->{source_dir}
-            or die "Failed to chdir to '$self->{source_dir}': $!";
-    }
-
     open my $fh, "-|", @args
         or die "Failed to open git log pipe: $!";
-    $self->_start_check_mailmap();
-
-    chdir $cwd
-        or die "Failed to chdir back to '$cwd': $!";
 
     binmode($fh);
     while (defined(my $line= <$fh>)) {
@@ -641,25 +622,10 @@ sub update_authors_file {
 
 sub read_mailmap_file {
     my ($self)= @_;
-    my $mailmap_file= $self->{mailmap_file};
+    my $mailmap_file= $self->{mailmap_path};
 
-    # If we run under -Dmksymlinks the .mailmap might actually be
-    # located in a different directory than the one we are running from.
-    # We could munge the $mailmap_file to be relative to source_dir if
-    # it was not already an absolute path, but that would require
-    # loading File::Spec, and doing THAT wouldn't help us when we read
-    # the git log (see the related code for doing that in the
-    # read_commit_log() sub), so we use the same strategy of remembering
-    # our current working directory, chdir'ing into the source dir,
-    # opening the file, and then chdir'ing back in both cases.
-
-    my $cwd = getcwd();
-    if ($self->{source_dir}) {
-        chdir $self->{source_dir};
-    }
     open my $in, "<", $mailmap_file
         or die "Failed to read '$mailmap_file': $!";
-    chdir $cwd;
     my %mailmap_hash;
     my @mailmap_preamble;
     my $line_num= 0;
@@ -722,7 +688,6 @@ sub update_mailmap_file {
 
     my $new_raw_text= "";
     {
-        my $cwd = getcwd();
         open my $out, ">", \$new_raw_text
             or die "Failed to open scalar buffer for write: $!";
         foreach
@@ -747,6 +712,7 @@ sub update_mailmap_file {
         warn "Updating '$mailmap_file'\n"
             if $self->{verbose};
 
+        $mailmap_file= $self->{mailmap_path};
         my $mailmap_file_new= $mailmap_file . ".new";
         open my $out, ">", $mailmap_file_new
             or die "Failed to write '$mailmap_file_new': $!";
@@ -1171,6 +1137,8 @@ sub new {
         $self{$name}
             or die "Property '$name' is mandatory in constructor";
     }
+
+    $self{mailmap_path}= File::Spec->rel2abs($self{mailmap_file}, $self{source_dir});
 
     my $self= bless \%self, $class;
 
