@@ -1057,12 +1057,13 @@ Perl_op_free(pTHX_ OP *o)
 
 /* S_op_clear_gv(): free a GV attached to an OP */
 
-static
 #ifdef USE_ITHREADS
-void S_op_clear_gv(pTHX_ OP *o, PADOFFSET *ixp)
+#  define pOP_CLEAR_GV_ARG  PADOFFSET *ixp
 #else
-void S_op_clear_gv(pTHX_ OP *o, SV**svp)
+#  define pOP_CLEAR_GV_ARG  SV **svp
 #endif
+static
+void S_op_clear_gv(pTHX_ OP *o, pOP_CLEAR_GV_ARG)
 {
 
     GV *gv = (o->op_type == OP_GV || o->op_type == OP_GVSV
