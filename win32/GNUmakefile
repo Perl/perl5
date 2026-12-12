@@ -1852,7 +1852,7 @@ test-reonly : ..\.done_test_prep
 	$(XCOPY) $(PERLEXE) ..\t\$(NULL)
 	$(XCOPY) $(PERLDLL) ..\t\$(NULL)
 	$(XCOPY) $(GLOBEXE) ..\t\$(NULL)
-	cd ..\t && perl.exe harness $(OPT) -re \bpat\\/ $(EXTRA)
+	cd ..\t && perl.exe harness $(OPT) -re \bre/ $(EXTRA)
 
 .PHONY: regen regen-headers \
 	regen_keywords regen-keywords regen_invlist regen-invlist \

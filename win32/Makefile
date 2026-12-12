@@ -1361,7 +1361,7 @@ test-reonly : ..\.done_test_prep
 	$(XCOPY) $(PERLDLL) ..\t\$(NULL)
 	$(XCOPY) $(GLOBEXE) ..\t\$(NULL)
 	cd ..\t
-	perl.exe harness $(OPT) -re \bre\\/ $(EXTRA)
+	perl.exe harness $(OPT) -re \bre/ $(EXTRA)
 	cd ..\win32
 
 regen :
