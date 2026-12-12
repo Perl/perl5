@@ -123,6 +123,13 @@ sub new_repo {
     return $dir;
 }
 
+# Reports pad their last column, so drop trailing spaces before comparing.
+sub trim_lines {
+    my ($text)= @_;
+    $text =~ s/[ ]+$//mg;
+    return $text;
+}
+
 # Run the tool in $dir and return its exit status, output and warnings.
 sub run_tool {
     my ($dir, @args)= @_;
@@ -193,6 +200,46 @@ sub run_tool {
     ($status, $out)= run_tool($dir, "--validate");
     is($status, 0, "--validate passes after the update");
     unlike($out, qr/^not ok/m, "--validate reports no failures");
+}
+
+{
+    note "Folded and tabbed trailers";
+    my $dir= new_repo(authors => [ $Pat, $Oscar ]);
+
+    # git folds a long trailer onto an indented continuation line, and
+    # a tab inside a trailer value must not split the log record.
+    commit(
+        $dir,
+        author    => $Pat,
+        committer => $Oscar,
+        message   => "Add a feature\n\n"
+            . "Co-authored-by: Fiona\n  Folded <fiona\@example.com>\n"
+            . "Co-authored-by: Tom\tTabbed\t<tom\@example.com>",
+    );
+
+    my ($status, $out, $err)= run_tool($dir, "--who");
+    is($status, 0, "--who succeeds");
+    is($out, "Fiona Folded, Oscar Other, Pat Primary, Tom Tabbed.\n",
+        "--who lists the folded and tabbed co-authors");
+    is($err, "", "--who gives no warnings");
+
+    ($status, $out)= run_tool($dir, "--stats");
+    is($status, 0, "--stats succeeds");
+    is(trim_lines($out), <<'EOF_STATS', "--stats keeps the author");
+#Pos | Authored | Applied | Committed | Name
+#----+----------+---------+-----------+-------------
+#1   |        2 |       0 |         1 | Pat Primary
+#2   |        1 |       0 |         0 | Fiona Folded
+#3   |        1 |       0 |         0 | Tom Tabbed
+EOF_STATS
+
+    ($status, $out)= run_tool($dir, "--thanks-applied");
+    is($status, 0, "--thanks-applied succeeds");
+    is(trim_lines($out), <<'EOF_APPLIED', "--thanks-applied keeps the committer");
+#Pos | Applied | Name
+#----+---------+------------
+#1   |       1 | Oscar Other
+EOF_APPLIED
 }
 
 done_testing();

@@ -29,8 +29,16 @@ $Text::Wrap::columns= 80;
 #   %h: abbreviated commit hash
 #   %s: subject
 #   %x00: print a byte from a hex code
+#   %(trailers:...): the Co-authored-by trailer values, unfolded onto
+#       one line and separated by NUL bytes
+#
+# Fields are separated by NUL bytes, which cannot occur in commit
+# metadata, so a tab in a subject or trailer value stays inside its
+# field. The trailers come last so the final split field can hold any
+# number of them.
 
-my $ca= '(trailers:key=Co-authored-by,separator=%x00,valueonly)';
+my $co_authors_code=
+    '(trailers:key=Co-authored-by,unfold,separator=%x00,valueonly)';
 my %field_spec= (
     "an" => "author_name",
     "aN" => "author_name_mm",
@@ -43,13 +51,13 @@ my %field_spec= (
     "H"  => "commit_hash",
     "h"  => "abbrev_hash",
     "s"  => "commit_subject",
-    $ca  => "co_authors_list",
 );
 
 my $Collate= Unicode::Collate->new(level => 1, identical => 1);
-my @field_codes= sort keys %field_spec;
+my @field_codes= ((sort keys %field_spec), $co_authors_code);
+$field_spec{$co_authors_code}= "co_authors_list";
 my @field_names= map { $field_spec{$_} } @field_codes;
-my $tformat= "=" . join "%x09", map { "%" . $_ } @field_codes;
+my $tformat= "=" . join "%x00", map { "%" . $_ } @field_codes;
 
 sub _make_name_author_info {
     my ($self, $commit_info, $name_key)= @_;
@@ -216,6 +224,10 @@ sub finalize_commit_info {
 
 sub co_author_mailmap ($self, $co_author_raw) {
     state $mm_re= qr/\A\s*(.*?)\s+<([^>]*)>\s*\z/;
+
+    # A trailer is free text, so a tab or a run of spaces may separate
+    # the words of a name. Treat them as single spaces, as AUTHORS does.
+    $co_author_raw= __fold_trim_ws($co_author_raw);
     return unless $co_author_raw =~ $mm_re;
     state $git = do {
         my $cwd = getcwd();
@@ -309,7 +321,7 @@ sub read_commit_log {
         $commits_read++;
         my $commit_info= {};
         $last_commit_info= $commit_info;
-        @{$commit_info}{@field_names}= split /\t/, $line, 0 + @field_names;
+        @{$commit_info}{@field_names}= split /\0/, $line, 0 + @field_names;
         my @author_fields= qw/
             author_name
             author_name_mm
