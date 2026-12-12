@@ -5046,6 +5046,8 @@ ext/Pod-Html/t/poderr.pod
 ext/Pod-Html/t/poderr.t
 ext/Pod-Html/t/podnoerr.pod
 ext/Pod-Html/t/podnoerr.t
+ext/Pod-Html/t/titlecodes.pod			pod2html test input data
+ext/Pod-Html/t/titlecodes.t			pod2html title test for a NAME with formatting codes
 ext/POSIX/hints/bsdos.pl		Hint for POSIX for named architecture
 ext/POSIX/hints/dynixptx.pl		Hint for POSIX for named architecture
 ext/POSIX/hints/freebsd.pl		Hint for POSIX for named architecture

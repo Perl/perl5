@@ -1751,12 +1751,6 @@ sub is_pod_file {
                             | $only_for_interior_links_re
                             }x) {
             if ($contents =~ /^=head1 +NAME.*/mg) {
-                # The NAME is the first non-spaces on the line up to a
-                # comma, dash or end of line.  Otherwise, it's invalid and
-                # this pod doesn't have a legal name that we're smart
-                # enough to find currently.  But the  parser will later
-                # find it if it thinks there is a legal name, and set the
-                # name
                 if ($contents =~ /\G    # continue from the line after =head1
                                   \s*   # ignore any empty lines
 
@@ -1764,8 +1758,21 @@ sub is_pod_file {
                                   # lines
                                   (?: ^ =for .*? \n (?: [^\s]*? \n )* \s* )*
 
-                                  ^ \s* ( \S+?) \s* (?: [,-] | $ )/mx) {
-                    my $name = $1;
+                                  ^ \s* ( \S [^\n]* )/mx) {
+                    my $name_line = $1;
+                    my $name;
+                    if ($name_line =~ /[A-Z]</) {
+                        # Use the same parser as the full check so that escapes,
+                        # links and index entries give the same NAME.
+                        $name = Pod::Checker->new(-quiet => 1)
+                                            ->parse_string_document($contents)
+                                            ->name;
+                    }
+                    elsif ($name_line =~ /^ ( \S+? ) \s* (?: [,-] | $ )/x) {
+                        $name = $1;
+                    }
+                    return unless defined $name;
+
                     $checker->name($name);
                     $id_to_checker{$name} = $checker
                         if $filename =~ m{^cpan/};
