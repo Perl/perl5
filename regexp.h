@@ -689,6 +689,8 @@ and check for NULL.
         (RXp_OFFS_START(prog,0) + (SSize_t)RXp_GOFS(prog) \
           == RXp_OFFS_END(prog,0))
 #  define RX_ZERO_LEN(rx_sv)              (RXp_ZERO_LEN(ReANY(rx_sv)))
+#  define RXp_MATCH_MUST_ADVANCE(prog, cursor) \
+        (RXp_ZERO_LEN(prog) || RXp_OFFS_END(prog,0) == (cursor))
 
 #endif /* PLUGGABLE_RE_EXTENSION */
 
