@@ -2352,6 +2352,10 @@ Here's a summary of the possible predicates:
 Checks if the numbered capturing group has matched something.
 Full syntax: C<< (?(1)then|else) >>
 
+After a branch-reset group, the number refers to the same capture
+across all alternatives that declare it. If no capture has that number,
+the condition is false.
+
 =item C<(E<lt>I<NAME>E<gt>)> C<('I<NAME>')>
 
 Checks if a group with the given name has matched something.
@@ -2389,6 +2393,9 @@ inside of the n-th capture group. This check is the regex equivalent of
   if ((caller(0))[3] eq 'subname') { ... }
 
 In other words, it does not check the full recursion stack.
+
+For a number shared by branch-reset alternatives, the condition can
+match recursion into any of the groups with that number.
 
 Full syntax: C<< (?(R1)I<then>|I<else>) >>
 
