@@ -6671,8 +6671,9 @@ Perl.
 
 =item *
 
-As of Perl v5.20.0 C<rand()> uses the C<drand48> pseudorandom number generator
-(PRNG) to generate numbers that appear random but are deterministic.
+As of Perl v5.46.0 C<rand()> uses the PCG RXS-M-XS 64/64 pseudorandom
+number generator (PRNG) to generate numbers that appear random but are
+deterministic.
 It is sufficient for games, generating test data or cases where repeatability is needed.
 
 =back
