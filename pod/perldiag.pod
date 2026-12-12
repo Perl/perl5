@@ -50,6 +50,12 @@ letter.
 keyword of C<use feature 'class'>.  This keyword is currently
 experimental and its behaviour may change in future releases of Perl.
 
+=item (*ACCEPT) not permitted in a script run in regex; marked by <-- HERE in m/%s/
+
+(F) You used C<(*ACCEPT)> inside a script run, such as C<(*sr:...)>. It
+would end the match without checking that the characters matched by the
+script run are all from the same script. See L<perlre/Script Runs>.
+
 =item accept() on closed socket %s
 
 (W closed) You tried to do an accept on a closed socket.  Did you forget
