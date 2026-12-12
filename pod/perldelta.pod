@@ -381,6 +381,14 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+Interpolating the regex code evaluation syntax C<(*{...})> under
+C<use re 'eval'> could cause a panic, when that wouldn't occur with the
+near equivalent C<(?{...})>. This has been the case since C<(*{...})>
+was introduced back in v5.38.0.
+[GH #25199]
+
+=item *
+
 XXX
 
 =back
