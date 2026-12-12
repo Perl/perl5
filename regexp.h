@@ -688,8 +688,20 @@ and check for NULL.
         (RXp_OFFS_START(prog,0) + (SSize_t)RXp_GOFS(prog) \
           == RXp_OFFS_END(prog,0))
 #  define RX_ZERO_LEN(rx_sv)              (RXp_ZERO_LEN(ReANY(rx_sv)))
+
+/*
+=for apidoc Am|bool|RXp_MATCH_MUST_ADVANCE|const regexp * rx|SSize_t cursor
+Returns true if the next C</g> match after the last successful match of
+C<rx> must end beyond the point where that match ended.  C<cursor> is
+the byte offset where the last match started searching.  This holds when
+the match was zero-length, and also when a nonempty match, such as one
+that used C<\G> to begin before C<cursor>, ended at C<cursor>.  In both
+cases another match at the same place could repeat forever.
+
+=cut
+*/
 #  define RXp_MATCH_MUST_ADVANCE(prog, cursor) \
-        ((void)(cursor), RXp_ZERO_LEN(prog))
+        (RXp_ZERO_LEN(prog) || RXp_OFFS_END(prog,0) == (cursor))
 
 #endif /* PLUGGABLE_RE_EXTENSION */
 
