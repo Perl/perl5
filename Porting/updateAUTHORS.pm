@@ -228,34 +228,55 @@ sub co_author_mailmap ($self, $co_author_raw) {
     # A trailer is free text, so a tab or a run of spaces may separate
     # the words of a name. Treat them as single spaces, as AUTHORS does.
     $co_author_raw= __fold_trim_ws($co_author_raw);
-    return unless $co_author_raw =~ $mm_re;
-    state $git = do {
-        my $cwd = getcwd();
-        if ( $self->{source_dir} ) {
-            chdir $self->{source_dir};
-        }
-        my $pid = open2( my $out, my $in, qw( git check-mailmap --stdin ) );
-        chdir $cwd;
-        {
-            pid    => $pid,
-            stdin  => $in,
-            stdout => $out,
-        };
-    };
+    my ($name, $email)= $co_author_raw =~ $mm_re
+        or return;
 
-    my $co_author= {
-        author_name  => $1,
-        author_email => $2,
-    };
-    print { $git->{stdin} } "$co_author_raw\n";
-    my $co_author_mm_raw= $git->{stdout}->getline;
+    my $git= $self->{check_mailmap}
+        or die "panic: co_author_mailmap() called outside read_commit_log()";
+    print { $git->{stdin} } "$co_author_raw\n"
+        or die "Failed to write to `git check-mailmap`: $!";
+    my $co_author_mm_raw= readline $git->{stdout};
+    defined $co_author_mm_raw
+        or die "`git check-mailmap` exited before answering for "
+        . "'$co_author_raw'\n";
     chomp $co_author_mm_raw;
-    $co_author_mm_raw =~ $mm_re
-      or die "panic: unexpected output from `git check-mailmap`: $co_author_mm_raw";
-    $co_author->{author_name_mm}= $1;
-    $co_author->{author_email_mm}= $2;
+    my ($name_mm, $email_mm)= $co_author_mm_raw =~ $mm_re
+        or die "panic: unexpected output from `git check-mailmap`: "
+        . "$co_author_mm_raw";
 
-    return $co_author;
+    return {
+        author_name     => $name,
+        author_email    => $email,
+        author_name_mm  => $name_mm,
+        author_email_mm => $email_mm,
+    };
+}
+
+# Start a `git check-mailmap` child to map co-author trailers the same
+# way git log maps the primary author. It must run in the same
+# directory as the git log it serves, so read_commit_log() starts it
+# while it is in the source directory, and stops it when the log has
+# been read.
+sub _start_check_mailmap {
+    my ($self)= @_;
+    my $pid= open2(my $out, my $in, qw(git check-mailmap --stdin));
+    $self->{check_mailmap}= {
+        pid    => $pid,
+        stdin  => $in,
+        stdout => $out,
+    };
+}
+
+sub _stop_check_mailmap {
+    my ($self)= @_;
+    my $git= delete $self->{check_mailmap}
+        or return;
+    close $git->{stdin}
+        or die "Failed to close the pipe to `git check-mailmap`: $!";
+    close $git->{stdout};
+    waitpid($git->{pid}, 0);
+    $? == 0
+        or die "`git check-mailmap` failed with exit status $?\n";
 }
 
 sub read_commit_log {
@@ -284,13 +305,16 @@ sub read_commit_log {
 
     my $cwd = getcwd();
     if ($self->{source_dir}) {
-        chdir $self->{source_dir};
+        chdir $self->{source_dir}
+            or die "Failed to chdir to '$self->{source_dir}': $!";
     }
 
     open my $fh, "-|", $cmd
         or die "Failed to open git log pipe: $!";
+    $self->_start_check_mailmap();
 
-    chdir $cwd;
+    chdir $cwd
+        or die "Failed to chdir back to '$cwd': $!";
 
     binmode($fh);
     while (defined(my $line= <$fh>)) {
@@ -384,6 +408,7 @@ sub read_commit_log {
         }
     }
     $self->finalize_commit_info($last_commit_info) if $last_commit_info;
+    $self->_stop_check_mailmap();
     if (!$commits_read) {
         if ($self->{commit_range}) {
             die "No commits in range '$self->{commit_range}'\n";

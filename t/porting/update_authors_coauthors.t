@@ -242,4 +242,51 @@ EOF_STATS
 EOF_APPLIED
 }
 
+{
+    note "Each log read looks up co-authors in its own repository";
+
+    # Two repositories map the same co-author alias to different people.
+    my @cases;
+    for my $who ("Alice Aardvark", "Alice Bloggs") {
+        (my $email= lc $who) =~ s/ /./;
+        $email .= '@example.com';
+        my $dir= new_repo(
+            authors => [ $Pat, [ $who, $email ] ],
+            mailmap => ["$who <$email> Al <al\@example.com>"],
+        );
+        commit(
+            $dir,
+            author  => $Pat,
+            message => "Add a feature\n\n"
+                . "Co-authored-by: Al <al\@example.com>",
+        );
+        push @cases, [ $dir, $who ];
+    }
+
+    # Use the module directly so both reads happen in one process.
+    local @INC= (@INC, $top);
+    require Porting::updateAUTHORS;
+
+    for my $case (@cases) {
+        my ($dir, $who_alias)= @$case;
+        my $updater= Porting::updateAUTHORS->new(
+            source_dir   => $dir,
+            authors_file => "$dir/AUTHORS",
+            mailmap_file => ".mailmap",
+            exclude_file => "$dir/Porting/exclude_contrib.txt",
+            no_update    => 1,
+        );
+        $updater->read_and_update();
+
+        open my $fh, ">", \my $who_out
+            or die "Failed to open scalar buffer: $!";
+        my $old_fh= select $fh;
+        $updater->print_who();
+        select $old_fh;
+        close $fh;
+        is(decode_utf8($who_out), "$who_alias, Pat Primary.\n",
+            "the alias maps to $who_alias in its own repository");
+    }
+}
+
 done_testing();
