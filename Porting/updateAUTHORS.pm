@@ -301,7 +301,8 @@ sub read_commit_log {
     my $mailmap_info= $self->{mailmap_info} ||= {};
 
     my $commits_read= 0;
-    my @args= (qw(git -c diff.algorithm=myers log), "--pretty=format:$tformat");
+    my @args= (qw(git -c diff.algorithm=myers -c core.quotePath=false log),
+        "--pretty=format:$tformat");
     push @args, "--numstat" if $self->{numstat};
     my $range= $self->{commit_range};
     my @revs;
@@ -342,13 +343,15 @@ sub read_commit_log {
     binmode($fh);
     while (defined(my $line= <$fh>)) {
         chomp $line;
-        $line= decode_utf8($line);
         if ($line =~ s/^=//) {
+            $line= decode_utf8($line);
             $self->finalize_commit_info($last_commit_info)
                 if $last_commit_info;
         }
         elsif ($line =~ /\S/) {
-            my ($added, $removed, $file)= split /\s+/, $line;
+            my ($added, $removed, $file)= $line =~ /\A(\d+|-)\t(\d+|-)\t(.+)\z/
+                or die "Unexpected git log --numstat record\n";
+            $file= decode("UTF-8", $file, sub { sprintf "\\%03o", shift });
             if ($added ne "-") {
                 $last_commit_info->{files}{$file}= {
                     lines_added   => $added,
@@ -1322,11 +1325,11 @@ sub report_stats {
         }
     }
 
-    foreach my $row (@rows) {
-        my $name= $row->[-1];
-        $name =~ s/\s+<.*\z//;
-        $name =~ s/\s+\@.*\z//;
-        $row->[-1]= $name;
+    if ($stats_key eq "who_stats") {
+        foreach my $row (@rows) {
+            $row->[-1] =~ s/\s+<.*\z//;
+            $row->[-1] =~ s/\s+\@.*\z//;
+        }
     }
     my @col_names= map { $pretty_name{$_} // $_ } @types;
     if ($self->{as_percentage}) {

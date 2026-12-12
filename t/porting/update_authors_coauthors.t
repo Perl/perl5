@@ -499,4 +499,17 @@ EOF_STATS
     like($err, qr/git log.*failed/i, "reports the failing log command");
 }
 
+{
+    my $dir= new_repo(authors => [$Pat]);
+    my $file= "café file";
+    write_file("$dir/" . encode_utf8($file), "one line");
+    commit($dir, author => $Pat, message => "Add the file");
+    git($dir, "mv", encode_utf8($file), "renamed file");
+    commit($dir, author => $Pat, message => "Rename the file");
+    my ($status, $out)= run_tool($dir, "--files");
+    is($status, 0, "can report changes to paths containing spaces");
+    like(trim_lines($out), qr/\| café file$/m, "prints the complete UTF-8 path");
+    like(trim_lines($out), qr/\| café file => renamed file$/m, "prints both rename paths");
+}
+
 done_testing();
