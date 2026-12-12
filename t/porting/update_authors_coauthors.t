@@ -626,7 +626,6 @@ EOF_STATS
     my $dir= new_repo(authors => [$Pat], mailmap => ["$Pat->[0] <$Pat->[1]>"]);
     my ($status, $out, $err)= run_tool($dir, "--validate");
     is($status, 0, "validates a mailmap entry with only a preferred identity");
-    local $::TODO= "accept mailmap entries without a second identity";
     is($err, "", "does not look up an absent alias");
 
 }
