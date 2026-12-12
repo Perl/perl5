@@ -107,6 +107,23 @@ implemented in XS for better performance.
 
 =item *
 
+A pattern that interpolates variables no longer sets up the regex
+compiler on every match just to find that the pattern has not changed.
+When every interpolated value is a plain string or a C<qr//> object, the
+new pattern text is compared with the old one in place. A simple match
+of this kind is now more than twice as fast, and close to the speed of a
+literal pattern.
+
+=item *
+
+Matching against a bare C<qr//> object, as in C<$string =~ $qr>, no
+longer copies the regular expression for every match when the object, or
+one made by the same C<qr//> expression, was used for the previous match
+there. Such a match is now about as fast as one against a literal
+pattern, where before it was about four times slower.
+
+=item *
+
 XXX
 
 =item *
