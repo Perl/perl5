@@ -185,8 +185,7 @@ sub finalize_commit_info {
     my ($self, $commit_info)= @_;
     # Excluded authors get no credit, but their changes still count
     # towards the file totals.
-    my @authors= map { $_->{credited} ? $_->{author_name_mm_canon} : () }
-        $commit_info->{authors}->@*;
+    my @authors= map { $_->{author_name_mm_canon} } $commit_info->{authors}->@*;
     my @author_stats= map $self->{who_stats}{$_} ||= {}, @authors;
 
     my $file_info= $commit_info->{files} ||= {};
@@ -381,25 +380,20 @@ sub read_commit_log {
         # checked against .mailmap.
         my @authors;
         my %seen;
-        my $author_good; # at least one author is not excluded
         for my $author (@candidates) {
             my $author_name_mm_canon=
                 $self->_make_name_author_info($author, "author_name_mm");
 
             my $author_name_real= $self->_make_name_simple($author, "author");
 
-            my $first_credit= !$seen{$author_name_mm_canon}++;
-            push @authors, $author if $first_credit;
-
             if (   $self->_keeper_digest($author_name_mm_canon)
                 && $self->_keeper_digest($author_name_real))
             {
                 $self->_check_name_mailmap($author_name_mm_canon,
                     $author_name_real, $commit_info, "author name");
-                $author->{credited}=
-                    $self->_register_author($author_name_mm_canon, "author")
-                    if $first_credit;
-                $author_good= 1;
+                next if $seen{$author_name_mm_canon}++;
+                push @authors, $author
+                    if $self->_register_author($author_name_mm_canon, "author");
             }
         }
         $commit_info->{authors}= \@authors;
@@ -416,14 +410,14 @@ sub read_commit_log {
         {
             $self->_check_name_mailmap($committer_name_mm_canon,
                 $committer_name_real, $commit_info, "committer name");
-            $self->_register_author($committer_name_mm_canon, "committer");
-            $committer_good= 1;
+            $committer_good=
+                $self->_register_author($committer_name_mm_canon, "committer");
         }
 
         my $committer_is_an_author=
             grep { $committer_name_mm_canon eq $_->{author_name_mm_canon} }
             $commit_info->{authors}->@*;
-        if (    $author_good
+        if (    @authors
             and $committer_good
             and not $committer_is_an_author)
         {
