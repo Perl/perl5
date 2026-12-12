@@ -21,7 +21,7 @@ unless (is_miniperl()) {
 
 use strict;
 
-plan(tests => 71 + !is_miniperl() * (4 + 14 * $can_fork));
+plan(tests => 74 + !is_miniperl() * (4 + 14 * $can_fork));
 
 sub get_temp_fh {
     my $f = tempfile();
@@ -333,6 +333,38 @@ SKIP: {
     eval { require foo };
     is $INCtie::count, 1,
        'FETCH called once on scalar-tied @INC elem returning string';
+}
+
+{
+    my $calls = 0;
+    my $hook = sub { ++$calls; return };
+    local @INC = ($hook, $hook, [$hook], [$hook]);
+    eval { require 'MissingForDuplicateHookTest.pm' };
+    is($calls, 3, 'identical hooks are skipped, distinct array wrappers are called');
+}
+
+{
+    my $calls = 0;
+    my $hook;
+    $hook = sub { push @INC, $hook unless $calls++; return };
+    local @INC = ($hook);
+    eval { require 'MissingForReinsertedHookTest.pm' };
+    is($calls, 1, 'a hook is called once when it reinserts itself');
+    undef $hook;
+}
+
+{
+    package OverloadedDirForHookTest;
+    use overload '""' => sub {
+        push @{$_[0]}, $INC;
+        return 'missing-directory-for-hook-test';
+    };
+}
+{
+    my $directory = bless [], 'OverloadedDirForHookTest';
+    local @INC = ($directory, $directory, sub { get_temp_fh($_[1]) });
+    require LoadAfterDuplicateDirectories;
+    is(join(' ', @$directory), '0 1', 'string-overloaded directory sees both indices');
 }
 
 

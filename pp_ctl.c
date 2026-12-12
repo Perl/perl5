@@ -5022,6 +5022,7 @@ S_require_file(pTHX_ SV *sv)
             namesv = newSV_type(SVt_PV);
             AV *inc_ar = GvAVn(PL_incgv);
             SSize_t incdir_continue_inc_idx = -1;
+            HV *inc_seen_hv = NULL;
 
             for (
                 inc_idx = 0;
@@ -5052,8 +5053,10 @@ S_require_file(pTHX_ SV *sv)
                      * to increment */
                     SvREFCNT_inc(dirsv);
                 }
-                if (!SvOK(dirsv))
+                if (!SvOK(dirsv)) {
+                    SvREFCNT_dec(dirsv);
                     continue;
+                }
 
                 av_push(inc_checked, dirsv);
 
@@ -5127,6 +5130,18 @@ S_require_file(pTHX_ SV *sv)
                             }
                         }
                     }
+
+                    /* Keep the referent alive even if the hook replaces
+                     * its original @INC entry while it runs. */
+                    if (!inc_seen_hv)
+                        inc_seen_hv = (HV*)sv_2mortal((SV*)newHV());
+                    SV **seen_svp = hv_fetch(inc_seen_hv, (const char*)&diruv,
+                                             sizeof(diruv), 1);
+                    if (!seen_svp)
+                        croak_no_mem();
+                    if (SvOK(*seen_svp))
+                        continue;
+                    sv_setsv(*seen_svp, dirsv);
 
                     sv_setpvf(namesv, "/loader/0x%" UVxf "/%s",
                                    diruv, name);
