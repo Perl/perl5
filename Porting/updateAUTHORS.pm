@@ -90,6 +90,13 @@ sub __fold_trim_ws {
     return $munged;
 }
 
+# git accepts an empty address, as in "Name <>", but our files record a
+# missing address as "unknown".
+sub __known_email {
+    my ($email)= @_;
+    return defined $email && length $email ? $email : "unknown";
+}
+
 # Count a contribution of the given type for $name, and add them to
 # AUTHORS if they are new. Returns false if $name is excluded and gets
 # no credit.
@@ -255,9 +262,9 @@ sub co_author_mailmap ($self, $co_author_raw) {
 
     return {
         author_name     => $name,
-        author_email    => $email,
+        author_email    => __known_email($email),
         author_name_mm  => $name_mm,
-        author_email_mm => $email_mm,
+        author_email_mm => __known_email($email_mm),
     };
 }
 
@@ -355,6 +362,11 @@ sub read_commit_log {
         my $commit_info= {};
         $last_commit_info= $commit_info;
         @{$commit_info}{@field_names}= split /\0/, $line, 0 + @field_names;
+        for my $key (
+            qw(author_email author_email_mm committer_email committer_email_mm))
+        {
+            $commit_info->{$key}= __known_email($commit_info->{$key});
+        }
         my @author_fields= qw/
             author_name
             author_name_mm
@@ -580,7 +592,10 @@ sub update_authors_file {
             if (!$self->_keeper_digest($author_mm)) {
                 next;
             }
-            print $out_fh encode_utf8($author), "\n"
+            # AUTHORS lists a contributor with no known address by name
+            # alone, as read_authors_file() expects.
+            (my $line= $author) =~ s/\s+<unknown>\z//;
+            print $out_fh encode_utf8($line), "\n"
                 or die "Failed to print to scalar buffer handle: $!";
         }
         close $out_fh

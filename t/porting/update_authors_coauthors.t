@@ -429,4 +429,48 @@ EOF_STATS
     is($status, 0, "--validate does not want the excluded author");
 }
 
+{
+    note "Authors and co-authors with an empty or unknown address";
+    my $dir= new_repo(authors => [$Pat]);
+    commit(
+        $dir,
+        author    => [ "Eve Empty", "" ],
+        committer => $Pat,
+        message   => "Add a feature",
+    );
+    commit(
+        $dir,
+        author  => $Pat,
+        message => "Fix the feature\n\nCo-authored-by: Cora Blank <>",
+    );
+    commit(
+        $dir,
+        author    => [ "Uma Unknown", "unknown" ],
+        committer => $Pat,
+        message   => "Fix the feature again",
+    );
+
+    my ($status, $out, $err)= run_tool($dir, "--who");
+    is($status, 0, "--who succeeds");
+    is($out, "Cora Blank, Eve Empty, Pat Primary, Uma Unknown.\n",
+        "--who lists the people with no address");
+    is($err, "", "--who gives no warnings");
+
+    # AUTHORS lists someone with no known address by name alone, and
+    # .mailmap needs no entry for them.
+    ($status, $out, $err)= run_tool($dir);
+    is($err, "", "updating the files gives no warnings");
+    my $authors= read_file("$dir/AUTHORS");
+    for my $name ("Cora Blank", "Eve Empty", "Uma Unknown") {
+        like($authors, qr/^\Q$name\E$/m, "AUTHORS gains $name");
+    }
+    unlike($authors, qr/<(?:unknown)?>/, "AUTHORS has no empty or unknown address");
+    is(read_file("$dir/.mailmap"), "# Scratch .mailmap file\n",
+        ".mailmap is unchanged");
+
+    ($status, $out, $err)= run_tool($dir, "--validate");
+    is($status, 0, "--validate passes after the update");
+    is($err, "", "--validate gives no warnings");
+}
+
 done_testing();
