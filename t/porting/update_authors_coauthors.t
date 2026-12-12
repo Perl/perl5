@@ -473,4 +473,18 @@ EOF_STATS
     is($err, "", "--validate gives no warnings");
 }
 
+{
+    my $dir= new_repo(authors => [$Pat]);
+    write_file("$dir/exclusions", "# Custom exclusions",
+        sha256_base64('Pat Primary <pat@example.com>'));
+    my ($status, $out)= run_tool($dir, "--exclude-file=exclusions", "--who");
+    is($status, 0, "can select an exclude file");
+    is($out, ".\n", "reads the selected exclude file");
+
+    unlink "$dir/Porting/exclude_contrib.txt" or die $!;
+    my (undef, undef, $err)= run_tool($dir, "--exclude-contrib=Pat Primary <pat\@example.com>");
+    like($err, qr/Failed to open .*exclude_contrib/, "reports a missing exclude file");
+    ok(!-e "$dir/Porting/exclude_contrib.txt", "leaves the missing file alone");
+}
+
 done_testing();
