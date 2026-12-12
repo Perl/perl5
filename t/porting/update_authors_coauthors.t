@@ -238,7 +238,6 @@ sub run_tool {
 
     my ($status, $out, $err)= run_tool($dir, "--who");
     is($status, 0, "--who succeeds");
-    local $::TODO= "keep trailer values inside their log field";
     is($out, "Fiona Folded, Oscar Other, Pat Primary, Tom Tabbed.\n",
         "--who lists the folded and tabbed co-authors");
     is($err, "", "--who gives no warnings");
