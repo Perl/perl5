@@ -3,6 +3,7 @@
 use strict;
 use warnings;
 
+use File::Temp ();
 #
 # Unit tests of _mtwrite function
 #
@@ -11,7 +12,6 @@ use warnings;
 # 'm' here is for 'multiple'.  This writes data $d1 at position $s1
 # over a block of space $l1, moving subsequent data up or down as necessary.
 
-my $file = "tf28-$$.txt";
 $| = 1;
 
 print "1..2252\n";
@@ -202,10 +202,12 @@ sub mkrand {
 sub try {
   push @TRIES, [@_] if @_ == 3;
 
-  open F, '>', $file or die "Couldn't open file $file: $!";
-  binmode F;
-  print F $oldfile;
-  close F;
+  my $fh = File::Temp->new("28-XXXXX", TMPDIR => 1, UNLINK => 1);
+  my $file = $fh->filename;
+
+  binmode $fh;
+  print $fh $oldfile;
+  close $fh;
   die "wrong length!" unless -s $file == $FLEN;
 
   my @mt_args; 
@@ -292,8 +294,3 @@ sub ctrlfix {
     s/\r/\\r/g;
   }
 }
-
-END {
-  1 while unlink $file;
-}
-
