@@ -7997,12 +7997,19 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
 
                 if (ST.longfold) {
                     /* the hard option - fold each char in turn and find
-                     * its folded length (which may be different */
+                     * its folded length (which may be different).  Fold
+                     * as REXEC_TRIE_READ_CHAR did, or the character
+                     * counts disagree: under /aa, for example, U+FB00
+                     * is one character, not "ff". */
                     U8 foldbuf[UTF8_MAXBYTES_CASE + 1];
                     STRLEN foldlen;
                     STRLEN len;
                     UV uvc;
                     U8 *uscan;
+                    const U8 fold_flags = FOLD_FLAGS_FULL
+                        | (TRIE_LITERAL_TYPE(ST.me) == EXACTFAA
+                           ? FOLD_FLAGS_NOMIX_ASCII
+                           : 0);
 
                     while (chars) {
                         if (utf8_target) {
@@ -8016,7 +8023,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                             uvc = *uc;
                             uc++;
                         }
-                        uvc = to_uni_fold(uvc, foldbuf, &foldlen);
+                        uvc = to_uni_fold_flags_(uvc, foldbuf, &foldlen,
+                                                 fold_flags);
                         uscan = foldbuf;
                         while (foldlen) {
                             /* The folder produces valid UTF-8. Only its
