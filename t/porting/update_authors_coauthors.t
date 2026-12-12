@@ -674,7 +674,6 @@ EOF_STATS
 
     my ($status, $out, $err)= run_tool($dir, "empty-name");
     isnt($status, 0, "cannot add a contributor without a name");
-    local $::TODO= "reject contributor records with no usable name";
     like($err, qr/No contributor name for <missing\@example.com>/,
         "identifies the address that needs a name");
     unlike(read_file("$dir/AUTHORS"), qr/missing\@example.com/,
