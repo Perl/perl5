@@ -422,6 +422,8 @@ are properly listed.
  File Locations:
    --authors-file=FILE  override default of 'AUTHORS'
    --mailmap-file=FILE  override default of '.mailmap'
+   --exclude-file=FILE  override default of 'Porting/exclude_contrib.txt'
+   --source-dir=DIR     read history from the repository in DIR
 
  Action Modifiers
    --no-update          Do not update.
@@ -498,7 +500,9 @@ the F<AUTHORS> file in the current directory.
 =item C<--mailmap_file=FILE>
 
 Override the default location of the mailmap file, which is by default
-the F<.mailmap> file in the current directory.
+the F<.mailmap> file in the current directory. A relative FILE is
+taken relative to the directory given by C<--source-dir>, when there
+is one, since F<.mailmap> belongs to that repository.
 
 =item C<--exclude-file=FILE>
 
@@ -507,6 +511,15 @@ the F<.mailmap> file in the current directory.
 Override the default location of the exclude file, which is by default
 the F<Porting/exclude_contrib.txt> file reachable from the current
 directory.
+
+=item C<--source-dir=DIR>
+
+=item C<--source_dir=DIR>
+
+Read the commit history from the git repository in DIR rather than the
+one in the current directory. A relative C<--mailmap-file> is found in
+DIR as well, but the authors and exclude files are still found relative
+to the current directory.
 
 =item C<--exclude-contrib=NAME_AND_EMAIL>
 

@@ -592,7 +592,6 @@ EOF_STATS
         message => "A change from the source repository");
     my $orig= read_file("$build/.mailmap");
     run_tool($build, "--source-dir=$src");
-    local $::TODO= "write the mailmap in the selected source directory";
     like(read_file("$src/.mailmap"), qr/Patrick Alias/, "updates the source mailmap");
     is(read_file("$build/.mailmap"), $orig, "preserves the unrelated build mailmap");
 }
