@@ -65,7 +65,7 @@ sub _make_name_author_info {
     my $email= $commit_info->{$email_key};
     my $name= $commit_info->{$name_key};
 
-    my $line= $author_info->{"email2line"}{$email}
+    my $line= $author_info->{"email2line"}{lc $email}
         // $author_info->{"name2line"}{ lc($name) };
 
     $line //= sprintf "%-31s<%s>",

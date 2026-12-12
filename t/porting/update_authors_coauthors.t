@@ -619,7 +619,6 @@ EOF_STATS
         message => "Use the known address with different case");
     my ($status, $out)= run_tool($dir, "--who");
     is($status, 0, "can report a mixed-case address");
-    local $::TODO= "use the normalized address for author lookup";
     is($out, "Pat Primary.\n", "looks up the alias by its known address");
 }
 
