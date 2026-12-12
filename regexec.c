@@ -100,7 +100,7 @@ static const char sets_utf8_locale_required[] =
 
 #define CHECK_AND_WARN_NON_UTF8_CTYPE_LOCALE_IN_SETS(n)                     \
     STMT_START {                                                            \
-        if (! IN_UTF8_CTYPE_LOCALE && (FLAGS(n) & ANYOFL_UTF8_LOCALE_REQD)){\
+        if (! IN_UTF8_CTYPE_LOCALE && (ANYOF_FLAGS(n) & ANYOFL_UTF8_LOCALE_REQD)){\
           ck_warner(packWARN(WARN_LOCALE), sets_utf8_locale_required);      \
         }                                                                   \
     } STMT_END
@@ -191,8 +191,8 @@ static const char non_utf8_target_but_utf8_required[]
 #define HAS_TEXT(rn) ( IS_EXACT(rn) || REGNODE_TYPE(OP(rn)) == REF )
 
 /*
-  Search for mandatory following text node; for lookahead, the text must
-  follow but for lookbehind (FLAGS(rn) != 0) we skip to the next step.
+  Look for text required at the current position. Inspect a lookahead's
+  operand, and follow a lookbehind's continuation.
 */
 #define FIND_NEXT_IMPT(rn) STMT_START {                                     \
     while (JUMPABLE(rn)) {                                                  \
@@ -204,7 +204,7 @@ static const char non_utf8_target_but_utf8_required[]
         else if (type == IFMATCH)                                           \
             rn = (!IS_LOOKBEHIND(rn)) ? REGNODE_AFTER_type(rn,tregnode_IFMATCH) \
                                   : rn + SUBPATTERN_CONTINUE_OFFSET(rn);                         \
-        else rn += NEXT_OFF(rn);                                            \
+        else rn += REGNODE_NEXT_OFFSET(rn);                                 \
     }                                                                       \
 } STMT_END
 
@@ -2722,7 +2722,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
       case ANYOFHb_t8_p8:
         {
             /* We know what the first byte of any matched string should be. */
-            U8 first_byte = FIRST_BYTE(c);
+            U8 first_byte = ANYOF_UTF8_FIRST_BYTE(c);
 
             anyofh_list = GET_ANYOFH_INVLIST(prog, c);
             REXEC_FBC_FIND_NEXT_UTF8_BYTE_SCAN(first_byte,
@@ -2737,12 +2737,12 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
       case ANYOFHbbm_t8_p8:
         {
             /* We know what the first byte of any matched string should be. */
-            U8 first_byte = FIRST_BYTE(c);
+            U8 first_byte = ANYOF_UTF8_FIRST_BYTE(c);
 
             /* And a bitmap defines all the legal 2nd byte matches */
             REXEC_FBC_FIND_NEXT_UTF8_BYTE_SCAN(first_byte,
                                (    s < strend
-                                && BITMAP_TEST(((struct regnode_bbm *) c)->bitmap,
+                                && BITMAP_TEST(ANYOFHBBM_BITMAP(c),
                                             (U8) s[1] & UTF_CONTINUATION_MASK)));
         }
         break;
@@ -2764,9 +2764,8 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
       case ANYOFHs_t8_p8:
         anyofh_list = GET_ANYOFH_INVLIST(prog, c);
         REXEC_FBC_FIND_NEXT_UTF8_STRING_SCAN(
-                        ((struct regnode_anyofhs *) c)->string,
-                        /* Note FLAGS is the string length in this regnode */
-                        ((struct regnode_anyofhs *) c)->string + STR_LEN_U8(c),
+                        ANYOF_UTF8_PREFIX(c),
+                        ANYOF_UTF8_PREFIX(c) + ANYOF_UTF8_PREFIX_LEN(c),
                         invlist_contains_cp_(anyofh_list,
                                              utf8_to_uv_or_die((U8 *) s,
                                                                (U8 *) strend,
@@ -2798,7 +2797,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
       case ANYOFRb_t8_pb:
       case ANYOFRb_t8_p8:
         {   /* We know what the first byte of any matched string should be */
-            U8 first_byte = FIRST_BYTE(c);
+            U8 first_byte = ANYOF_UTF8_FIRST_BYTE(c);
 
             REXEC_FBC_FIND_NEXT_UTF8_BYTE_SCAN(first_byte,
                                 withinCOUNT(utf8_to_uv_or_die((U8 *) s,
@@ -3593,7 +3592,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
              * trie cannot be first and is not a candidate for AC conversion.
              * An accepting root denotes an empty alternative; such an
              * alternative already prevents NO_LATIN1_WORDS from being set. */
-            if (!utf8_target && FLAGS(c) == EXACT
+            if (!utf8_target && TRIE_LITERAL_TYPE(c) == EXACT
                 && (trie->prop_flags & TRIE_CP_NO_LATIN1_WORDS)
                 && trie->startstate == 1
                 && !trie->states[1].wordnum
@@ -7713,7 +7712,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                  * had to match.  An original empty alternative would have
                  * prevented NO_LATIN1_WORDS from being set. */
                 if (!utf8_target
-                    && (FLAGS(scan) == EXACT || FLAGS(scan) == EXACT_REQ8)
+                    && (TRIE_LITERAL_TYPE(scan) == EXACT
+                        || TRIE_LITERAL_TYPE(scan) == EXACT_REQ8)
                     && (trie->prop_flags & TRIE_CP_NO_LATIN1_WORDS))
                 {
                     sayNO;
@@ -8687,7 +8687,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
         case ANYOFHb:
             if (   ! utf8_target
                 ||   NEXTCHR_IS_EOS
-                ||   ANYOF_FLAGS(scan) != (U8) *locinput
+                ||   ANYOF_UTF8_FIRST_BYTE(scan) != (U8) *locinput
                 || ! (anyofh_list = GET_ANYOFH_INVLIST(rex, scan))
                 || ! invlist_contains_cp_(anyofh_list,
                                           utf8_to_uv_or_die((U8 *) locinput,
@@ -8702,9 +8702,9 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
         case ANYOFHbbm:
             if (   ! utf8_target
                 ||   NEXTCHR_IS_EOS
-                ||   ANYOF_FLAGS(scan) != (U8) locinput[0]
+                ||   ANYOF_UTF8_FIRST_BYTE(scan) != (U8) locinput[0]
                 ||   locinput >= reginfo->strend
-                || ! BITMAP_TEST(( (struct regnode_bbm *) scan)->bitmap,
+                || ! BITMAP_TEST(ANYOFHBBM_BITMAP(scan),
                                    (U8) locinput[1] & UTF_CONTINUATION_MASK))
             {
                 sayNO;
@@ -8732,8 +8732,9 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
         case ANYOFHs:
             if (   ! utf8_target
                 ||   NEXTCHR_IS_EOS
-                ||   loceol - locinput < STR_LEN_U8(scan)
-                ||   memNE(locinput, ((struct regnode_anyofhs *) scan)->string, STR_LEN_U8(scan))
+                ||   loceol - locinput < ANYOF_UTF8_PREFIX_LEN(scan)
+                ||   memNE(locinput, ANYOF_UTF8_PREFIX(scan),
+                           ANYOF_UTF8_PREFIX_LEN(scan))
                 || ! (anyofh_list = GET_ANYOFH_INVLIST(rex, scan))
                 || ! invlist_contains_cp_(anyofh_list,
                                           utf8_to_uv_or_die((U8 *) locinput,
@@ -8776,7 +8777,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             }
 
             if (utf8_target) {
-                if (     ANYOF_FLAGS(scan) != (U8) *locinput
+                if (     ANYOF_UTF8_FIRST_BYTE(scan) != (U8) *locinput
                     || ! withinCOUNT(utf8_to_uv_or_die((U8 *) locinput,
                                                 (U8 *) reginfo->strend,
                                                 NULL),
@@ -10119,7 +10120,7 @@ NULL
                 lastopen = paren;
                 if (paren > maxopenparen)
                     maxopenparen = paren;
-                scan += NEXT_OFF(scan); /* Skip former OPEN. */
+                scan += REGNODE_NEXT_OFFSET(scan); /* Skip former OPEN. */
             }
             ST.A = scan;
             ST.B = next;
@@ -11588,11 +11589,10 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
         break;
 
       case ANYOFHb_t8:
-        /* we know the first byte must be the FLAGS field */
         anyofh_list = GET_ANYOFH_INVLIST(prog, p);
         while (   hardcount < max
                && scan < this_eol
-               && (U8) *scan == ANYOF_FLAGS(p)
+               && (U8) *scan == ANYOF_UTF8_FIRST_BYTE(p)
                && invlist_contains_cp_(anyofh_list,
                                        utf8_to_uv_or_die((U8 *) scan,
                                                          (U8 *) this_eol,
@@ -11606,8 +11606,8 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
       case ANYOFHbbm_t8:
         while (   hardcount < max
                && scan + 1 < this_eol
-               && (U8) *scan == ANYOF_FLAGS(p)
-               && BITMAP_TEST(( (struct regnode_bbm *) p)->bitmap,
+               && (U8) *scan == ANYOF_UTF8_FIRST_BYTE(p)
+               && BITMAP_TEST(ANYOFHBBM_BITMAP(p),
                                 (U8) scan[1] & UTF_CONTINUATION_MASK))
         {
             scan += 2;  /* This node only matches 2-byte UTF-8 */
@@ -11636,8 +11636,8 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
       case ANYOFHs_t8:
         anyofh_list = GET_ANYOFH_INVLIST(prog, p);
         while (   hardcount < max
-               && scan + STR_LEN_U8(p) < this_eol
-               && memEQ(scan, ((struct regnode_anyofhs *) p)->string, STR_LEN_U8(p))
+               && scan + ANYOF_UTF8_PREFIX_LEN(p) < this_eol
+               && memEQ(scan, ANYOF_UTF8_PREFIX(p), ANYOF_UTF8_PREFIX_LEN(p))
                && invlist_contains_cp_(anyofh_list,
                                        utf8_to_uv_or_die((U8 *) scan,
                                                          (U8 *) this_eol,
@@ -11675,7 +11675,7 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
       case ANYOFRb_t8:
         while (   hardcount < max
                && scan < this_eol
-               && (U8) *scan == ANYOF_FLAGS(p)
+               && (U8) *scan == ANYOF_UTF8_FIRST_BYTE(p)
                && withinCOUNT(utf8_to_uv_or_die((U8 *) scan,
                                                 (U8 *) this_eol,
                                                 &advance),
