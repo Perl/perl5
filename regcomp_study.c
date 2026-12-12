@@ -2415,7 +2415,7 @@ Perl_study_chunk(pTHX_
                 }
             } else {
                 paren = stopparen;
-                start = scan + 2;
+                start = REGNODE_AFTER_type(scan, tregnode_SUSPEND);
                 end = regnext(scan);
             }
             if (start) {
@@ -2895,6 +2895,12 @@ Perl_study_chunk(pTHX_
                      /* CURLYM does not preserve the backtracking state of
                       * control verbs across its separate body matches. */
                      && !(data->flags & (SF_HAS_PAR|SF_HAS_VERB))
+                     /* \K moves the start of the match, and relies on
+                      * its own backtracking state to move it back.  CURLYM
+                      * discards the states of each iteration of its body,
+                      * so it could not give back the \K of an iteration
+                      * that it gives back. */
+                     && !(RExC_seen & REG_KEEPS_SEEN)
                      /* CURLYM can emulate a capture around its whole body,
                       * but cannot restore captures inside a nested quantifier
                       * when an iteration fails or is backtracked. */
