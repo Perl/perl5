@@ -7,6 +7,18 @@ use Config ();
 
 use XS::APItest;
 
+{
+    local $TODO = 'GH #25197';
+    ok(XS::APItest::regex_match_must_advance(1, 2, 0, 2),
+       'a nonempty match that ends at the cursor requires progress');
+}
+ok(XS::APItest::regex_match_must_advance(2, 2, 0, 0),
+   'an empty match found farther ahead requires progress');
+ok(XS::APItest::regex_match_must_advance(1, 2, 1, 2),
+   'a match ending at its G anchor requires progress');
+ok(!XS::APItest::regex_match_must_advance(1, 3, 1, 2),
+   'a match moving the cursor forward may be followed by an empty match');
+
 # get
 {
     my $sv = "hello";
