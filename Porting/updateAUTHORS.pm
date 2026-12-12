@@ -355,34 +355,44 @@ sub read_commit_log {
             author_email
             author_email_mm
             /;
-        $commit_info->{authors}= [ {
-                (map { ($_ => $commit_info->{$_}) } @author_fields),
-            },
-        ];
-        my %seen = ( $commit_info->{author_name_mm} => 1 );
+        my @candidates= ({
+            map { ($_ => $commit_info->{$_}) } @author_fields
+        });
         delete @{$commit_info}{@author_fields};
 
-        push $commit_info->{authors}->@*,
-          grep !$seen{ $_->{author_name_mm} }++,
-          map $self->co_author_mailmap($_),
-          split /\0/, $commit_info->{co_authors_list} || "";
+        push @candidates,
+            map { $self->co_author_mailmap($_) }
+            split /\0/, $commit_info->{co_authors_list} || "";
 
+        # Credit each contributor once per commit. Match them on the
+        # AUTHORS line they resolve to rather than on their display name,
+        # so that two aliases of one person share one credit, while two
+        # people who share a name are both registered and the duplicate
+        # checks on AUTHORS can report the conflict. Every alias is still
+        # checked against .mailmap.
+        my @authors;
+        my %seen;
         my $author_good; # at least one author is not excluded
-        for my $author ($commit_info->{authors}->@*) {
+        for my $author (@candidates) {
             my $author_name_mm_canon=
                 $self->_make_name_author_info($author, "author_name_mm");
 
             my $author_name_real= $self->_make_name_simple($author, "author");
+
+            my $first_credit= !$seen{$author_name_mm_canon}++;
+            push @authors, $author if $first_credit;
 
             if (   $self->_keeper_digest($author_name_mm_canon)
                 && $self->_keeper_digest($author_name_real))
             {
                 $self->_check_name_mailmap($author_name_mm_canon,
                     $author_name_real, $commit_info, "author name");
-                $self->_register_author($author_name_mm_canon, "author");
+                $self->_register_author($author_name_mm_canon, "author")
+                    if $first_credit;
                 $author_good= 1;
             }
         }
+        $commit_info->{authors}= \@authors;
 
         my $committer_good; # the committer is not excluded
         my $committer_name_mm_canon=

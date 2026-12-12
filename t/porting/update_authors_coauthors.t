@@ -333,4 +333,64 @@ EOF_RANK
     is($status, 0, "--validate needs no new AUTHORS or .mailmap entries");
 }
 
+{
+    note "Aliases of the primary author are credited once";
+    my $dir= new_repo(authors => [$Pat]);
+    commit(
+        $dir,
+        author  => $Pat,
+        message => "Add a feature\n\n"
+            . "Co-authored-by: P. Primary <pat\@example.com>\n"
+            . "Co-authored-by: Pat Primary <pat\@elsewhere.example>",
+    );
+
+    my ($status, $out)= run_tool($dir, "--stats", "--numstat");
+    is($status, 0, "--stats --numstat succeeds");
+    is(trim_lines($out), <<'EOF_STATS', "--stats --numstat counts Pat once");
+#Pos | Authored | Applied | Committed | NFiles | L++ | L-- | L+- | Name
+#----+----------+---------+-----------+--------+-----+-----+-----+------------
+#1   |        2 |       0 |         2 |      4 |  10 |   0 |  10 | Pat Primary
+EOF_STATS
+
+    # Each alias still needs its own .mailmap entry.
+    run_tool($dir);
+    my $mailmap= read_file("$dir/.mailmap");
+    my $preferred= 'Pat Primary <pat@example.com>';
+    for my $alias ('P. Primary <pat@example.com>',
+        'Pat Primary <pat@elsewhere.example>')
+    {
+        like($mailmap, qr/^\Q$preferred $alias\E$/m,
+            ".mailmap gains the alias $alias");
+    }
+}
+
+{
+    note "Different people with the same name are both credited";
+    my $one= [ "Sam Same", 'sam.one@example.com' ];
+    my $two= [ "Sam Same", 'sam.two@example.com' ];
+    my $dir= new_repo(authors => [$Pat]);
+    commit(
+        $dir,
+        author    => $one,
+        committer => $Pat,
+        message   => "Add a feature\n\n"
+            . "Co-authored-by: Sam Same <sam.two\@example.com>",
+    );
+
+    my ($status, $out, $err)= run_tool($dir, "--validate");
+    isnt($status, 0, "--validate fails before the files are updated");
+    for my $person ($one, $two) {
+        my $line= authors_line($person);
+        like($err, qr/^#\s+would add: \Q$line\E$/m,
+            "--validate wants to add $person->[1] to AUTHORS");
+    }
+
+    # Both identities reach AUTHORS, where the duplicate name shows up.
+    run_tool($dir);
+    ($status, $out, $err)= run_tool($dir, "--validate");
+    isnt($status, 0, "--validate fails after the update");
+    like($out, qr/^not ok \d+ - No dupes in AUTHORS$/m,
+        "--validate reports the duplicate name");
+}
+
 done_testing();
