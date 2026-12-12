@@ -438,6 +438,13 @@ Mac OS X 10.8 Mountain Lion (Darwin 12). It was deprecated in
 Mac OS X 10.9 Mavericks (Darwin 13) but the range in F<hints/darwin.sh> had
 switched over to L<isfinite(3)> from Darwin 9 onwards, rather than Mac OS X 10.9.
 
+=item Windows
+
+A static build with MSVC (C<ALL_STATIC=define>) now keeps library paths
+with spaces whole when it links. It still fails to link until the fix in
+L<ExtUtils-MakeMaker #493|https://github.com/Perl-Toolchain-Gang/ExtUtils-MakeMaker/pull/493>,
+which keeps their quotes, reaches core.
+
 =back
 
 =head1 Internal Changes
