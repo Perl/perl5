@@ -303,7 +303,6 @@ EOF_APPLIED
         $updater->print_who();
         select $old_fh;
         close $fh;
-        local $::TODO= "run git check-mailmap for one log read";
         is(decode_utf8($who_out), "$who_alias, Pat Primary.\n",
             "the alias maps to $who_alias in its own repository");
     }
