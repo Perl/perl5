@@ -955,10 +955,10 @@ sub check_fix_mailmap_hash {
             $other= $oname ? "$oname <$oemail>" : "<$oemail>";
         }
         if (!$self->_keeper_digest($preferred)) {
-            $self->_exclude_contrib($other);
+            $self->_exclude_contrib($other) if defined $other;
             next;
         }
-        elsif (!$self->_keeper_digest($other)) {
+        elsif (defined $other && !$self->_keeper_digest($other)) {
             next;
         }
         if ($other and $other ne "<unknown>") {
@@ -966,7 +966,7 @@ sub check_fix_mailmap_hash {
             $self->_safe_set_key($mailmap_info, $O2PN, $other, $pname);
             $self->_safe_set_key($mailmap_info, $O2PE, $other, $pemail);
         }
-        $mailmap_info->{$P2O}{$preferred}{$other}++;
+        $mailmap_info->{$P2O}{$preferred}{$other}++ if defined $other;
         if ($pname ne "unknown") {
             $self->_safe_set_key($mailmap_info, $N2P, $pname, $preferred);
         }

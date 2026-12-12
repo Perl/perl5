@@ -549,4 +549,12 @@ EOF_STATS
     is($out, "Pat Primary.\n", "looks up the alias by its known address");
 }
 
+{
+    my $dir= new_repo(authors => [$Pat], mailmap => ["$Pat->[0] <$Pat->[1]>"]);
+    my ($status, $out, $err)= run_tool($dir, "--validate");
+    is($status, 0, "validates a mailmap entry with only a preferred identity");
+    is($err, "", "does not look up an absent alias");
+
+}
+
 done_testing();
