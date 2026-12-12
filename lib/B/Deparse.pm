@@ -7,7 +7,7 @@
 # This is based on the module of the same name by Malcolm Beattie,
 # but essentially none of his code remains.
 
-package B::Deparse 1.93;
+package B::Deparse 1.94;
 use strict;
 use builtin qw( true false );
 use Carp;
@@ -284,7 +284,7 @@ BEGIN {
 
 
 BEGIN { for (qw[ const stringify rv2sv list glob pushmark null stub aelem
-		 kvaslice kvhslice padsv argcheck
+                 kvaslice kvhslice padsv argcheck multiparam
                  nextstate dbstate rv2av rv2hv helem pushdefer leavetrycatch
                  custom ]) {
     eval "sub OP_\U$_ () { " . opnumber($_) . "}"
@@ -1601,10 +1601,9 @@ Carp::confess("SPECIAL in deparse_sub") if $cv->isa("B::SPECIAL");
 
         # Try to deparse first subtree as a signature if possible.
         # Top of signature subtree has an ex-argcheck as a placeholder
-        if ($$firstop and $firstop->name eq 'null' and $firstop->targ == OP_ARGCHECK) {
+        if ($$firstop and $firstop->name eq 'null' and $firstop->targ == OP_MULTIPARAM) {
             if ($use_feature_sig) {
-                my ($mysig) = $self->deparse_multiparam($firstop, $cv, true) //
-                              $self->deparse_argops($firstop, $cv);
+                my ($mysig) = $self->deparse_multiparam($firstop, $cv, true);
                 if (defined $mysig) {
                     $sig = $mysig;
                     $firstop = $is_list ? $firstop->sibling : undef;
@@ -1614,6 +1613,15 @@ Carp::confess("SPECIAL in deparse_sub") if $cv->isa("B::SPECIAL");
                 my $prelude = $self->deparse_multiparam($firstop, $cv, false);
                 if (defined $prelude) {
                     $body .= $prelude;
+                    $firstop = $is_list ? $firstop->sibling : undef;
+                }
+            }
+        }
+        elsif ($$firstop and $firstop->name eq 'null' and $firstop->targ == OP_ARGCHECK) {
+            if ($use_feature_sig) {
+                my ($mysig) = $self->deparse_argops($firstop, $cv);
+                if (defined $mysig) {
+                    $sig = $mysig;
                     $firstop = $is_list ? $firstop->sibling : undef;
                 }
             }
