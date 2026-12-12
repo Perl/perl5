@@ -7,7 +7,6 @@ use Text::Wrap qw(wrap);
 use Unicode::Collate;
 use Cwd qw(getcwd);
 use IPC::Open2 qw(open2);
-use feature 'fc';
 $Text::Wrap::columns= 80;
 
 # The style of this file is determined by:
