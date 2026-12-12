@@ -608,11 +608,20 @@ struct regnode_ssc {
     ARG1u_SET((p), (val));                                                    \
 } STMT_END
 
+/* The groups which enclose an ACCEPT are numbered from
+ * ACCEPT_CLOSE_TO_CAPTURE, the outermost, up to at most
+ * ACCEPT_LAST_CAPTURE, the last group opened before it in the pattern. */
 #define ACCEPT_CLOSE_TO_CAPTURE(p)                                            \
-    (assert(OP(p) == ACCEPT), PREVENT_LVALUE(ARG2u(p)))
+    (assert(OP(p) == ACCEPT), PREVENT_LVALUE(ARG2a(p)))
 #define ACCEPT_CLOSE_TO_CAPTURE_SET(p, val) STMT_START {                      \
     assert(OP(p) == ACCEPT);                                                  \
-    ARG2u_SET((p), (val));                                                    \
+    ARG2a_SET((p), (val));                                                    \
+} STMT_END
+#define ACCEPT_LAST_CAPTURE(p)                                                \
+    (assert(OP(p) == ACCEPT), PREVENT_LVALUE(ARG2b(p)))
+#define ACCEPT_LAST_CAPTURE_SET(p, val) STMT_START {                          \
+    assert(OP(p) == ACCEPT);                                                  \
+    ARG2b_SET((p), (val));                                                    \
 } STMT_END
 
 #define ANYOF_AUX_DATA_SLOT(p)                                                \
