@@ -6770,6 +6770,7 @@ t/re/regexp.t				See if regular expressions work
 t/re/regexp_noamp.t			See if regular expressions work with optimizations
 t/re/regexp_nonull.t			See if regexps work without trailing nulls
 t/re/regexp_normal.t			See if regexps work when expressions are normalized in various ways
+t/re/regexp_nostclass_match.t		See if regular expressions work without the stclass_match shortcut
 t/re/regexp_notrie.t			See if regular expressions work without trie optimisation
 t/re/regexp_qr.t			See if regular expressions work as qr//
 t/re/regexp_qr_embed.t			See if regular expressions work with embedded qr//
@@ -6781,6 +6782,8 @@ t/re/rxcode.t				See if /(?{ code })/ works
 t/re/script_run.t			See if script runs works
 t/re/speed.t				See if optimisations are keeping things fast
 t/re/speed_thr.t			ditto under threads
+t/re/stclass_match.t			Test stclass_match shortcut
+t/re/stclass_match_off.t		Test that ${^RE_NO_STCLASS_MATCH}=1 is effective
 t/re/stclass_threads.t			Test if stclass is preserved across threads
 t/re/subst.t				See if substitution works
 t/re/subst_amp.t			See if $&-related substitution works

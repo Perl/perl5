@@ -107,6 +107,12 @@ implemented in XS for better performance.
 
 =item *
 
+The simple patterns for which Perl can complete a regular expression
+match merely by finding the start position have been expanded.
+[GH #25156]
+
+=item *
+
 XXX
 
 =item *
@@ -449,6 +455,15 @@ well.
 [ List each change as an =item entry ]
 
 =over 4
+
+=item *
+
+The new C<PREGf_STCLASS_MATCH> flag on a (very simple) compiled pattern
+indicates that when the start class has identified a valid start for the
+match, it has also effectively completed the match. C<S_re_stclass_match>
+handles these patterns without calling C<S_regmatch> and much of the
+(unneeded) overhead of C<Perl_regexec_flags>.
+[GH #25156]
 
 =item *
 

@@ -246,8 +246,8 @@ a[bB]c	3	0+abc	-	Tanchored
 (?=abc)	0	0+abc	-	Tanchored,Tminlen=3,minlenret=0
 abc|abc	3	0+abc	-	isall
 abcd|abce	4	0+abc	-	-
-acde|bcde	4	1+cde	-	Tanchored,stclass=AHOCORASICK-EXACT
-acdef|bcdeg	5	1+cde	-	Tanchored,stclass=AHOCORASICK-EXACT
+acde|bcde	4	1+cde	-	Tanchored,stclass_match,stclass=AHOCORASICK-EXACT
+acdef|bcdeg	5	1+cde	-	Tanchored,stclass_match,stclass=AHOCORASICK-EXACT
 
 # same as above, floating
 .?abc	3	-	0:1+abc	-
@@ -303,7 +303,7 @@ efgcd|(?:abx|aby)\d	4	-	-	stclass=ANYOFM[ae]	extracted prefix in the final branc
 
 (?:mat3|mat4)|mat1|mat2	4	0+mat	-	-	flattened single nested branch
 ^(?:mat1|mat2|(?:mat3|mat4)|mat5|(?:mat6|mat7))$	4	0+mat	-	noscan,anchor SBOL	flattened multiple, simple branches
-(?:foo|bar|(?:baz|bop|bing)|zoop)	3	-	-	stclass=AHOCORASICK-EXACT	flattened multiple branches
+(?:foo|bar|(?:baz|bop|bing)|zoop)	3	-	-	stclass_match,stclass=AHOCORASICK-EXACT	flattened multiple branches
 (?:(?:frog|fan)|fog)|(?:farce|(?:forge|flambe))	3	0+f	-	-	flattened multiple, deeper branches
 
 (?:(?:cat|dog|fish)|bird)x	4	-	3:4+x	stclass=AHOCORASICK-EXACT	flattened trie, trailing literal floats
@@ -314,7 +314,7 @@ efgcd|(?:abx|aby)\d	4	-	-	stclass=ANYOFM[ae]	extracted prefix in the final branc
 (?:(?:(?:|x)|(?:|y))|(?:(?:|z)|w))q	1	-	0:1+q	-	empty alternatives; prefix is zero-width, literal floats
 
 # LNBREAK does get its own start class
-\R	1	-	-	stclass=LNBREAK	\R start class
+\R	1	-	-	stclass_match,stclass=LNBREAK	\R start class
 \Rfoo	4	-	1:2+foo	stclass=LNBREAK	\R start class with floating substr
 \R+foo	4	-	1+foo	skip,stclass=LNBREAK	\R+ start class with PLUS and floating substr
 

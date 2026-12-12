@@ -2402,6 +2402,89 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     if (RExC_rx->intflags & PREGf_ANCH)
         RExC_rx->extflags |= RXf_IS_ANCHORED;
 
+    /* If there is a stclass, is it capable of finding the entire match by itself? */
+    if (RE_OPTIMIZE_STCLASS_MATCH && RExC_rxi->regstclass && RExC_rx->nparens == 0
+            && !( RExC_seen & (REG_GPOS_SEEN|REG_RECURSE_SEEN|
+                               REG_VERBARG_SEEN|REG_CUTGROUP_SEEN) )
+    ) {
+        const regnode * const first = RExC_rxi->program + 1;
+        const regnode * const next = regnext((regnode *) first);
+        const regnode * const stclass = RExC_rxi->regstclass;
+        bool whole_match = false;
+
+        if (next && OP(next) == END) {
+            switch (OP(stclass)) {
+                /* Nodes matching exactly one character */
+                case ANYOF:
+                case ANYOFD:
+                case ANYOFH:
+                case ANYOFHb:
+                case ANYOFHr:
+                case ANYOFHs:
+                case ANYOFR:
+                case ANYOFRb:
+                case ANYOFHbbm:
+                case ANYOFM:
+                case NANYOFM:
+                case NEXACTb:
+                case POSIXA:
+                case POSIXD:
+                case POSIXU:
+                case NPOSIXA:
+                case NPOSIXD:
+                case NPOSIXU:
+                    assert(REGNODE_SIMPLE(OP(stclass)));
+                    /* FALLTHROUGH */
+                case LNBREAK: /* Matches 1 or 2 chars */
+                /* Folded nodes: find_byclass identifies the length */
+                case EXACTF:
+                case EXACTFU:
+                case EXACTFAA:
+                case EXACTFAA_NO_TRIE:
+                case EXACTFUP:
+                case EXACTFU_REQ8:
+                    whole_match = (stclass == first);
+                    break;
+                case AHOCORASICK:
+                    {
+                        /* Can only shortcut if AHO-CORASICK is guaranteed
+                         * to find the correct match, so no word can be a
+                         * prefix of another word. */
+                        const reg_ac_data * const ac = (reg_ac_data *)
+                            RExC_rxi->data->data[TRIE_DATA_SLOT(stclass)];
+                        const reg_trie_data * const trie = (reg_trie_data *)
+                            RExC_rxi->data->data[ac->trie];
+                        if (
+                            REGNODE_TYPE(OP(first)) == TRIE
+                            && TRIE_DATA_SLOT(first) == ac->trie
+                            && TRIE_LITERAL_TYPE(first) == EXACT
+                            && (trie->prop_flags & TRIE_STCLASS_MATCH)
+                        ) {
+                            /* TRIE_STCLASS_MATCH should mean these are true */
+                            assert(!TRIE_IS_FOLDED(trie));
+                            assert(!trie->jump);
+                            assert(trie->startstate == 1);
+                            assert(!trie->prefixlen_octets);
+                            assert(!trie->prefixlen_chars);
+                            assert(trie->minlen > 0);
+
+                            whole_match = true;
+                        }
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        if (whole_match) {
+            assert(minlen > 0);
+            SV * const no_stclass_match = get_sv(RE_NO_STCLASS_MATCH, 0);
+            if (!(no_stclass_match && SvTRUE(no_stclass_match)))
+                RExC_rx->intflags |= PREGf_STCLASS_MATCH;
+        }
+    }
+
 
     {
         /* this is used to identify "special" patterns that might result

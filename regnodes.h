@@ -3109,7 +3109,7 @@ EXTCONST char * const PL_reg_intflags_name[]  INIT( {
 	"CUTGROUP_SEEN",              /* (1<< 4) - 0x00000010 - PREGf_CUTGROUP_SEEN */
 	"USE_RE_EVAL",                /* (1<< 5) - 0x00000020 - PREGf_USE_RE_EVAL -  compiled with "use re 'eval'"  */
 	"NOSCAN",                     /* (1<< 6) - 0x00000040 - PREGf_NOSCAN */
-	"",                           /* (1<< 7) - 0x00000080 - *UNUSED* */
+	"STCLASS_MATCH",              /* (1<< 7) - 0x00000080 - PREGf_STCLASS_MATCH -  stclass *is* the full match  */
 	"GPOS_SEEN",                  /* (1<< 8) - 0x00000100 - PREGf_GPOS_SEEN */
 	"GPOS_FLOAT",                 /* (1<< 9) - 0x00000200 - PREGf_GPOS_FLOAT */
 	"ANCH_MBOL",                  /* (1<<10) - 0x00000400 - PREGf_ANCH_MBOL */
