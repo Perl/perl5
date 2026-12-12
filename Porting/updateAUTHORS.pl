@@ -288,9 +288,9 @@ sub error_advice_for_uncommitted_changes {
             . " defined. This may cause this test to fail.\n\n";
     }
 
-    my $quote= $^O =~ /Win/ ? '"' : "'";
-    my @config= map decode_utf8($_),
-        `git config --get-regexp $quote^(user|author|committer).(name|email)$quote`;
+    my $config= Porting::updateAUTHORS->git_config_output("--get-regexp",
+        '^(user|author|committer)\.(name|email)$');
+    my @config= split /(?<=\n)/, decode_utf8($config);
     if (@config) {
 
         $extra .=

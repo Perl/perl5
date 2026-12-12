@@ -131,8 +131,21 @@ sub _register_author {
 
 sub git_conf_get {
     my ($self, $setting)= @_;
-    chomp(my $value= `git config --get $setting`);
+    my $value= $self->git_config_output("--get", $setting);
+    chomp $value;
     return decode_utf8 $value;
+}
+
+sub git_config_output {
+    my ($self, @args)= @_;
+    open my $fh, "-|", "git", "config", @args
+        or die "Failed to open git config pipe: $!";
+    my $output= do { local $/; <$fh> };
+    unless (close $fh) {
+        return "" if $? == 256; # No matching config entry.
+        die "git config failed: " . ($! || "child status $?") . "\n";
+    }
+    return $output // "";
 }
 
 sub current_git_user_name {
@@ -178,6 +191,7 @@ sub current_author_name_email {
 sub git_status_porcelain {
     my ($self)= @_;
     my $status= `git status --porcelain`;
+    die "git status failed (child status $?)\n" if $?;
     return $status // "";
 }
 
@@ -288,8 +302,10 @@ sub _stop_check_mailmap {
         or return;
     close $git->{stdin}
         or die "Failed to close the pipe to `git check-mailmap`: $!";
-    close $git->{stdout};
-    waitpid($git->{pid}, 0);
+    close $git->{stdout}
+        or die "Failed to close the pipe from `git check-mailmap`: $!";
+    waitpid($git->{pid}, 0) == $git->{pid}
+        or die "Failed to wait for `git check-mailmap`: $!";
     $? == 0
         or die "`git check-mailmap` failed with exit status $?\n";
 }
