@@ -746,7 +746,7 @@ our %Modules = (
     },
 
     'libnet' => {
-        'DISTRIBUTION' => 'SHAY/libnet-3.17.tar.gz',
+        'DISTRIBUTION' => 'SHAY/libnet-3.18.tar.gz',
         'MAIN_MODULE'  => 'Net::Cmd',
         'FILES'        => q[cpan/libnet],
         'EXCLUDED'     => [

@@ -23,7 +23,7 @@ use Net::Config;
 use Socket;
 use Time::Local;
 
-our $VERSION = '3.17';
+our $VERSION = '3.18';
 
 our $IOCLASS;
 my $family_key;
@@ -1032,6 +1032,27 @@ sub _extract_path {
 ##
 
 
+# Return a family-tagged packed host address for $sock's remote peer, or
+# undef. Comparing these is address-form agnostic (IPv4, IPv6, IPv4-mapped
+# and textual variants) where a string compare of peerhost is not.
+sub _peer_hostaddr {
+  my ($sock) = @_;
+  my $name = $sock->peername or return;
+  my $fam  = Socket::sockaddr_family($name);
+  if ($fam == Socket::AF_INET()) {
+    return "4:" . (Socket::unpack_sockaddr_in($name))[1];
+  }
+  elsif (defined(&Socket::AF_INET6) && $fam == Socket::AF_INET6()) {
+    my $addr = (Socket::unpack_sockaddr_in6($name))[1];
+    # An IPv4-mapped IPv6 address (::ffff:a.b.c.d) is the same host as its
+    # native IPv4 form; normalize so a dual-stack peer compares equal.
+    return "4:" . substr($addr, 12, 4)
+      if length($addr) == 16 && substr($addr, 0, 12) eq ("\0" x 10) . "\xff\xff";
+    return "6:" . $addr;
+  }
+  return;
+}
+
 sub _dataconn {
   my $ftp = shift;
   my $pkg = "Net::FTP::" . $ftp->type;
@@ -1055,9 +1076,36 @@ sub _dataconn {
       ):(),
     ) or return;
   } elsif (my $listen =  delete ${*$ftp}{net_ftp_listen}) {
-    $conn = $listen->accept($pkg) or return;
-    $conn->timeout($ftp->timeout);
+    # Active-mode data-channel hijack mitigation: the data listener is
+    # bound to a locally reachable address, so a local process can race
+    # the remote server to connect. Accept only a connection from the
+    # control connection's server, within one overall deadline so a local
+    # connection flood cannot keep a legitimate transfer waiting
+    # indefinitely.
+    my $peer = _peer_hostaddr($ftp);
+    unless (defined $peer) {          # fail closed: no server peer to match
+      close($listen);
+      return;
+    }
+    # Always bound the wait; a 0 (disabled) timeout must not let a flood
+    # spin forever, so fall back to the libnet default.
+    my $deadline = time + ( $ftp->timeout || 120 );
+    $conn = undef;
+    while (1) {
+      my $remaining = $deadline - time;
+      last if $remaining <= 0;
+      $listen->timeout($remaining);
+      my $data = $listen->accept($pkg) or last;
+      my $dpeer = _peer_hostaddr($data);
+      if (defined($dpeer) && $dpeer eq $peer) {
+        $conn = $data;
+        last;
+      }
+      $data->close;
+    }
     close($listen);
+    return unless $conn;
+    $conn->timeout($ftp->timeout);
   } else {
     croak("no listener in active mode");
   }
@@ -2023,11 +2071,11 @@ License or the Artistic License, as specified in the F<LICENCE> file.
 
 =head1 VERSION
 
-Version 3.17
+Version 3.18
 
 =head1 DATE
 
-21 Nov 2026
+12 Dec 2026
 
 =head1 HISTORY
 

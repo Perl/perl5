@@ -1601,6 +1601,7 @@ cpan/libnet/t/cmd_buffer_limits.t	libnet
 cpan/libnet/t/config.t			libnet
 cpan/libnet/t/datasend.t		libnet
 cpan/libnet/t/ftp.t			libnet
+cpan/libnet/t/ftp_active_peer.t		libnet
 cpan/libnet/t/hostname.t		libnet
 cpan/libnet/t/netrc.t			libnet
 cpan/libnet/t/nntp.t			libnet
