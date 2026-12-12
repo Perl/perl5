@@ -36,15 +36,15 @@ for my $id (@ids) {
     is( length( $case->{target} ), $case->{characters}, "$id character count" );
 
     if ( $case->{encoding} eq 'native-ascii' ) {
-        unlike( $case->{target}, qr/[^\x00-\x7f]/,
+        unlike( $case->{target}, qr/[[:^ascii:]]/,
             "$id contains only ASCII characters" );
     }
     else {
-        like( $case->{target}, qr/[\x80-\xff]/,
+        like( $case->{target}, qr/[^[:ascii:]\x{100}-\x{10ffff}]/,
             "$id contains actual Latin-1 characters" );
     }
 
-    my $non_ascii = () = $case->{target} =~ /[^\x00-\x7f]/g;
+    my $non_ascii = () = $case->{target} =~ /[[:^ascii:]]/g;
     my $wide      = () = $case->{target} =~ /[^\x00-\xff]/g;
     is( $case->{non_ascii_characters},
         $non_ascii, "$id non-ASCII character count" );
