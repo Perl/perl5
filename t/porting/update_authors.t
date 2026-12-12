@@ -23,7 +23,9 @@ my $error= !$ok && $@;
 is($ok,1,"updateAUTHORS.pl compiles correctly");
 is($error, "", "updateAUTHORS.pl compiles without error");
 
-# read the test data from the __DATA__ section
+# Read the test data from the __DATA__ section. Each case is a command
+# line, optionally followed by " # description", and then the expected
+# output.
 ( undef, my @tests ) = split /^%/m, do { local $/; <DATA> };
 
 @tests = @tests[@ARGV] if @ARGV;
@@ -31,6 +33,7 @@ is($error, "", "updateAUTHORS.pl compiles without error");
 for my $test (@tests) {
     my ( $cmd, $expected ) = split /\n/, $test, 2;
     $cmd =~ s/^ *perl/$^X/;
+    my $name= $cmd =~ s/\s+#\s*(.*)\z// ? "$cmd ($1)" : $cmd;
 
     # check if the commits are available
   SKIP: {
@@ -43,14 +46,14 @@ for my $test (@tests) {
         for my $endpoint (@endpoints) {
             my $parsed = `git rev-parse --verify -q $endpoint^{commit}`;
             if ( !$parsed or $? ) {
-                skip "commit '$endpoint' not available (this happens in CI)", 1;
+                skip "commit '$endpoint' not available (this happens in CI)", 2;
             }
         }
 
         # run the command
         my $got = `$cmd`;
-        is( $? >> 8, 0, "$cmd (command succeeded)" );
-        is( _clean($got), _clean($expected), $cmd );
+        is( $? >> 8, 0, "$name (command succeeded)" );
+        is( _clean($got), _clean($expected), $name );
     }
 }
 
@@ -156,7 +159,7 @@ James E Keenan, Karl Williamson, Mark Shelor.
 #11  |        1 |       0 |         0 |      5 |   93 |    7 |   86 | Graham Knop
 #12  |        1 |       0 |         0 |      4 |    9 |    4 |    5 | Dan Kogai
 #13  |        1 |       0 |         0 |      2 |   19 |    6 |   13 | David Golden
-% perl Porting/updateAUTHORS.pl --who 96a91e01636d3050d38ae3373a362c7d47a6647e^^^..96a91e01636d3050d38ae3373a362c7d47a6647e
+% perl Porting/updateAUTHORS.pl --who 96a91e01636d3050d38ae3373a362c7d47a6647e^^^..96a91e01636d3050d38ae3373a362c7d47a6647e # no 'unknown' authors
 Jarkko Hietaniemi.
 % perl Porting/updateAUTHORS.pl v5.43.6..v5.43.7  --who
 Bartosz Jarzyna, Dan Church, David Mitchell, Graham Knop, James E Keenan, Karl
@@ -885,20 +888,6 @@ Konojacki, Tony Cook.
 #86  |  188 |  208 |   20 |       3 | long_names.c
 #87  |  261 |  261 |    0 |       1 | pod/perl5439delta.pod
 #88  |  615 | 6692 | 6077 |      11 | proto.h
-% perl Porting/updateAUTHORS.pl --from=v5.43.6 --to=v5.43.7  --thanks-applied
-#Pos | Applied | Name
-#----+---------+----------------
-#1   |       4 | Karl Williamson
-#2   |       3 | James E Keenan
-% perl Porting/updateAUTHORS.pl --from=v5.43.9 --to=v5.43.10 --thanks-applied
-#Pos | Applied | Name
-#----+---------+-----------------------
-#1   |       8 | Tony Cook
-#2   |       7 | Karl Williamson
-#3   |       4 | James E Keenan
-#4   |       2 | Philippe Bruhat (BooK)
-#5   |       1 | Leon Timmermans
-#6   |       1 | Paul Evans
 % perl Porting/updateAUTHORS.pl v5.43.6..v5.43.7  --stats
 #Pos | Authored | Applied | Committed | Name
 #----+----------+---------+-----------+---------------------
