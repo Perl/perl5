@@ -154,6 +154,20 @@ sv_regex_global_pos_set(SV *sv, STRLEN pos, U32 flags = 0)
 void
 sv_regex_global_pos_clear(SV *sv)
 
+bool
+regex_match_must_advance(IV start, IV end, STRLEN gofs, IV cursor)
+    PREINIT:
+        regexp prog;
+        regexp_paren_pair span;
+    CODE:
+        span.start = start;
+        span.end = end;
+        prog.offs = &span;
+        prog.gofs = gofs;
+        RETVAL = RXp_MATCH_MUST_ADVANCE(&prog, cursor);
+    OUTPUT:
+        RETVAL
+
 SV *
 newSVpvf_blank()
     CODE:

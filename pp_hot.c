@@ -3993,7 +3993,7 @@ PP(pp_match)
         if (!mg)
             mg = sv_magicext_mglob(TARG);
         MgBYTEPOS_set(mg, TARG, truebase, RXp_OFFS_END(prog,0));
-        if (RXp_ZERO_LEN(prog))
+        if (RXp_MATCH_MUST_ADVANCE(prog, curpos))
             mg->mg_flags |= MGf_MINMATCH;
         else
             mg->mg_flags &= ~MGf_MINMATCH;
@@ -4101,8 +4101,8 @@ PP(pp_match)
         }
   carry_on:
         if (global) {
+            had_zerolen = RXp_MATCH_MUST_ADVANCE(prog, curpos);
             curpos = (UV)RXp_OFFS_END(prog,0);
-            had_zerolen = RXp_ZERO_LEN(prog);
             r_flags |= REXEC_IGNOREPOS | REXEC_NOT_FIRST;
             goto play_it_again;
         }
