@@ -1,0 +1,198 @@
+#!./perl -w
+# Test how Porting/updateAUTHORS.pl handles Co-authored-by trailers.
+#
+# Each case builds its own scratch git repository with a minimal
+# AUTHORS, .mailmap and Porting/exclude_contrib.txt, so the expected
+# results do not depend on the history of the perl repository.
+
+BEGIN {
+    chdir 't' if -d 't';
+    require "./test.pl";
+    set_up_inc('../lib', '..');
+}
+
+use TestInit qw(T A);    # T is chdir to the top level, A makes paths absolute
+use strict;
+use warnings;
+use utf8;
+use feature "fc";
+use Cwd qw(getcwd);
+use Encode qw(encode_utf8 decode_utf8);
+use File::Temp qw(tempdir);
+
+my $top= getcwd();
+my $script= "$top/Porting/updateAUTHORS.pl";
+
+# The tool asks git log for the Co-authored-by trailers with formatting
+# options that git 2.22 introduced.
+my $git_version= `git --version 2>&1`;
+my ($git_major, $git_minor)=
+    ($? == 0 && $git_version) =~ /\Agit version (\d+)\.(\d+)/;
+skip_all("cannot run git") if !defined $git_major;
+skip_all("git $git_major.$git_minor is older than 2.22")
+    if $git_major < 2 || ($git_major == 2 && $git_minor < 22);
+
+# Keep the scratch repositories independent of the checkout running
+# this test and of any user or system git configuration.
+delete $ENV{$_} for grep { /^GIT_/ } keys %ENV;
+my $scratch= tempdir("update_authors_XXXXXX", TMPDIR => 1, CLEANUP => 1);
+$ENV{HOME}= $scratch;
+$ENV{GIT_CONFIG_NOSYSTEM}= 1;
+
+# Skip the check of uncommitted changes in --validate.
+$ENV{AUTOMATED_TESTING}= 1;
+
+my $Pat= [ "Pat Primary", 'pat@example.com' ];
+my $Oscar= [ "Oscar Other", 'oscar@example.com' ];
+
+sub write_file {
+    my ($file, @lines)= @_;
+    open my $fh, ">", $file
+        or die "Failed to open '$file' for write: $!";
+    print $fh map { encode_utf8("$_\n") } @lines;
+    close $fh
+        or die "Failed to close '$file': $!";
+}
+
+sub read_file {
+    my ($file)= @_;
+    open my $fh, "<", $file
+        or die "Failed to open '$file' for read: $!";
+    local $/;
+    my $text= <$fh>;
+    close $fh;
+    return decode_utf8($text);
+}
+
+sub git {
+    my ($dir, @args)= @_;
+    system("git", "-C", $dir, @args) == 0
+        or die "git @args failed in '$dir' with status $?";
+}
+
+sub sort_names {
+    return sort { fc($a) cmp fc($b) || $a cmp $b } @_;
+}
+
+# Format an identity the way the tool writes it to AUTHORS.
+sub authors_line {
+    my ($person)= @_;
+    return sprintf "%-31s<%s>", @$person;
+}
+
+sub commit {
+    my ($dir, %args)= @_;
+    my $author= $args{author};
+    my $committer= $args{committer} || $author;
+
+    # Give every commit a change to count.
+    my $file= "$dir/changes.txt";
+    open my $fh, ">>", $file
+        or die "Failed to open '$file' for append: $!";
+    print $fh "$args{message}\n";
+    close $fh;
+
+    my $msg_file= "$scratch/commit_message";
+    write_file($msg_file, $args{message});
+
+    local $ENV{GIT_AUTHOR_NAME}= encode_utf8($author->[0]);
+    local $ENV{GIT_AUTHOR_EMAIL}= $author->[1];
+    local $ENV{GIT_COMMITTER_NAME}= encode_utf8($committer->[0]);
+    local $ENV{GIT_COMMITTER_EMAIL}= $committer->[1];
+    git($dir, "add", "-A");
+    git($dir, "commit", "-q", "--cleanup=verbatim", "-F", $msg_file);
+}
+
+# Create a repository whose first commit holds the contributor files.
+# AUTHORS lists the given people, and .mailmap holds the given lines.
+sub new_repo {
+    my (%args)= @_;
+    my $dir= tempdir(DIR => $scratch);
+
+    write_file("$dir/AUTHORS", "# Scratch AUTHORS file", "--",
+        sort_names(map { authors_line($_) } @{ $args{authors} }));
+    write_file("$dir/.mailmap", "# Scratch .mailmap file",
+        sort_names(@{ $args{mailmap} || [] }));
+    mkdir "$dir/Porting"
+        or die "Failed to create '$dir/Porting': $!";
+    write_file("$dir/Porting/exclude_contrib.txt",
+        "# Scratch exclude_contrib.txt file");
+
+    git($dir, "init", "-q");
+    commit($dir, author => $args{authors}[0], message => "Add AUTHORS");
+    return $dir;
+}
+
+# Run the tool in $dir and return its exit status, output and warnings.
+sub run_tool {
+    my ($dir, @args)= @_;
+    my $cwd= getcwd();
+    chdir $dir
+        or die "Failed to chdir to '$dir': $!";
+
+    my $err_file= "$scratch/stderr";
+    open my $saved_stderr, ">&", \*STDERR
+        or die "Failed to save STDERR: $!";
+    open STDERR, ">", $err_file
+        or die "Failed to redirect STDERR: $!";
+
+    open my $fh, "-|", $^X, "-I$top", $script, @args
+        or die "Failed to run '$script': $!";
+    my $out= do { local $/; <$fh> } // "";
+    close $fh;
+    my $status= $? >> 8;
+
+    open STDERR, ">&", $saved_stderr
+        or die "Failed to restore STDERR: $!";
+    chdir $cwd
+        or die "Failed to chdir back to '$cwd': $!";
+
+    return ($status, decode_utf8($out), read_file($err_file));
+}
+
+{
+    note "A new co-author and a co-author alias";
+    my $dir= new_repo(authors => [ $Pat, $Oscar ]);
+    commit(
+        $dir,
+        author  => $Pat,
+        message => "Add a feature\n\n"
+            . "Co-authored-by: Nadia New <nadia\@example.com>",
+    );
+    commit(
+        $dir,
+        author  => $Oscar,
+        message => "Fix the feature\n\n"
+            . "Co-authored-by: P. Primary <pat\@example.com>",
+    );
+
+    my ($status, $out)= run_tool($dir, "--who");
+    is($status, 0, "--who succeeds");
+    is($out, "Nadia New, Oscar Other, Pat Primary.\n",
+        "--who lists the co-authors");
+
+    ($status, $out)= run_tool($dir, "--validate");
+    isnt($status, 0, "--validate fails before the files are updated");
+    like($out, qr/^not ok \d+ - Is authors_file 'AUTHORS' up to date\?$/m,
+        "--validate reports that AUTHORS needs the new co-author");
+    like($out, qr/^not ok \d+ - Is mailmap_file '.mailmap' up to date\?$/m,
+        "--validate reports that .mailmap needs the alias");
+
+    # Update the files, then check what changed.
+    run_tool($dir);
+
+    my $new_line= authors_line([ "Nadia New", 'nadia@example.com' ]);
+    like(read_file("$dir/AUTHORS"), qr/^\Q$new_line\E$/m,
+        "AUTHORS gains the new co-author");
+
+    my $alias_line=
+        'Pat Primary <pat@example.com> P. Primary <pat@example.com>';
+    like(read_file("$dir/.mailmap"), qr/^\Q$alias_line\E$/m,
+        ".mailmap gains the co-author alias");
+
+    ($status, $out)= run_tool($dir, "--validate");
+    is($status, 0, "--validate passes after the update");
+    unlike($out, qr/^not ok/m, "--validate reports no failures");
+}
+
+done_testing();
