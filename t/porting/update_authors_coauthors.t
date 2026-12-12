@@ -336,7 +336,6 @@ EOF_APPLIED
 
     my ($status, $out)= run_tool($dir, "--who");
     is($status, 0, "--who succeeds");
-    local $::TODO= "encode co-authors for git check-mailmap";
     is($out, "Pat Primary, Renée Bäcker.\n",
         "--who maps both aliases to the accented name");
 

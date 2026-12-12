@@ -233,16 +233,19 @@ sub co_author_mailmap ($self, $co_author_raw) {
 
     my $git= $self->{check_mailmap}
         or die "panic: co_author_mailmap() called outside read_commit_log()";
-    print { $git->{stdin} } "$co_author_raw\n"
+
+    # The log line was decoded from UTF-8, and the pipe carries bytes.
+    print { $git->{stdin} } encode_utf8("$co_author_raw\n")
         or die "Failed to write to `git check-mailmap`: $!";
     my $co_author_mm_raw= readline $git->{stdout};
     defined $co_author_mm_raw
-        or die "`git check-mailmap` exited before answering for "
-        . "'$co_author_raw'\n";
+        or die encode_utf8 "`git check-mailmap` exited before answering "
+        . "for '$co_author_raw'\n";
+    $co_author_mm_raw= decode_utf8($co_author_mm_raw);
     chomp $co_author_mm_raw;
     my ($name_mm, $email_mm)= $co_author_mm_raw =~ $mm_re
-        or die "panic: unexpected output from `git check-mailmap`: "
-        . "$co_author_mm_raw";
+        or die encode_utf8 "panic: unexpected output from "
+        . "`git check-mailmap`: $co_author_mm_raw";
 
     return {
         author_name     => $name,
