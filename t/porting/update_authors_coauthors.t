@@ -523,4 +523,21 @@ EOF_STATS
     is(read_file("$build/.mailmap"), $orig, "preserves the unrelated build mailmap");
 }
 
+{
+    my $person= [ "Jānis Ābele", 'janis@example.com' ];
+    my $dir= new_repo(authors => [$Pat, $person]);
+    commit($dir, author => $person, message => "An addition");
+    my $identity= "$person->[0] <$person->[1]>";
+    my ($status, $out, $err)= run_tool($dir, "--who", "--exclude-contrib",
+        encode_utf8($identity));
+    is($status, 0, "can exclude a UTF-8 identity");
+    is($out, "Pat Primary.\n", "excludes the name supplied on the command line");
+    like($err, qr/Excluding '\Q$identity\E'/, "shows the excluded identity");
+    unlike($err, qr/Wide character/, "prints the exclusion message as UTF-8");
+
+    run_tool($dir, "--change-name", encode_utf8("Jānis Ābele=Jānis Liepa"));
+    like(read_file("$dir/AUTHORS"), qr/^Jānis Liepa\s+</m,
+        "decodes both names in a command-line renaming");
+}
+
 done_testing();

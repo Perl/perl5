@@ -148,11 +148,11 @@ sub current_git_user_email {
 sub current_git_name_email {
     my ($self, $type)= @_;
     my $name=
-           $ENV{"GIT_\U$type\E_NAME"}
+           decode_utf8($ENV{"GIT_\U$type\E_NAME"} // "")
         || $self->git_conf_get("\L$type\E.name")
         || $self->current_git_user_name();
     my $email=
-           $ENV{"GIT_\U$type\E_EMAIL"}
+           decode_utf8($ENV{"GIT_\U$type\E_EMAIL"} // "")
         || $self->git_conf_get("\L$type\E.email")
         || $self->current_git_user_email();
     return $name, $email;
@@ -641,7 +641,7 @@ sub read_mailmap_file {
                 push @mailmap_preamble, $line;
             }
             else {
-                die encode_utf8 "Not expecting comments after header ",
+                die encode_utf8 "Not expecting comments after header " .
                     "finished at line $line_num!\nLine: $line\n";
             }
         }
@@ -744,7 +744,7 @@ sub parse_orig_mailmap_hash {
             or die encode_utf8
             "Failed to parse '$self->{mailmap_file}' line num $line_num: '$line'\n";
         if (!$1 or !$2) {
-            die encode_utf8 "Both preferred name and email are mandatory ",
+            die encode_utf8 "Both preferred name and email are mandatory " .
                 "in line num $line_num: '$line'";
         }
         my ($name, $email, $other_name, $other_email)= ($1, $2, $3, $4);
@@ -1205,7 +1205,7 @@ sub _exclude_contrib {
     $name= __fold_trim_ws($name);
     $digest //= __digest($name);
     $self->{exclude_digest}{$digest}++
-        or warn "Excluding '$name' with '$digest'\n";
+        or warn encode_utf8 "Excluding '$name' with '$digest'\n";
 }
 
 sub _log_file_changes_quick_and_dirty_diff {
