@@ -455,6 +455,9 @@ build files behind, and F<miniperl.exe> could be left behind as well.
 C<gmake test-reonly> and C<nmake test-reonly> in F<win32> now run the regex
 engine tests in F<t/re> and F<ext/re/t>.
 
+A static build with gcc (C<ALL_STATIC=define> in F<win32/GNUmakefile>) no
+longer fails to link. [GH #25194]
+
 =back
 
 =head1 Internal Changes
