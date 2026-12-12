@@ -28,7 +28,7 @@ skip_all_without_unicode_tables();
 my $has_locales = locales_enabled('LC_CTYPE');
 my $utf8_locale = find_utf8_ctype_locale();
 
-plan tests => 6832 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
+plan tests => 6841 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -2292,6 +2292,51 @@ EOP
     {   # Various flags weren't being set when a [] is optimized into an
         # EXACTish node
         ok("\x{017F}\x{017F}" =~ qr/^[$sharp_s]?$/i, "[] to EXACTish optimization");
+    }
+
+    {
+        my $repeat = qr/\A($sharp_s){2}\z/id;
+        my $subject = 'ssss';
+        unlike($subject, $repeat, 'GH #25127: /d byte subject does not fold sharp s to ss');
+        utf8::upgrade($subject);
+        my ($capture) = $subject =~ $repeat;
+        is($capture, 'ss', 'GH #25127: capture the complete sharp-s fold under /d');
+
+        my $long_s = "\x{17F}";
+        ($capture) = ($long_s x 4) =~ /\A($sharp_s){2}\z/iaa;
+        is($capture, $long_s x 2, 'GH #25127: capture the complete sharp-s fold under /aa');
+
+        my $mixed = "${sharp_s}xssx";
+        utf8::upgrade($mixed);
+        ($capture) = $mixed =~ /\A((?:$sharp_s){1}x){2}\z/id;
+        is($capture, 'ssx', 'GH #25127: folding in a nested repeat can widen the outer repeat');
+
+        (undef, $capture) = $mixed =~ /\A(?(DEFINE)(?<sharp>$sharp_s))((?&sharp)x){2}\z/id;
+        is($capture, 'ssx', 'GH #25127: folding in a subpattern call can widen the repeat');
+
+        my $alternatives = "startfoo${sharp_s}barss";
+        utf8::upgrade($alternatives);
+        ($capture) = $alternatives =~ /(?:start(
+            (?-i:foo)(?=.)$sharp_s | (?-i:bar)(?=.)$sharp_s
+        ){2}|stop)\z/idx;
+        is($capture, 'barss', 'GH #25127: folding in a trie branch can widen the repeat');
+
+        ($capture) = ('foo' . $long_s x 4) =~ /(?:foo($sharp_s){2}|bar)\z/iaa;
+        is($capture, $long_s x 2, 'GH #25127: restudy preserves the /aa fold width');
+
+        ($capture) = "\x{100}\x{100}" =~ /\A(\x{100})+?\z/;
+        is($capture, "\x{100}", 'a lazy repeat captures one multibyte character');
+
+        SKIP: {
+            skip 'No UTF-8 locale', 1 unless defined $utf8_locale;
+            skip "Can't test in miniperl", 1 if is_miniperl();
+            fresh_perl_is(<<~"PROG", 'ss', {}, 'GH #25127: capture the complete sharp-s fold under /l');
+                use POSIX;
+                POSIX::setlocale(LC_CTYPE, '$utf8_locale');
+                my \$sharp_s = chr utf8::unicode_to_native(0xDF);
+                print \$1 if 'ssss' =~ /\\A(\$sharp_s){2}\\z/il;
+                PROG
+        }
     }
 
     {   # Test that it avoids splitting a multi-char fold across nodes.
