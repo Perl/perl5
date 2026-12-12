@@ -1288,8 +1288,11 @@ sub report_stats {
 
     if ($self->{as_percentage}) {
         for my $row (@rows) {
-            $row->[$_]= sprintf "%.2f", ($row->[$_] / $total[$_]) * 100
-                for 0 .. $#types;
+            for my $i (0 .. $#types) {
+                $row->[$i]= $total[$i]
+                    ? sprintf("%.2f", ($row->[$i] / $total[$i]) * 100)
+                    : "0.00";
+            }
         }
     }
 

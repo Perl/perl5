@@ -557,4 +557,12 @@ EOF_STATS
 
 }
 
+{
+    my $dir= new_repo(authors => [$Pat]);
+    my ($status, $out)= run_tool($dir, "--stats", "--percentage");
+    is($status, 0, "handles a percentage column with zero total");
+    like($out, qr/100\.00\s+\|\s+0\.00\s+\|\s+100\.00/,
+        "reports a zero share for an empty column");
+}
+
 done_testing();
