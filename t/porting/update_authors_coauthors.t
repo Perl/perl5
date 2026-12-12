@@ -18,6 +18,7 @@ use utf8;
 use feature "fc";
 use Cwd qw(getcwd);
 use Encode qw(encode_utf8 decode_utf8);
+use Digest::SHA qw(sha256_base64);
 use File::Temp qw(tempdir);
 
 my $top= getcwd();
@@ -104,7 +105,8 @@ sub commit {
 }
 
 # Create a repository whose first commit holds the contributor files.
-# AUTHORS lists the given people, and .mailmap holds the given lines.
+# AUTHORS lists the given people, .mailmap holds the given lines, and the
+# exclude file lists the given people as excluded contributors.
 sub new_repo {
     my (%args)= @_;
     my $dir= tempdir(DIR => $scratch);
@@ -116,7 +118,9 @@ sub new_repo {
     mkdir "$dir/Porting"
         or die "Failed to create '$dir/Porting': $!";
     write_file("$dir/Porting/exclude_contrib.txt",
-        "# Scratch exclude_contrib.txt file");
+        "# Scratch exclude_contrib.txt file",
+        map { sha256_base64(encode_utf8("$_->[0] <$_->[1]>")) }
+            @{ $args{exclude} || [] });
 
     git($dir, "init", "-q");
     commit($dir, author => $args{authors}[0], message => "Add AUTHORS");
@@ -391,6 +395,38 @@ EOF_STATS
     isnt($status, 0, "--validate fails after the update");
     like($out, qr/^not ok \d+ - No dupes in AUTHORS$/m,
         "--validate reports the duplicate name");
+}
+
+{
+    note "Excluded authors and co-authors get no credit";
+    my $Xavier= [ "Xavier Excluded", 'xavier@example.com' ];
+    my $dir= new_repo(authors => [$Pat], exclude => [$Xavier]);
+    commit(
+        $dir,
+        author    => $Xavier,
+        committer => $Pat,
+        message   => "Add a feature",
+    );
+    commit(
+        $dir,
+        author  => $Pat,
+        message => "Fix the feature\n\n"
+            . "Co-authored-by: Xavier Excluded <xavier\@example.com>",
+    );
+
+    my ($status, $out)= run_tool($dir, "--who");
+    is($status, 0, "--who succeeds");
+    is($out, "Pat Primary.\n", "--who leaves out the excluded author");
+
+    # The file totals still include every commit.
+    ($status, $out)= run_tool($dir, "--files");
+    is($status, 0, "--files succeeds");
+    like(trim_lines($out),
+        qr/^#\d+\s+\|\s+3 \|\s+5 \|\s+0 \|\s+5 \|\s+0 \| changes\.txt$/m,
+        "--files counts the excluded author's changes");
+
+    ($status, $out)= run_tool($dir, "--validate");
+    is($status, 0, "--validate does not want the excluded author");
 }
 
 done_testing();

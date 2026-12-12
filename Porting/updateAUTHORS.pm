@@ -90,6 +90,9 @@ sub __fold_trim_ws {
     return $munged;
 }
 
+# Count a contribution of the given type for $name, and add them to
+# AUTHORS if they are new. Returns false if $name is excluded and gets
+# no credit.
 sub _register_author {
     my ($self, $name, $type)= @_;
 
@@ -101,7 +104,7 @@ sub _register_author {
     $self->{who_stats}{$name}{$type}++;
 
     $self->{author_info}{"lines"}{$name}
-        and return;
+        and return 1;
 
     my $munged= __fold_trim_ws($name);
     if ($self->{exclude_missing}) {
@@ -116,6 +119,7 @@ sub _register_author {
             $type, $munged, $digest
             if $self->{verbose};
     }
+    return 1;
 }
 
 sub git_conf_get {
@@ -172,7 +176,10 @@ sub git_status_porcelain {
 
 sub finalize_commit_info {
     my ($self, $commit_info)= @_;
-    my @authors= map $_->{author_name_mm_canon}, $commit_info->{authors}->@*;
+    # Excluded authors get no credit, but their changes still count
+    # towards the file totals.
+    my @authors= map { $_->{credited} ? $_->{author_name_mm_canon} : () }
+        $commit_info->{authors}->@*;
     my @author_stats= map $self->{who_stats}{$_} ||= {}, @authors;
 
     my $file_info= $commit_info->{files} ||= {};
@@ -386,7 +393,8 @@ sub read_commit_log {
             {
                 $self->_check_name_mailmap($author_name_mm_canon,
                     $author_name_real, $commit_info, "author name");
-                $self->_register_author($author_name_mm_canon, "author")
+                $author->{credited}=
+                    $self->_register_author($author_name_mm_canon, "author")
                     if $first_credit;
                 $author_good= 1;
             }
