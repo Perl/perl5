@@ -1023,6 +1023,7 @@ typedef struct regmatch_state {
             U32         close_paren;    /* which close bracket is our end (+1) */
             regnode     *B;             /* the node following us  */
             char        *prev_recurse_locinput;
+            bool        ended_curlym;   /* (*ACCEPT) in A ended a CURLYM */
         } eval;
 
         struct {
@@ -1094,6 +1095,8 @@ typedef struct regmatch_state {
             regnode     *A, *B;     /* the nodes corresponding to /A*B/  */
             regnode     *me;        /* the curlym node */
             struct next_matchable_info Binfo;
+            struct regmatch_state *ended_by; /* subpattern call whose (*ACCEPT)
+                                                ended this; see u.eval */
         } curlym;
 
         struct {

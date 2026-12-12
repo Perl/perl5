@@ -520,6 +520,19 @@ Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.
 
+=item *
+
+C<(*ACCEPT)> in a lookaround or an atomic group now ends only that, even in
+a recursive subpattern or a C<(??{ })> pattern, where the match could fail.
+It could also make a later repeat end the match too early, and let a
+lookbehind end somewhere other than the current position.
+
+=item *
+
+A variable length lookbehind used as a condition, as in
+C<< (?(?<=bc|a)x|y) >>, now tries every length it can match. It only tried
+the longest.
+
 =back
 
 =head1 Known Problems

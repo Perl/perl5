@@ -9452,8 +9452,22 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             regcppop(rex, &maxopenparen);
             sayNO;
 
-        case EVAL_postponed_A_fail: /* unsuccessfully ran A in (??{A})B */
         case EVAL_postponed_B_fail: /* unsuccessfully ran B in (??{A})B */
+            if (ST.ended_curlym) {
+                /* We are going back into A, so its CURLYMs are active again */
+                regmatch_state *state = yes_state;
+                for (; state != ST.prev_eval;
+                       state = state->u.yes.prev_yes_state)
+                {
+                    /* A call inside A that has already finished can have
+                     * ended some too. Those stay ended. */
+                    if (   state->resume_state == CURLYM_A
+                        && state->u.curlym.ended_by == st)
+                        state->u.curlym.ended_by = NULL;
+                }
+            }
+            /* FALLTHROUGH */
+        case EVAL_postponed_A_fail: /* unsuccessfully ran A in (??{A})B */
             /* note: this is called twice; first after popping B, then A */
 
             SET_RECURSE_LOCINPUT("EVAL_postponed_A/B_fail[before]",
@@ -10135,11 +10149,14 @@ NULL
                 goto curlym_do_B;
 
           curlym_do_A: /* execute the A in /A{m,n}B/  */
+            ST.ended_by = NULL;
             PUSH_YES_STATE_GOTO(CURLYM_A, ST.A, locinput, loceol, /* match A */
                                 script_run_begin);
             NOT_REACHED; /* NOTREACHED */
 
         case CURLYM_A: /* we've just matched an A */
+            if (ST.ended_by) /* by an (*ACCEPT), and the rest has matched */
+                sayYES;
             ST.count++;
             /* after first match, determine A's length: u.curlym.alen */
             if (ST.count == 1) {
@@ -10636,8 +10653,49 @@ NULL
 
         case END: /*  last op of main pattern  */
           fake_end:
+            if (is_accepted) {
+                /* An (*ACCEPT) in a lookaround or an atomic group ends that
+                 * first. sayYES gets us there, as any yes states pushed since
+                 * then just say yes as well. A CURLYM closes its group and
+                 * then comes back here. */
+                const regmatch_state *state = yes_state;
+                for (; state != cur_eval; state = state->u.yes.prev_yes_state) {
+                    /* cur_eval was pushed as a yes state, so we reach it */
+                    assert(state);
+                    if (state->resume_state == IFMATCH_A) {
+                        const regnode *me = state->u.ifmatch.me;
+                        /* We bypassed LOOKBEHIND_END, so check here that a
+                         * lookbehind ends where it was entered. */
+                        if (   OP(me) != SUSPEND
+                            && LOOKBEHIND_MAX_CHARS(me)
+                            && locinput != state->locinput)
+                        {
+                            is_accepted = false;
+                            sayNO;
+                        }
+                        sayYES;
+                    }
+                }
+            }
             if (cur_eval) {
                 /* we've just finished A in /(??{A})B/; now continue with B */
+                st->u.eval.ended_curlym = false;
+                if (is_accepted) {
+                    /* The (*ACCEPT) ended any CURLYM in A too. If B matches
+                     * they have nothing left to do. If it fails we can still
+                     * backtrack into them. */
+                    regmatch_state *state = yes_state;
+                    for (; state != cur_eval;
+                           state = state->u.yes.prev_yes_state)
+                    {
+                        if (   state->resume_state == CURLYM_A
+                            && !state->u.curlym.ended_by)
+                        {
+                            state->u.curlym.ended_by = st;
+                            st->u.eval.ended_curlym = true;
+                        }
+                    }
+                }
                 is_accepted = false;
                 SET_RECURSE_LOCINPUT("FAKE-END[before]", CUR_EVAL.prev_recurse_locinput);
                 st->u.eval.prev_rex = rex_sv;		/* inner */
@@ -10682,6 +10740,7 @@ NULL
                                       (long)(reginfo->till - startpos),
                                       PL_colors[5]));
 
+                is_accepted = false;
                 sayNO_SILENT;		/* Cannot match: too short. */
             }
             sayYES;			/* Success! */
@@ -10797,13 +10856,15 @@ NULL
 
         case IFMATCH_A: /* body of (?...A) succeeded */
             matched = true;
+            /* An (*ACCEPT) in the body ended only the body. */
+            is_accepted = false;
           ifmatch_done:
             if (!ST.wanted && rex->nparens) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex, &maxopenparen);
             }
 
-            if (!matched && ! ST.logical && ST.count > 1) {
+            if (!matched && ST.count > 1) {
 
                 /* It isn't a real failure until we've tried all starting
                  * positions.  Move to the next starting position and retry */
