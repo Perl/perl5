@@ -365,7 +365,6 @@ EOF_RANK
 
     my ($status, $out)= run_tool($dir, "--stats", "--numstat");
     is($status, 0, "--stats --numstat succeeds");
-    local $::TODO= "count co-authors once per resolved identity";
     is(trim_lines($out), <<'EOF_STATS', "--stats --numstat counts Pat once");
 #Pos | Authored | Applied | Committed | NFiles | L++ | L-- | L+- | Name
 #----+----------+---------+-----------+--------+-----+-----+-----+------------
@@ -401,7 +400,6 @@ EOF_STATS
     isnt($status, 0, "--validate fails before the files are updated");
     for my $person ($one, $two) {
         my $line= authors_line($person);
-        local $::TODO= "count co-authors once per resolved identity";
         like($err, qr/^#\s+would add: \Q$line\E$/m,
             "--validate wants to add $person->[1] to AUTHORS");
     }
@@ -409,7 +407,6 @@ EOF_STATS
     # Both identities reach AUTHORS, where the duplicate name shows up.
     run_tool($dir);
     ($status, $out, $err)= run_tool($dir, "--validate");
-    local $::TODO= "count co-authors once per resolved identity";
     isnt($status, 0, "--validate fails after the update");
     like($out, qr/^not ok \d+ - No dupes in AUTHORS$/m,
         "--validate reports the duplicate name");
