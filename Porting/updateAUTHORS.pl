@@ -5,7 +5,7 @@ use warnings;
 use Getopt::Long qw(GetOptions);
 use Pod::Usage qw(pod2usage);
 use Data::Dumper;
-use Encode qw(encode_utf8 decode_utf8);
+use Encode qw(encode_utf8 decode_utf8 decode FB_CROAK LEAVE_SRC);
 use lib "./";
 use Porting::updateAUTHORS;
 use Test::More;
@@ -90,6 +90,18 @@ sub main {
             ref $_ ? $_ : s{\b([a-z]+(?:_[a-z]+)+)\b}{"$1|".($1 =~ tr/_/-/r)}egr
         } @OPTSPEC,
     ) or pod2usage(2);
+    for (@{ $opts{exclude_contrib} }) {
+        $_= decode("UTF-8", $_, FB_CROAK | LEAVE_SRC);
+    }
+    for my $opt (grep /^change_/, keys %opts) {
+        my $map= $opts{$opt};
+        $opts{$opt}= {
+            map {
+                (decode("UTF-8", $_, FB_CROAK | LEAVE_SRC),
+                 decode("UTF-8", $map->{$_}, FB_CROAK | LEAVE_SRC))
+            } keys %$map
+        };
+    }
     if (@ARGV && length $ARGV[0]) {
         $opts{commit_range}= [@ARGV];
     }
@@ -133,7 +145,7 @@ sub main {
         }
         my $dupe_info= $self->dupe_info();
         ok(!$dupe_info, "No dupes in AUTHORS")
-            or diag $dupe_info;
+            or diag encode_utf8($dupe_info);
 
         ok(
             !$self->{missing_author}{$_},

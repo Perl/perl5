@@ -604,7 +604,6 @@ EOF_STATS
     my ($status, $out, $err)= run_tool($dir, "--who", "--exclude-contrib",
         encode_utf8($identity));
     is($status, 0, "can exclude a UTF-8 identity");
-    local $::TODO= "decode contributor options as UTF-8";
     is($out, "Pat Primary.\n", "excludes the name supplied on the command line");
     like($err, qr/Excluding '\Q$identity\E'/, "shows the excluded identity");
     unlike($err, qr/Wide character/, "prints the exclusion message as UTF-8");
