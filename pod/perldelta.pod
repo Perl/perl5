@@ -452,6 +452,17 @@ well.
 
 =item *
 
+Optional Git merge drivers can resolve neighbouring edits in F<MANIFEST>
+and F<Porting/Maintainers.pl>, such as two branches each adding a file.
+Enable both drivers for the clone with Git 2.31 or later:
+
+    perl Porting/merge_manifest --install
+
+See C<perldoc Porting/merge_manifest> for an example and uninstall
+instructions.
+
+=item *
+
 XXX
 
 =item *

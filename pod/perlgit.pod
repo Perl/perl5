@@ -747,6 +747,18 @@ You will see your commits being re-applied, and you will then be able to
 push safely.  More information about rebasing can be found in the
 documentation for the git-rebase(1) command.
 
+Rebases often stop on conflicts in F<MANIFEST> and
+F<Porting/Maintainers.pl>, where unrelated changes land on neighbouring
+lines.  Perl ships git merge drivers that resolve those automatically and
+leave any conflict that needs a decision.  Enable them once per clone,
+from the top of a checkout:
+
+  % perl Porting/merge_manifest --install
+
+They then apply to every merge, rebase and cherry-pick in the clone,
+including its other worktrees.  See F<Porting/merge_manifest> for details,
+and run it with C<--uninstall> to remove them.
+
 For larger sets of commits that only make sense together, or that would
 benefit from a summary of the set's purpose, you should use a merge
 commit.  You should perform your work on a L<topic branch|/Topic

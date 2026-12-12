@@ -1,0 +1,243 @@
+#!/usr/bin/env perl
+
+use strict;
+use warnings;
+
+use FindBin ();
+
+BEGIN {
+    require "$FindBin::RealBin/merge_driver_lib.pl";
+    require "$FindBin::RealBin/manifest_lib.pl";
+}
+
+=head1 NAME
+
+Porting/merge_manifest - git merge driver for the top-level MANIFEST
+
+=head1 SYNOPSIS
+
+    Porting/merge_manifest --install
+    Porting/merge_manifest --uninstall
+
+    # as run by git
+    Porting/merge_manifest [--marker-size=N] BASE OURS THEIRS [PATH]
+
+=head1 DESCRIPTION
+
+Merges three versions of F<MANIFEST> entry by entry rather than line by
+line, so that additions, removals and description changes made on two
+branches near each other in the file no longer conflict.
+
+Each line is treated as a file name with an optional description. For each
+file name:
+
+=over 4
+
+=item *
+
+an entry added on one side, or added identically on both, is kept;
+
+=item *
+
+an entry removed on one side and unchanged on the other is removed;
+
+=item *
+
+an entry changed on one side only takes the change.
+
+=back
+
+Anything else declines the merge: an entry added on both sides with
+different descriptions, removed on one side and changed on the other, or
+changed differently on both. The merge is also declined if any version
+contains a line that is not a file entry, a duplicate file name, or is not
+in the order F<Porting/manisort> produces.
+
+When all three versions are exactly what F<Porting/manisort> would write,
+the descriptions are compared without regard to alignment and the result is
+written in that same form, so a new long file name that realigns its
+section does not cause a conflict. Otherwise lines are compared exactly,
+untouched lines are kept byte for byte and new lines are inserted as the
+side that added them wrote them.
+
+When the driver declines a merge, it runs C<git merge-file> and returns
+its exit status. It labels the conflict sides C<ours>, C<base> and
+C<theirs>. Line endings and the final newline are preserved.
+
+=head1 EXAMPLE
+
+Install the drivers once per clone. Run this from the top of any checkout
+or worktree of the clone:
+
+    $ perl Porting/merge_manifest --install
+    Installed merge drivers in /home/you/perl5/.git/perl-merge-drivers
+
+This installs both drivers, F<merge_manifest> and F<merge_maintainers>.
+Check that git now uses them:
+
+    $ git check-attr merge MANIFEST Porting/Maintainers.pl
+    MANIFEST: merge: perl-manifest
+    Porting/Maintainers.pl: merge: perl-maintainers
+
+From then on they run on their own. There is nothing to call by hand:
+
+    $ git rebase blead
+    Successfully rebased and updated refs/heads/my-topic.
+
+Here the topic branch and blead had both added files next to each other in
+F<MANIFEST>, which would otherwise have stopped the rebase. When a change
+needs a person, the driver explains why and leaves the usual conflict:
+
+    $ git rebase blead
+    merge_manifest: MANIFEST: not merged automatically:
+      't/op/a.t' changed in conflicting ways
+    CONFLICT (content): Merge conflict in MANIFEST
+
+(The first message is a single line; it is wrapped here.)
+
+Resolve that as you would any conflict. Run B<--install> again after
+updating to a newer version of the drivers, since the clone keeps its own
+copies. To stop using them:
+
+    $ perl Porting/merge_manifest --uninstall
+    Removed merge drivers
+
+=head1 OPTIONS
+
+=over 4
+
+=item B<--install>
+
+Install this driver and F<Porting/merge_maintainers> into the current
+clone. The scripts are copied into F<perl-merge-drivers/> in the common git
+directory, so they work in every worktree, including when the checked out
+branch predates them. The repository's F<info/attributes> file assigns the
+drivers to F</MANIFEST> and F</Porting/Maintainers.pl>, and the local
+configuration defines C<merge.perl-manifest.driver> and
+C<merge.perl-maintainers.driver>. Running it again refreshes the copies.
+Git runs the drivers with the C<perl> found in C<PATH>.
+Installation requires Git 2.31 or later.
+
+=item B<--uninstall>
+
+Remove the installed drivers, their attribute rules, and their C<name>
+and C<driver> settings. This also requires Git 2.31 or later.
+
+=item B<--marker-size>=I<N>
+
+Conflict marker size to use when declining. Git supplies this as C<%L>.
+
+=item B<--no-fallback>
+
+When declining, leave the files alone instead of running
+C<git merge-file>, and exit with status 1. For testing.
+
+=item B<--quiet>
+
+Don't explain why a merge was declined.
+
+=item B<--help>
+
+Show this documentation.
+
+=back
+
+=head1 SEE ALSO
+
+gitattributes(5), F<Porting/manisort>, F<Porting/merge_maintainers>
+
+=cut
+
+# Split a line into its file name and description, or die if it isn't a
+# file entry. Comments, blank lines and trailing whitespace aren't
+# expected in MANIFEST and we don't try to preserve them.
+sub parse_line {
+    my ($line, $what) = @_;
+
+    $line =~ /\A([^\s#]\S*)(?:[\t ]+(\S(?:.*\S)?))?\z/
+        or die "$what has a line that isn't a file entry: '$line'\n";
+
+    return ($1, $2 // '');
+}
+
+# The file names in the order Porting/manisort would put these lines.
+sub manisort_order {
+    my (@lines) = @_;
+
+    return map { (split /\s+/, $_, 2)[0] } sort_manifest(@lines);
+}
+
+sub parse_manifest {
+    my ($lines, $what) = @_;
+
+    my (%entry, @order);
+    for my $line (@$lines) {
+        my ($file, $descr) = parse_line($line, $what);
+        die "$what lists '$file' more than once\n" if $entry{$file};
+        $entry{$file} = { line => $line, descr => $descr };
+        push @order, $file;
+    }
+
+    my @sorted = manisort_order(@$lines);
+    die "$what is not in manisort order\n"
+        unless "@sorted" eq "@order";
+
+    my $canonical = join("\n", sort_manifest(@$lines)) eq join("\n", @$lines);
+
+    return { entry => \%entry, canonical => $canonical };
+}
+
+sub merge_manifest {
+    my ($base, $ours, $theirs) = @_;
+
+    my $b = parse_manifest($base,   'base');
+    my $o = parse_manifest($ours,   'ours');
+    my $t = parse_manifest($theirs, 'theirs');
+
+    # In manisort's own layout the separator only reflects the longest
+    # name in the section, so compare descriptions. Otherwise anything
+    # but an exact match counts as a change.
+    my $canonical = $b->{canonical} && $o->{canonical} && $t->{canonical};
+    my $field = $canonical ? 'descr' : 'line';
+
+    my %files = map { %{ $_->{entry} } } $b, $o, $t;
+
+    my %result;
+    for my $file (sort keys %files) {
+        my @v = map { $_->{entry}{$file} } $b, $o, $t;
+        my ($ok, $chosen) = MergeDriver::merge_value(
+            map { defined $_ ? $_->{$field} : undef } @v
+        );
+        die "'$file' changed in conflicting ways\n" unless $ok;
+        next unless defined $chosen;
+
+        # Pick the side whose entry supplied the chosen value, so that a
+        # non-canonical line comes through byte for byte.
+        my ($from) = grep { defined && $_->{$field} eq $chosen } @v[1, 2, 0];
+        $result{$file} = $from;
+    }
+
+    my @lines;
+    if ($canonical) {
+        @lines = sort_manifest(
+            map {
+                my $d = $result{$_}{descr};
+                length $d ? "$_\t$d" : $_;
+            } keys %result
+        );
+        die "merged MANIFEST would not be stable under manisort\n"
+            unless join("\n", sort_manifest(@lines)) eq join("\n", @lines);
+    }
+    else {
+        my @unordered = map { $result{$_}{line} } sort keys %result;
+        @lines = map { $result{$_}{line} } manisort_order(@unordered);
+        my @check = manisort_order(@lines);
+        my @have  = map { (parse_line($_, 'result'))[0] } @lines;
+        die "merged MANIFEST would not be in manisort order\n"
+            unless "@check" eq "@have";
+    }
+
+    return \@lines;
+}
+
+exit MergeDriver::run(\&merge_manifest, $0, @ARGV);
