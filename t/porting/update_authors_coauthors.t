@@ -545,6 +545,7 @@ EOF_STATS
 }
 
 {
+    note "A selected or missing exclude file";
     my $dir= new_repo(authors => [$Pat]);
     write_file("$dir/exclusions", "# Custom exclusions",
         sha256_base64('Pat Primary <pat@example.com>'));
@@ -561,6 +562,7 @@ EOF_STATS
 }
 
 {
+    note "Revision arguments and git log failures";
     my $dir= new_repo(authors => [$Pat, $Oscar]);
     commit($dir, author => $Oscar, message => "A later change");
     my ($status, $out)= run_tool($dir, "--who", "HEAD", "^HEAD~1");
@@ -573,6 +575,7 @@ EOF_STATS
 }
 
 {
+    note "Paths with spaces, UTF-8 and renames";
     my $dir= new_repo(authors => [$Pat]);
     my $file= "café file";
     write_file("$dir/" . encode_utf8($file), "one line");
@@ -586,6 +589,7 @@ EOF_STATS
 }
 
 {
+    note "The .mailmap of the source directory";
     my $src= new_repo(authors => [$Pat]);
     my $build= new_repo(authors => [$Pat]);
     commit($src, author => [ "Patrick Alias", $Pat->[1] ],
@@ -597,6 +601,7 @@ EOF_STATS
 }
 
 {
+    note "UTF-8 names on the command line";
     my $person= [ "Jānis Ābele", 'janis@example.com' ];
     my $dir= new_repo(authors => [$Pat, $person]);
     commit($dir, author => $person, message => "An addition");
@@ -614,6 +619,7 @@ EOF_STATS
 }
 
 {
+    note "Addresses that differ only in case";
     my $dir= new_repo(authors => [$Pat]);
     commit($dir, author => [ "Patrick Alias", uc $Pat->[1] ],
         message => "Use the known address with different case");
@@ -623,14 +629,15 @@ EOF_STATS
 }
 
 {
+    note "A .mailmap entry with only a preferred identity";
     my $dir= new_repo(authors => [$Pat], mailmap => ["$Pat->[0] <$Pat->[1]>"]);
     my ($status, $out, $err)= run_tool($dir, "--validate");
     is($status, 0, "validates a mailmap entry with only a preferred identity");
     is($err, "", "does not look up an absent alias");
-
 }
 
 {
+    note "Percentages of an empty total";
     my $dir= new_repo(authors => [$Pat]);
     my ($status, $out)= run_tool($dir, "--stats", "--percentage");
     is($status, 0, "handles a percentage column with zero total");
@@ -639,6 +646,7 @@ EOF_STATS
 }
 
 {
+    note "Excluded aliases and committers";
     my $alias= [ "Old Alias", $Pat->[1] ];
     my $dir= new_repo(authors => [$Pat, $Oscar], exclude => [$alias]);
     commit($dir, author => $alias, committer => $Oscar,
@@ -656,6 +664,7 @@ EOF_STATS
 }
 
 {
+    note "A git display encoding other than UTF-8";
     my $person= ["André Accent", 'andre@example.com'];
     my $dir= new_repo(authors => [$person]);
     git($dir, "config", "i18n.logOutputEncoding", "ISO-8859-1");
@@ -664,6 +673,7 @@ EOF_STATS
 }
 
 {
+    note "A commit with no author name";
     my $dir= new_repo(authors => [$Pat]);
     open my $in, "|-", "git", "-C", $dir, "fast-import", "--quiet" or die $!;
     print $in "commit refs/heads/empty-name\n",
