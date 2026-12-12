@@ -186,4 +186,150 @@ for (my $i = 0; $i < 256; $i++) {
                 : sub { return join "", map { chr $native_to_i8[ord $_] }
                                             split "", shift };
 
+# uni_string() and uni_pattern() let a test name characters by their Unicode
+# numbers.  Pass either one a single-quoted string.  They convert the hex and
+# octal escapes in it to native, and leave the rest alone.  Passing the same
+# text to uni_to_native() instead would convert the literal characters too,
+# which are native already.
+#
+#   uni_string('\xe0bc')        the string a-grave, "b", "c"
+#   uni_pattern('[\xe0\xe1]bc') text to compile as a pattern
+#
+# \N{U+...} means what it does in Perl.  It is portable already, but by design
+# it makes a string UTF-8 and a pattern use Unicode rules.  The other escapes
+# do neither, unless they are for a character above 255.
+#
+# Both functions die, on every platform, when given something they cannot
+# convert.
+
+my $charset_hex = qr/ \\x\{ \s* (?<hex>[0-9A-Fa-f]+) \s* \}
+                    | \\x (?<hex>[0-9A-Fa-f]{1,2})
+                    | \\o\{ \s* (?<oct>[0-7]+) \s* \}
+                    /x;
+
+# Outside a bracketed class, an octal escape in a pattern needs a leading zero
+# or it may be a backreference.
+my $charset_number         = qr/$charset_hex|\\(?<oct>[0-7]{1,3})/;
+my $charset_pattern_number = qr/$charset_hex|\\(?<oct>0[0-7]{0,2})/;
+
+# The code point in the last match of one of those
+sub _charset_matched_number {
+    return defined $+{hex} ? hex $+{hex} : oct $+{oct};
+}
+
+sub uni_string {
+    my $text = shift;
+
+    my %mnemonic = (t => "\t", n => "\n", r => "\r", f => "\f", a => "\a",
+                    e => "\e", "\\" => "\\");
+
+    my $out = "";
+    my $upgrade = 0;
+    pos($text) = 0;
+    while (pos($text) < length $text) {
+        if ($text =~ /\G$charset_number/gc) {
+            $out .= chr utf8::unicode_to_native(_charset_matched_number());
+        }
+        elsif ($text =~ /\G\\N\{U\+([0-9A-Fa-f]+)\}/gc) {
+            $out .= chr utf8::unicode_to_native(hex $1);
+            $upgrade = 1;
+        }
+        elsif ($text =~ /\G(\\c[A-Z\@^_?])/gc) {
+            my $control = eval qq{"$1"};    # Perl makes these portable.
+            die $@ unless defined $control;
+            $out .= $control;
+        }
+        elsif ($text =~ /\G\\([tnrfae\\])/gc) {
+            $out .= $mnemonic{$1};
+        }
+        elsif ($text =~ /\G([^\\]+)/gc) {
+            $out .= $1;
+        }
+        else {
+            die "uni_string: unsupported escape at '"
+                . substr($text, pos $text) . "'";
+        }
+    }
+
+    utf8::upgrade($out) if $upgrade;
+    return $out;
+}
+
+sub _charset_escape {
+    my $ord = shift;
+    return sprintf "\\x{%02X}", utf8::unicode_to_native($ord);
+}
+
+# The characters of a range may not be consecutive in EBCDIC, so list those
+# below 256.  The ones above are the same everywhere.
+sub _charset_range {
+    my ($low, $high) = @_;
+    die "uni_pattern: invalid range" if $low > $high;
+
+    my $last = $high < 255 ? $high : 255;
+    my $out = join "", map { _charset_escape($_) } $low .. $last;
+    if ($high > 255) {
+        $low = 256 if $low < 256;
+        $out .= sprintf "\\x{%X}-\\x{%X}", $low, $high;
+    }
+
+    return $out;
+}
+
+sub uni_pattern {
+    my $text = shift;
+
+    my $out = "";
+    my $in_class = 0;
+    pos($text) = 0;
+    while (pos($text) < length $text) {
+        my $number = $in_class ? $charset_number : $charset_pattern_number;
+        my $range_start = 0;    # Could this be the start of a range?
+
+        if ($in_class && $text =~ /\G$number-(?!\])/gc) {
+            my $low = _charset_matched_number();
+            $text =~ /\G$number/gc
+                or die "uni_pattern: both ends of a range must be numbers in"
+                     . " '$text'";
+            $out .= _charset_range($low, _charset_matched_number());
+        }
+        elsif ($text =~ /\G$number/gc) {
+            $out .= _charset_escape(_charset_matched_number());
+        }
+        elsif ($text =~ /\G\\(?:[xo]|[1-7][0-7]{2})/) {
+            die "uni_pattern: unsupported escape at '"
+                . substr($text, pos $text) . "'";
+        }
+        elsif ($text =~ /\G(\\[NpP]\{[^}]*\}|\\.)/gcs) {
+            $out .= $1;
+            $range_start = 1;
+        }
+        elsif (!$in_class && $text =~ /\G\(\?\[/) {
+            die "uni_pattern: (?[...]) is not supported in '$text'";
+        }
+        elsif (!$in_class && $text =~ /\G(\[\^?\]?)/gc) {
+            $out .= $1;
+            $in_class = 1;
+        }
+        elsif ($in_class && $text =~ /\G(\[([:=.]).*?\2\])/gc) {
+            $out .= $1;
+        }
+        elsif ($in_class && $text =~ /\G\]/gc) {
+            $out .= "]";
+            $in_class = 0;
+        }
+        else {
+            $text =~ /\G(.)/gcs;
+            $out .= $1;
+            $range_start = 1;
+        }
+
+        if ($in_class && $range_start && $text =~ /\G-$number/) {
+            die "uni_pattern: both ends of a range must be numbers in '$text'";
+        }
+    }
+
+    return $::IS_ASCII ? $text : $out;
+}
+
 1
