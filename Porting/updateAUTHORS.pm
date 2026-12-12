@@ -68,8 +68,10 @@ sub _make_name_author_info {
     my $line= $author_info->{"email2line"}{lc $email}
         // $author_info->{"name2line"}{ lc($name) };
 
-    $line //= sprintf "%-31s<%s>",
-        $commit_info->{$name_key}, $commit_info->{$email_key};
+    unless (defined $line) {
+        length $name or die encode_utf8 "No contributor name for <$email>\n";
+        $line= sprintf "%-31s<%s>", $name, $email;
+    }
     $commit_info->{ $name_key . "_canon" }= $line;
     return $line;
 }
@@ -368,6 +370,8 @@ sub read_commit_log {
         my $commit_info= {};
         $last_commit_info= $commit_info;
         @{$commit_info}{@field_names}= split /\0/, $line, 0 + @field_names;
+        defined $commit_info->{co_authors_list}
+            or die "Incomplete contributor record from git log\n";
         for my $key (
             qw(author_email author_email_mm committer_email committer_email_mm))
         {

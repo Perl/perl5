@@ -588,4 +588,21 @@ EOF_STATS
     is($status, 0, "validates UTF-8 contributor files with another git display encoding");
 }
 
+{
+    my $dir= new_repo(authors => [$Pat]);
+    open my $in, "|-", "git", "-C", $dir, "fast-import", "--quiet" or die $!;
+    print $in "commit refs/heads/empty-name\n",
+        "author  <missing\@example.com> 1 +0000\n",
+        "committer Pat Primary <pat\@example.com> 1 +0000\n",
+        "data 2\nhi\n\n";
+    close $in or die "git fast-import failed: $?";
+
+    my ($status, $out, $err)= run_tool($dir, "empty-name");
+    isnt($status, 0, "cannot add a contributor without a name");
+    like($err, qr/No contributor name for <missing\@example.com>/,
+        "identifies the address that needs a name");
+    unlike(read_file("$dir/AUTHORS"), qr/missing\@example.com/,
+        "keeps the nameless entry out of AUTHORS");
+}
+
 done_testing();
