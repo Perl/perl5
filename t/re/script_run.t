@@ -124,6 +124,54 @@ foreach my $type ('script_run', 'sr', 'atomic_script_run', 'asr') {
     like("A\x{1d7f6}\x{1d7ff}B", qr/^(*sr:.{4})/,
          "Verify works when Unicode has multiple adjacent \\d runs, same run");
 
+    # A script run whose body is a single literal string.  The optimizer can
+    # decide such a match from the literal alone, which must not bypass the
+    # script run check.  "a\x{430}" is Latin 'a' followed by Cyrillic 'a'.
+    {
+        my $mixed = "a\x{430}";     # Interpolating it makes the pattern UTF-8
+        my $cyril = "\x{430}\x{431}";
+
+        foreach my $type ('script_run', 'sr', 'atomic_script_run', 'asr') {
+            # A literal written under "use utf8" also makes the pattern
+            # UTF-8 before compilation starts.
+            my $src = "qr/^(*${type}:a\x{430})/";
+            utf8::encode($src);
+            my $utf8_re = eval "use utf8; $src" or die $@;
+
+            unlike($mixed, qr/^(*${type}:$mixed)/,
+                   "(*$type:) anchored literal rejects mixed scripts");
+            unlike($mixed, qr/(*${type}:$mixed)/,
+                   "(*$type:) floating literal rejects mixed scripts");
+            unlike("x$mixed", qr/(*${type}:$mixed)/,
+                   "(*$type:) literal rejects mixed scripts at offset 1");
+            unlike($mixed, $utf8_re,
+                   "(*$type:) literal under use utf8 rejects mixed scripts");
+
+            unlike($mixed, qr/^(*${type}:$mixed)$/,
+                   "(*$type:) literal with \$ rejects mixed scripts");
+            # A /i literal never gets RXf_CHECK_ALL, so this covers the usual path
+            unlike("A\x{430}", qr/^(*${type}:$mixed)/i,
+                   "(*$type:) /i literal rejects mixed scripts");
+
+            like($cyril, qr/^(*${type}:$cyril)/,
+                 "(*$type:) single-script non-ASCII literal matches");
+            like("abc", qr/^(*${type}:abc)/,
+                 "(*$type:) anchored ASCII literal matches");
+            ok("xabcy" =~ /(*${type}:abc)/,
+               "(*$type:) floating ASCII literal matches");
+            is("$`|$&|$'", "x|abc|y",
+               "(*$type:) floating ASCII literal sets \$`, \$& and \$'");
+
+            my @fields = split /(*${type}:$mixed)/, "x${mixed}y";
+            is(scalar @fields, 1,
+               "(*$type:) split ignores a mixed-script literal");
+            is($fields[0], "x${mixed}y",
+               "(*$type:) ... and leaves the string whole");
+            is(join("|", split /(*${type}:bc)/, "abcd"), "a|d",
+               "(*$type:) split on a single-script literal script run");
+        }
+    }
+
     fresh_perl_is('print scalar "0" =~ m!(((*sr:()|)0)(*sr:)0|)!;',
                   1, {}, '[perl #133997]');
 

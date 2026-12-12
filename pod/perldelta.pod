@@ -520,6 +520,14 @@ Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.
 
+=item *
+
+A script run whose body was a single literal string could match text that mixes
+scripts if the pattern was UTF-8 from the start, for example C</(*sr:$s)/> with
+C<$s> holding C<"a\x{430}">, or a literal written in non-ASCII characters under
+C<use utf8>.  The optimizer decided the match from the literal alone and never
+ran the script check.  C<split> took the same shortcut.
+
 =back
 
 =head1 Known Problems
