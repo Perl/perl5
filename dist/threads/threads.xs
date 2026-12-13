@@ -32,6 +32,21 @@
 # define CLANG_DIAG_IGNORE_DECL(x) CLANG_DIAG_IGNORE(x) dNOOP
 # define CLANG_DIAG_RESTORE_DECL CLANG_DIAG_RESTORE dNOOP
 #endif
+#ifndef PERL_SYSCONF_LOCK
+#  ifdef ENV_READ_LOCK
+#    define PERL_SYSCONF_LOCK    ENV_READ_LOCK
+#    define PERL_SYSCONF_UNLOCK  ENV_READ_UNLOCK
+#  elif defined(ENV_LOCK)
+#    define PERL_SYSCONF_LOCK    ENV_LOCK
+#    define PERL_SYSCONF_UNLOCK  ENV_UNLOCK
+#  else
+        /* The above gets us back to 5.32.  It's better to get a wrong answer
+         * rarely than to deadlock.  The possibility of deadlock hasn't been
+         * analyzed for earlier releases, so skip locking. */
+#    define PERL_SYSCONF_LOCK
+#    define PERL_SYSCONF_UNLOCK
+#  endif
+#endif
 
 #ifdef USE_ITHREADS
 
@@ -522,13 +537,16 @@ S_good_stack_size(pTHX_ IV stack_size)
     if (MY_POOL.page_size <= 0) {
 #if defined(HAS_SYSCONF) && (defined(_SC_PAGESIZE) || defined(_SC_MMAP_PAGE_SIZE))
         SETERRNO(0, SS_NORMAL);
+        PERL_SYSCONF_LOCK;
 #  ifdef _SC_PAGESIZE
         MY_POOL.page_size = sysconf(_SC_PAGESIZE);
 #  else
         MY_POOL.page_size = sysconf(_SC_MMAP_PAGE_SIZE);
 #  endif
         if ((long)MY_POOL.page_size < 0) {
-            if (errno) {
+            const bool has_errno = errno;
+            PERL_SYSCONF_UNLOCK;
+            if (has_errno) {
                 SV * const error = get_sv("@", 0);
                 (void)SvUPGRADE(error, SVt_PV);
                 Perl_croak(aTHX_ "PANIC: sysconf: %s", SvPV_nolen(error));
@@ -536,6 +554,7 @@ S_good_stack_size(pTHX_ IV stack_size)
                 Perl_croak(aTHX_ "PANIC: sysconf: pagesize unknown");
             }
         }
+        PERL_SYSCONF_UNLOCK;
 #else
 #  ifdef HAS_GETPAGESIZE
         MY_POOL.page_size = getpagesize();
