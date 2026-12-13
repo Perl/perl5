@@ -3666,6 +3666,7 @@ char *
 cuserid(s = 0)
         char *		s = 0;
     CODE:
+  PERL_CUSERID_LOCK;    /* Locks are no-ops when cuserid is not_here() */
 #ifdef HAS_CUSERID
   RETVAL = cuserid(s);
 #else
@@ -3675,6 +3676,8 @@ cuserid(s = 0)
 #endif
     OUTPUT:
   RETVAL
+    CLEANUP:
+  PERL_CUSERID_UNLOCK;
 
 SysRetLong
 fpathconf(fd, name)

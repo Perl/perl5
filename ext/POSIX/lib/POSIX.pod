@@ -327,12 +327,20 @@ to C<asctime(localtime(...))>, see L</asctime> and L</localtime>.
 
 =item C<cuserid> [POSIX.1-1988]
 
+Very problematic; means different things on different systems; use
+L</getpwuid>, L</geteuid>, or L</getlogin> instead.
+
+This function is provided only for backwards compatibility, as it was
+removed from POSIX in 1990.  It also has potential races when used under
+threads.
+
+=for comment
+The optional char * parameter is not documented, when used, there aren't
+races.
+
 Get the login name of the owner of the current process.
 
 	$name = POSIX::cuserid();
-
-Note: this function has not been specified by POSIX since 1990 and is included
-only for backwards compatibility. New code should use L<C<getlogin()>|perlfunc/getlogin> instead.
 
 =item C<difftime>
 
