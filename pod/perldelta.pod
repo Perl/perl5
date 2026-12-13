@@ -375,7 +375,10 @@ made:
 
 =item *
 
-XXX
+F<ext/XS-APItest/t/bootstrap.t> and
+F<ext/XS-APItest/t/keyword_plugin_threads.t> no longer fail when
+XS::APItest is statically linked, as in a Windows build with
+C<ALL_STATIC=define>.  [GH #25207]
 
 =back
 
