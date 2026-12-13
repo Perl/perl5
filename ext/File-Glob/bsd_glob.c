@@ -91,7 +91,21 @@ static char sscsid[]=  "$OpenBSD: glob.c,v 1.8.10.1 2001/04/10 jason Exp $";
 
 #ifndef ARG_MAX
 #  ifdef _SC_ARG_MAX
-#    define     ARG_MAX         (sysconf(_SC_ARG_MAX))
+
+static long
+S_locking_sysconf(int name)
+{
+    long ret;
+
+    PERL_SYSCONF_LOCK;
+    ret = sysconf(name);
+    PERL_SYSCONF_UNLOCK;
+
+    return ret;
+}
+
+#    define     ARG_MAX         S_locking_sysconf(_SC_ARG_MAX)
+
 #  else
 #    ifdef _POSIX_ARG_MAX
 #      define   ARG_MAX         _POSIX_ARG_MAX
