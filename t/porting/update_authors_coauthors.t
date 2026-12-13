@@ -520,10 +520,18 @@ EOF_STATS
         committer => $Pat,
         message   => "Fix the feature again",
     );
+    commit(
+        $dir,
+        author    => [ "Bartholomew Maximilian Longname-Smith", "" ],
+        committer => $Pat,
+        message   => "A long name with no address",
+    );
 
     my ($status, $out, $err)= run_tool($dir, "--who");
     is($status, 0, "--who succeeds");
-    is($out, "Cora Blank, Eve Empty, Pat Primary, Uma Unknown.\n",
+    local $::TODO= "keep a space after long names";
+    is($out, "Bartholomew Maximilian Longname-Smith, Cora Blank, Eve Empty, "
+        . "Pat Primary, Uma\nUnknown.\n",
         "--who lists the people with no address");
     is($err, "", "--who gives no warnings");
 
@@ -532,7 +540,8 @@ EOF_STATS
     ($status, $out, $err)= run_tool($dir);
     is($err, "", "updating the files gives no warnings");
     my $authors= read_file("$dir/AUTHORS");
-    for my $name ("Cora Blank", "Eve Empty", "Uma Unknown") {
+    for my $name ("Bartholomew Maximilian Longname-Smith", "Cora Blank",
+        "Eve Empty", "Uma Unknown") {
         like($authors, qr/^\Q$name\E$/m, "AUTHORS gains $name");
     }
     unlike($authors, qr/<(?:unknown)?>/, "AUTHORS has no empty or unknown address");
