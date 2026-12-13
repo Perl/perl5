@@ -10,6 +10,7 @@ my @p= (
     qr/a.*b.*/,
     qr/a{1,4}\Gfoo/,
     qr/a+/,
+    qr/[ab]/,
     do { use re 'eval'; qr/a$code/},
 );
 
