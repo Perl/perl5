@@ -5383,7 +5383,9 @@ S_is_locale_utf8(pTHX_ const char * locale)
     /* If there are fewer bytes available in this locale than are required
      * to represent the largest legal UTF-8 code point, this isn't a UTF-8
      * locale. */
+    PERL_MB_CUR_MAX_LOCK;
     const int mb_cur_max = MB_CUR_MAX;
+    PERL_MB_CUR_MAX_UNLOCK;
     if (mb_cur_max < (int) UNISKIP(PERL_UNICODE_MAX)) {
         TEARDOWN_FOR_IS_LOCALE_UTF8;
         return false;
@@ -8383,7 +8385,9 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
     /* If there are fewer bytes available in this locale than are required to
      * represent the largest legal UTF-8 code point, this definitely isn't a
      * UTF-8 locale, even if the locale name says it is. */
+    PERL_MB_CUR_MAX_LOCK;
     const int mb_cur_max = MB_CUR_MAX;
+    PERL_MB_CUR_MAX_UNLOCK;
     if (mb_cur_max < (int) UNISKIP(PERL_UNICODE_MAX)) {
         restore_toggled_locale_c(LC_CTYPE, orig_CTYPE_locale);
 
