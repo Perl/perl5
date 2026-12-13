@@ -8994,7 +8994,7 @@ S_ints_to_tm(pTHX_ struct tm * mytm,
          * directly. */
         (void) mktime(which_tm);
 
-        MKTIME_UNLOCK;
+        PERL_MKTIME_UNLOCK;
         restore_toggled_locale_c(LC_TIME, orig_TIME_locale);
 
 #  ifndef ALWAYS_RUN_MKTIME
