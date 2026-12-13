@@ -3715,6 +3715,13 @@ sysconf(name)
 char *
 ttyname(fd)
         POSIX::Fd	fd
+    CODE:
+        PERL_TTYNAME_LOCK;
+        RETVAL = ttyname(fd);
+    OUTPUT:
+        RETVAL
+    CLEANUP:
+        PERL_TTYNAME_UNLOCK;
 
 void
 getcwd()
