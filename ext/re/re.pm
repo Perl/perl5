@@ -4,7 +4,7 @@ package re;
 use strict;
 use warnings;
 
-our $VERSION     = "0.49";
+our $VERSION     = "0.50";
 our @ISA         = qw(Exporter);
 our @EXPORT_OK   = qw{
     is_regexp regexp_pattern
@@ -906,6 +906,18 @@ which substring (if any) should be checked for first.
 
 A string representation of a character class ("start class") that must
 be the first character of any match.
+
+=item float class
+
+A string representation of a character class, literal, or set of
+alternative strings that must appear within an offset range of the
+start of the match.
+
+=item float class min/float class max
+
+Integers describing the float class offset range: the minimum and
+maximum number of characters from the start of the match where the
+float class could match.
 
 TODO: explain the representations.
 

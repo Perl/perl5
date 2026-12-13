@@ -2434,6 +2434,50 @@ z|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	n	-	-	-	extra sibling before 
 (?:(?:ab(?=c)c|ad(?=e)e)|af)|x(*THEN)y|a	abc	y	$&	abc	-	lookahead continuation in first trie word
 (?:(?:ab(?=c)c|ad(?=e)e)|af)|x(*THEN)y|a	ade	y	$&	ade	-	lookahead continuation in second trie word
 
+# Floating classes for S_find_byclass
+.{2}[#@]\w{3}	ab#cde	y	$&	ab#cde
+.{2}[#@]\w{3}	xab#cd\x{100}	y	$&	ab#cd\x{100}
+.{2}[#@]\w{3}	ab#cd	n	-	-
+(.){0,2}(?:Tom|Finn)	xyzTom	y	$&-$1	yzTom-z
+.{0,2}?(?:Tom|Finn)	xyFinn	y	$&	xyFinn
+.{0,2}+(?:Tom|Finn)	xyTom	y	$&	xyTom
+.{0,2}+(?:Tom|Finn)	Tom	n	-	-
+(?>.{0,2}?)(?:Tom|Finn)	xTom	y	$&	Tom
+(?=.{3}).{0,2}(?:Tom|Finn)	xyTom	y	$&	xyTom
+(*sr:.{0,2})(?:Tom|Finn)	xyTom	y	$&	xyTom
+(?:a|.b)(?:Tom|Finn)	xbFinn	y	$&	xbFinn
+(?:a|.b)(?:Tom|Finn)	xaTom	y	$&	aTom
+(?:Tom|Finn){0,2}.{2}[#@]	FinnFinnab#	y	$&	FinnFinnab#
+(?:Tom|Finn){0,2}.{2}[#@]	ab#	y	$&	ab#
+(Tom|Finn){0,2}.{2}[#@]	TomFinnab#	y	$&-$1	TomFinnab#-Finn
+(?:Tom|Bob){0,2}.{2}[#@]	TomBobab@	y	$&	TomBobab@
+(?:Tom|Finn|).{2}[#@]	Finnab#	y	$&	Finnab#
+(?:Tom|Finn)?.{0,2}(?:Ann|Eve)	FinnxyEve	y	$&	FinnxyEve
+\R{0,2}(?:Tom|Finn)	\r\n\r\nTom	y	$&	\r\n\r\nTom
+.?\R(?:Tom|Finn)	x\r\nTom	y	$&	x\r\nTom
+x{0,2}.{2}[#@]	xxab#	y	$&	xxab#
+.{0,2}[#@]+	xy##	y	$&	xy##
+.{2,4}[#@]{2,}	abcd@#	y	$&	abcd@#
+.{2,4}\R	abcd\r\n	y	$&	abcd\r\n
+.{0,2}[\x{3042}\x{30A2}]	ab\x{30A2}	y	$&	ab\x{30A2}
+.{0,2}(?:Tom|Finn)	\nTom	y	$&	Tom
+.{0,2}[#@]+	\n#	y	$&	#
+(?:T.m|F.nn|).{2}[#@]	Finnab#	y	$&	Finnab#
+(?i)(?:Tom|Finn|).{2}[#@]	FINNab#	y	$&	FINNab#
+(?i).\x{428}(?:Tom|Finn)	x\x{448}tom	y	$&	x\x{448}tom
+.?(?:xy|x){2}(?:bc|Huck)	xxbc	y	$&	xxbc
+.?(?:xy|x){2}(?:bc|Huck)	qxyxyHuck	y	$&	qxyxyHuck
+.{0,2}(?:Tom|Finn){1,2}	xyFinnTom	y	$&	xyFinnTom
+(?>.{0,2}(?:Tom|Finn))	xyTom	y	$&	xyTom
+.?x*[#@]	xxxx#	y	$&	xxxx#
+..?x*[#@]	qxxxx#	y	$&	qxxxx#
+..?x*[#@]+	qxxxx#	y	$&	qxxxx#
+..?x*(?:Tom|Finn)	qxxxxTom	y	$&	qxxxxTom
+(?i).{0,2}x+[#@]	abXx#	y	$&	abXx#
+..{0,2}[#@]+	\nq#	y	$&	q#
+.{0,2}[#@](?:Tom|Finn)	xy#Tom	y	$&	xy#Tom
+.{0,2}(?:Tom|Finn|)[#@]	xyFinn#	y	$&	xyFinn#
+
 # GH #16250: skipped optional lookbehind clears captures from earlier attempts
 b(?=.*(?<=(?<=(.{4}))?(.{5})).$)	abcd5678	y	${\(defined($1) ? $1 : q(undef))}:$2	undef:cd567	-	lookahead and lookbehind
 b(?=.*(?<=(?<=(.{4}))?(.{5})).$)	abcde5678	y	${\(defined($1) ? $1 : q(undef))}:$2	undef:de567	-	lookahead and lookbehind

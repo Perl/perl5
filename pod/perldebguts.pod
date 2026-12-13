@@ -511,6 +511,11 @@ The minimal length of the match.
 
 Type of first matching node.
 
+=item C<float class> I<TYPE> C<at> I<MIN OFFSET>C<..>I<MAX OFFSET>
+
+Type of floating node and the offset from the start of the match
+in which it could be found.
+
 =item C<noscan>
 
 Don't scan for the found substrings.

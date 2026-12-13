@@ -127,8 +127,13 @@ struct slc_cache_item {
    private to the engine itself. It now lives here. */
 
 typedef struct regexp_internal {
-        regnode *regstclass;    /* Optional startclass as identified or
-                                   constructed by the optimiser */
+        regnode *regstclass;    /* An optional "class" (a number of regnodes
+                                   are actually eligible) identified or
+                                   constructed by the optimiser.
+                                   Originally, this class had to appear at
+                                   the start of the match, hence the name.
+                                   If PREGf_FLOAT_CLASS is set, it can now
+                                   appear within a small offset of the start.*/
         struct reg_data *data;	/* Additional miscellaneous data used by the
                                    program.  Used to make it easier to clone
                                    and free arbitrary data that the regops
@@ -149,6 +154,8 @@ typedef struct regexp_internal {
                                  *     otherwise set to 1. */
         U8 slc_whilem_seen;     /* Num of WHILEMs using super-linear cache.
                                    Same type as FLAGS() */
+        U8 float_class_min;     /* floating class offset at least this much */
+        U8 float_class_max;     /* floating class offset by this at most */
         struct slc_cache_item *slc; /* permanent array of super-linear cache
                                        countdown / bitmap pointer pairs*/
 
@@ -185,6 +192,7 @@ typedef struct regexp_internal {
 #define PREGf_ANCH_GPOS         0x00001000
 #define PREGf_RECURSE_SEEN      0x00002000
 #define PREGf_PESSIMIZE_SEEN    0x00004000
+#define PREGf_FLOAT_CLASS       0x00008000
 
 #define PREGf_ANCH              \
     ( PREGf_ANCH_SBOL | PREGf_ANCH_GPOS | PREGf_ANCH_MBOL )

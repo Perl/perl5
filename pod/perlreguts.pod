@@ -1553,13 +1553,19 @@ Description of the attributes is as follows:
 
 =item C<regstclass>
 
-Special regop that is used by C<re_intuit_start()> to check if a pattern
-can match at a certain position. For instance if the regex engine knows
-that the pattern must start with a 'Z' then it can scan the string until
-it finds one and then launch the regex engine from there. The routine
-that handles this is called C<find_by_class()>. Sometimes this field
-points at a regop embedded in the program, and sometimes it points at
+Traditionally a special regop used by C<re_intuit_start()> to check if a
+pattern can match at a certain position. For instance if the regex engine
+knows that the pattern must start with a 'Z' then it can scan the string
+until it finds one and then launch the regex engine from there. The
+routine that handles this is called C<find_byclass()>. Sometimes this
+field points at a regop embedded in the program, and sometimes it points at
 an independent synthetic regop that has been constructed by the optimiser.
+
+If the C<PREGf_FLOAT_CLASS> flag is set, the regop is not anchored at the
+start of the pattern, but can appear within a defined offset range of the
+start. C<find_byclass> searches for the regop, then tries to match at all
+possitions within the offset range. This is useful when no literal anchor
+or traditional start class can be identified.
 
 =item C<data>
 

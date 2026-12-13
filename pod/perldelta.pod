@@ -124,6 +124,16 @@ in place.  [GH #25059]
 Reading UTF-8 capture offsets and iterating over a string with scalar
 C</g> can do less repeated work.
 
+=item *
+
+I<Floating classes> have been added to the list of available strategies
+for narrowing down where a regex pattern might match without having to
+exhaustively attempt a complete match at all positions in the string.
+This can significantly improve performance of patterns for which no
+literal I<anchors> or I<start classes> can be found.
+
+[GH #25291]
+
 =back
 
 =head1 Modules and Pragmata
@@ -180,6 +190,15 @@ XXX If there was something important to note about this change, include that her
 L<Fcntl> has been upgraded from version 1.21 to 1.22.
 
 It now provides access to C<O_PATH> on Linux and FreeBSD.
+
+=item *
+
+L<re> has been upgraded from version 0.49 to 0.50.
+
+C<float class>, C<float class min>, and C<float class max> keys have
+been added to C<re::optimization>. These document the new I<floating
+class> method of locating candidate pattern matches, potentially used
+when no anchor or start class could be identified.
 
 =back
 
