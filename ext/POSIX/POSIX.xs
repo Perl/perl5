@@ -1770,6 +1770,7 @@ fix_win32_tzenv(pTHX)
 static void
 my_tzset(pTHX)
 {
+    CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
 #ifdef WIN32
 #if defined(USE_ITHREADS) && defined(PERL_IMPLICIT_SYS)
     if (PL_curinterp == aTHX)
@@ -3260,6 +3261,7 @@ mbtowc(pwc, s, n = ~0)
         size_t		n
     CODE:
         RETVAL = -1;
+        CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
 #if ! defined(HAS_MBTOWC) && ! defined(HAS_MBRTOWC)
         PERL_UNUSED_ARG(pwc);
         PERL_UNUSED_ARG(s);
@@ -3361,6 +3363,7 @@ strtod(str)
         char *unparsed;
     PPCODE:
         DECLARATION_FOR_LC_NUMERIC_MANIPULATION;
+        CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
         STORE_LC_NUMERIC_FORCE_TO_UNDERLYING();
         num = strtod(str, &unparsed);
         RESTORE_LC_NUMERIC();
@@ -3383,6 +3386,7 @@ strtold(str)
         char *unparsed;
     PPCODE:
         DECLARATION_FOR_LC_NUMERIC_MANIPULATION;
+        CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
         STORE_LC_NUMERIC_FORCE_TO_UNDERLYING();
         num = strtold(str, &unparsed);
         RESTORE_LC_NUMERIC();
@@ -3551,6 +3555,7 @@ asctime(sec, min, hour, mday, mon, year, wday = 0, yday = 0, isdst = -1)
     PPCODE:
         {
             dXSTARG;
+            CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
             struct tm mytm;
             init_tm(&mytm);	/* XXX workaround - see init_tm() in core util.c */
             mytm.tm_sec = sec;
@@ -3590,6 +3595,14 @@ clock()
 char *
 ctime(time)
         Time_t		&time
+    CODE:
+        CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
+        PERL_CTIME_LOCK;
+        RETVAL = ctime(&time);
+    OUTPUT:
+        RETVAL
+    CLEANUP:
+        PERL_CTIME_UNLOCK;
 
 void
 times()
@@ -3626,6 +3639,7 @@ strftime(fmt, sec, min, hour, mday, mon, year, wday = -1, yday = -1, isdst = -1)
         {
             PERL_UNUSED_ARG(wday);
             PERL_UNUSED_ARG(yday);
+            CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
 
             SV *sv = sv_strftime_ints(fmt, sec, min, hour, mday, mon, year,
                                       isdst);
@@ -3652,6 +3666,7 @@ tzset()
 void
 tzname()
     PPCODE:
+        CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
         EXTEND(SP,2);
         /* It is undefined behavior if another thread is changing this while
          * its being read */
