@@ -336,8 +336,18 @@ fi
 
 ldlibpthname='DYLD_LIBRARY_PATH';
 
-# useshrplib=true results in much slower startup times.
-# 'false' is the default value.  Use Configure -Duseshrplib to override.
+# dyld was improved in Mac OS X 10.3.4 (Darwin 7.4) so that prebinding was no
+# longer necessary from then on.
+# https://developer.apple.com/library/archive/documentation/Performance/Conceptual/LaunchTime/Articles/Prebinding.html
+case "$osvers" in
+[1-6].*|7.[0-3].*)
+    ldflags="${ldflags} -prebind"
+    ;;
+esac
+
+# We prebind on OS versions where there's a startup cost with not doing so when
+# using shared libraries.
+useshrplib='true';
 
 cat > UU/archname.cbu <<'EOCBU'
 # This script UU/archname.cbu will get 'called-back' by Configure
