@@ -3709,6 +3709,12 @@ setuid(uid)
 SysRetLong
 sysconf(name)
         int		name
+    CODE:
+        PERL_SYSCONF_LOCK;
+        RETVAL = sysconf(name);
+        PERL_SYSCONF_UNLOCK;
+    OUTPUT:
+        RETVAL
 
 char *
 ttyname(fd)
