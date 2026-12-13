@@ -344,7 +344,6 @@ EOF_APPLIED
         ok(!eval { $updater->read_commit_log(); 1 }, "a log read can die part way");
     }
     is($@, "stop\n", "the log read died where expected");
-    local $::TODO= "confine git check-mailmap to a log read";
     ok(!exists $updater->{check_mailmap},
         "a log read that dies leaves no git check-mailmap behind");
 }

@@ -305,6 +305,11 @@ sub read_commit_log {
     # the handle. Note there is related code in read_mailmap_file(),
     # if you change this also change that.
 
+    # The read starts a git check-mailmap child and stops it at the end.
+    # If the read dies first, restoring this drops the child's pipes, so
+    # a later read starts a fresh child rather than reading a stale reply.
+    local $self->{check_mailmap};
+
     my $cwd = getcwd();
     if ($self->{source_dir}) {
         chdir $self->{source_dir}
