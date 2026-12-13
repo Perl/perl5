@@ -1,5 +1,5 @@
 /* dl_vms.xs
- * 
+ *
  * Platform:  OpenVMS, VAX or AXP or IA64
  * Author:    Charles Bailey  bailey@newman.upenn.edu
  * Revised:   See http://public.activestate.com/cgi-bin/perlbrowse
@@ -140,16 +140,16 @@ dl_private_init(pTHX)
 {
     dl_generic_private_init(aTHX);
     {
-	dMY_CXT;
-	dl_require_symbols = get_av("DynaLoader::dl_require_symbols", GV_ADDMULTI);
-	/* Set up the static control blocks for dl_expand_filespec() */
-	dl_fab = cc$rms_fab;
-	dl_nam = cc$rms_nam;
-	dl_fab.fab$l_nam = &dl_nam;
-	dl_nam.nam$l_esa = dl_esa;
-	dl_nam.nam$b_ess = sizeof dl_esa;
-	dl_nam.nam$l_rsa = dl_rsa;
-	dl_nam.nam$b_rss = sizeof dl_rsa;
+        dMY_CXT;
+        dl_require_symbols = get_av("DynaLoader::dl_require_symbols", GV_ADDMULTI);
+        /* Set up the static control blocks for dl_expand_filespec() */
+        dl_fab = cc$rms_fab;
+        dl_nam = cc$rms_nam;
+        dl_fab.fab$l_nam = &dl_nam;
+        dl_nam.nam$l_esa = dl_esa;
+        dl_nam.nam$b_ess = sizeof dl_esa;
+        dl_nam.nam$l_rsa = dl_rsa;
+        dl_nam.nam$b_rss = sizeof dl_rsa;
     }
 }
 MODULE = DynaLoader PACKAGE = DynaLoader
@@ -266,7 +266,7 @@ dl_load_file(filename, flags=0)
       dlptr->name.dsc$a_pointer = savepvn(namlst[0].string,namlst[0].len);
       dlptr->defspec.dsc$w_length = specdsc.dsc$w_length - namlst[0].len;
       Newx(dlptr->defspec.dsc$a_pointer, dlptr->defspec.dsc$w_length + 1, char);
-      deflen = namlst[0].string - specdsc.dsc$a_pointer; 
+      deflen = namlst[0].string - specdsc.dsc$a_pointer;
       memcpy(dlptr->defspec.dsc$a_pointer,specdsc.dsc$a_pointer,deflen);
       memcpy(dlptr->defspec.dsc$a_pointer + deflen,
              namlst[0].string + namlst[0].len,
@@ -346,15 +346,15 @@ dl_undef_symbols()
 SV *
 dl_install_xsub(perl_name, symref, filename="$Package")
     char *	perl_name
-    void *	symref 
+    void *	symref
     const char *	filename
     CODE:
     DLDEBUG(2,PerlIO_printf(Perl_debug_log, "dl_install_xsub(name=%s, symref=%x)\n",
         perl_name, symref));
     RETVAL = newRV((SV*)newXS_flags(perl_name,
-					      (void(*)(pTHX_ CV *))symref,
-					      filename, NULL,
-					      XS_DYNAMIC_FILENAME));
+                                              (void(*)(pTHX_ CV *))symref,
+                                              filename, NULL,
+                                              XS_DYNAMIC_FILENAME));
 
     OUTPUT:
       RETVAL
@@ -377,7 +377,7 @@ CLONE(...)
     PERL_UNUSED_VAR(items);
 
     /* MY_CXT_CLONE just does a memcpy on the whole structure, so to avoid
-     * using Perl variables that belong to another thread, we create our 
+     * using Perl variables that belong to another thread, we create our
      * own for this thread.
      */
     MY_CXT.x_dl_last_error = newSVpvs("");
