@@ -3399,7 +3399,9 @@ strtol(str, base = 0)
     PPCODE:
         CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
         if (base == 0 || inRANGE(base, 2, 36)) {
+            PERL_STRTOL_LOCK;
             num = strtol(str, &unparsed, base);
+            PERL_STRTOL_UNLOCK;
 #if IVSIZE < LONGSIZE
             if (num < IV_MIN || num > IV_MAX)
                 PUSHs(sv_2mortal(newSVnv((NV)num)));
@@ -3434,7 +3436,9 @@ strtoul(str, base = 0)
         PERL_UNUSED_VAR(base);
         CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
         if (base == 0 || inRANGE(base, 2, 36)) {
+            PERL_STRTOUL_LOCK;
             num = strtoul(str, &unparsed, base);
+            PERL_STRTOUL_UNLOCK;
 #if UVSIZE < LONGSIZE
             if (num > UV_MAX)
                 PUSHs(sv_2mortal(newSVnv((NV)num)));
