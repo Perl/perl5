@@ -5392,7 +5392,7 @@ S_is_locale_utf8(pTHX_ const char * locale)
     PERL_MB_CUR_MAX_LOCK;
     const int mb_cur_max = MB_CUR_MAX;
     PERL_MB_CUR_MAX_UNLOCK;
-    if (mb_cur_max < (int) UNISKIP(PERL_UNICODE_MAX)) {
+    if (mb_cur_max < MAX_UNICODE_UTF8_BYTES) {
         TEARDOWN_FOR_IS_LOCALE_UTF8;
         return false;
     }
@@ -8396,7 +8396,7 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
     PERL_MB_CUR_MAX_LOCK;
     const int mb_cur_max = MB_CUR_MAX;
     PERL_MB_CUR_MAX_UNLOCK;
-    if (mb_cur_max < (int) UNISKIP(PERL_UNICODE_MAX)) {
+    if (mb_cur_max < MAX_UNICODE_UTF8_BYTES) {
         restore_toggled_locale_c(LC_CTYPE, orig_CTYPE_locale);
 
         if (lean_towards_being_utf8 & NAME_INDICATES_UTF8) {
