@@ -8375,10 +8375,11 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
      * number on some platforms for the C locale, but for no others.  That
      * locale was already ruled out in the code that called this function.  (If
      * MB_CUR_MAX returned too small a number, that would break a lot of
-     * things, and likely would be quickly corrected by the vendor.)  khw has
-     * some confidence that it doesn't return >1 when 1 is meant, as that would
-     * trigger a Perl warning, and we've had no reports of invalid occurrences
-     * of such. */
+     * things, and likely would be quickly corrected by the vendor.  If we
+     * have found any locales that are broken like this, they should be listed
+     * near the top of t/loc_tools.pl.)  khw has some confidence that it
+     * doesn't return >1 when 1 is meant, as that would trigger a Perl
+     * warning, and we've had no reports of invalid occurrences of such. */
 
     /* If there are fewer bytes available in this locale than are required to
      * represent the largest legal UTF-8 code point, this definitely isn't a
@@ -8756,7 +8757,7 @@ is; you can search the internet for details.)
 There is no limit (outside the size of C<int>) for the value of C<tm_year>,
 but sufficiently negative values (for earlier than 1900) may have different
 results on different systems and locales.  Some libc implementations may know
-when a given locale adopted the Greorian calendar, and adjust for that.
+when a given locale adopted the Gregorian calendar, and adjust for that.
 Others will not.  (And some countries didn't adopt the Gregorian calendar
 until after 1900.)  Probably all implementations assume modern time zones go
 back forever, before they were actually invented, starting in the last half of
@@ -8781,7 +8782,7 @@ underlying libc implementations treat this as a hint instead of a mandate.
 
 =item C<isdst> is E<lt>0
 
-The function is to itself try to calculate if daylight savings time is in
+The function is itself to try to calculate if daylight savings time is in
 effect.  More recent libc implementations are better at this than earlier
 ones.
 
