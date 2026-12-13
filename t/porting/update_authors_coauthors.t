@@ -309,6 +309,47 @@ EOF_APPLIED
 }
 
 {
+    note "git check-mailmap runs only within a log read";
+    my $dir= new_repo(authors => [$Pat]);
+    commit(
+        $dir,
+        author  => $Pat,
+        message => "Add a feature\n\n"
+            . "Co-authored-by: Pat Primary <pat\@example.com>",
+    );
+
+    local @INC= (@INC, $top);
+    require Porting::updateAUTHORS;
+    my $updater= Porting::updateAUTHORS->new(
+        source_dir   => $dir,
+        authors_file => "$dir/AUTHORS",
+        mailmap_file => ".mailmap",
+        exclude_file => "$dir/Porting/exclude_contrib.txt",
+        no_update    => 1,
+    );
+
+    ok(!eval { $updater->co_author_mailmap("Al <al\@example.com>"); 1 },
+        "a co-author lookup outside a log read fails");
+    like($@, qr/^panic: co_author_mailmap\(\) called outside read_commit_log\(\)/,
+        "the failed lookup says why");
+    ok(!exists $updater->{check_mailmap}, "the failed lookup starts no child");
+
+    $updater->read_and_update();
+    ok(!exists $updater->{check_mailmap},
+        "a completed log read leaves no git check-mailmap behind");
+
+    {
+        no warnings "redefine";
+        local *Porting::updateAUTHORS::finalize_commit_info= sub { die "stop\n" };
+        ok(!eval { $updater->read_commit_log(); 1 }, "a log read can die part way");
+    }
+    is($@, "stop\n", "the log read died where expected");
+    local $::TODO= "confine git check-mailmap to a log read";
+    ok(!exists $updater->{check_mailmap},
+        "a log read that dies leaves no git check-mailmap behind");
+}
+
+{
     note "Accented co-author names and aliases";
     my $Renee= [ "Renée Bäcker", 'renee@example.com' ];
     my $dir= new_repo(
