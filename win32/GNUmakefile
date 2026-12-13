@@ -1493,7 +1493,7 @@ ifeq ($(CCTYPE),GCC)
 	for %%i in ($(filter ..\lib\auto\\%,$(shell type Extensions_static))) do \
 		@mkdir $(STATICDIR) && cd $(STATICDIR) && \
 		$(ARCHPREFIX)ar x ..\%%i && \
-		$(ARCHPREFIX)ar q ..\$@ *$(o) && \
+		dir /b *$(o) >objects && $(ARCHPREFIX)ar q ..\$@ @objects && \
 		cd .. && rmdir /s /q $(STATICDIR)
 else
 	$(LIB32) $(LIB_FLAGS) -out:$@ @Extensions_static \
