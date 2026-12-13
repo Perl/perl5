@@ -11,8 +11,6 @@ if (!$Config{useithreads}) {
 
 plan(1);
 
-local $::TODO = "statically linked XS::APItest warns about CHECK and INIT"
-    if $Config{static_ext} =~ m|\bXS/APItest\b|;
 fresh_perl_is( <<'----', <<'====', {}, "loading XS::APItest in threads works");
 use strict;
 use warnings;
