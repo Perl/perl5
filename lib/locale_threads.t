@@ -1045,6 +1045,10 @@ SKIP: {
             # Use a variable to avoid runtime bugs being hidden by constant
             # folding
             add_trials('LC_NUMERIC', 'my $in = 4.2; sprintf("%g", $in)');
+            add_trials('LC_NUMERIC', 'my $in = "-4"; POSIX::strtol($in)')
+                                           if $Config{'d_strtol'} eq 'define';
+            add_trials('LC_NUMERIC', 'my $in = "4"; POSIX::strtoul($in)')
+                                          if $Config{'d_strtoul'} eq 'define';
             next;
         }
 
