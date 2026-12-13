@@ -195,4 +195,24 @@ sub run_tool {
     unlike($out, qr/^not ok/m, "--validate reports no failures");
 }
 
+{
+    note "A Co-authored-by trailer without an address";
+    my $dir= new_repo(authors => [$Pat]);
+    commit(
+        $dir,
+        author  => $Pat,
+        message => "Add a feature\n\nCo-authored-by: Nameless Helper",
+    );
+
+    my ($status, $out, $err)= run_tool($dir, "--validate");
+    local $::TODO= "report Co-authored-by trailers without an address";
+    isnt($status, 0, "--validate fails");
+    like($out, qr/^not ok \d+ - .*Co-authored-by: Nameless Helper/m,
+        "--validate names the trailer it cannot read");
+
+    ($status, $out, $err)= run_tool($dir, "--who");
+    like($err, qr/Co-authored-by: Nameless Helper/,
+        "other runs warn about the trailer");
+}
+
 done_testing();
