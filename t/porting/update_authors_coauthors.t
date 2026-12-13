@@ -613,4 +613,14 @@ EOF_STATS
         "decodes both names in a command-line renaming");
 }
 
+{
+    my $dir= new_repo(authors => [$Pat]);
+    commit($dir, author => [ "Patrick Alias", uc $Pat->[1] ],
+        message => "Use the known address with different case");
+    my ($status, $out)= run_tool($dir, "--who");
+    is($status, 0, "can report a mixed-case address");
+    local $::TODO= "use the normalized address for author lookup";
+    is($out, "Pat Primary.\n", "looks up the alias by its known address");
+}
+
 done_testing();
