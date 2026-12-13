@@ -70,8 +70,12 @@ for my $setter (0 .. 2) {
     is($1, 'foo', 'borrowed capture before XS write');
     Internals::SvREADONLY($$subject, 0);
     sv_set_deref($subject, 'prebarpost', $setter);
-    is($1, undef, "XS setter $setter invalidates captures without set-magic");
-    is($-[1], undef, 'XS write invalidates offsets');
+
+    # Read the captures here, where the regexp warning is disabled.
+    # Passing $1 to is() would read it inside Test::Builder instead.
+    my ($capture, $offset) = ($1, $-[1]);
+    is($capture, undef, "XS setter $setter invalidates captures without set-magic");
+    is($offset, undef, 'XS write invalidates offsets');
 }
 
 SKIP: {
