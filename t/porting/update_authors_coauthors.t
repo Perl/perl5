@@ -638,4 +638,22 @@ EOF_STATS
         "reports a zero share for an empty column");
 }
 
+{
+    my $alias= [ "Old Alias", $Pat->[1] ];
+    my $dir= new_repo(authors => [$Pat, $Oscar], exclude => [$alias]);
+    commit($dir, author => $alias, committer => $Oscar,
+        message => "Credit the co-author\n\nCo-authored-by: Pat Primary <pat\@example.com>");
+    my ($status, $out)= run_tool($dir, "--rank", "HEAD^..HEAD");
+    is($status, 0, "can report a co-author after an excluded alias");
+    local $::TODO= "count eligible aliases before deduplicating credit";
+    like(trim_lines($out), qr/\|\s*1 \| Pat Primary$/m,
+        "an excluded alias does not use up the co-author's credit");
+
+    commit($dir, author => $Pat, committer => ["Solo", ""], message => "Apply change");
+    ($status, $out)= run_tool($dir, "--thanks-applied", "HEAD^..HEAD");
+    is($status, 0, "--thanks-applied succeeds");
+    like($out, qr/^#Pos \| Applied \| Name$/m, "--thanks-applied prints its report");
+    unlike($out, qr/Solo/, "an excluded committer gets no applied credit");
+}
+
 done_testing();
