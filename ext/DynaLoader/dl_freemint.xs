@@ -62,20 +62,20 @@ dl_private_init(pTHX)
 {
     dl_generic_private_init(aTHX);
     {
-	int dlderr;
-	dMY_CXT;
+        int dlderr;
+        dMY_CXT;
 
-	dl_resolve_using   = get_av("DynaLoader::dl_resolve_using", GV_ADDMULTI);
-	dl_require_symbols = get_av("DynaLoader::dl_require_symbols", GV_ADDMULTI);
-	dlderr = dld_init("/kern/self/exe");
-	if (dlderr) {
-	    dlderr = dld_init(dld_find_executable(PL_origargv[0]));
-	    if (dlderr) {
-		char *msg = dld_strerror(dlderr);
-		SaveError(aTHX_ "dld_init(%s) failed: %s", dld_find_executable(PL_origargv[0]), msg);
-		DLDEBUG(1,PerlIO_printf(Perl_debug_log, "%s", dl_last_error));
-	    }
-	}
+        dl_resolve_using   = get_av("DynaLoader::dl_resolve_using", GV_ADDMULTI);
+        dl_require_symbols = get_av("DynaLoader::dl_require_symbols", GV_ADDMULTI);
+        dlderr = dld_init("/kern/self/exe");
+        if (dlderr) {
+            dlderr = dld_init(dld_find_executable(PL_origargv[0]));
+            if (dlderr) {
+                char *msg = dld_strerror(dlderr);
+                SaveError(aTHX_ "dld_init(%s) failed: %s", dld_find_executable(PL_origargv[0]), msg);
+                DLDEBUG(1,PerlIO_printf(Perl_debug_log, "%s", dl_last_error));
+            }
+        }
     }
 }
 
@@ -97,50 +97,50 @@ dl_load_file(filename, flags=0)
     CODE:
     DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dl_load_file(%s,%x):\n", filename,flags));
     if (flags & 0x01)
-	Perl_croak(aTHX_ "Can't make loaded symbols global on this platform while loading %s",filename);
+        Perl_croak(aTHX_ "Can't make loaded symbols global on this platform while loading %s",filename);
     max = AvFILL(dl_require_symbols);
     for (x = 0; x <= max; x++) {
-	char *sym = SvPVX(*av_fetch(dl_require_symbols, x, 0));
-	DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dld_create_ref(%s)\n", sym));
-	if (dlderr = dld_create_reference(sym)) {
-	    SaveError(aTHX_ "dld_create_reference(%s): %s", sym,
-		      dld_strerror(dlderr));
-	    goto haverror;
-	}
+        char *sym = SvPVX(*av_fetch(dl_require_symbols, x, 0));
+        DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dld_create_ref(%s)\n", sym));
+        if (dlderr = dld_create_reference(sym)) {
+            SaveError(aTHX_ "dld_create_reference(%s): %s", sym,
+                      dld_strerror(dlderr));
+            goto haverror;
+        }
     }
 
     DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dld_link(%s)\n", filename));
     if (dlderr = dld_link(filename)) {
-	SaveError(aTHX_ "dld_link(%s): %s", filename, dld_strerror(dlderr));
-	goto haverror;
+        SaveError(aTHX_ "dld_link(%s): %s", filename, dld_strerror(dlderr));
+        goto haverror;
     }
 
     DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dld_link(libm.a)\n"));
     if (dlderr = dld_link("/usr/lib/libm.a")) {
-	SaveError(aTHX_ "dld_link(libm.a): %s", dld_strerror(dlderr));
-	goto haverror;
+        SaveError(aTHX_ "dld_link(libm.a): %s", dld_strerror(dlderr));
+        goto haverror;
     }
 
     DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dld_link(libc.a)\n"));
     if (dlderr = dld_link("/usr/lib/libc.a")) {
-	SaveError(aTHX_ "dld_link(libc.a): %s", dld_strerror(dlderr));
-	goto haverror;
+        SaveError(aTHX_ "dld_link(libc.a): %s", dld_strerror(dlderr));
+        goto haverror;
     }
 
     max = AvFILL(dl_resolve_using);
     for (x = 0; x <= max; x++) {
-	char *sym = SvPVX(*av_fetch(dl_resolve_using, x, 0));
-	DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dld_link(%s)\n", sym));
-	if (dlderr = dld_link(sym)) {
-	    SaveError(aTHX_ "dld_link(%s): %s", sym, dld_strerror(dlderr));
-	    goto haverror;
-	}
+        char *sym = SvPVX(*av_fetch(dl_resolve_using, x, 0));
+        DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dld_link(%s)\n", sym));
+        if (dlderr = dld_link(sym)) {
+            SaveError(aTHX_ "dld_link(%s): %s", sym, dld_strerror(dlderr));
+            goto haverror;
+        }
     }
     DLDEBUG(2,PerlIO_printf(Perl_debug_log, "libref=%s\n", filename));
 haverror:
     ST(0) = newSV_type_mortal(SVt_IV);
     if (dlderr == 0)
-	sv_setiv(ST(0), PTR2IV(filename));
+        sv_setiv(ST(0), PTR2IV(filename));
     XSRETURN(1);
 
 
@@ -153,15 +153,15 @@ dl_find_symbol(libhandle, symbolname, ign_err=0)
     void *retv;
     CODE:
     DLDEBUG(2,PerlIO_printf(Perl_debug_log, "dl_find_symbol(handle=%x, symbol=%s)\n",
-	    libhandle, symbolname));
+            libhandle, symbolname));
     retv = (void *)dld_get_func(symbolname);
     DLDEBUG(2,PerlIO_printf(Perl_debug_log, "  symbolref = %x\n", (unsigned int)retv));
     ST(0) = newSV_type_mortal(SVt_IV);
     if (retv == NULL) {
         if (!ign_err)
-	    SaveError(aTHX_ "dl_find_symbol: Unable to find '%s' symbol", symbolname) ;
+            SaveError(aTHX_ "dl_find_symbol: Unable to find '%s' symbol", symbolname) ;
     } else
-	sv_setiv(ST(0), PTR2IV(retv));
+        sv_setiv(ST(0), PTR2IV(retv));
     XSRETURN(1);
 
 
@@ -169,12 +169,12 @@ void
 dl_undef_symbols()
     PPCODE:
     if (dld_undefined_sym_count) {
-	int x;
-	char **undef_syms = dld_list_undefined_sym();
-	EXTEND(SP, dld_undefined_sym_count);
-	for (x=0; x < dld_undefined_sym_count; x++)
-	    PUSHs(sv_2mortal(newSVpv(undef_syms[x]+1, 0)));
-	free(undef_syms);
+        int x;
+        char **undef_syms = dld_list_undefined_sym();
+        EXTEND(SP, dld_undefined_sym_count);
+        for (x=0; x < dld_undefined_sym_count; x++)
+            PUSHs(sv_2mortal(newSVpv(undef_syms[x]+1, 0)));
+        free(undef_syms);
     }
 
 
@@ -188,11 +188,11 @@ dl_install_xsub(perl_name, symref, filename="$Package")
     const char *	filename
     CODE:
     DLDEBUG(2,PerlIO_printf(Perl_debug_log, "dl_install_xsub(name=%s, symref=%x)\n",
-	    perl_name, symref));
+            perl_name, symref));
     ST(0) = sv_2mortal(newRV((SV*)newXS_flags(perl_name,
-					      (void(*)(pTHX_ CV *))symref,
-					      filename, NULL,
-					      XS_DYNAMIC_FILENAME)));
+                                              (void(*)(pTHX_ CV *))symref,
+                                              filename, NULL,
+                                              XS_DYNAMIC_FILENAME)));
     XSRETURN(1);
 
 SV *

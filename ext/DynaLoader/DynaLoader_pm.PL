@@ -24,9 +24,9 @@ sub to_string {
 #   <</$^O-eq-osname>>
 #   <</$^O-ne-osname>>
 #  construct <<|$^O-ne-osname>> means #else
-#  nested <<$^O...>>-constructs are allowed but nested values must be for 
+#  nested <<$^O...>>-constructs are allowed but nested values must be for
 #   different OS-names!
-#   
+#
 #  -- added by VKON, 03-10-2004 to separate $^O-specific between OSes
 #     (so that Win32 never checks for $^O eq 'VMS' for example)
 #
@@ -36,33 +36,33 @@ sub to_string {
 sub expand_os_specific {
     my $s = shift;
     for ($s) {
-	s/<<=(.*?)>>/$1/gee;
-	s/<<\$\^O-(eq|ne)-(\w+)>>(.*?)<<\/\$\^O-\1-\2>>/
-	  my ($op, $os, $expr) = ($1,$2,$3);
-	  if ($op ne 'eq' and $op ne 'ne') {die "wrong eq-ne arg in $&"};
-	  if ($expr =~ m[^(.*?)<<\|\$\^O-$op-$os>>(.*?)$]s) {
-	      # #if;#else;#endif
-	      my ($if,$el) = ($1,$2);
-	      if (($op eq 'eq' and ($^O eq $os || $Config{osname} eq $os)) || ($op eq 'ne' and ($^O ne $os || $Config{osname} ne $os))) {
-		  $if
-	      }
-	      else {
-		  $el
-	      }
-	  }
-	  else {
-	      # #if;#endif
-	      if (($op eq 'eq' and ($^O eq $os || $Config{osname} eq $os)) || ($op eq 'ne' and ($^O ne $os || $Config{osname} ne $os))) {
-		  $expr
-	      }
-	      else {
-	      	  ""
-	      }
-	  }
-	/ges;
-	if (/<<(=|\$\^O-)/) {die "bad <<\$^O-eq/ne-osname>> expression.".
-	    " Unclosed brackets?";
-	}
+        s/<<=(.*?)>>/$1/gee;
+        s/<<\$\^O-(eq|ne)-(\w+)>>(.*?)<<\/\$\^O-\1-\2>>/
+          my ($op, $os, $expr) = ($1,$2,$3);
+          if ($op ne 'eq' and $op ne 'ne') {die "wrong eq-ne arg in $&"};
+          if ($expr =~ m[^(.*?)<<\|\$\^O-$op-$os>>(.*?)$]s) {
+              # #if;#else;#endif
+              my ($if,$el) = ($1,$2);
+              if (($op eq 'eq' and ($^O eq $os || $Config{osname} eq $os)) || ($op eq 'ne' and ($^O ne $os || $Config{osname} ne $os))) {
+                  $if
+              }
+              else {
+                  $el
+              }
+          }
+          else {
+              # #if;#endif
+              if (($op eq 'eq' and ($^O eq $os || $Config{osname} eq $os)) || ($op eq 'ne' and ($^O ne $os || $Config{osname} ne $os))) {
+                  $expr
+              }
+              else {
+                  ""
+              }
+          }
+        /ges;
+        if (/<<(=|\$\^O-)/) {die "bad <<\$^O-eq/ne-osname>> expression.".
+            " Unclosed brackets?";
+        }
     }
     $s;
 }
@@ -90,7 +90,7 @@ package DynaLoader;
 # Tim.Bunce@ig.co.uk, August 1994
 
 BEGIN {
-    our $VERSION = '1.57';
+    our $VERSION = '1.58';
 }
 
 # Note: in almost any other piece of code "our" would have been a better
@@ -156,7 +156,7 @@ my $do_expand = <<$^O-eq-VMS>>1<<|$^O-eq-VMS>>0<</$^O-eq-VMS>>;
 @dl_library_path    = ();       # path to look for files
 
 #XSLoader.pm may have added elements before we were required
-#@dl_shared_objects  = ();       # shared objects for symbols we have 
+#@dl_shared_objects  = ();       # shared objects for symbols we have
 #@dl_librefs         = ();       # things we have loaded
 #@dl_modules         = ();       # Modules we have loaded
 
@@ -258,20 +258,20 @@ sub mod2fname {
     my $parts = shift;
     my $so_len = %d;
     my $name_max = 255; # No easy way to get this here
-    
+
     my $libname = "PL_" .  join("__", @$parts);
-    
+
     return $libname if (length($libname)+$so_len) <= $name_max;
-    
+
     # It's too darned big, so we need to go strip. We use the same
     # algorithm as xsubpp does. First, strip out doubled __
     $libname =~ s/__/_/g;
     return $libname if (length($libname)+$so_len) <= $name_max;
-    
+
     # Strip duplicate letters
     1 while $libname =~ s/(.)\1/\U$1/i;
     return $libname if (length($libname)+$so_len) <= $name_max;
-    
+
     # Still too long. Truncate.
     $libname = substr($libname, 0, $name_max - $so_len);
     return $libname;
@@ -289,7 +289,7 @@ boot_DynaLoader('DynaLoader') if defined(&boot_DynaLoader) &&
 if ($dl_debug) {
     print STDERR "DynaLoader.pm loaded (@INC, @dl_library_path)\n";
     print STDERR "DynaLoader not linked into this perl\n"
-	    unless defined(&boot_DynaLoader);
+            unless defined(&boot_DynaLoader);
 }
 
 1; # End of main code
@@ -314,16 +314,16 @@ sub bootstrap {
     local(@dirs, $file);
 
     unless ($module) {
-	require Carp;
-	Carp::confess("Usage: DynaLoader::bootstrap(module)");
+        require Carp;
+        Carp::confess("Usage: DynaLoader::bootstrap(module)");
     }
 
     # A common error on platforms which don't support dynamic loading.
     # Since it's fatal and potentially confusing we give a detailed message.
     croak("Can't load module $module, dynamic loading not available in this perl.\n".
-	"  (You may need to build a new perl executable which either supports\n".
-	"  dynamic loading or has the $module module statically linked into it.)\n")
-	unless defined(&dl_load_file);
+        "  (You may need to build a new perl executable which either supports\n".
+        "  dynamic loading or has the $module module statically linked into it.)\n")
+        unless defined(&dl_load_file);
 
 
     <<$^O-eq-os2>>
@@ -343,28 +343,28 @@ sub bootstrap {
     my $modpname = join('/',@modparts);
 
     print STDERR "DynaLoader::bootstrap for $module ",
-		       "(auto/$modpname/$modfname.$dl_dlext)\n"
-	if $dl_debug;
+                       "(auto/$modpname/$modfname.$dl_dlext)\n"
+        if $dl_debug;
 
     my $dir;
     foreach (@INC) {
-	<<$^O-eq-VMS>>chop($_ = VMS::Filespec::unixpath($_));<</$^O-eq-VMS>>
-	    $dir = "$_/auto/$modpname";
-	
-	next unless -d $dir; # skip over uninteresting directories
-	
-	# check for common cases to avoid autoload of dl_findfile
+        <<$^O-eq-VMS>>chop($_ = VMS::Filespec::unixpath($_));<</$^O-eq-VMS>>
+            $dir = "$_/auto/$modpname";
+
+        next unless -d $dir; # skip over uninteresting directories
+
+        # check for common cases to avoid autoload of dl_findfile
         my $try = "$dir/$modfname.$dl_dlext";
-	last if $file = ($do_expand) ? dl_expandspec($try) : ((-f $try) && $try);
-	
-	# no luck here, save dir for possible later dl_findfile search
-	push @dirs, $dir;
+        last if $file = ($do_expand) ? dl_expandspec($try) : ((-f $try) && $try);
+
+        # no luck here, save dir for possible later dl_findfile search
+        push @dirs, $dir;
     }
     # last resort, let dl_findfile have a go in all known locations
     $file = dl_findfile(map("-L$_",@dirs,@INC), $modfname) unless $file;
 
     croak("Can't locate loadable object for module $module in \@INC (\@INC contains: @INC)")
-	unless $file;	# wording similar to error from 'require'
+        unless $file;	# wording similar to error from 'require'
 
     <<$^O-eq-VMS>>$file = uc($file) if $Config::Config{d_vms_case_sensitive_symbols};<</$^O-eq-VMS>>
     my $bootname = "boot_$module";
@@ -405,14 +405,14 @@ sub bootstrap {
     $flags = 0x00;
     <</$^O-eq-android>>
     my $libref = dl_load_file($file, $flags) or
-	croak("Can't load '$file' for module $module: ".dl_error());
+        croak("Can't load '$file' for module $module: ".dl_error());
 
     push(@dl_librefs,$libref);  # record loaded object
 <<$^O-eq-freemint>>
     my @unresolved = dl_undef_symbols();
     if (@unresolved) {
-	require Carp;
-	Carp::carp("Undefined symbols present after loading $file: @unresolved\n");
+        require Carp;
+        Carp::carp("Undefined symbols present after loading $file: @unresolved\n");
     }
 <</$^O-eq-freemint>>
     $boot_symbol_ref = dl_find_symbol($libref, $bootname) or
@@ -425,7 +425,7 @@ sub bootstrap {
 
     # See comment block above
 
-	push(@dl_shared_objects, $file); # record files loaded
+        push(@dl_shared_objects, $file); # record files loaded
 
     &$xs(@args);
 }
@@ -444,20 +444,20 @@ sub dl_findfile {
     # accumulate directories but process files as they appear
     arg: foreach(@args) {
         #  Special fast case: full filepath requires no search
-	<<$^O-eq-VMS>>
+        <<$^O-eq-VMS>>
         if (m%[:>/\]]% && -f $_) {
-	    push(@found,dl_expandspec(VMS::Filespec::vmsify($_)));
-	    last arg unless wantarray;
-	    next;
+            push(@found,dl_expandspec(VMS::Filespec::vmsify($_)));
+            last arg unless wantarray;
+            next;
         }
-	<</$^O-eq-VMS>>
-	<<$^O-ne-VMS>>
+        <</$^O-eq-VMS>>
+        <<$^O-ne-VMS>>
         if (m:/: && -f $_) {
-	    push(@found,$_);
-	    last arg unless wantarray;
-	    next;
-	}
-	<</$^O-ne-VMS>>
+            push(@found,$_);
+            last arg unless wantarray;
+            next;
+        }
+        <</$^O-ne-VMS>>
 
         # Deal with directories first:
         #  Using a -L prefix is the preferred option (faster and more robust)
@@ -467,11 +467,11 @@ sub dl_findfile {
         #  (this is a more complicated issue than it first appears)
         if (m:/: && -d $_) {   push(@dirs, $_); next; }
 
-	<<$^O-eq-VMS>>
+        <<$^O-eq-VMS>>
         # VMS: we may be using native VMS directory syntax instead of
         # Unix emulation, so check this as well
         if (/[:>\]]/ && -d $_) {   push(@dirs, $_); next; }
-	<</$^O-eq-VMS>>
+        <</$^O-eq-VMS>>
 
         #  Only files should get this far...
         my(@names, $name);    # what filenames to look for
@@ -481,35 +481,35 @@ sub dl_findfile {
             # these should be ordered with the most likely first
             push(@names,"$_.$dl_dlext")    unless m/\.$dl_dlext$/o;
             push(@names,"$_.$dl_so")     unless m/\.$dl_so$/o;
-	    <<$^O-eq-cygwin>>
+            <<$^O-eq-cygwin>>
             push(@names,"cyg$_.$dl_so")  unless m:/:;
-	    <</$^O-eq-cygwin>>
+            <</$^O-eq-cygwin>>
             push(@names,"lib$_.$dl_so")  unless m:/:;
             push(@names, $_);
         }
-	my $dirsep = '/';
+        my $dirsep = '/';
         foreach $dir (@dirs, @dl_library_path) {
             next unless -d $dir;
-	    <<$^O-eq-VMS>>
+            <<$^O-eq-VMS>>
             chop($dir = VMS::Filespec::unixpath($dir));
-	    <</$^O-eq-VMS>>
+            <</$^O-eq-VMS>>
             foreach $name (@names) {
-		my($file) = "$dir$dirsep$name";
+                my($file) = "$dir$dirsep$name";
                 print STDERR " checking in $dir for $name\n" if $dl_debug;
-		if ($do_expand && ($file = dl_expandspec($file))) {
+                if ($do_expand && ($file = dl_expandspec($file))) {
                     push @found, $file;
                     next arg; # no need to look any further
-		}
-		elsif (-f $file) {
+                }
+                elsif (-f $file) {
                     push(@found, $file);
                     next arg; # no need to look any further
                 }
-		<<$^O-eq-darwin>>
-		elsif (dl_load_file($file, 0)) {
+                <<$^O-eq-darwin>>
+                elsif (dl_load_file($file, 0)) {
                     push @found, $file;
                     next arg; # no need to look any further
-		}
-		<</$^O-eq-darwin>>
+                }
+                <</$^O-eq-darwin>>
             }
         }
     }
@@ -543,7 +543,7 @@ sub dl_expandspec {
 
     my $file = $spec; # default output to input
 
-	return undef unless -f $file;
+        return undef unless -f $file;
     print STDERR "dl_expandspec($spec) => $file\n" if $dl_debug;
     $file;
 }
@@ -554,8 +554,8 @@ sub dl_find_symbol_anywhere
     my $sym = shift;
     my $libref;
     foreach $libref (@dl_librefs) {
-	my $symref = dl_find_symbol($libref,$sym,1);
-	return $symref if $symref;
+        my $symref = dl_find_symbol($libref,$sym,1);
+        return $symref if $symref;
     }
     return undef;
 }
@@ -574,7 +574,7 @@ DynaLoader - Dynamically load C libraries into Perl code
     __PACKAGE__->bootstrap;
 
     # optional method for 'global' loading
-    sub dl_load_flags { 0x01 }     
+    sub dl_load_flags { 0x01 }
 
 
 =head1 DESCRIPTION
@@ -761,7 +761,7 @@ names are treated as filenames to be searched for.
 
 Using arguments of the form C<-Ldir> and C<-lname> is recommended.
 
-Example: 
+Example:
 
     @dl_resolve_using = dl_findfile(qw(-L/usr/5lib -lposix));
 
@@ -789,7 +789,7 @@ Dynamically load $filename, which must be the path to a shared object
 or library.  An opaque 'library reference' is returned as a handle for
 the loaded object.  Returns undef on error.
 
-The $flags argument to alters dl_load_file behaviour.  
+The $flags argument to alters dl_load_file behaviour.
 Assigned bits:
 
  0x01  make symbols available for linking later dl_load_file's.
