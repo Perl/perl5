@@ -1722,10 +1722,11 @@ allocate_struct(pTHX_ SV *rv, const STRLEN size, const char *packname) {
 #undef free
 
 static void
-fix_win32_tzenv(void)
+fix_win32_tzenv(pTHX)
 {
     static char* oldenv = NULL;
     char* newenv;
+    PERL_PUTENV_LOCK;   /* This covers getenv() as well */
     const char* perl_tz_env = win32_getenv("TZ");
     const char* crt_tz_env = getenv("TZ");
 
@@ -1743,6 +1744,8 @@ fix_win32_tzenv(void)
             oldenv = newenv;
         }
     }
+
+    PERL_PUTENV_UNLOCK;
 }
 
 #endif
@@ -1759,7 +1762,7 @@ my_tzset(pTHX)
 #if defined(USE_ITHREADS) && defined(PERL_IMPLICIT_SYS)
     if (PL_curinterp == aTHX)
 #endif
-        fix_win32_tzenv();
+        fix_win32_tzenv(aTHX);
 #endif
     TZSET_LOCK;
     tzset();
