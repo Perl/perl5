@@ -3672,14 +3672,21 @@ cuserid(s = 0)
         char *		s = 0;
     CODE:
 #ifdef HAS_CUSERID
+#  define DO_UNLOCK PERL_CUSERID_UNLOCK;
+  PERL_CUSERID_LOCK;
   RETVAL = cuserid(s);
 #else
+#  define DO_UNLOCK
   PERL_UNUSED_VAR(s);
   RETVAL = 0;
   not_here("cuserid");
 #endif
     OUTPUT:
   RETVAL
+    CLEANUP:
+  DO_UNLOCK;
+
+#undef DO_UNLOCK
 
 SysRetLong
 fpathconf(fd, name)
