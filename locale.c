@@ -8347,7 +8347,6 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
                                const char * locale,
                                const char ** new_codeset)
 {
-    PERL_ARGS_ASSERT_MY_STRFTIME;
 
 #  define NAME_INDICATES_UTF8       0x1
 #  define MB_CUR_MAX_SUGGESTS_UTF8  0x2
@@ -8815,6 +8814,7 @@ Perl_my_strftime(pTHX_ const char *fmt, int sec, int min, int hour,
                        int mday, int mon, int year, int wday, int yday,
                        int isdst)
 {   /* Documented above */
+    PERL_ARGS_ASSERT_MY_STRFTIME;
     PERL_UNUSED_ARG(wday);
     PERL_UNUSED_ARG(yday);
 
