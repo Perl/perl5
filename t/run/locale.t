@@ -122,7 +122,6 @@ SKIP: {
     skip "No unsupported locales found on this system",
          @time_calls + @numeric_calls unless @unsupported_locales;
 
-    local $::TODO = "Not implemented yet";
     for my $call (@time_calls, @numeric_calls) {
         fresh_perl_like(<<~EOT,
                 use warnings;
