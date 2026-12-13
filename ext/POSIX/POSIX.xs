@@ -3641,10 +3641,10 @@ tzname()
         EXTEND(SP,2);
         /* It is undefined behavior if another thread is changing this while
          * its being read */
-        ENVr_LOCALEr_LOCK;
+        PERL_TZNAME_LOCK;
         PUSHs(newSVpvn_flags(tzname[0], strlen(tzname[0]), SVs_TEMP));
         PUSHs(newSVpvn_flags(tzname[1], strlen(tzname[1]), SVs_TEMP));
-        ENVr_LOCALEr_UNLOCK;
+        PERL_TZNAME_UNLOCK;
 
 char *
 ctermid(s = 0)
