@@ -101,7 +101,6 @@ EOF
 
     skip "No unsupported locales found on this system", 1
                                                   unless @unsupported_locales;
-    local $::TODO = "Not implemented yet";
     fresh_perl_like(<<~EOT,
             use warnings;
             use POSIX qw(locale_h);
