@@ -4349,8 +4349,6 @@ S_new_ctype(pTHX_ const char *newctype, bool force)
         }
     }
 
-#    ifdef MB_CUR_MAX
-
     /* We only handle single-byte locales (outside of UTF-8 ones); so if this
      * locale requires more than one byte, there are going to be BIG problems.
      * */
@@ -4388,8 +4386,6 @@ S_new_ctype(pTHX_ const char *newctype, bool force)
             }
         }
     }
-
-#    endif
 
     DEBUG_Lv(PerlIO_printf(Perl_debug_log, "check_for_problems=%d\n",
                                            check_for_problems));
@@ -5384,8 +5380,6 @@ S_is_locale_utf8(pTHX_ const char * locale)
 #      define TEARDOWN_FOR_IS_LOCALE_UTF8                                   \
                       restore_toggled_locale_c(LC_CTYPE, orig_CTYPE_locale)
 
-#      ifdef MB_CUR_MAX
-
     /* If there are fewer bytes available in this locale than are required
      * to represent the largest legal UTF-8 code point, this isn't a UTF-8
      * locale. */
@@ -5395,7 +5389,6 @@ S_is_locale_utf8(pTHX_ const char * locale)
         return false;
     }
 
-#      endif
 #      if defined(HAS_MBTOWC) || defined(HAS_MBRTOWC)
 
          /* With these functions, we can definitively determine a locale's
@@ -8386,7 +8379,6 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
      * some confidence that it doesn't return >1 when 1 is meant, as that would
      * trigger a Perl warning, and we've had no reports of invalid occurrences
      * of such. */
-#  ifdef MB_CUR_MAX
 
     /* If there are fewer bytes available in this locale than are required to
      * represent the largest legal UTF-8 code point, this definitely isn't a
@@ -8455,10 +8447,8 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
      * out such a locale as being UTF-8, even if the code set name checked
      * above isn't correct.) */
 
-#  endif    /* has MB_CUR_MAX */
-
-    /* Here, MB_CUR_MAX is not available, or was inconclusive.  What we do is
-     * to look at various strings associated with the locale:
+    /* Here, MB_CUR_MAX was inconclusive.  What we do is to look at various
+     * strings associated with the locale:
      *  1)  If any are illegal UTF-8, the locale can't be UTF-8.
      *  2)  If all are legal UTF-8, and some non-ASCII characters are present,
      *      it is likely to be UTF-8, because of the strictness of UTF-8
@@ -8644,9 +8634,9 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
      *              nl_langinfo() to access, which we don't have.
      */
 
-    /* Otherwise, assume the locale isn't UTF-8.  This can be wrong if we don't
-     * have MB_CUR_MAX, and the locale is English without UTF-8 in its name,
-     * and with a dollar currency symbol. */
+    /* Otherwise, assume the locale isn't UTF-8.  This can be wrong if
+     * MB_CUR_MAX doesn't work properly, and the locale is English without
+     * UTF-8 in its name, and with a dollar currency symbol. */
     return false;     /* No override */
 }
 
