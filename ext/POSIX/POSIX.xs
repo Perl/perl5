@@ -3339,9 +3339,9 @@ strcoll(s1, s2)
         char *		s2
     CODE:
         CHECK_AND_WARN_PROBLEMATIC_LOCALE_;
-        LC_COLLATE_LOCK;
+        PERL_STRCOLL_LOCK;
         RETVAL = strcoll(s1, s2);
-        LC_COLLATE_UNLOCK;
+        PERL_STRCOLL_UNLOCK;
     OUTPUT:
         RETVAL
 
