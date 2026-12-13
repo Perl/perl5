@@ -205,7 +205,6 @@ sub run_tool {
     );
 
     my ($status, $out, $err)= run_tool($dir, "--validate");
-    local $::TODO= "report Co-authored-by trailers without an address";
     isnt($status, 0, "--validate fails");
     like($out, qr/^not ok \d+ - .*Co-authored-by: Nameless Helper/m,
         "--validate names the trailer it cannot read");

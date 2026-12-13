@@ -139,6 +139,12 @@ sub main {
             sprintf "%s is listed in AUTHORS",
             _clean_name($_)) for sort keys %{ $self->{missing_author} || {} };
 
+        my $bad_co_author= $self->{bad_co_author} || {};
+        for my $commit (sort keys %$bad_co_author) {
+            ok(0, "Commit $commit has a trailer that is not 'Name <address>': $_")
+                for sort keys %{ $bad_co_author->{$commit} };
+        }
+
         SKIP: {
             # What is tested in this block:
             # - check if there uncommitted changes in the git-tree

@@ -324,10 +324,23 @@ sub read_commit_log {
         my %seen = ( $commit_info->{author_name_mm} => 1 );
         delete @{$commit_info}{@author_fields};
 
+        my @co_authors;
+        for my $trailer (split /\0/, $commit_info->{co_authors_list} || "") {
+            my $co_author= $self->co_author_mailmap($trailer);
+            if (!$co_author) {
+                # Without an address we cannot tell who this is, so the
+                # person would silently get no credit.
+                my $bad= "Co-authored-by: $trailer";
+                $self->{bad_co_author}{$commit_info->{abbrev_hash}}{$bad}++
+                    or warn encode_utf8 sprintf
+                    "Commit %s has a trailer that is not 'Name <address>': %s\n",
+                    $commit_info->{abbrev_hash}, $bad;
+                next;
+            }
+            push @co_authors, $co_author;
+        }
         push $commit_info->{authors}->@*,
-          grep !$seen{ $_->{author_name_mm} }++,
-          map $self->co_author_mailmap($_),
-          split /\0/, $commit_info->{co_authors_list} || "";
+          grep !$seen{ $_->{author_name_mm} }++, @co_authors;
 
         my $author_good; # at least one author is not excluded
         for my $author ($commit_info->{authors}->@*) {
