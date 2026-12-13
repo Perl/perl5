@@ -2766,7 +2766,9 @@ nan(payload = 0)
             not_here("nan");
 #endif
           } else {
+            PERL_NAN_LOCK;
             RETVAL = c99_nan(PL_efloatbuf);
+            PERL_NAN_UNLOCK;
           }
         }
 #else
