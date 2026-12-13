@@ -104,7 +104,7 @@ while (<DATA>) {
         $skip || is($o->{'anchored utf8'}, $astr, "$comment got anchored utf8");
     } elsif (length $astr) {
         ++$test;
-        $skip || is($o->{anchored_utf8}, undef, "$comment no anchored utf8");
+        $skip || is($o->{'anchored utf8'}, undef, "$comment no anchored utf8");
         ++$test;
         local $TODO = 1 if exists $todo{anchored};
         $skip || is($o->{anchored}, $astr, "$comment got anchored");
@@ -112,11 +112,11 @@ while (<DATA>) {
         ++$test;
         $skip || is($o->{anchored}, undef, "$comment no anchored");
         ++$test;
-        $skip || is($o->{anchored_utf8}, undef, "$comment no anchored utf8");
+        $skip || is($o->{'anchored utf8'}, undef, "$comment no anchored utf8");
     }
     # skip offset checks if we failed to find a string
     my $local_skip = (
-        !$skip && !defined($o->{anchored} // $o->{anchored_utf8})
+        !$skip && !defined($o->{anchored} // $o->{'anchored utf8'})
     ) ? 'no anchored string' : undef;
     if (length $aoff) {
         ++$test;
@@ -140,7 +140,7 @@ while (<DATA>) {
         $skip || is($o->{'floating utf8'}, $fstr, "$comment got floating utf8");
     } elsif (length $fstr) {
         ++$test;
-        $skip || is($o->{floating_utf8}, undef, "$comment no floating utf8");
+        $skip || is($o->{'floating utf8'}, undef, "$comment no floating utf8");
         ++$test;
         local $TODO = 1 if exists $todo{floating};
         $skip || is($o->{floating}, $fstr, "$comment got floating");
@@ -148,11 +148,11 @@ while (<DATA>) {
         ++$test;
         $skip || is($o->{floating}, undef, "$comment no floating");
         ++$test;
-        $skip || is($o->{floating_utf8}, undef, "$comment no floating utf8");
+        $skip || is($o->{'floating utf8'}, undef, "$comment no floating utf8");
     }
     # skip offset checks if we failed to find a string
     $local_skip = (
-        !$skip && !defined($o->{floating} // $o->{floating_utf8})
+        !$skip && !defined($o->{floating} // $o->{'floating utf8'})
     ) ? 'no floating string' : undef;
     if (length $fmin) {
         ++$test;
@@ -180,9 +180,9 @@ while (<DATA>) {
     $local_skip = (
         !$skip && $check && (
             ($check eq 'anchored'
-                    && !defined($o->{anchored} // $o->{anchored_utf8}))
+                    && !defined($o->{anchored} // $o->{'anchored utf8'}))
             || ($check eq 'floating'
-                    && !defined($o->{floating} // $o->{floating_utf8}))
+                    && !defined($o->{floating} // $o->{'floating utf8'}))
         )
     ) ? "$check not found" : undef;
     if (defined $check) {
