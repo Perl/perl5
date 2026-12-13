@@ -1039,6 +1039,8 @@ SKIP: {
                        'use I18N::Langinfo qw(langinfo RADIXCHAR THOUSEP);'
                      . ' no warnings "uninitialized";'
                      . ' join "|",  map { langinfo($_) } RADIXCHAR, THOUSEP;');
+            add_trials('LC_NUMERIC', 'my $out = POSIX::nan()')
+                                              if $Config{'d_nan'} eq 'define';
 
             # Use a variable to avoid runtime bugs being hidden by constant
             # folding
