@@ -128,20 +128,20 @@
  */
 
 typedef struct {
-	char		*name;		/* the symbols's name */
-	void		*addr;		/* its relocated virtual address */
+        char		*name;		/* the symbols's name */
+        void		*addr;		/* its relocated virtual address */
 } Export, *ExportPtr;
 
 /*
  * The void * handle returned from dlopen is actually a ModulePtr.
  */
 typedef struct Module {
-	struct Module	*next;
-	char		*name;		/* module name for refcounting */
-	int		refCnt;		/* the number of references */
-	void		*entry;		/* entry point from load */
-	int		nExports;	/* the number of exports found */
-	ExportPtr	exports;	/* the array of exports */
+        struct Module	*next;
+        char		*name;		/* module name for refcounting */
+        int		refCnt;		/* the number of references */
+        void		*entry;		/* entry point from load */
+        int		nExports;	/* the number of exports found */
+        ExportPtr	exports;	/* the array of exports */
 } Module, *ModulePtr;
 
 typedef struct {
@@ -206,108 +206,108 @@ char *strerrorcpy(char *str, int err) {
 
     return str;
 }
-  
+
 /* ARGSUSED */
 void *dlopen(char *path, int mode)
 {
-	dTHX;
-	dMY_CXT;
-	ModulePtr mp;
+        dTHX;
+        dMY_CXT;
+        ModulePtr mp;
 
-	/*
-	 * Upon the first call register a terminate handler that will
-	 * close all libraries.
-	 */
-	if (dl_mainModule == NULL) {
-		if ((dl_mainModule = findMain()) == NULL)
-			return NULL;
-	}
-	/*
-	 * Scan the list of modules if have the module already loaded.
-	 */
-	for (mp = dl_modList; mp; mp = mp->next)
-		if (strEQ(mp->name, path)) {
-			mp->refCnt++;
-			return mp;
-		}
-	Newxz(mp,1,Module);
-	if (mp == NULL) {
-		dl_errvalid++;
-		strcpy(dl_errbuf, "Newz: ");
-		strerrorcat(dl_errbuf, errno);
-		return NULL;
-	}
-	
-	if ((mp->name = savepv(path)) == NULL) {
-		dl_errvalid++;
-		strcpy(dl_errbuf, "savepv: ");
-		strerrorcat(dl_errbuf, errno);
-		safefree(mp);
-		return NULL;
-	}
+        /*
+         * Upon the first call register a terminate handler that will
+         * close all libraries.
+         */
+        if (dl_mainModule == NULL) {
+                if ((dl_mainModule = findMain()) == NULL)
+                        return NULL;
+        }
+        /*
+         * Scan the list of modules if have the module already loaded.
+         */
+        for (mp = dl_modList; mp; mp = mp->next)
+                if (strEQ(mp->name, path)) {
+                        mp->refCnt++;
+                        return mp;
+                }
+        Newxz(mp,1,Module);
+        if (mp == NULL) {
+                dl_errvalid++;
+                strcpy(dl_errbuf, "Newz: ");
+                strerrorcat(dl_errbuf, errno);
+                return NULL;
+        }
 
-	/*
-	 * load should be declared load(const char *...). Thus we
-	 * cast the path to a normal char *. Ugly.
-	 */
-	if ((mp->entry = (void *)LOAD((char *)path,
+        if ((mp->name = savepv(path)) == NULL) {
+                dl_errvalid++;
+                strcpy(dl_errbuf, "savepv: ");
+                strerrorcat(dl_errbuf, errno);
+                safefree(mp);
+                return NULL;
+        }
+
+        /*
+         * load should be declared load(const char *...). Thus we
+         * cast the path to a normal char *. Ugly.
+         */
+        if ((mp->entry = (void *)LOAD((char *)path,
 #ifdef L_LIBPATH_EXEC
-				      L_LIBPATH_EXEC |
+                                      L_LIBPATH_EXEC |
 #endif
-				      L_NOAUTODEFER,
-				      NULL)) == NULL) {
-	        int saverrno = errno;
-		
-		safefree(mp->name);
-		safefree(mp);
-		dl_errvalid++;
-		strcpy(dl_errbuf, "dlopen: ");
-		strcat(dl_errbuf, path);
-		strcat(dl_errbuf, ": ");
-		/*
-		 * If AIX says the file is not executable, the error
-		 * can be further described by querying the loader about
-		 * the last error.
-		 */
-		if (saverrno == ENOEXEC) {
-			char *moreinfo[BUFSIZ/sizeof(char *)];
-			if (loadquery(L_GETMESSAGES, moreinfo, sizeof(moreinfo)) == -1)
-				strerrorcpy(dl_errbuf, saverrno);
-			else {
-				char **p;
-				for (p = moreinfo; *p; p++)
-					caterr(*p);
-			}
-		} else
-			strerrorcat(dl_errbuf, saverrno);
-		return NULL;
-	}
-	mp->refCnt = 1;
-	mp->next = dl_modList;
-	dl_modList = mp;
-	/*
-	 * Assume anonymous exports come from the module this dlopen
-	 * is linked into, that holds true as long as dlopen and all
-	 * of the perl core are in the same shared object. Also bind
-	 * against the main part, in the case a perl is not the main
-	 * part, e.g mod_perl as DSO in Apache so perl modules can
-	 * also reference Apache symbols.
-	 */
-	if (loadbind(0, (void *)dlopen, mp->entry) == -1 ||
-	    loadbind(0, dl_mainModule, mp->entry)) {
-	        int saverrno = errno;
+                                      L_NOAUTODEFER,
+                                      NULL)) == NULL) {
+                int saverrno = errno;
 
-		dlclose(mp);
-		dl_errvalid++;
-		strcpy(dl_errbuf, "loadbind: ");
-		strerrorcat(dl_errbuf, saverrno);
-		return NULL;
-	}
-	if (readExports(mp) == -1) {
-		dlclose(mp);
-		return NULL;
-	}
-	return mp;
+                safefree(mp->name);
+                safefree(mp);
+                dl_errvalid++;
+                strcpy(dl_errbuf, "dlopen: ");
+                strcat(dl_errbuf, path);
+                strcat(dl_errbuf, ": ");
+                /*
+                 * If AIX says the file is not executable, the error
+                 * can be further described by querying the loader about
+                 * the last error.
+                 */
+                if (saverrno == ENOEXEC) {
+                        char *moreinfo[BUFSIZ/sizeof(char *)];
+                        if (loadquery(L_GETMESSAGES, moreinfo, sizeof(moreinfo)) == -1)
+                                strerrorcpy(dl_errbuf, saverrno);
+                        else {
+                                char **p;
+                                for (p = moreinfo; *p; p++)
+                                        caterr(*p);
+                        }
+                } else
+                        strerrorcat(dl_errbuf, saverrno);
+                return NULL;
+        }
+        mp->refCnt = 1;
+        mp->next = dl_modList;
+        dl_modList = mp;
+        /*
+         * Assume anonymous exports come from the module this dlopen
+         * is linked into, that holds true as long as dlopen and all
+         * of the perl core are in the same shared object. Also bind
+         * against the main part, in the case a perl is not the main
+         * part, e.g mod_perl as DSO in Apache so perl modules can
+         * also reference Apache symbols.
+         */
+        if (loadbind(0, (void *)dlopen, mp->entry) == -1 ||
+            loadbind(0, dl_mainModule, mp->entry)) {
+                int saverrno = errno;
+
+                dlclose(mp);
+                dl_errvalid++;
+                strcpy(dl_errbuf, "loadbind: ");
+                strerrorcat(dl_errbuf, saverrno);
+                return NULL;
+        }
+        if (readExports(mp) == -1) {
+                dlclose(mp);
+                return NULL;
+        }
+        return mp;
 }
 
 /*
@@ -316,117 +316,117 @@ void *dlopen(char *path, int mode)
  */
 static void caterr(char *s)
 {
-	dTHX;
-	dMY_CXT;
-	char *p = s;
+        dTHX;
+        dMY_CXT;
+        char *p = s;
 
-	while (isDIGIT(*p))
-		p++;
-	switch(atoi(s)) {
-	case L_ERROR_TOOMANY:
-		strcat(dl_errbuf, "too many errors");
-		break;
-	case L_ERROR_NOLIB:
-		strcat(dl_errbuf, "can't load library");
-		strcat(dl_errbuf, p);
-		break;
-	case L_ERROR_UNDEF:
-		strcat(dl_errbuf, "can't find symbol");
-		strcat(dl_errbuf, p);
-		break;
-	case L_ERROR_RLDBAD:
-		strcat(dl_errbuf, "bad RLD");
-		strcat(dl_errbuf, p);
-		break;
-	case L_ERROR_FORMAT:
-		strcat(dl_errbuf, "bad exec format in");
-		strcat(dl_errbuf, p);
-		break;
-	case L_ERROR_ERRNO:
-		strerrorcat(dl_errbuf, atoi(++p));
-		break;
-	default:
-		strcat(dl_errbuf, s);
-		break;
-	}
+        while (isDIGIT(*p))
+                p++;
+        switch(atoi(s)) {
+        case L_ERROR_TOOMANY:
+                strcat(dl_errbuf, "too many errors");
+                break;
+        case L_ERROR_NOLIB:
+                strcat(dl_errbuf, "can't load library");
+                strcat(dl_errbuf, p);
+                break;
+        case L_ERROR_UNDEF:
+                strcat(dl_errbuf, "can't find symbol");
+                strcat(dl_errbuf, p);
+                break;
+        case L_ERROR_RLDBAD:
+                strcat(dl_errbuf, "bad RLD");
+                strcat(dl_errbuf, p);
+                break;
+        case L_ERROR_FORMAT:
+                strcat(dl_errbuf, "bad exec format in");
+                strcat(dl_errbuf, p);
+                break;
+        case L_ERROR_ERRNO:
+                strerrorcat(dl_errbuf, atoi(++p));
+                break;
+        default:
+                strcat(dl_errbuf, s);
+                break;
+        }
 }
 
 void *dlsym(void *handle, const char *symbol)
 {
-	dTHX;
-	dMY_CXT;
-	ModulePtr mp = (ModulePtr)handle;
-	ExportPtr ep;
-	int i;
+        dTHX;
+        dMY_CXT;
+        ModulePtr mp = (ModulePtr)handle;
+        ExportPtr ep;
+        int i;
 
-	/*
-	 * Could speed up search, but I assume that one assigns
-	 * the result to function pointers anyways.
-	 */
-	for (ep = mp->exports, i = mp->nExports; i; i--, ep++)
-		if (strEQ(ep->name, symbol))
-			return ep->addr;
-	dl_errvalid++;
-	strcpy(dl_errbuf, "dlsym: undefined symbol ");
-	strcat(dl_errbuf, symbol);
-	return NULL;
+        /*
+         * Could speed up search, but I assume that one assigns
+         * the result to function pointers anyways.
+         */
+        for (ep = mp->exports, i = mp->nExports; i; i--, ep++)
+                if (strEQ(ep->name, symbol))
+                        return ep->addr;
+        dl_errvalid++;
+        strcpy(dl_errbuf, "dlsym: undefined symbol ");
+        strcat(dl_errbuf, symbol);
+        return NULL;
 }
 
 char *dlerror(void)
 {
-	dTHX;
-	dMY_CXT;
-	if (dl_errvalid) {
-		dl_errvalid = 0;
-		return dl_errbuf;
-	}
-	return NULL;
+        dTHX;
+        dMY_CXT;
+        if (dl_errvalid) {
+                dl_errvalid = 0;
+                return dl_errbuf;
+        }
+        return NULL;
 }
 
 int dlclose(void *handle)
 {
-	dTHX;
-	dMY_CXT;
-	ModulePtr mp = (ModulePtr)handle;
-	int result;
-	ModulePtr mp1;
+        dTHX;
+        dMY_CXT;
+        ModulePtr mp = (ModulePtr)handle;
+        int result;
+        ModulePtr mp1;
 
-	if (--mp->refCnt > 0)
-		return 0;
-	result = UNLOAD(mp->entry);
-	if (result == -1) {
-		dl_errvalid++;
-		strerrorcpy(dl_errbuf, errno);
-	}
-	if (mp->exports) {
-		ExportPtr ep;
-		int i;
-		for (ep = mp->exports, i = mp->nExports; i; i--, ep++)
-			if (ep->name)
-				safefree(ep->name);
-		safefree(mp->exports);
-	}
-	if (mp == dl_modList)
-		dl_modList = mp->next;
-	else {
-		for (mp1 = dl_modList; mp1; mp1 = mp1->next)
-			if (mp1->next == mp) {
-				mp1->next = mp->next;
-				break;
-			}
-	}
-	safefree(mp->name);
-	safefree(mp);
-	return result;
+        if (--mp->refCnt > 0)
+                return 0;
+        result = UNLOAD(mp->entry);
+        if (result == -1) {
+                dl_errvalid++;
+                strerrorcpy(dl_errbuf, errno);
+        }
+        if (mp->exports) {
+                ExportPtr ep;
+                int i;
+                for (ep = mp->exports, i = mp->nExports; i; i--, ep++)
+                        if (ep->name)
+                                safefree(ep->name);
+                safefree(mp->exports);
+        }
+        if (mp == dl_modList)
+                dl_modList = mp->next;
+        else {
+                for (mp1 = dl_modList; mp1; mp1 = mp1->next)
+                        if (mp1->next == mp) {
+                                mp1->next = mp->next;
+                                break;
+                        }
+        }
+        safefree(mp->name);
+        safefree(mp);
+        return result;
 }
 
-/* Added by Wayne Scott 
+/* Added by Wayne Scott
  * This is needed because the ldopen system call calls
  * calloc to allocated a block of date.  The ldclose call calls free.
  * Without this we get this system calloc and perl's free, resulting
  * in a "Bad free" message.  This way we always use perl's malloc.
  */
-void *calloc(size_t ne, size_t sz) 
+void *calloc(size_t ne, size_t sz)
 {
   void *out;
 
@@ -434,178 +434,178 @@ void *calloc(size_t ne, size_t sz)
   memzero(out, ne*sz);
   return(out);
 }
- 
+
 /*
  * Build the export table from the XCOFF .loader section.
  */
 static int readExports(ModulePtr mp)
 {
-	dTHX;
-	dMY_CXT;
-	LDFILE *ldp = NULL;
-	AIX_SCNHDR sh;
-	AIX_LDHDR *lhp;
-	char *ldbuf;
-	AIX_LDSYM *ls;
-	int i;
-	ExportPtr ep;
+        dTHX;
+        dMY_CXT;
+        LDFILE *ldp = NULL;
+        AIX_SCNHDR sh;
+        AIX_LDHDR *lhp;
+        char *ldbuf;
+        AIX_LDSYM *ls;
+        int i;
+        ExportPtr ep;
 
-	if ((ldp = ldopen(mp->name, ldp)) == NULL) {
-		struct ld_info *lp;
-		char *buf;
-		int size = 4*1024;
-		if (errno != ENOENT) {
-			dl_errvalid++;
-			strcpy(dl_errbuf, "readExports: ");
-			strerrorcat(dl_errbuf, errno);
-			return -1;
-		}
-		/*
-		 * The module might be loaded due to the LIBPATH
-		 * environment variable. Search for the loaded
-		 * module using L_GETINFO.
-		 */
-		if ((buf = safemalloc(size)) == NULL) {
-			dl_errvalid++;
-			strcpy(dl_errbuf, "readExports: ");
-			strerrorcat(dl_errbuf, errno);
-			return -1;
-		}
-		while ((i = loadquery(L_GETINFO, buf, size)) == -1 && errno == ENOMEM) {
-			safefree(buf);
-			size += 4*1024;
-			if ((buf = safemalloc(size)) == NULL) {
-				dl_errvalid++;
-				strcpy(dl_errbuf, "readExports: ");
-				strerrorcat(dl_errbuf, errno);
-				return -1;
-			}
-		}
-		if (i == -1) {
-			dl_errvalid++;
-			strcpy(dl_errbuf, "readExports: ");
-			strerrorcat(dl_errbuf, errno);
-			safefree(buf);
-			return -1;
-		}
-		/*
-		 * Traverse the list of loaded modules. The entry point
-		 * returned by LOAD() does actually point to the data
-		 * segment origin.
-		 */
-		lp = (struct ld_info *)buf;
-		while (lp) {
-			if (lp->ldinfo_dataorg == mp->entry) {
-				ldp = ldopen(lp->ldinfo_filename, ldp);
-				break;
-			}
-			if (lp->ldinfo_next == 0)
-				lp = NULL;
-			else
-				lp = (struct ld_info *)((char *)lp + lp->ldinfo_next);
-		}
-		safefree(buf);
-		if (!ldp) {
-			dl_errvalid++;
-			strcpy(dl_errbuf, "readExports: ");
-			strerrorcat(dl_errbuf, errno);
-			return -1;
-		}
-	}
+        if ((ldp = ldopen(mp->name, ldp)) == NULL) {
+                struct ld_info *lp;
+                char *buf;
+                int size = 4*1024;
+                if (errno != ENOENT) {
+                        dl_errvalid++;
+                        strcpy(dl_errbuf, "readExports: ");
+                        strerrorcat(dl_errbuf, errno);
+                        return -1;
+                }
+                /*
+                 * The module might be loaded due to the LIBPATH
+                 * environment variable. Search for the loaded
+                 * module using L_GETINFO.
+                 */
+                if ((buf = safemalloc(size)) == NULL) {
+                        dl_errvalid++;
+                        strcpy(dl_errbuf, "readExports: ");
+                        strerrorcat(dl_errbuf, errno);
+                        return -1;
+                }
+                while ((i = loadquery(L_GETINFO, buf, size)) == -1 && errno == ENOMEM) {
+                        safefree(buf);
+                        size += 4*1024;
+                        if ((buf = safemalloc(size)) == NULL) {
+                                dl_errvalid++;
+                                strcpy(dl_errbuf, "readExports: ");
+                                strerrorcat(dl_errbuf, errno);
+                                return -1;
+                        }
+                }
+                if (i == -1) {
+                        dl_errvalid++;
+                        strcpy(dl_errbuf, "readExports: ");
+                        strerrorcat(dl_errbuf, errno);
+                        safefree(buf);
+                        return -1;
+                }
+                /*
+                 * Traverse the list of loaded modules. The entry point
+                 * returned by LOAD() does actually point to the data
+                 * segment origin.
+                 */
+                lp = (struct ld_info *)buf;
+                while (lp) {
+                        if (lp->ldinfo_dataorg == mp->entry) {
+                                ldp = ldopen(lp->ldinfo_filename, ldp);
+                                break;
+                        }
+                        if (lp->ldinfo_next == 0)
+                                lp = NULL;
+                        else
+                                lp = (struct ld_info *)((char *)lp + lp->ldinfo_next);
+                }
+                safefree(buf);
+                if (!ldp) {
+                        dl_errvalid++;
+                        strcpy(dl_errbuf, "readExports: ");
+                        strerrorcat(dl_errbuf, errno);
+                        return -1;
+                }
+        }
 #ifdef USE_64_BIT_ALL
-	if (TYPE(ldp) != U803XTOCMAGIC) {
+        if (TYPE(ldp) != U803XTOCMAGIC) {
 #else
-	if (TYPE(ldp) != U802TOCMAGIC) {
+        if (TYPE(ldp) != U802TOCMAGIC) {
 #endif
-		dl_errvalid++;
-		strcpy(dl_errbuf, "readExports: bad magic");
-		while(ldclose(ldp) == FAILURE)
-			;
-		return -1;
-	}
-	if (ldnshread(ldp, _LOADER, &sh) != SUCCESS) {
-		dl_errvalid++;
-		strcpy(dl_errbuf, "readExports: cannot read loader section header");
-		while(ldclose(ldp) == FAILURE)
-			;
-		return -1;
-	}
-	/*
-	 * We read the complete loader section in one chunk, this makes
-	 * finding long symbol names residing in the string table easier.
-	 */
-	if ((ldbuf = (char *)safemalloc(sh.s_size)) == NULL) {
-		dl_errvalid++;
-		strcpy(dl_errbuf, "readExports: ");
-		strerrorcat(dl_errbuf, errno);
-		while(ldclose(ldp) == FAILURE)
-			;
-		return -1;
-	}
-	if (FSEEK(ldp, sh.s_scnptr, BEGINNING) != OKFSEEK) {
-		dl_errvalid++;
-		strcpy(dl_errbuf, "readExports: cannot seek to loader section");
-		safefree(ldbuf);
-		while(ldclose(ldp) == FAILURE)
-			;
-		return -1;
-	}
+                dl_errvalid++;
+                strcpy(dl_errbuf, "readExports: bad magic");
+                while(ldclose(ldp) == FAILURE)
+                        ;
+                return -1;
+        }
+        if (ldnshread(ldp, _LOADER, &sh) != SUCCESS) {
+                dl_errvalid++;
+                strcpy(dl_errbuf, "readExports: cannot read loader section header");
+                while(ldclose(ldp) == FAILURE)
+                        ;
+                return -1;
+        }
+        /*
+         * We read the complete loader section in one chunk, this makes
+         * finding long symbol names residing in the string table easier.
+         */
+        if ((ldbuf = (char *)safemalloc(sh.s_size)) == NULL) {
+                dl_errvalid++;
+                strcpy(dl_errbuf, "readExports: ");
+                strerrorcat(dl_errbuf, errno);
+                while(ldclose(ldp) == FAILURE)
+                        ;
+                return -1;
+        }
+        if (FSEEK(ldp, sh.s_scnptr, BEGINNING) != OKFSEEK) {
+                dl_errvalid++;
+                strcpy(dl_errbuf, "readExports: cannot seek to loader section");
+                safefree(ldbuf);
+                while(ldclose(ldp) == FAILURE)
+                        ;
+                return -1;
+        }
 /* This first case is a hack, since it assumes that the 3rd parameter to
    FREAD is 1. See the redefinition of FREAD above to see how this works. */
-	if (FREAD(ldbuf, sh.s_size, 1, ldp) != 1) {
-		dl_errvalid++;
-		strcpy(dl_errbuf, "readExports: cannot read loader section");
-		safefree(ldbuf);
-		while(ldclose(ldp) == FAILURE)
-			;
-		return -1;
-	}
-	lhp = (AIX_LDHDR *)ldbuf;
-	ls = (AIX_LDSYM *)(ldbuf+AIX_LDHDRSZ);
-	/*
-	 * Count the number of exports to include in our export table.
-	 */
-	for (i = lhp->l_nsyms; i; i--, ls++) {
-		if (!LDR_EXPORT(*ls))
-			continue;
-		mp->nExports++;
-	}
-	Newxz(mp->exports, mp->nExports, Export);
-	if (mp->exports == NULL) {
-		dl_errvalid++;
-		strcpy(dl_errbuf, "readExports: ");
-		strerrorcat(dl_errbuf, errno);
-		safefree(ldbuf);
-		while(ldclose(ldp) == FAILURE)
-			;
-		return -1;
-	}
-	/*
-	 * Fill in the export table. All entries are relative to
-	 * the entry point we got from load.
-	 */
-	ep = mp->exports;
-	ls = (AIX_LDSYM *)(ldbuf+AIX_LDHDRSZ);
-	for (i = lhp->l_nsyms; i; i--, ls++) {
-		char *symname;
-		if (!LDR_EXPORT(*ls))
-			continue;
+        if (FREAD(ldbuf, sh.s_size, 1, ldp) != 1) {
+                dl_errvalid++;
+                strcpy(dl_errbuf, "readExports: cannot read loader section");
+                safefree(ldbuf);
+                while(ldclose(ldp) == FAILURE)
+                        ;
+                return -1;
+        }
+        lhp = (AIX_LDHDR *)ldbuf;
+        ls = (AIX_LDSYM *)(ldbuf+AIX_LDHDRSZ);
+        /*
+         * Count the number of exports to include in our export table.
+         */
+        for (i = lhp->l_nsyms; i; i--, ls++) {
+                if (!LDR_EXPORT(*ls))
+                        continue;
+                mp->nExports++;
+        }
+        Newxz(mp->exports, mp->nExports, Export);
+        if (mp->exports == NULL) {
+                dl_errvalid++;
+                strcpy(dl_errbuf, "readExports: ");
+                strerrorcat(dl_errbuf, errno);
+                safefree(ldbuf);
+                while(ldclose(ldp) == FAILURE)
+                        ;
+                return -1;
+        }
+        /*
+         * Fill in the export table. All entries are relative to
+         * the entry point we got from load.
+         */
+        ep = mp->exports;
+        ls = (AIX_LDSYM *)(ldbuf+AIX_LDHDRSZ);
+        for (i = lhp->l_nsyms; i; i--, ls++) {
+                char *symname;
+                if (!LDR_EXPORT(*ls))
+                        continue;
 #ifndef USE_64_BIT_ALL
-		if (ls->l_zeroes == 0)
+                if (ls->l_zeroes == 0)
 #endif
-			symname = ls->l_offset+lhp->l_stoff+ldbuf;
+                        symname = ls->l_offset+lhp->l_stoff+ldbuf;
 #ifndef USE_64_BIT_ALL
-		else
-			symname = ls->l_name;
+                else
+                        symname = ls->l_name;
 #endif
-		ep->name = savepv(symname);
-		ep->addr = (void *)((unsigned long)mp->entry + ls->l_value);
-		ep++;
-	}
-	safefree(ldbuf);
-	while(ldclose(ldp) == FAILURE)
-		;
-	return 0;
+                ep->name = savepv(symname);
+                ep->addr = (void *)((unsigned long)mp->entry + ls->l_value);
+                ep++;
+        }
+        safefree(ldbuf);
+        while(ldclose(ldp) == FAILURE)
+                ;
+        return 0;
 }
 
 /*
@@ -614,51 +614,51 @@ static int readExports(ModulePtr mp)
  */
 static void * findMain(void)
 {
-	dTHX;
-	dMY_CXT;
-	struct ld_info *lp;
-	char *buf;
-	int size = 4*1024;
-	int i;
-	void *ret;
+        dTHX;
+        dMY_CXT;
+        struct ld_info *lp;
+        char *buf;
+        int size = 4*1024;
+        int i;
+        void *ret;
 
-	if ((buf = safemalloc(size)) == NULL) {
-		dl_errvalid++;
-		strcpy(dl_errbuf, "findMain: ");
-		strerrorcat(dl_errbuf, errno);
-		return NULL;
-	}
-	while ((i = loadquery(L_GETINFO, buf, size)) == -1 && errno == ENOMEM) {
-		safefree(buf);
-		size += 4*1024;
-		if ((buf = safemalloc(size)) == NULL) {
-			dl_errvalid++;
-			strcpy(dl_errbuf, "findMain: ");
-			strerrorcat(dl_errbuf, errno);
-			return NULL;
-		}
-	}
-	if (i == -1) {
-		dl_errvalid++;
-		strcpy(dl_errbuf, "findMain: ");
-		strerrorcat(dl_errbuf, errno);
-		safefree(buf);
-		return NULL;
-	}
-	/*
-	 * The first entry is the main module. The entry point
-	 * returned by load() does actually point to the data
-	 * segment origin.
-	 */
-	lp = (struct ld_info *)buf;
-	ret = lp->ldinfo_dataorg;
-	safefree(buf);
-	return ret;
+        if ((buf = safemalloc(size)) == NULL) {
+                dl_errvalid++;
+                strcpy(dl_errbuf, "findMain: ");
+                strerrorcat(dl_errbuf, errno);
+                return NULL;
+        }
+        while ((i = loadquery(L_GETINFO, buf, size)) == -1 && errno == ENOMEM) {
+                safefree(buf);
+                size += 4*1024;
+                if ((buf = safemalloc(size)) == NULL) {
+                        dl_errvalid++;
+                        strcpy(dl_errbuf, "findMain: ");
+                        strerrorcat(dl_errbuf, errno);
+                        return NULL;
+                }
+        }
+        if (i == -1) {
+                dl_errvalid++;
+                strcpy(dl_errbuf, "findMain: ");
+                strerrorcat(dl_errbuf, errno);
+                safefree(buf);
+                return NULL;
+        }
+        /*
+         * The first entry is the main module. The entry point
+         * returned by load() does actually point to the data
+         * segment origin.
+         */
+        lp = (struct ld_info *)buf;
+        ret = lp->ldinfo_dataorg;
+        safefree(buf);
+        return ret;
 }
 #endif /* USE_NATIVE_DLOPEN */
 
 /* dl_dlopen.xs
- * 
+ *
  * Platform:	SunOS/Solaris, possibly others which use dlopen.
  * Author:	Paul Marquess (Paul.Marquess@btinternet.com)
  * Created:	10th July 1994
@@ -674,7 +674,7 @@ static void * findMain(void)
 
 /* Porting notes:
 
-	see dl_dlopen.xs
+        see dl_dlopen.xs
 
 */
 
@@ -683,7 +683,7 @@ dl_private_init(pTHX)
 {
     (void)dl_generic_private_init(aTHX);
 }
- 
+
 MODULE = DynaLoader     PACKAGE = DynaLoader
 
 BOOT:
@@ -692,21 +692,21 @@ BOOT:
 
 void
 dl_load_file(filename, flags=0)
-	char *	filename
-	int	flags
+        char *	filename
+        int	flags
         PREINIT:
         void *retv;
-	PPCODE:
-	DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dl_load_file(%s,%x):\n", filename,flags));
-	if (flags & 0x01)
-	    Perl_warn(aTHX_ "Can't make loaded symbols global on this platform while loading %s",filename);
-	retv = dlopen(filename, RTLD_GLOBAL|RTLD_LAZY) ;
-	DLDEBUG(2,PerlIO_printf(Perl_debug_log, " libref=%x\n", retv));
-	ST(0) = newSV_type_mortal(SVt_IV);
-	if (retv == NULL)
-	    SaveError(aTHX_ "%s",dlerror()) ;
-	else
-	    sv_setiv( ST(0), PTR2IV(retv) );
+        PPCODE:
+        DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dl_load_file(%s,%x):\n", filename,flags));
+        if (flags & 0x01)
+            Perl_warn(aTHX_ "Can't make loaded symbols global on this platform while loading %s",filename);
+        retv = dlopen(filename, RTLD_GLOBAL|RTLD_LAZY) ;
+        DLDEBUG(2,PerlIO_printf(Perl_debug_log, " libref=%x\n", retv));
+        ST(0) = newSV_type_mortal(SVt_IV);
+        if (retv == NULL)
+            SaveError(aTHX_ "%s",dlerror()) ;
+        else
+            sv_setiv( ST(0), PTR2IV(retv) );
         XSRETURN(1);
 
 int
@@ -723,27 +723,27 @@ dl_unload_file(libref)
 
 void
 dl_find_symbol(libhandle, symbolname, ign_err=0)
-	void *		libhandle
-	char *		symbolname
+        void *		libhandle
+        char *		symbolname
         int	        ign_err
-	PREINIT:
+        PREINIT:
         void *retv;
         CODE:
-	DLDEBUG(2,PerlIO_printf(Perl_debug_log, "dl_find_symbol(handle=%x, symbol=%s)\n",
-		libhandle, symbolname));
-	retv = dlsym(libhandle, symbolname);
-	DLDEBUG(2,PerlIO_printf(Perl_debug_log, "  symbolref = %x\n", retv));
-	ST(0) = newSV_type_mortal(SVt_IV);
-	if (retv == NULL) {
+        DLDEBUG(2,PerlIO_printf(Perl_debug_log, "dl_find_symbol(handle=%x, symbol=%s)\n",
+                libhandle, symbolname));
+        retv = dlsym(libhandle, symbolname);
+        DLDEBUG(2,PerlIO_printf(Perl_debug_log, "  symbolref = %x\n", retv));
+        ST(0) = newSV_type_mortal(SVt_IV);
+        if (retv == NULL) {
             if (!ign_err)
-	        SaveError(aTHX_ "%s", dlerror());
-	} else
-	    sv_setiv( ST(0), PTR2IV(retv));
+                SaveError(aTHX_ "%s", dlerror());
+        } else
+            sv_setiv( ST(0), PTR2IV(retv));
 
 
 void
 dl_undef_symbols()
-	CODE:
+        CODE:
 
 
 
@@ -752,15 +752,15 @@ dl_undef_symbols()
 void
 dl_install_xsub(perl_name, symref, filename="$Package")
     char *	perl_name
-    void *	symref 
+    void *	symref
     const char *	filename
     CODE:
     DLDEBUG(2,PerlIO_printf(Perl_debug_log, "dl_install_xsub(name=%s, symref=%x)\n",
-	perl_name, symref));
+        perl_name, symref));
     ST(0) = sv_2mortal(newRV((SV*)newXS_flags(perl_name,
-					      (void(*)(pTHX_ CV *))symref,
-					      filename, NULL,
-					      XS_DYNAMIC_FILENAME)));
+                                              (void(*)(pTHX_ CV *))symref,
+                                              filename, NULL,
+                                              XS_DYNAMIC_FILENAME)));
 
 
 SV *
@@ -781,7 +781,7 @@ CLONE(...)
     PERL_UNUSED_VAR(items);
 
     /* MY_CXT_CLONE just does a memcpy on the whole structure, so to avoid
-     * using Perl variables that belong to another thread, we create our 
+     * using Perl variables that belong to another thread, we create our
      * own for this thread.
      */
     MY_CXT.x_dl_last_error = newSVpvs("");
