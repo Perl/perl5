@@ -10410,15 +10410,23 @@ NULL
                  * start at. */
                 if  (ST.max == REG_INFTY) {
                     ST.maxpos = loceol - 1;
-                    if (utf8_target)
-                        while (UTF8_IS_CONTINUATION(*(U8*)ST.maxpos))
+                    if (utf8_target) {
+                        /* Back up to the start of the final character.  The
+                         * test against 'strbeg' only matters for malformed
+                         * input, where the final bytes need not follow a start
+                         * byte. */
+                        while (   ST.maxpos > reginfo->strbeg
+                               && UTF8_IS_CONTINUATION(*(U8*)ST.maxpos))
+                        {
                             ST.maxpos--;
+                        }
+                    }
                 }
                 else if (utf8_target) {
                     int m = ST.max - ST.min;
                     for (ST.maxpos = locinput;
                          m >0 && ST.maxpos <  loceol; m--)
-                        ST.maxpos += UTF8SKIP(ST.maxpos);
+                        ST.maxpos += UTF8_SAFE_SKIP(ST.maxpos, loceol);
                 }
                 else {
                     ST.maxpos = locinput + ST.max - ST.min;
@@ -11896,6 +11904,17 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
                          " node type %d='%s'", OP(p), REGNODE_NAME(OP(p)));
         NOT_REACHED; /* NOTREACHED */
 
+    }
+
+    /* The UTF-8 loops above step by UTF8SKIP() and test 'scan' against the
+     * end only before looking at the next character.  If the input ends in a
+     * malformed, truncated character, the final step leaves 'scan' beyond the
+     * end of the string.  Pull it back here, once, rather than paying for a
+     * bounded skip on every iteration of those loops.  The truncated
+     * character still counts as one match, as it does where the engine uses
+     * UTF8_SAFE_SKIP(). */
+    if (UNLIKELY(scan > loceol)) {
+        scan = loceol;
     }
 
     if (hardcount)
