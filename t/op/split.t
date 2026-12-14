@@ -7,7 +7,7 @@ BEGIN {
     require './charset_tools.pl';
 }
 
-plan tests => 219;
+plan tests => 220;
 
 $FS = ':';
 our $IS_ASCII;
@@ -709,6 +709,14 @@ fresh_perl_is('our @ary; @ary = split(/\w(?{ *ary = 0 })/, "abc");',
         '',{},'(@ary = split ...) survives @ary destruction via typeglob');
 fresh_perl_is('my $ary = []; @$ary = split(/\w(?{ $ary = [] })/, "abc");',
         '',{},'(@ary = split ...) survives @ary destruction via reassignment');
+
+# A split pattern with a \G alternative currently panics with a negative
+# field length. Run it in its own perl so the panic cannot end this file.
+{
+    local $::TODO = "GH #16971";
+    fresh_perl_is('my @f = split(/00|0\G/, "000"); print "ok\n";',
+        'ok', {}, 'GH #16971: split with a \G alternative does not panic');
+}
 
 # gh18515: check that we spot and flag specific regexps for special treatment
 SKIP: {
