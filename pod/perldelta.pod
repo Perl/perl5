@@ -584,6 +584,14 @@ block, as in C<< /a(?{ my sub f { ... } f() })/ >>.  It used to die with
 C<qr//>, or in code blocks compiled at run time under C<use re 'eval'>.
 [GH #25239]
 
+=item *
+
+Assigning to a C<qr//> object whose code blocks had been interpolated into
+another pattern, as in C<$q = qr/$qr-/; $$qr = 1>, made later matches
+against C<$q> fail an assertion or use freed memory.  The same happened
+when a match assigned to the C<qr//> object that a C<(??{ ... })> block
+had returned for it to match.  [GH #16878]
+
 =back
 
 =head1 Known Problems

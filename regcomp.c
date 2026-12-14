@@ -846,6 +846,14 @@ S_concat_pat(pTHX_ RExC_state_t * const pRExC_state,
                     pRExC_state->code_blocks = S_alloc_code_blocks(aTHX_
                                                     ri->code_blocks->count);
 
+                /* The code blocks of rx run with rx's CV. Refer to rx
+                 * through a private copy: the qr// object itself can be
+                 * assigned to, which turns it into a plain scalar and
+                 * frees its regexp body, with the references it holds to
+                 * the CV and to the compiled program in mother_re. The
+                 * copy holds references of its own to both. */
+                REGEXP *own_rx = NULL;
+
                 for (i = 0; i < ri->code_blocks->count; i++) {
                     struct reg_code_block *src, *dst;
                     STRLEN offset =  orig_patlen
@@ -856,10 +864,19 @@ S_concat_pat(pTHX_ RExC_state_t * const pRExC_state,
                     dst->start	    = src->start + offset;
                     dst->end	    = src->end   + offset;
                     dst->block	    = src->block;
-                    dst->src_regex  = (REGEXP*) SvREFCNT_inc( (SV*)
-                                            src->src_regex
-                                                ? src->src_regex
-                                                : (REGEXP*)rx);
+
+                    if (src->src_regex)
+                        dst->src_regex = (REGEXP*)
+                                    SvREFCNT_inc_NN((SV*)src->src_regex);
+                    else {
+                        /* The first block takes the reference from
+                         * reg_temp_copy(). Each later block takes its own. */
+                        if (own_rx)
+                            SvREFCNT_inc_simple_void_NN(own_rx);
+                        else
+                            own_rx = reg_temp_copy(NULL, (REGEXP*)rx);
+                        dst->src_regex = own_rx;
+                    }
                 }
             }
         }
