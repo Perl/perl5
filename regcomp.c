@@ -4701,12 +4701,18 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                                         REGNODE_OFFSET(nextoper),
                                         ender);
                     PERL_UNUSED_VAR(shut_gcc_up);
-                    /* for now we always disable this optimisation * /
-                    regnode *nopr= REGNODE_AFTER_type(br,tregnode_BRANCHJ);
-                    if ( OP(nopr) != NOTHING
-                         || regnext(nopr) != REGNODE_p(ender))
-                    */
+
+                    /* Every branch but the last ends with a LONGJMP to
+                     * ender, so an empty one is NOTHING, LONGJMP */
+                    if (OP(nextoper) != NOTHING)
                         is_nothing = 0;
+                    else {
+                        regnode *after = regnext(nextoper);
+                        if (after && OP(after) == LONGJMP)
+                            after = regnext(after);
+                        if (after != REGNODE_p(ender))
+                            is_nothing = 0;
+                    }
                 }
             }
 
@@ -4730,9 +4736,25 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
 
             if (is_nothing) {
                 regnode * ret_as_regnode = REGNODE_p(ret);
-                br = REGNODE_TYPE(OP(ret_as_regnode)) != BRANCH
-                               ? regnext(ret_as_regnode)
-                               : ret_as_regnode;
+                const U8 ret_type = REGNODE_TYPE(OP(ret_as_regnode));
+
+                /* Skip an OPEN to reach the first branch */
+                br = ret_as_regnode;
+                if (ret_type != BRANCH && ret_type != BRANCHJ)
+                    br = regnext(br);
+
+                /* The NOTHING that replaces the first branch links to ender
+                 * with a 16-bit offset.  With long jumps the empty branches
+                 * between them can be too many for that, so leave them. */
+                if (OP(REGNODE_p(ender)) != TAIL
+                    && REGNODE_p(ender) - br > U16_MAX)
+                {
+                    is_nothing = 0;
+                }
+            }
+
+            if (is_nothing) {
+                regnode * ret_as_regnode = REGNODE_p(ret);
                 DEBUG_PARSE_r({
                     DEBUG_PARSE_MSG("NADA");
                     regprop(RExC_rx, RExC_mysv1, ret_as_regnode,
