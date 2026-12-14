@@ -2548,6 +2548,21 @@ EOF
                       "", {}, "*COMMIT caused positioning beyond EOS");
     }
 
+    {
+        # When fewer characters than the minimum match length are left,
+        # the start class search must not be given an end before its
+        # start.  A UTF-8 string can pass the length check in bytes and
+        # still be too short in characters.  This failed an assertion in
+        # DEBUGGING builds.
+        local $::TODO = "start class search can be given an end before its start";
+
+        fresh_perl_is(<<'EOP', "F", {}, 'too few UTF-8 characters left for a start class search');
+my $s = "x\x{212a}b";
+pos($s) = 1;
+print $s =~ /[ac].../g ? "M" : "F";
+EOP
+    }
+
     {   # [GH #17486]    Previously assertion failure
         fresh_perl_is('0=~/(?iaa)ss\337(?0)|/',
                       "", {}, "EXACTFUP node isn't changed into something else");
