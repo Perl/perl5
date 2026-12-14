@@ -6068,6 +6068,7 @@ Porting/pod_lib.pl				Code for handling generated pods
 Porting/pod_rules.pl				generate lists of pod files for Makefiles
 Porting/podtidy					Reformat pod using Pod::Tidy
 Porting/pumpkin.pod				Guidelines and hints for Perl maintainers
+Porting/re-tests.pl				Inspect and edit t/re/re_tests safely
 Porting/README.pod				Outline of contents of Porting directory
 Porting/README.y2038				Perl notes for the 2038 fix
 Porting/release_announcement_template.txt
@@ -6704,6 +6705,7 @@ t/porting/perlfunc.t			Test that Functions_pm.PL can parse perlfunc.pod
 t/porting/pod_rules.t			Check that various pod lists are consistent
 t/porting/podcheck.t			Test the POD of shipped modules is well formed
 t/porting/re_context.t			Check assumptions made by save_re_context()
+t/porting/re_tests.t			Check the format of t/re/re_tests
 t/porting/readme.t			Check that all files in Porting/ are mentioned in Porting/README.pod
 t/porting/regen.t			Check that regen.pl doesn't need running
 t/porting/ss_dup.t			Check that sv.c:ss_dup handles everything
