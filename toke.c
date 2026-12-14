@@ -14028,7 +14028,7 @@ Perl_yyerror_pvn(pTHX_ const char *const s, STRLEN len, U32 flags)
     /* if there was no message then this is a yyquit(), which is actualy handled
      * by defer_error() with a NULL argument */
     if (s == NULL)
-        defer_error(NULL);
+        throw_deferred_errors();
 
     PL_in_my = 0;
     PL_in_my_stash = NULL;
