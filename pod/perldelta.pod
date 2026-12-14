@@ -89,6 +89,12 @@ There may well be none in a stable release.
 
 =item *
 
+An empty atomic group such as C<(?E<gt>)> or C<(*atomic:)> now compiles
+to nothing, as C<(?:)> already did, so C<qr/a(?E<gt>)b/> matches the
+literal C<ab> without entering and leaving an atomic group at run time.
+
+=item *
+
 XXX
 
 =back
