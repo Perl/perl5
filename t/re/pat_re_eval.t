@@ -25,7 +25,7 @@ BEGIN {
 our @global;
 
 
-plan tests => 558;  # Update this when adding/deleting tests.
+plan tests => 568;  # Update this when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -33,6 +33,40 @@ run_tests() unless caller;
 
 sub norun {
     like($@, qr/Eval-group not allowed at runtime/, @_);
+}
+
+# Run a program that is known to crash in a separate perl. It passes when
+# the program is not killed by a signal and reports no failed assertion
+# or panic. Ordinary compile or runtime errors are allowed, since these
+# tests only record that the program must not crash.
+#
+# When the shell that runperl uses does not exec the child, a signal shows
+# as an exit status of 128 plus the signal number. A die can also exit
+# above 128, since it exits with $! when that is set. The END block put
+# in front of each program turns any perl-level exit above 128 into 255.
+# A program killed by a signal never runs END, so an exit status from 129
+# to 192 can then only be a signal reported by the shell.
+#
+# On Windows a crash is only an exit status and cannot be told apart from
+# an ordinary error, so these tests could pass there by accident. Skip them.
+
+sub runs_without_crash {
+    my ($prog, $name) = @_;
+    local $::Level = $::Level + 1;
+
+    SKIP: {
+        skip "a crash cannot be detected reliably on Windows", 1
+            if $^O eq 'MSWin32';
+
+        my $out = fresh_perl("END { \$? = 255 if \$? > 128 }\n$prog", {});
+        my $status = $?;
+        my $signal = $status & 127;
+        my $exit = $status >> 8;
+        my $crashed = $signal || ($exit > 128 && $exit <= 192);
+
+        ok(!$crashed && $out !~ /Assertion .* failed|\bpanic:/, $name)
+            or diag("status $status: $out");
+    }
 }
 
 #
@@ -1549,6 +1583,90 @@ CODE
                 }
             }
         }
+    }
+
+    # Open bugs in code blocks. Each is marked TODO until it is fixed.
+
+    {
+        # A code block interpolated at run time under use re 'eval' must
+        # see the compile-time hints, here the \N{} name lookup.
+        use re 'eval';
+        use charnames ':full';
+
+        our $gh20950 = "";
+        my $block = q<(?{ $gh20950 = "\N{COMMA}" })>;
+
+        local $::TODO = "GH #20950";
+        my $ok = eval { "a" =~ /a$block/; 1 };
+        ok($ok, 'GH #20950: \N{} in a runtime code block compiles')
+            or diag("error: $@");
+        is($gh20950, ",", 'GH #20950: \N{} in a runtime code block resolves');
+    }
+
+    # Crashes, assertion failures and panics, each run in its own perl.
+
+    {
+        # The code blocks of a pattern reused through the empty pattern
+        # run with the pad of the sub or eval that reuses it.
+        local $::TODO = "GH #15906, GH #16470, GH #16866";
+
+        runs_without_crash(<<~'PROG', 'GH #15906: m// in another sub reuses a pattern with a code block');
+            $_ = "";
+            my $test = 1;
+            /(?{ "$test\n" })/;
+            sub f { m//; }
+            f();
+            PROG
+
+        runs_without_crash(<<~'PROG', 'GH #16470: m// in an eval reuses a pattern with a code block');
+            my $a = "";
+            m/(?{"A$a"})/;
+            eval "m//";
+            PROG
+
+        runs_without_crash(<<~'PROG', 'GH #16866: // in a sub reuses a pattern whose code block calls caller');
+            s/((?{caller}))//;
+            foreach $_ (0) { foo() }
+            sub foo { // }
+            PROG
+    }
+
+    {
+        local $::TODO = "GH #15841";
+        runs_without_crash(<<~'PROG', 'GH #15841: return in an interpolated block of a runtime qr// with a code block');
+            qr!@{return%0}0[(?{!
+            PROG
+    }
+
+    {
+        local $::TODO = "GH #16878";
+        runs_without_crash(<<~'PROG', 'GH #16878: (??{}) assigns a new qr// through the REGEXP of another');
+            $t = qr{(?{ })};
+            /(??{ $$t = qr{$t-} })/;
+            PROG
+    }
+
+    # These only fail an assertion, and a perl built without DEBUGGING
+    # runs them silently. Skip them there so they cannot pass by accident.
+
+    SKIP: {
+        skip "assertion failures need a DEBUGGING perl", 3
+            unless $Config{ccflags} =~ /(?<!\S)-DDEBUGGING(?!\S)/;
+
+        local $::TODO = "GH #15051, GH #16867, GH #16876";
+
+        runs_without_crash(<<~'PROG', 'GH #15051: qr// with a code block and a slice of @0');
+            qr/(?{})@0{()}@0/;
+            PROG
+
+        runs_without_crash(<<~'PROG', 'GH #16867: a code block that declares a lexical sub');
+            s((?{my sub f})())00;
+            PROG
+
+        runs_without_crash(<<~'PROG', 'GH #16876: empty-pattern s/// in a code block of s///g on a number');
+            $x = 0;
+            $x =~ s{ x | (?{ s{}{x} }) }{}gx;
+            PROG
     }
 
 } # End of sub run_tests
