@@ -448,7 +448,8 @@ Assembles F<pod/perldelta.pod> from the fragments under F<pod/perldelta/>.
 With C<--port> it moves the notes that a branch wrote into that file to
 fragments.
 For the release manager, it also records which fragments went into a
-release and finds fragments that have already shipped.
+release, finds fragments that have already shipped, and checks the release
+record before packaging.
 
 =item F<new-perldelta.pl>
 

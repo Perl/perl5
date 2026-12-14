@@ -1023,6 +1023,23 @@ Then build a clean perl and do a full test
 
 Once all tests pass, commit your changes.
 
+=head3 Check release records
+
+Check the notes before tagging, while they are easy to fix.
+
+ $ perl Porting/makedelta --check-release
+
+The check needs the committed record of this release, even if the release
+has no notes. It uses the record to find the commits that removed the
+fragments for the release. It checks that other fragments removed with
+them were recorded, that the recorded notes are still in the perldelta,
+and that no line has been taken out of the record since it was committed.
+If it names a fragment that has not shipped, restore and commit it. For a
+reworded note, run C<--record --edited PATH> and commit the result. To
+withdraw a previously recorded note, remove its text and its fragment,
+run C<--record --withdrawn PATH>, and commit the result. A withdrawal
+keeps the record without marking the note as shipped.
+
 =head3 Build a clean perl
 
 If you skipped the previous step (adding/removing perldeltas),

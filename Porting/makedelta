@@ -432,6 +432,7 @@ sub delta_version ($text) {
 #   edited   SHA256 pod/perldelta/internal/67890-other.pod
 #
 # The digest is of the fragment's text. "edited" means the wording changed.
+# A withdrawn note stays recorded without counting as shipped.
 # A release without notes has a record without fragment lines, which is
 # how we tell it from a release that was never recorded.
 sub record_file_spec ($version) {
@@ -451,7 +452,7 @@ sub parse_record ($text, $name) {
         }
 
         my ($outcome, $hash, $file_spec) = $line
-            =~ m{\A(included|edited)\h+([0-9a-f]{64}) (pod/perldelta/[^/]+/[^/]+\.pod)\z}
+            =~ m{\A(included|edited|withdrawn)\h+([0-9a-f]{64}) (pod/perldelta/[^/]+/[^/]+\.pod)\z}
             or die "Malformed release record '$name': $line\n";
 
         push @records, {
@@ -483,14 +484,20 @@ sub missing_paragraphs ($entry, $version, $file_spec, $included) {
     return grep { !$included->{$_} } note_paragraphs($rendered, 1);
 }
 
-sub record_fragments ($files, $version, $edited) {
+sub record_fragments ($files, $version, $edited, $withdrawn) {
     my $delta = slurp_or_die($delta_file_spec);
     die "'$delta_file_spec' must describe v$version before recording fragments\n"
         unless (delta_version($delta) // '') eq $version;
 
     my %edited = map { $_ => 1 } @$edited;
+    my %withdrawn = map { $_ => 1 } @$withdrawn;
     my %included = map { $_ => 1 } note_paragraphs($delta, 1);
     my %pending = map { $_ => 1 } @$files;
+
+    for my $path (@$withdrawn) {
+        die "'$path' cannot be both edited and withdrawn.\n" if $edited{$path};
+        die "Remove the pending fragment '$path' before withdrawing it.\n" if $pending{$path};
+    }
 
     # Keep what earlier passes recorded.
     my (%recorded, %known);
@@ -500,9 +507,12 @@ sub record_fragments ($files, $version, $edited) {
         # The note can be reworded again after its fragment has gone.
         $record->{outcome} = 'edited'
             if !$pending{$file_spec} && $edited{$file_spec};
+        $record->{outcome} = 'withdrawn' if $withdrawn{$file_spec};
         $recorded{"$file_spec\0$record->{hash}"} = $record->{outcome};
     }
     delete @edited{grep { !$pending{$_} } keys %known};
+    my @unknown = sort grep { !$known{$_} } @$withdrawn;
+    die "Unknown recorded fragment in --withdrawn: @unknown\n" if @unknown;
 
     my @missing;
     for my $file_spec (@$files) {
@@ -631,6 +641,7 @@ sub shipped_notes ($version, $need_tags, $exclude = undef) {
 
         my $label = $revision eq 'HEAD' ? "v$release" : $revision;
         for my $record (@records) {
+            next if $record->{outcome} eq 'withdrawn';
             $notes{paths}{$record->{path}}{$record->{hash}} = $label;
             $notes{hashes}{$record->{hash}}{$record->{path}} = $label;
         }
@@ -682,7 +693,7 @@ sub check_shipped ($files, $version, $mode, $renamed) {
         for my $release ($version, $draft_version) {
             next unless defined $release && same_release_line($release, $version);
             $draft_records{"$_->{path}\0$_->{hash}"} = record_file_spec($release)
-                for @{ release_records($release) // [] };
+                for grep { $_->{outcome} ne 'withdrawn' } @{ release_records($release) // [] };
         }
     }
 
@@ -749,6 +760,153 @@ sub check_shipped ($files, $version, $mode, $renamed) {
         unlink $file_spec or die "Failed to unlink '$file_spec': $!\n";
         print "$file_spec\n";
     }
+}
+
+# Find the commits that removed the notes of this release, and return what
+# each of them removed. Such a commit removes a recorded fragment or
+# changes the record. A commit that removes other fragments, such as the
+# revert of the change that a note described, has nothing to do with the
+# release.
+sub release_removals ($recorded, $record_file_spec) {
+    my @diff = qw(--raw --no-abbrev --no-renames -z);
+    my @paths = ('--', "$source_dir/");
+    my @history = split /(?:\A|(?<=\0))commit ([0-9a-f]+) ([0-9a-f ]*)\0\n?/,
+        git_output('log', '--full-history', '--topo-order', '-m',
+            '--format=commit %H %P', @diff, @paths);
+    shift @history;
+    my @changes = (['', git_output('diff', @diff, 'HEAD', @paths)]);
+    my %group_for;
+    while (@history) {
+        my ($commit, $parents, $change) = splice @history, 0, 3;
+        # Git emits a separate diff against each parent of a merge.
+        my $group = $group_for{$commit};
+        if ($group) {
+            $group->[1] .= $change;
+        } else {
+            push @changes, $group_for{$commit} = [$parents, $change];
+        }
+    }
+
+    my @removed;
+    my %matched;
+    for my $group (@changes) {
+        my ($parents, $change) = @$group;
+        my @parents = split ' ', $parents;
+        my (@fragments, $is_release, %deleted, $merge_bases);
+        while ($change =~ /:[0-7]+ [0-7]+ ([0-9a-f]+) [0-9a-f]+ ([A-Z])\0([^\0]+)\0/g) {
+            my ($blob, $status, $file_spec) = ($1, $2, $3);
+            $is_release = 1 if $file_spec eq $record_file_spec;
+            next unless $status eq 'D' && $file_spec =~ m{\Apod/perldelta/[^/]+/[^/]+\.pod\z};
+            $deleted{$file_spec}{$blob} = 1;
+        }
+
+        for my $file_spec (sort keys %deleted) {
+            my @blobs = sort keys %{$deleted{$file_spec}};
+            my $missing_parent = @parents > 1
+                && grep { !defined git_query('cat-file', '-e', "$_:$file_spec") } @parents;
+            my %in_base;
+            if (@parents > 1 && ($missing_parent || @blobs > 1)) {
+                $merge_bases //= [split ' ', git_query('merge-base', '--all', '--octopus', @parents) // ''];
+                for my $base (@$merge_bases) {
+                    my $blob = git_query('rev-parse', '--verify', "$base:$file_spec") // next;
+                    chomp $blob;
+                    $in_base{$blob} = 1;
+                }
+            }
+
+            my $updated = grep { !$in_base{$_} } @blobs;
+            for my $blob (@blobs) {
+                # Deletions inherited from a parent are checked at the
+                # original deletion. When a parent changed the note, the
+                # merge consumes the changed text.
+                next if $missing_parent && $in_base{$blob};
+                my $entry = clean_fragment(git_output('cat-file', 'blob', $blob));
+                my $hash = sha256_hex($entry);
+                my $recorded_here = exists $recorded->{$file_spec}
+                    && exists $recorded->{$file_spec}{$hash};
+                if ($updated && $in_base{$blob}) {
+                    $is_release ||= $recorded_here;
+                    next;
+                }
+
+                push @fragments, [$file_spec, $blob, $entry, $hash];
+                # A fragment can be reverted and restored before it ships.
+                $is_release = 1 if $recorded_here && !$matched{$file_spec}{$hash}++;
+            }
+        }
+        push @removed, @fragments if $is_release;
+    }
+
+    return @removed;
+}
+
+# Check that the release has a record, that the record still has every
+# fragment it ever listed, and that the final text has every note that
+# was removed for the release.
+sub audit_release ($version) {
+    my $delta = slurp_or_die($delta_file_spec);
+    die "'$delta_file_spec' must describe v$version before packaging\n"
+        unless (delta_version($delta) // '') eq $version;
+
+    die "Run the release checks in a Git checkout with its history.\n" unless -e '.git';
+    die "Fetch the full Git history before running the release checks.\n"
+        if git_output('rev-parse', '--is-shallow-repository') =~ /\Atrue\r?\n\z/;
+
+    my $record_file_spec = record_file_spec($version);
+    my $records = release_records($version)
+        // die "v$version has no release record '$record_file_spec'. Run "
+            . "--record, even if no fragments are pending, and commit the result.\n";
+    my $committed_record = git_query('show', "HEAD:$record_file_spec");
+    die "Commit '$record_file_spec' before running the release checks.\n"
+        unless defined $committed_record
+            && ($committed_record =~ s/\r\n/\n/gr) eq (slurp_or_die($record_file_spec) =~ s/\r\n/\n/gr)
+            && !length git_output('diff', '--cached', '--name-only', '--', $record_file_spec);
+
+    my %recorded;
+    $recorded{$_->{path}}{$_->{hash}} = $_->{outcome} for @$records;
+
+    # A record line stays once it has been committed. Without this, a
+    # note could be dropped from the POD together with its record.
+    my @missing;
+    my %reported;
+    for my $commit (split ' ', git_output('log', '--full-history', '--format=%H', '--', $record_file_spec)) {
+        my $text = git_query('show', "$commit:$record_file_spec") // next;
+        my (undef, @earlier) = parse_record($text, "$commit:$record_file_spec");
+
+        for my $record (@earlier) {
+            my ($file_spec, $hash) = @{$record}{qw(path hash)};
+            push @missing, "'$file_spec' was recorded for this release and its "
+                . "record has since been removed from '$record_file_spec'. "
+                . "Restore the record from commit $commit."
+                unless exists $recorded{$file_spec}{$hash}
+                    || $reported{$file_spec}{$hash}++;
+        }
+    }
+
+    my %included = map { $_ => 1 } note_paragraphs($delta, 1);
+    my $shipped;
+    for my $removal (release_removals(\%recorded, $record_file_spec)) {
+        my ($file_spec, $blob, $entry, $hash) = @$removal;
+        my $outcome = $recorded{$file_spec}{$hash};
+
+        if (!defined $outcome) {
+            # A fragment that has been put back is pending again.
+            next if -f $file_spec && sha256_hex(fragment_text($file_spec)) eq $hash;
+
+            # Apply the same release-line rules as --prune-shipped.
+            $shipped //= shipped_notes($version, 1, $version);
+            push @missing, "'$file_spec' was removed with the notes for this release, but "
+                . "has no release record. Restore it from Git blob $blob."
+                unless $shipped->{paths}{$file_spec}{$hash} || $reported{$file_spec}{$hash}++;
+        } elsif ($outcome eq 'included'
+                && missing_paragraphs($entry, $version, $file_spec, \%included)) {
+            push @missing, "The text of '$file_spec' has changed since it was recorded. If "
+                . "that is right, confirm it with --record --edited $file_spec "
+                . "or --record --withdrawn $file_spec.";
+        }
+    }
+
+    die join("\n", @missing) . "\n" if @missing;
 }
 
 # The rest of this file down to the usage text moves notes that were
@@ -1279,11 +1437,12 @@ Usage: perl Porting/makedelta [--stdout | --list | --force] [--empty]
                              [--earlier X.Y.Z] [--help]
        perl Porting/makedelta --port [BRANCH | REV | REV..REV] [--amend]
        perl Porting/makedelta --link-issues
-       perl Porting/makedelta --record [--edited PATH ...]
+       perl Porting/makedelta --record [--edited PATH ...] [--withdrawn PATH ...]
                              [--version X.Y.Z]
        perl Porting/makedelta --check-shipped [--version X.Y.Z]
        perl Porting/makedelta --prune-shipped [--renamed PATH ...]
                              [--version X.Y.Z]
+       perl Porting/makedelta --check-release [--version X.Y.Z]
 
 Assembles pod/perldelta.pod from the fragments under pod/perldelta/.
 Requires Perl 5.36 or later. Run it directly, or with make delta.
@@ -1330,28 +1489,33 @@ Porting/release_managers_guide.pod.
               print their paths. Run it for a release without notes too.
   --edited PATH  With --record, confirm that you reviewed a rewritten
               note, before or after removing its fragment.
+  --withdrawn PATH  With --record, mark a previously recorded note as
+              withdrawn after removing its fragment.
   --check-shipped  Find fragments that a release has already recorded.
   --prune-shipped  Remove the fragments whose path and text match such a
               record.
   --renamed PATH  With --prune-shipped, also remove a fragment that has
               the text of a note recorded under another path.
+  --check-release  Check that the release has a committed record and that
+              the release POD has the notes removed for it.
 USAGE
 
 my %opt;
 GetOptions(\%opt, qw(
     help stdout list empty force version=s previous=s earlier=s port:s amend
-    link-issues record edited=s@ check-shipped prune-shipped renamed=s@
+    link-issues record edited=s@ withdrawn=s@ check-shipped prune-shipped renamed=s@
+    check-release
 )) or die $usage;
 die $usage if @ARGV;
 
 my @actions = grep { defined $opt{$_} } qw(
     stdout list port
-    link-issues record check-shipped prune-shipped
+    link-issues record check-shipped prune-shipped check-release
 );
 my $action = $actions[0] // 'assemble';
 
 die $usage if @actions > 1 || ($opt{force} && @actions);
-die $usage if ($opt{edited} && !$opt{record})
+die $usage if (($opt{edited} || $opt{withdrawn}) && !$opt{record})
     || ($opt{renamed} && !$opt{'prune-shipped'});
 die $usage if $opt{empty} && $action !~ /\A(?:assemble|list|stdout)\z/;
 die $usage if $action eq 'port'
@@ -1402,6 +1566,10 @@ my @files = sort map { @$_ } values %$paths;
 check_shipped(\@files, $version, $action, $opt{renamed} // [])
     unless $opt{stdout};
 
+if ($opt{'check-release'}) {
+    audit_release($version);
+    exit;
+}
 exit if $opt{'prune-shipped'} || $opt{'check-shipped'};
 
 my $previous = $opt{previous} // previous_version($version);
@@ -1415,7 +1583,7 @@ die "Invalid earlier version '$earlier'\n"
 my $draft = render_delta($base, $paths, $version, $previous, $earlier);
 
 if ($opt{record}) {
-    record_fragments(\@files, $version, $opt{edited} // []);
+    record_fragments(\@files, $version, $opt{edited} // [], $opt{withdrawn} // []);
     exit;
 }
 

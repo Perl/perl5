@@ -380,6 +380,224 @@ remove('pod/perldelta.pod', 'pod/perldelta/releases/5.47.2.txt');
 remove($first, 'pod/perldelta.pod');
 commit('Start again');
 
+# Before packaging, the release has to have a committed record.
+my @audit = ('--version', '5.45.15');
+my $audit_record = 'pod/perldelta/releases/5.45.15.txt';
+my $audit_path = 'pod/perldelta/bug-fixes/audit.pod';
+my $note = "C<audit_probe()> accepts a defined input value.\n";
+
+write_or_die($audit_path, $note);
+commit('Add a note');
+write_draft(@audit);
+
+tool_fails(qr/\Av5\.45\.15 has no release record '\Q$audit_record\E'\. Run --record/,
+    'a release that was never recorded is refused', '--check-release', @audit);
+
+tool_ok('records the release', '--record', @audit);
+remove($audit_path);
+tool_fails(qr/\ACommit '\Q$audit_record\E' before running the release checks\.\n\z/,
+    'a record that is not committed is refused', '--check-release', @audit);
+git('reset', '-q', '--', $audit_record);
+git('config', 'status.showUntrackedFiles', 'no');
+tool_fails(qr/\ACommit '\Q$audit_record\E' before running the release checks\.\n\z/,
+    'an untracked ledger is refused even when Git status hides it', '--check-release', @audit);
+git('config', '--unset', 'status.showUntrackedFiles');
+
+my $recorded = commit('Record 5.45.15');
+tool_ok('accepts a recorded release', '--check-release', @audit);
+
+# Dropping a note together with its record must not go unnoticed.
+my $final = slurp_or_die('pod/perldelta.pod');
+write_or_die('pod/perldelta.pod', $final =~ s/^=item \*\n\nC<audit_probe\(\)>[^\n]*\n\n//mr);
+write_or_die($audit_record, "perldelta 5.45.15\n");
+commit('Lose a note and its record');
+
+tool_fails(qr/\A'\Q$audit_path\E' was recorded for this release and its record has since been removed from '\Q$audit_record\E'\. Restore the record from commit [0-9a-f]{40}\.\n/,
+    'finds a note that was dropped together with its record',
+    '--check-release', @audit);
+
+remove($audit_record);
+commit('Lose the record');
+tool_fails(qr/\Av5\.45\.15 has no release record/,
+    'finds a record that was removed', '--check-release', @audit);
+
+git('checkout', '-q', $recorded, '--', 'pod');
+commit('Restore the release notes');
+tool_ok('accepts the restored record', '--check-release', @audit);
+
+# A recorded note can still be reworded, if that is confirmed.
+write_or_die('pod/perldelta.pod', $final =~ s/a defined input value/an argument/r);
+tool_fails(qr/The text of '\Q$audit_path\E' has changed since it was recorded/,
+    'finds a recorded note that was changed', '--check-release', @audit);
+
+tool_ok('a note can be confirmed after its fragment has gone',
+    '--record', '--edited', $audit_path, @audit);
+commit('Confirm the edit');
+tool_ok('accepts the confirmed change', '--check-release', @audit);
+
+git('tag', 'v5.45.15-RC1');
+write_draft(@audit);
+tool_ok('withdraws a previously recorded note', '--record', '--withdrawn', $audit_path, @audit);
+like(slurp_or_die($audit_record), qr/^withdrawn [0-9a-f]{64} \Q$audit_path\E$/m,
+    'the release keeps the withdrawn entry');
+commit('Withdraw the note');
+git('tag', 'v5.45.15');
+tool_ok('accepts the committed withdrawal', '--check-release', @audit);
+write_or_die($audit_path, $note);
+tool_ok('the final tag takes precedence over the release candidate',
+    '--check-shipped', '--version', '5.45.16');
+remove($audit_path);
+
+# A release without notes passes once its empty record is committed.
+my @quiet = ('--version', '5.45.16');
+write_draft(@quiet);
+tool_ok('records a release without notes', '--record', @quiet);
+commit('Record 5.45.16');
+tool_ok('accepts a release without notes', '--check-release', @quiet);
+
+# One change is reverted before the release, together with its note.
+my @release = ('--version', '5.45.17');
+my $reverted_path = 'pod/perldelta/bug-fixes/reverted.pod';
+my $extra_path = 'pod/perldelta/bug-fixes/extra.pod';
+my $kept_path = 'pod/perldelta/bug-fixes/kept.pod';
+
+write_or_die($kept_path, "This change was kept.\n");
+write_or_die($reverted_path, "This change was reverted.\n");
+commit('Add two notes');
+
+remove($reverted_path);
+commit('Revert a change');
+
+# Another note arrives after the draft was assembled, and is removed with
+# the recorded one.
+write_draft(@release);
+tool_ok('records the assembled note', '--record', @release);
+
+write_or_die($extra_path, "This note was missed.\n");
+commit('Add a late note');
+
+remove($kept_path, $extra_path);
+my $unrecorded = qr/\A'\Q$extra_path\E' was removed with the notes for this release, but has no release record\. Restore it from Git blob [0-9a-f]{40}\.\n\z/;
+
+tool_fails($unrecorded, 'finds an unrecorded note that is being removed',
+    '--check-release', @release);
+
+commit('Remove the fragments');
+tool_fails($unrecorded,
+    'finds an unrecorded note in the commit that removed the fragments, '
+        . 'and does not question the reverted one',
+    '--check-release', @release);
+
+write_or_die($extra_path, "This note was missed.\n");
+commit('Restore the late note');
+tool_ok('accepts the release once the missed fragment is back',
+    '--check-release', @release);
+
+remove($extra_path);
+commit('Withdraw the pending note before the next release');
+
+my @maint = ('--version', '5.44.3');
+my $previous_maint_record = 'pod/perldelta/releases/5.44.2.txt';
+write_or_die($first, $picked);
+write_or_die($previous_maint_record, "perldelta 5.44.2\nincluded "
+    . sha256_hex($picked =~ s/\n\z//r) . " $first\n");
+commit('Backport the note alongside a record of the unfinished release');
+is(tool_ok('an older unshipped record does not permit pruning', '--prune-shipped', @maint),
+    '', 'the backport remains pending');
+write_draft('--empty', @maint);
+write_or_die('pod/perldelta/releases/5.44.3.txt', "perldelta 5.44.3\n");
+remove($first);
+commit('Omit the backport while recording maint');
+tool_fails(qr/'\Q$first\E' was removed with the notes for this release, but has no release record/,
+    'the audit requires a maint record even when development published the note', '--check-release', @maint);
+git('tag', 'v5.44.2');
+tool_ok('a shipped record from this maint line accounts for the note', '--check-release', @maint);
+
+my @merge = ('--version', '5.45.18');
+my $merge_path = 'pod/perldelta/bug-fixes/merge.pod';
+write_draft(@merge);
+tool_ok('records an empty release on the first parent', '--record', @merge);
+my $empty = commit('Record an empty release');
+my $empty_tree = git('rev-parse', "${empty}^{tree}");
+
+write_or_die($merge_path, "The release branch fixes a late problem.\n");
+commit('Add a note on the release branch');
+write_draft(@merge);
+tool_ok('records the late note on the release branch', '--record', @merge);
+remove($merge_path);
+my $released_side = commit('Consume the late note');
+my $other = git('commit-tree', $empty_tree, '-p', $empty, '-m', 'Advance first parent');
+git('reset', '-q', '--hard', git('commit-tree', $empty_tree,
+    '-p', $other, '-p', $released_side, '-m', 'Merge using the first parent record'));
+tool_fails(qr/'\Q$merge_path\E' was recorded for this release and its record has since been removed/,
+    'finds a recorded note lost when a merge keeps the first parent record', '--check-release', @merge);
+
+my @resolution = ('--version', '5.45.19');
+write_or_die($merge_path, "This fragment is still pending on both sides.\n");
+my $both = commit('Add a pending note before the merge');
+my $both_tree = git('rev-parse', "${both}^{tree}");
+my $left = git('commit-tree', $both_tree, '-p', $both, '-m', 'One side');
+my $right = git('commit-tree', $both_tree, '-p', $both, '-m', 'Other side');
+write_draft('--empty', @resolution);
+write_or_die('pod/perldelta/releases/5.45.19.txt', "perldelta 5.45.19\n");
+remove($merge_path);
+git('add', '-A', '--', 'pod');
+git('reset', '-q', '--hard', git('commit-tree', git('write-tree'),
+    '-p', $left, '-p', $right, '-m', 'Drop a note while recording in a merge'));
+tool_fails(qr/'\Q$merge_path\E' was removed with the notes for this release, but has no release record/,
+    'finds a fragment deleted by the merge itself', '--check-release', @resolution);
+
+my @side_resolution = ('--version', '5.45.20');
+my $before_add = git('rev-parse', 'HEAD');
+my $before_tree = git('rev-parse', 'HEAD^{tree}');
+my $first_parent = git('commit-tree', $before_tree, '-p', $before_add, '-m', 'Advance first parent');
+write_or_die($merge_path, "Only the second parent has this late note.\n");
+my $second_parent = commit('Add a note on the second parent');
+git('reset', '-q', '--hard', $first_parent);
+write_draft('--empty', @side_resolution);
+write_or_die('pod/perldelta/releases/5.45.20.txt', "perldelta 5.45.20\n");
+git('add', '-A', '--', 'pod');
+git('reset', '-q', '--hard', git('commit-tree', git('write-tree'),
+    '-p', $first_parent, '-p', $second_parent, '-m', 'Drop a note from the second parent'));
+tool_fails(qr/'\Q$merge_path\E' was removed with the notes for this release, but has no release record/,
+    'finds a note introduced on the second parent and dropped in the merge', '--check-release', @side_resolution);
+
+my @updated_resolution = ('--version', '5.45.21');
+make_path('pod/perldelta/bug-fixes');
+write_or_die($merge_path, "The original note was incomplete.\n");
+my $before_update = commit('Add the original note');
+my $unchanged_parent = git('commit-tree', git('rev-parse', "${before_update}^{tree}"),
+    '-p', $before_update, '-m', 'Keep the original note');
+write_or_die($merge_path, "The revised note includes the full explanation.\n");
+my $updated_parent = commit('Revise the original note');
+write_draft(@updated_resolution);
+tool_ok('records the updated note brought in by the merge', '--record', @updated_resolution);
+remove($merge_path);
+git('add', '-A', '--', 'pod');
+git('reset', '-q', '--hard', git('commit-tree', git('write-tree'),
+    '-p', $unchanged_parent, '-p', $updated_parent, '-m', 'Release the updated note in a merge'));
+tool_ok('the merge consumes the revision without requiring the original text',
+    '--check-release', @updated_resolution);
+
+my @replacement_resolution = ('--version', '5.45.22');
+make_path('pod/perldelta/bug-fixes');
+write_or_die($merge_path, "A note was present before the two branches.\n");
+my $before_replacement = commit('Add the note that one side removes');
+remove($merge_path);
+my $removed_parent = commit('Remove the note on the first parent');
+git('reset', '-q', '--hard', $before_replacement);
+write_or_die($merge_path, "A replacement note was written on the second parent.\n");
+my $replaced_parent = commit('Replace the note on the second parent');
+git('reset', '-q', '--hard', $removed_parent);
+write_draft('--empty', @replacement_resolution);
+write_or_die('pod/perldelta/releases/5.45.22.txt', "perldelta 5.45.22\n");
+git('add', '-A', '--', 'pod');
+git('reset', '-q', '--hard', git('commit-tree', git('write-tree'),
+    '-p', $removed_parent, '-p', $replaced_parent, '-m', 'Drop the replacement while recording'));
+tool_fails(qr/'\Q$merge_path\E' was removed with the notes for this release, but has no release record/,
+    'finds a replacement dropped in the merge even if the original was deleted earlier',
+    '--check-release', @replacement_resolution);
+
 chdir $root or die "Failed to enter '$root': $!\n";
 
 done_testing();
