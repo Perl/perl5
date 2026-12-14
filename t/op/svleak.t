@@ -769,4 +769,37 @@ package GH16197 {
     );
 }
 
+{
+    # When a recursive call from the replacement compiles a new pattern
+    # for the op that s///e is using, pp_substcont puts the old pattern
+    # back. That must not leave an extra reference to it behind. Each
+    # run uses a new pattern, so a leaked one shows up as new SVs.
+    sub subst_put_back {
+        my ($str, $pat, $depth) = @_;
+        $str =~ s/$pat/do {
+            my $d = $1;
+            "<$d" . ($depth ? "" : subst_put_back("xy", '(y)', 1)) . ">";
+        }/ge;
+        return $str;
+    }
+    sub subst_put_back_empty {
+        my ($str, $pat, $depth) = @_;
+        $str =~ /$pat/ or return $str;
+        $str =~ s//do {
+            my $d = $1;
+            "<$d" . ($depth ? "" : subst_put_back_empty("xy", '(y)', 1)) . ">";
+        }/ge;
+        return $str;
+    }
+
+    my $i = 0;
+    {
+        local $::TODO = "s///e kept an extra reference to the pattern it put back";
+        leak(5, 0, sub { subst_put_back("a1b2", '(\d)(?#' . $i++ . ')', 0) },
+             "s/\$pat/EXPR/ge doesn't leak a pattern it puts back");
+    }
+    leak(5, 0, sub { subst_put_back_empty("a1b2", '(\d)(?#' . $i++ . ')', 0) },
+         "s//EXPR/ge doesn't leak a pattern it puts back");
+}
+
 done_testing();

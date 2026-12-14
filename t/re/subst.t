@@ -1213,4 +1213,136 @@ __EOF__
     ok(utf8::valid($g), "... result is valid UTF-8");
 }
 
+{
+    # GH #19907: when the replacement had to be evaluated, s/// with an
+    # empty pattern kept using the pattern it found on its first run,
+    # instead of the last successful match of each run.
+    local $::TODO = "GH #19907";
+
+    # Match 'abab' against each subst op twice, after /a/ and then after
+    # the pattern in $second.
+    my $twice = sub {
+        my ($subst, $second) = @_;
+        my @r;
+        for my $p ('a', $second) {
+            "x$p" =~ /$p/ or die "panic: '$p' did not match";
+            my $s = "abab";
+            $subst->($s);
+            push @r, $s;
+        }
+        return "@r";
+    };
+
+    is($twice->(sub { $_[0] =~ s//[$&]/ }, 'b'),
+       "[a]bab a[b]ab", "GH #19907 - s//\$var/");
+    is($twice->(sub { $_[0] =~ s//"[$&]"/e }, 'b'),
+       "[a]bab a[b]ab", "GH #19907 - s//EXPR/e");
+    is($twice->(sub { $_[0] =~ s//[$&]/g }, 'b'),
+       "[a]b[a]b a[b]a[b]", "GH #19907 - s//\$var/g");
+    is($twice->(sub { $_[0] =~ s//"[$&]"/ge }, 'b'),
+       "[a]b[a]b a[b]a[b]", "GH #19907 - s//EXPR/ge");
+    is($twice->(sub { $_[0] = $_[0] =~ s//[$&]/r }, 'b'),
+       "[a]bab a[b]ab", "GH #19907 - s//\$var/r");
+    is($twice->(sub { $_[0] =~ s//[$&]/ }, 'c'),
+       "[a]bab abab",
+       "GH #19907 - s//\$var/ fails when the last successful pattern"
+       . " does not match the target");
+
+    # A recursive call from the replacement recompiles the pattern that
+    # the empty pattern stands for, and the outer s///g has to carry on
+    # with the pattern it started with.
+    my $rec;
+    $rec = sub {
+        my ($str, $pat, $depth) = @_;
+        $str =~ /$pat/ or return $str;
+        $str =~ s//do {
+            my $d = $1;
+            "<$d" . ($depth ? "" : $rec->("xy", '(y)', 1)) . ">";
+        }/ge;
+        return $str;
+    };
+    is($rec->("a1b2", '(\d)', 0), "a<1x<y>>b<2x<y>>",
+       "GH #19907 - recursion through s//EXPR/ge");
+
+    # Inside a code block the empty pattern stands for the last match
+    # before the running one started.
+    my $in_code_block = sub {
+        my ($subst) = @_;
+        my (@r, $s);
+        for my $p (qw(a b)) {
+            "x$p" =~ /$p/ or die "panic: '$p' did not match";
+            "zz" =~ /z(?{ $s = "abab"; $subst->($s) })/
+                or die "panic: code block match failed";
+            push @r, $s;
+        }
+        return "@r";
+    };
+    is($in_code_block->(sub { $_[0] =~ s//"[$&]"/e }),
+       "[a]bab a[b]ab", "GH #19907 - s//EXPR/e in a code block");
+    is($in_code_block->(sub { $_[0] =~ s//[$&]/g }),
+       "[a]b[a]b a[b]a[b]", "GH #19907 - s//\$var/g in a code block");
+}
+
+{
+    # GH #19907: these already behaved, since a constant replacement is
+    # handled entirely by pp_subst.
+    my @r;
+    for my $p (qw(a b c)) {
+        "x$p" =~ /$p/ or die "panic: '$p' did not match";
+        my $s = "abab";
+        $s =~ s//[x]/;
+        push @r, $s;
+    }
+    is("@r", "[x]bab a[x]ab abab",
+       "GH #19907 - s//CONSTANT/ uses the last successful match");
+
+    @r = ();
+    for my $p (qw(a b)) {
+        "x$p" =~ /$p/ or die "panic: '$p' did not match";
+        my $s;
+        "zz" =~ /z(?{ $s = "abab"; $s =~ s{}{[x]} })/
+            or die "panic: code block match failed";
+        push @r, $s;
+    }
+    is("@r", "[x]bab a[x]ab",
+       "GH #19907 - s//CONSTANT/ in a code block");
+}
+
+{
+    # GH #19907: s//EXPR/e keeps using the op of the last match while the
+    # replacement runs. That op belongs to code that is still running, so
+    # dropping the last reference to that code from the replacement must
+    # not free it.
+    my $code;
+    $code = sub {
+        "xa" =~ /(a)/ or die "panic: setup match failed";
+        my $s = "aaa";
+        $s =~ s//do { undef $code; "x" }/ge;
+        return $s;
+    };
+    is($code->(), "xxx",
+       "GH #19907 - s//EXPR/ge can drop the sub its last match is in");
+
+    # split doesn't change which pattern the empty pattern stands for
+    "xa" =~ /a/ or die "panic: setup match failed";
+    my @w = split / /, "b c";
+    my $s = "abab";
+    $s =~ s//[$&]/;
+    is($s, "[a]bab", "GH #19907 - split doesn't set the last successful pattern");
+
+    # In a nested s///e the inner empty pattern stands for the pattern of
+    # the outer s///, which is still running.
+    my @one;
+    $s = "xaxa";
+    $s =~ s/(a)/
+        my $t = "zaza";
+        $t =~ s!!"<$1>"!ge;
+        push @one, $1;
+        "[$t:$1]";
+    /ge;
+    is($s, "x[z<a>z<a>:a]x[z<a>z<a>:a]",
+       "GH #19907 - nested s//EXPR/ge uses the running outer pattern");
+    is("@one", "a a", "GH #19907 - \$1 after the nested s//EXPR/ge");
+}
+
 done_testing();
