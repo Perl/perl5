@@ -2376,7 +2376,6 @@ EOF
 
 
     {   # (*atomic:...) is an atomic group, like (?>...), not a lookaround
-        local $::TODO = '(*atomic:...) is parsed as a lookaround';
 
         my $re = eval q{ qr/(*atomic:a\K)b/ };
         ok(defined $re, '\K is allowed in (*atomic:...)') or diag($@);

@@ -680,6 +680,7 @@ $(?<=^(a))	a	y	$1	a
 ^(a(?{ "x" =~ m{x}})b)(??{ $1 })	abab	y	$&	abab
 (>a+)ab	aaab	n	-	-
 (?>a+)b	aaab	y	-	-
+(?>a\K)b	ab	y	$&	b		# \K in an atomic group
 ([[:]+)	a:[b]:	y	$1	:[
 ([[=]+)	a=[b]=	y	$1	=[
 ([[.]+)	a.[b].	y	$1	.[
