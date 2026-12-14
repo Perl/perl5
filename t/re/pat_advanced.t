@@ -1391,6 +1391,31 @@ sub run_tests {
     }
 
     {
+        # A (*THEN) that follows an alternation does not backtrack into
+        # it.  It moves on to the next alternative of an alternation
+        # around it, or ends the attempt if there is none.  GH #22193
+        local $::TODO = "(*THEN) is caught by an alternation it follows";
+
+        my @seen;
+        "abcde" =~ m{
+                \A (?{ push @seen, '1.1' })
+                a ( b (?{ push @seen, '2.1' }) | . (?{ push @seen, '2.2' }) )
+                (*THEN) (*FAIL)
+            |
+                \A (?{ push @seen, '1.2' }) a
+        }x;
+        is("@seen", "1.1 2.1 1.2", "(*THEN) goes to the enclosing alternation");
+
+        @seen = ();
+        "abcde" =~ m{
+            \A (?{ push @seen, 'start' })
+            a ( b (?{ push @seen, '2.1' }) | . (?{ push @seen, '2.2' }) )
+            (*THEN) (*FAIL)
+        }x;
+        is("@seen", "start 2.1", "(*THEN) outside any alternation acts like (*PRUNE)");
+    }
+
+    {
         my $message = "Relative Recursion";
         my $parens = qr/(\((?:[^()]++|(?-1))*+\))/;
         local $_ = 'foo((2*3)+4-3) + bar(2*(3+4)-1*(2-3))';
