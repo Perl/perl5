@@ -3,6 +3,8 @@ use v5.36;
 use Digest::SHA qw(sha256_hex);
 use File::Basename qw(dirname);
 use File::Find qw(find);
+use File::Path qw(make_path);
+use File::Spec;
 use File::Temp qw(tempfile);
 use Getopt::Long qw(GetOptions);
 
@@ -364,10 +366,554 @@ sub write_draft ($content, $force, $version) {
     replace_file($gitignore_file_spec, $gitignore);
 }
 
+sub git_output (@args) {
+    open my $in_fh, '-|', 'git', @args or die "Failed to start 'git @args': $!\n";
+    binmode $in_fh or die "Failed to set binary mode for 'git @args': $!\n";
+    my $output = do { local $/; <$in_fh> // '' };
+    close $in_fh or die "'git @args' failed with status $?\n";
+    return $output;
+}
+
+# Ask Git a question whose answer can be "no". Return undef then, and keep
+# its complaint off the terminal.
+sub git_query (@args) {
+    open my $saved_fh, '>&', \*STDERR or die "Failed to save stderr: $!\n";
+    open STDERR, '>', File::Spec->devnull
+        or die "Failed to silence stderr: $!\n";
+
+    my $output = eval { git_output(@args) };
+
+    open STDERR, '>&', $saved_fh or die "Failed to restore stderr: $!\n";
+    return $output;
+}
+
+# The rest of this file down to the usage text moves notes that were
+# written straight into pod/perldelta.pod, by a branch that predates the
+# fragments or by habit, into fragments.
+#
+# We compare two versions of the document note by note. The template says
+# which section holds which type of fragment and how its notes are laid
+# out, so each note that the newer version adds or changes can be written
+# to the directory of its type. Text that is not a note of a known section
+# is reported and left for the caller to place.
+
+sub pod_paragraphs ($text) {
+    $text =~ s/\r\n/\n/g;
+    $text =~ s/\A(?:\h*\n)+//;
+    $text =~ s/\s+\z//;
+
+    # Treat a raw target as one part so its interior whitespace survives.
+    my (@paragraphs, @targets, $raw);
+    for my $part (split /(\n(?:\h*\n)+)/, $text) {
+        if (@targets) {
+            $raw .= $part;
+            if ($part =~ /\A=begin\h+(\S+)/) {
+                push @targets, $1;
+            } elsif ($part =~ /\A=end\h+(\S+)/ && $targets[-1] eq $1) {
+                pop @targets;
+                push @paragraphs, $raw unless @targets;
+            }
+        } elsif ($part =~ /\A=begin\h+([^:\s]\S*)/) {
+            @targets = ($1);
+            $raw = $part;
+        } elsif ($part !~ /\A\n/) {
+            push @paragraphs, $part;
+        }
+    }
+    die "Unclosed POD target '$targets[-1]' in the perldelta.\n" if @targets;
+    return @paragraphs;
+}
+
+sub comparable ($text) {
+    return join "\n\n", pod_paragraphs($text);
+}
+
+# Find the slot of each section in the template, keyed by the titles that
+# lead to it, and the fixed text that every perldelta shares.
+sub template_slots ($base) {
+    my (%slots, %fixed, %headings, @titles);
+
+    for my $paragraph (pod_paragraphs($base)) {
+        if ($paragraph =~ /\A=head([1-4]) (.+)\z/s) {
+            splice @titles, $1 - 1;
+            $titles[$1 - 1] = $2;
+            $headings{$2} = 1;
+        } elsif ($paragraph =~ /\A=for perldelta ([\w-]+) ([\w-]+)\h*\z/) {
+            my $path = join "\0", map { $_ // '' } @titles;
+            $slots{$path} = { type => $1, style => $2, level => scalar @titles };
+        } else {
+            $fixed{$paragraph} = 1;
+        }
+    }
+
+    my %starters = map { $_ => 1 } grep {
+        /\A(?:\h*XXX\b|\[|=(?:head[2-4]|item)\h+(?:L<)?XXX\b)/
+    } pod_paragraphs(slurp_or_die('Porting/perldelta_template.pod'));
+    return { slots => \%slots, fixed => \%fixed, headings => \%headings, starters => \%starters };
+}
+
+# The text of a note as its fragment holds it.
+sub entry_text ($entry) {
+    return join "\n\n", (length $entry->{key} ? $entry->{key} : ()),
+        @{$entry->{paragraphs}};
+}
+
+# Split a perldelta into the notes of each fragment type. Whatever is
+# left over, apart from headings, placeholders and the fixed text, comes
+# back as residue.
+sub delta_notes ($text, $template) {
+    my (%notes, @residue, @titles);
+    my ($slot, $entry, $group);
+    my $depth = 0;
+
+    my $start = sub ($key) {
+        $entry = { key => $key, paragraphs => [], type => $slot->{type},
+                   style => $slot->{style} };
+        push @{$notes{$slot->{type}}}, $entry;
+    };
+
+    for my $paragraph (pod_paragraphs($text)) {
+        if ($paragraph =~ /\A=head([1-4]) (.+)\z/s) {
+            my ($level, $title) = ($1, $2);
+            my $path = join "\0", map { $_ // '' } @titles[0 .. $level - 2], $title;
+
+            # In a section whose notes have headings, a heading one level
+            # down starts a note unless the template has a section there.
+            if ($slot && $slot->{style} =~ /\Aheaded/ && $depth == 0
+                    && $level == $slot->{level} + 1
+                    && !exists $template->{slots}{$path}) {
+                ($entry, $group) = (undef, $paragraph);
+                $start->($paragraph) if $slot->{style} eq 'headed';
+                next;
+            }
+
+            splice @titles, $level - 1;
+            $titles[$level - 1] = $title;
+            $slot = $template->{slots}{$path};
+            ($entry, $group, $depth) = (undef, undef, 0);
+            push @residue, $paragraph unless $template->{headings}{$title};
+            next;
+        }
+
+        my $style = $slot ? $slot->{style} : '';
+        if ($style eq 'pod') {
+            next if $template->{starters}{$paragraph};
+            $entry // $start->('');
+            push @{$entry->{paragraphs}}, $paragraph;
+            next;
+        }
+
+        if ($style eq 'headed' && $entry) {
+            push @{$entry->{paragraphs}}, $paragraph;
+            next;
+        }
+
+        if ($style =~ /\A(?:list|items|headed-list)\z/) {
+            if ($paragraph =~ /\A=over\b/) {
+                next if $depth++ == 0;
+            } elsif ($paragraph =~ /\A=back\b/ && $depth > 0) {
+                if (--$depth == 0) {
+                    $entry = undef;
+                    next;
+                }
+            } elsif ($paragraph =~ /\A=item\b/ && $depth == 1) {
+                my $bullet = $paragraph =~ /\A=item\h+\*\h*\z/;
+                $entry = undef;
+
+                if ($style eq 'items' && !$bullet && $paragraph !~ /\n/) {
+                    $start->($paragraph);
+                    next;
+                } elsif ($style eq 'list' && $bullet) {
+                    $start->('');
+                    next;
+                } elsif ($style eq 'headed-list' && $bullet && defined $group) {
+                    $start->($group);
+                    next;
+                }
+            } elsif ($depth == 0 && $style eq 'headed-list' && defined $group
+                    && !$template->{starters}{$paragraph}) {
+                # Older deltas sometimes put the text straight under the heading.
+                $entry // $start->($group);
+            }
+
+            if ($entry) {
+                push @{$entry->{paragraphs}}, $paragraph;
+                next;
+            }
+        }
+
+        push @residue, $paragraph;
+    }
+
+    # A paragraph added to an old template item belongs to the note even
+    # if the author left its placeholder in place.
+    for my $type (keys %notes) {
+        my @kept;
+        for my $note (@{$notes{$type}}) {
+            my @paragraphs = grep { !$template->{starters}{$_} } @{$note->{paragraphs}};
+            next unless @paragraphs;
+            if ($template->{starters}{$note->{key}}) {
+                push @residue, @paragraphs;
+                next;
+            }
+            $note->{paragraphs} = \@paragraphs;
+            $note->{comparable} = comparable(entry_text($note));
+            push @kept, $note;
+        }
+        $notes{$type} = \@kept;
+    }
+
+    @residue = grep {
+        !$template->{starters}{$_}
+            && !/\A=(?:cut|over|back|pod)\b/
+            && !/\A=for comment makedelta [0-9a-f]{64}\z/
+            && !$template->{fixed}{$_}
+    } @residue;
+
+    return (\%notes, \@residue);
+}
+
+sub word_overlap ($first, $second) {
+    my %first = map { lc, 1 } $first =~ /\w+/g;
+    my %second = map { lc, 1 } $second =~ /\w+/g;
+    my $shared = grep { $second{$_} } keys %first;
+    my $total = keys(%first) + keys(%second) - $shared;
+    return $total ? $shared / $total : 0;
+}
+
+# Work out what the newer document did to the notes of one type. Return
+# the changes as [old note, new note] pairs, with undef for the old note
+# of an addition and for the new note of a removal.
+sub note_changes ($old, $new) {
+    my %unchanged;
+    $unchanged{$_->{comparable}}++ for @$old;
+    my @added = grep { ($unchanged{$_->{comparable}}-- // 0) <= 0 } @$new;
+
+    %unchanged = ();
+    $unchanged{$_->{comparable}}++ for @$new;
+    my @removed = grep { ($unchanged{$_->{comparable}}-- // 0) <= 0 } @$old;
+
+    my @changes;
+    for my $note (@added) {
+        my $style = $note->{style};
+
+        # An edited note replaces the old one that it resembles most. A
+        # heading or a platform name identifies its note without that.
+        my ($best, $best_overlap);
+        for my $index (0 .. $#removed) {
+            my $candidate = $removed[$index];
+            next unless $candidate->{key} eq $note->{key};
+
+            my $overlap = $style =~ /\A(?:headed|items|pod)\z/ ? 1
+                : word_overlap($candidate->{comparable}, $note->{comparable});
+            ($best, $best_overlap) = ($index, $overlap)
+                if $overlap >= 0.5 && (!defined $best || $overlap > $best_overlap);
+        }
+        my $earlier = defined $best ? splice(@removed, $best, 1) : undef;
+
+        # Several fragments can share a platform. Paragraphs added to one
+        # become a fragment of their own.
+        if ($earlier && $style eq 'items') {
+            my %kept = map { comparable($_) => 1 } @{$note->{paragraphs}};
+            my %had = map { comparable($_) => 1 } @{$earlier->{paragraphs}};
+
+            if (!grep { !$kept{comparable($_)} } @{$earlier->{paragraphs}}) {
+                $note = { %$note, paragraphs =>
+                    [ grep { !$had{comparable($_)} } @{$note->{paragraphs}} ] };
+                $note->{comparable} = comparable(entry_text($note));
+                $earlier = undef;
+            }
+        }
+
+        push @changes, [$earlier, $note];
+    }
+
+    return @changes, map { [$_, undef] } @removed;
+}
+
+# Name a fragment after its issue and its first few telling words.
+sub fragment_name ($note, $issue) {
+    my $text = entry_text($note);
+    ($issue) = $text =~ /\bGH\s*#(\d+)/i if $text =~ /\bGH\s*#\d+/i;
+
+    # The opening paragraph says what the note is about.
+    my $words = join q{ }, $note->{key}, $note->{paragraphs}[0];
+    if ($note->{type} =~ /\Amodules-/
+            && $text =~ /\AL<([^>|]+)> has been upgraded from version \S+ to ([\w.]+?)\.?(?:\s|\z)/) {
+        $words = "$1 $2";
+    }
+
+    $words =~ s/\A=(?:head\d|item)\h+//;
+    $words =~ s/\[GH\s*#\d+\]//gi;
+    1 while $words =~ s/[A-Z]<+\h?(?:[^<>|]*\|)?([^<>]*?)\h?>+/$1/;
+    $words = lc $words;
+    $words =~ s/[^a-z0-9_]+/ /g;
+
+    my %dull = map { $_ => 1 } qw(
+        a an and are as at be been by can could did do does for from had has
+        have if in is it its no not now of on or so than that the then this
+        to was were when which will with would
+    );
+    my %seen;
+    my @words = grep { length > 1 && !$dull{$_} && !$seen{$_}++ } split ' ', $words;
+
+    # Keep the name to a few whole words.
+    my $name = defined $issue ? $issue : '';
+    for my $word (@words[0 .. ($#words < 3 ? $#words : 3)]) {
+        last if length($name) + length($word) > 48;
+        $name .= (length $name ? '-' : '') . $word =~ tr/_/-/r;
+    }
+    return length $name ? $name : 'note';
+}
+
+# Find a blead to compare a topic branch with.
+sub upstream_blead ($branch) {
+    my $tracked = git_query('rev-parse', '--abbrev-ref', '--symbolic-full-name',
+        "$branch\@{upstream}") // '';
+    $tracked =~ s/\s+\z//;
+    return $tracked if $tracked =~ m{(?:\A|/)blead\z};
+
+    my @remote = split ' ', git_output('for-each-ref',
+        '--format=%(refname:short)', 'refs/remotes/*/blead');
+    for my $preferred ('perl5/blead', 'origin/blead') {
+        return $preferred if grep { $_ eq $preferred } @remote;
+    }
+    return $remote[0] if @remote == 1;
+    die "Several remotes have a blead: @remote. Name the changes to port "
+        . "with --port REV..REV.\n" if @remote;
+
+    return 'blead' if defined git_query('rev-parse', '--verify', '--quiet',
+        'refs/heads/blead');
+    die "Cannot find a blead branch to compare with. Name the changes to "
+        . "port with --port REV..REV.\n";
+}
+
+sub branch_point ($branch) {
+    my $blead = upstream_blead($branch);
+    my @bases = split ' ', git_output('merge-base', '--all', $blead, $branch);
+    die "$branch and $blead have " . (@bases ? 'more than one' : 'no')
+        . " merge base. Name the changes to port with --port REV..REV.\n"
+        unless @bases == 1;
+
+    my $short = git_output('rev-parse', '--short', $bases[0]) =~ s/\s+\z//r;
+    print "Comparing $branch with $blead, which it left at $short.\n";
+    return $bases[0];
+}
+
+sub revision_commit ($revision) {
+    my $commit = $revision =~ /^-/ ? undef
+        : git_query('rev-parse', '--verify', "$revision^{commit}");
+    die "Cannot resolve '$revision' to a commit.\n" unless defined $commit;
+    chomp $commit;
+    return $commit;
+}
+
+sub revision_delta ($revision) {
+    return '' unless defined $revision;
+    my $commit = revision_commit($revision);
+    return '' unless length git_output('ls-tree', '--name-only', $commit, '--', $delta_file_spec);
+    return git_output('show', "$commit:$delta_file_spec");
+}
+
+# Decide which two versions of the document to compare. Return the old
+# and new text, the revision whose copy replaces the edited file (if the
+# edits are in this checkout), and the commits to search for an issue.
+sub port_source ($request) {
+    die "--port needs a Git checkout\n" unless -e '.git';
+    my $working = -f $delta_file_spec ? slurp_or_die($delta_file_spec) : '';
+
+    if (length $request) {
+        my ($from, $to);
+        if ($request =~ /\A(.+?)\.\.\.?(.+)\z/) {
+            ($from, $to) = map { revision_commit($_) } ($1, $2);
+            $from = git_output('merge-base', $from, $to) =~ s/\s+\z//r;
+        } elsif (defined git_query('show-ref', '--verify', '--quiet', "refs/heads/$request")
+                || defined git_query('show-ref', '--verify', '--quiet', "refs/remotes/$request")) {
+            ($from, $to) = (branch_point($request), $request);
+        } else {
+            my $commit = revision_commit($request);
+            ($from, $to) = ("$request^", $request);
+            return ('', revision_delta($commit), undef, $commit)
+                unless defined git_query('rev-parse', '--verify', "$commit^");
+        }
+
+        my ($old, $new) = (revision_delta($from), revision_delta($to));
+        return ($old, $new, ($new eq $working ? $from : undef), "$from..$to");
+    }
+
+    # A rebase, cherry-pick or merge that stopped on the document. Port
+    # the side that edited it by hand and keep the assembled copy.
+    if (length git_output('ls-files', '--unmerged', '--', $delta_file_spec)) {
+        for my $state (qw(REBASE_HEAD CHERRY_PICK_HEAD)) {
+            next unless defined git_query('rev-parse', '--verify', '--quiet', $state);
+            print "Porting the commit that is being applied.\n";
+            return (revision_delta("$state^"), revision_delta($state), 'HEAD',
+                "$state^..$state");
+        }
+
+        die "'$delta_file_spec' has conflicts that --port cannot read. "
+            . "Name the changes to port with --port REV..REV.\n"
+            unless defined git_query('rev-parse', '--verify', '--quiet', 'MERGE_HEAD');
+
+        my $base = git_output('merge-base', 'HEAD', 'MERGE_HEAD') =~ s/\s+\z//r;
+        my @parents = qw(HEAD MERGE_HEAD);
+        my @assembled = grep { generated_delta(revision_delta($_)) } @parents;
+        die "Cannot identify one assembled perldelta in the merge. Resolve it by hand.\n"
+            unless @assembled == 1;
+        my $kept = $assembled[0];
+        my ($edited) = grep { $_ ne $kept } @parents;
+        print "Porting the side of the merge that edited '$delta_file_spec'.\n";
+        return (revision_delta($base), revision_delta($edited), $kept,
+            "$base..$edited");
+    }
+
+    # Otherwise port what this branch has done since it left blead,
+    # committed or not.
+    my $base = branch_point('HEAD');
+    return (revision_delta($base), $working, $base, "$base..HEAD");
+}
+
+sub check_port_index ($restore_from) {
+    return if length git_output('ls-files', '--unmerged', '--', $delta_file_spec);
+    return unless length git_output('diff', '--cached', '--name-only', '--', $delta_file_spec);
+
+    my $indexed = git_query('show', ":0:$delta_file_spec");
+    my $unstaged = -f $delta_file_spec ? slurp_or_die($delta_file_spec) : '';
+    my $restored = revision_delta($restore_from);
+    s/\r\n/\n/g for grep { defined $_ } ($indexed, $unstaged, $restored);
+
+    my $would_lose_edits = !defined $indexed || ($indexed ne $unstaged && $indexed ne $restored);
+    die "'$delta_file_spec' has staged changes that differ from the working copy. "
+        . "Save or reconcile them before porting.\n" if $would_lose_edits;
+}
+
+sub port_notes ($request, $base, $types, $amend) {
+    my ($old_text, $new_text, $restore_from, $range) = port_source($request);
+    check_port_index($restore_from) if defined $restore_from;
+
+    if ($amend) {
+        my ($single) = $range =~ /\A(.+)\^\.\.\1\z/;
+        die "--amend needs --port REV, where REV is the commit at HEAD\n"
+            unless defined $single && defined $restore_from
+                && git_output('rev-parse', $single) eq git_output('rev-parse', 'HEAD');
+        die "--amend needs a checkout without other changes\n"
+            if length git_output('status', '--porcelain', '--untracked-files=no');
+    }
+
+    my $template = template_slots($base);
+    my ($old_notes, $old_residue) = delta_notes($old_text, $template);
+    my ($new_notes, $new_residue) = delta_notes($new_text, $template);
+
+    # Fall back on an issue that the commit messages name, if they agree.
+    my %issues = map { $_ => 1 } grep { defined }
+        (git_query('log', '--format=%B', $range) // '')
+            =~ /\b(?:GH|PR)\s*#(\d+)|\(#(\d+)\)/gi;
+    my @issues = keys %issues;
+    my $issue = @issues == 1 ? $issues[0] : undef;
+
+    my $paths = fragment_paths($types);
+    my (@report, @unplaced, @staged, @written);
+
+    for my $type (sort keys %{{ %$old_notes, %$new_notes }}) {
+        my %existing = map { comparable(fragment_text($_)) => $_ } @{$paths->{$type} // []};
+
+        for my $change (note_changes($old_notes->{$type} // [], $new_notes->{$type} // [])) {
+            my ($earlier, $note) = @$change;
+
+            # Porting twice changes nothing the second time.
+            if ($note && (my $present = $existing{$note->{comparable}})) {
+                # The note must be in the index before restoring the draft.
+                push @staged, $present;
+                push @report, "present  $present";
+                next;
+            }
+
+            my $file_spec = $earlier ? $existing{$earlier->{comparable}} : undef;
+
+            if ($earlier && !defined $file_spec) {
+                push @unplaced, ($note ? 'A change to' : 'The removal of')
+                    . " this $type note, which has no fragment of its own:\n\n"
+                    . entry_text($note // $earlier);
+                next;
+            }
+
+            if (!$note) {
+                unlink $file_spec or die "Failed to unlink '$file_spec': $!\n";
+                push @report, "removed  $file_spec";
+                push @staged, $file_spec;
+                next;
+            }
+
+            if (!defined $file_spec) {
+                my $name = fragment_name($note, $issue);
+                $file_spec = "$source_dir/$type/$name.pod";
+                for (my $copy = 2; -e $file_spec; $copy++) {
+                    $file_spec = "$source_dir/$type/$name-$copy.pod";
+                }
+            }
+
+            push @report, ($earlier ? 'changed  ' : 'added    ') . $file_spec;
+            make_path(dirname($file_spec));
+            replace_file($file_spec, entry_text($note) . "\n");
+            $existing{$note->{comparable}} = $file_spec;
+            push @staged, $file_spec;
+            push @written, [$file_spec, $note];
+        }
+    }
+
+    # Text added outside the notes has no fragment to go to. Text removed
+    # there needs none, since the assembled file is put back.
+    my %before = map { $_ => 1 } @$old_residue;
+    push @unplaced, "This added text, which is not a note of a section that "
+        . "takes fragments:\n\n$_" for grep { !$before{$_} } @$new_residue;
+
+    # Make sure that the assembler puts every ported note in the document.
+    if (@written) {
+        my $version = eval { default_version() } // '5.0.0';
+        my $draft = render_delta($base, fragment_paths($types), $version,
+            previous_version($version), undef);
+        my %assembled = map { $_ => 1 } pod_paragraphs($draft);
+
+        for my $written (@written) {
+            my ($file_spec, $note) = @$written;
+            my $rendered = expand_variables(entry_text($note),
+                { DELTA_VERSION => $version }, $file_spec);
+            die "panic: '$file_spec' does not assemble to the note it was ported from\n"
+                if grep { !$assembled{$_} } pod_paragraphs($rendered);
+        }
+    }
+
+    print "$_\n" for @report;
+    print "No notes to port.\n" unless @report || @unplaced;
+    system('git', '--literal-pathspecs', 'add', '-A', '--', @staged) == 0
+        or die "Failed to stage the fragments\n" if @staged;
+
+    if (@unplaced) {
+        warn join("\n\n", 'Not ported:', @unplaced) . "\n\n"
+            . "Add these by hand. '$delta_file_spec' was left as it is.\n";
+        exit 1;
+    }
+
+    if (defined $restore_from) {
+        system('git', 'checkout', '--quiet', $restore_from, '--', $delta_file_spec) == 0
+            or die "Failed to restore '$delta_file_spec'\n";
+        print "restored $delta_file_spec\n";
+    }
+
+    if ($amend) {
+        system('git', 'commit', '--quiet', '--amend', '--no-edit') == 0
+            or die "Failed to amend the commit\n";
+        print "Amended the commit.\n";
+    } elsif (@staged || defined $restore_from) {
+        print "The changes are staged. Review them with 'git diff --cached'.\n";
+    }
+}
+
 my $usage = <<'USAGE';
 Usage: perl Porting/makedelta [--stdout | --list | --force] [--empty]
                              [--version X.Y.Z] [--previous X.Y.Z]
                              [--earlier X.Y.Z] [--help]
+       perl Porting/makedelta --port [BRANCH | REV | REV..REV] [--amend]
 
 Assembles pod/perldelta.pod from the fragments under pod/perldelta/.
 Requires Perl 5.36 or later. Run it directly, or with make delta.
@@ -390,21 +936,36 @@ and leave pod/perldelta.pod alone. Use --stdout to preview the result.
               release or, for a new series, the preceding stable release.
   --earlier   Set the comparison used by the previous release's delta.
 
+A branch that wrote its notes straight into pod/perldelta.pod can have
+them moved to fragments. This needs Git.
+
+  --port      Turn the notes that this branch has added to pod/perldelta.pod
+              since it left blead into fragments, and put the assembled
+              file back. Uncommitted edits count. When a rebase, cherry-pick
+              or merge has stopped on a conflict in that file, port the
+              notes of the commit being applied and resolve the conflict.
+              Give a BRANCH to port its notes into this checkout, or a REV
+              or REV..REV for exactly those commits. The result is staged.
+              Text that fits no section is reported and nothing is restored.
+  --amend     With --port REV for the commit at HEAD, amend that commit.
 USAGE
 
 my %opt;
 GetOptions(\%opt, qw(
-    help stdout list empty force version=s previous=s earlier=s
+    help stdout list empty force version=s previous=s earlier=s port:s amend
 )) or die $usage;
 die $usage if @ARGV;
 
 my @actions = grep { defined $opt{$_} } qw(
-    stdout list
+    stdout list port
 );
 my $action = $actions[0] // 'assemble';
 
 die $usage if @actions > 1 || ($opt{force} && @actions);
 die $usage if $opt{empty} && $action !~ /\A(?:assemble|list|stdout)\z/;
+die $usage if $action eq 'port'
+    ? grep { defined $opt{$_} } qw(empty version previous earlier)
+    : $opt{amend};
 
 if ($opt{help}) {
     print $usage;
@@ -419,6 +980,11 @@ while ($base =~ /^=for perldelta ([\w-]+) (?:list|pod|headed-list|headed|items)\
     my $type = $1;
     die "Repeated perldelta type '$type' in '$template_file_spec'\n"
         if $types{$type}++;
+}
+
+if ($action eq 'port') {
+    port_notes($opt{port}, $base, \%types, $opt{amend});
+    exit;
 }
 
 my $paths = $opt{empty} ? {} : fragment_paths(\%types);
