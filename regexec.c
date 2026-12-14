@@ -7132,6 +7132,21 @@ S_run_code_block(pTHX_ regexp *rex, regmatch_info *reginfo,
             o = OpSIBLING(o);
         }
 
+        /* A block that declares lexical subs, wherever in the block,
+         * starts with a LINESEQ holding the ops that introduce them,
+         * ahead of its first nextstate. The LINESEQ always has a
+         * sibling: Perl_block_end() appends a nulled nextstate when the
+         * block ends with a sub declaration, as in (?{ my sub f }), and
+         * otherwise a later statement's nextstate follows. */
+        if (   (   o->op_type == OP_LINESEQ
+                || (o->op_type == OP_NULL && o->op_targ == OP_LINESEQ))
+            && (o->op_flags & OPf_KIDS)
+            && OP_TYPE_IS(cLISTOPo->op_first, OP_INTROCV))
+        {
+            o = OpSIBLING(o);
+            assert(o);
+        }
+
         if (o->op_type != OP_STUB) {
             assert(OP_TYPE_IS_COP_NN(o)
                     || (o->op_type == OP_NULL
