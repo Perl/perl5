@@ -1538,11 +1538,38 @@ branch to avoid the merge commit (as you might normally do when merging a
 small branch into blead) since doing so will invalidate the tag that you
 created earlier.
 
-Check that the fragments in the saved release list are gone after the
-merge. A note that was cherry-picked to the release branch can survive
-the merge if it was added and removed there. Compare any surviving text
-with the released note. Remove a surviving copy only if it shipped, and
-keep any later changes for the next release.
+On blead, check for fragments already included in the release. A fragment
+cherry-picked to the release branch after the cut can survive the merge
+because it was added and removed on that branch.
+
+ $ perl Porting/makedelta --check-shipped
+
+The check uses a release record from a reachable release tag, or a
+committed record with a committed versioned perldelta. A record for a
+release still in preparation cannot remove a pending note. Blead checks
+the development releases and earlier C<.0> releases. A maint point
+release checks only its own series.
+
+If the tool finds a fragment whose path and text match a record, it names
+the release and tells you to run C<perl Porting/makedelta --prune-shipped>.
+Review and stage the resulting removals.
+
+A fragment that has the text of a recorded note under another path is
+only pointed out, because it can be a new note that happens to read the
+same. If it is the shipped note under a new name, remove it with
+C<--prune-shipped --renamed PATH>.
+
+The tool also points out a fragment that is a later version of a recorded
+note, such as one that was corrected on blead after it had been
+cherry-picked. It finds these by looking at the history of the file, so a
+new note that happens to reuse the name of a shipped one is left alone.
+Apply a correction to the released perldelta and remove the fragment.
+Move new material to a fragment with a new name.
+
+For a modify/delete conflict, read the edit before resolving the
+conflict. Apply a correction to the release document, or to the
+archive after tagging. Keep genuinely new material in a fragment for
+the next release. Run the check again after resolving the conflict.
 
 Commit any cleanup before pushing and deleting the local release branch.
 

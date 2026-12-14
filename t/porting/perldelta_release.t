@@ -253,6 +253,133 @@ git('reset', '-q');
 remove($empty_record);
 write_or_die('pod/perldelta.pod', $release_draft);
 
+# A fragment that outlives its release would be published a second time.
+write_or_die($first, $picked);
+
+tool_fails(qr/'\Q$first\E' matches a record in '\Q$record\E', and that release has no tag here/,
+    'does not prune on the word of a record that has not shipped',
+    '--prune-shipped', @version);
+ok(-f $first, 'the fragment is kept');
+
+git('tag', 'v5.45.12');
+tool_fails(qr/'\Q$first\E' was recorded in v5\.45\.12\. Run --prune-shipped/,
+    'a release tag shows that the record has shipped', '--check-shipped', @version);
+remove($record);
+write_draft(@next);
+tool_fails(qr/'\Q$first\E' was recorded in v5\.45\.12\. Run --prune-shipped/,
+    'finds an older reachable tag even if its ledger is absent from the checkout', '--check-shipped', @next);
+git('checkout', '--', $record);
+write_or_die('pod/perldelta.pod', $release_draft);
+git('tag', '-d', 'v5.45.12');
+
+# An archive and its committed record also identify a shipped note.
+my $archive = 'pod/perl54512delta.pod';
+write_or_die($archive, $release_draft =~ s/^perldelta -/perl54512delta -/mr);
+write_or_die('pod/.gitignore', "/perl54513delta.pod\n");
+git('add', '--', $archive, 'pod/.gitignore');
+git('commit', '-qm', 'Archive 5.45.12');
+remove('pod/perldelta.pod');
+
+tool_fails(qr/'\Q$first\E' was recorded in v5\.45\.12\. Run --prune-shipped/,
+    'finds a cherry-picked fragment even after its release text changed',
+    '--check-shipped', @next);
+tool_fails(qr/'\Q$first\E' was recorded in v5\.45\.12/,
+    'does not assemble a note that has shipped', @next);
+tool_ok('a preview does not consult the release records', '--stdout', @next);
+
+# The same text under another path can be a new note, so it is only
+# pointed out.
+my $copy = 'pod/perldelta/bug-fixes/second.pod';
+write_or_die($copy, $picked);
+
+my $same_text = qr/\A'\Q$copy\E' has the text of '\Q$first\E', which v5\.45\.12 recorded\. If it is that note under a new name, remove it with --prune-shipped --renamed \Q$copy\E\.\n\z/;
+
+tool_fails(qr/Unknown pending fragment in --renamed: pod\/perldelta\/bug-fixes\/none\.pod/,
+    '--renamed has to name a pending fragment',
+    '--prune-shipped', '--renamed', 'pod/perldelta/bug-fixes/none.pod', @next);
+
+is(tool_warns($same_text, 'asks before pruning the same text under another path',
+    '--prune-shipped', @next), "$first\n", 'prunes the fragment whose path matches too');
+ok(!-e $first && -f $copy, 'the fragment under the other path remains');
+
+tool_warns($same_text, 'the check points the copy out and passes', '--check-shipped', @next);
+
+is(tool_ok('prunes a copy that was confirmed as renamed',
+    '--prune-shipped', '--renamed', $copy, @next), "$copy\n", 'lists the renamed fragment');
+ok(!-e $copy, 'the renamed fragment has gone');
+
+# Notes that differ only in the release they expand to have the same text.
+my $versioned = "This is new in {{DELTA_VERSION}}.\n";
+my $earlier_record = 'pod/perldelta/releases/5.45.11.txt';
+write_or_die($earlier_record, "perldelta 5.45.11\nincluded "
+    . sha256_hex($versioned =~ s/\n\z//r) . " pod/perldelta/bug-fixes/versioned.pod\n");
+git('add', '--', $earlier_record);
+git('commit', '-qm', 'Record 5.45.11');
+git('tag', 'v5.45.11');
+
+my $again = 'pod/perldelta/bug-fixes/versioned-again.pod';
+write_or_die($again, $versioned);
+is(tool_warns(qr/\A'\Q$again\E' has the text of 'pod\/perldelta\/bug-fixes\/versioned\.pod', which v5\.45\.11 recorded/,
+    'a new note with the text of an older one is not pruned', '--prune-shipped', @next),
+    '', 'nothing was removed');
+ok(-f $again, 'the new note remains');
+
+tool_fails(qr/'\Q$again\E' in --renamed does not have the text of a note that was recorded under another name/,
+    '--renamed is refused for a fragment that needs no confirmation',
+    '--prune-shipped', '--renamed', $again, '--version', '5.44.3');
+remove($again, $earlier_record);
+
+# A development release's record does not account for a maint backport.
+write_or_die($first, $picked);
+tool_ok('development records do not block a maint point release',
+    '--check-shipped', '--version', '5.44.3');
+
+# The fragment that v5.45.12 recorded is corrected after it shipped.
+commit('Add a note');
+write_or_die($first, "The picked fix.\n\nA correction to the details.\n");
+commit('Correct the note');
+
+tool_warns(qr/'\Q$first\E' is a later version of the note that v5\.45\.12 recorded/,
+    'points out a changed copy of a shipped note', '--check-shipped', @next);
+
+my $unchanged = tool_warns(qr/is a later version of the note/,
+    'prune leaves a changed fragment alone', '--prune-shipped', @next);
+ok(!length $unchanged && -f $first, 'the changed fragment remains');
+
+# Once the note has gone, its path is free for an unrelated one.
+remove($first);
+commit('Remove the shipped note');
+
+write_or_die($first, "An unrelated note using the same path.\n");
+tool_ok('an uncommitted note can reuse the path of a shipped one',
+    '--check-shipped', @next);
+
+commit('Add an unrelated note');
+tool_ok('a committed note can reuse the path of a shipped one',
+    '--check-shipped', @next);
+
+# The record from 5.45.12 still applies to a later development series.
+my @later = ('--version', '5.47.2');
+write_draft(@later);
+tool_ok('a note at a reused path can be recorded for a later release',
+    '--record', @later);
+git('reset', '-q');
+remove('pod/perldelta.pod', 'pod/perldelta/releases/5.47.2.txt');
+
+# Git can be missing, or it can refuse to read the checkout.
+{
+    local $ENV{GIT_DIR} = "$scratch/no-such-repository";
+
+    tool_ok('a preview does not need Git', '--stdout', @next);
+    tool_warns(qr/\AGit is not usable here/,
+        'assembly carries on without the release tags', @next);
+    tool_fails(qr/'git tag [^']+' failed/,
+        'the release checks need the release tags', '--check-shipped', @next);
+}
+
+remove($first, 'pod/perldelta.pod');
+commit('Start again');
+
 chdir $root or die "Failed to enter '$root': $!\n";
 
 done_testing();

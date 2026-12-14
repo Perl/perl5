@@ -547,6 +547,210 @@ sub record_fragments ($files, $version, $edited) {
     print "$_\n" for @$files;
 }
 
+sub same_release_line ($older, $target) {
+    my ($old_rev, $old_series, $old_point) = split /\./, $older;
+    my ($rev, $series, $point) = split /\./, $target;
+    return 0 if $old_rev != $rev || $old_series > $series
+        || ($old_series == $series && $old_point > $point);
+
+    # Maint backports are independent of blead and of other maint series.
+    return $old_series == $series if $series % 2 == 0 && $point;
+
+    # Blead and a stable .0 release follow the development and .0 releases.
+    return $old_series % 2 || $old_point == 0;
+}
+
+# Most historical tags predate records. Ask Git about those paths together
+# instead of spawning a process per tag.
+sub tagged_record_names (@names) {
+    return () unless @names;
+    my ($input) = tempfile(UNLINK => 1);
+    print {$input} "$_\n" or die "Failed to write a Git object query: $!\n" for @names;
+    seek $input, 0, 0 or die "Failed to rewind the Git object queries: $!\n";
+
+    open my $saved_fh, '<&', \*STDIN or die "Failed to save stdin: $!\n";
+    open STDIN, '<&', $input or die "Failed to send the Git object queries: $!\n";
+    my $output = eval { git_output('cat-file', '--batch-check=%(objecttype)') };
+    my $error = $@;
+    open STDIN, '<&', $saved_fh or die "Failed to restore stdin: $!\n";
+    die $error if length $error;
+
+    my @types = split /\r?\n/, $output;
+    die "Unexpected output from Git object queries.\n" unless @types == @names;
+    return map { $names[$_] } grep { $types[$_] eq 'blob' } 0 .. $#names;
+}
+
+# A ledger can be committed while a release is still being prepared. A
+# reachable tag or a committed archive shows when it has shipped.
+sub shipped_notes ($version, $need_tags, $exclude = undef) {
+    my %notes = (paths => {}, hashes => {});
+
+    return \%notes unless -e '.git';
+
+    my $applies = sub ($release) {
+        return (!defined $exclude || $release ne $exclude) && same_release_line($release, $version);
+    };
+    my @list_tags = ('tag', '--merged', 'HEAD', '--sort=-version:refname', '--list', 'v[0-9]*');
+    my $tags = $need_tags ? git_output(@list_tags) : git_query(@list_tags);
+
+    if (!defined $tags) {
+        warn "Git is not usable here, so the release tags were not checked "
+            . "for notes that have already shipped.\n";
+    }
+
+    # A final tag supersedes its release candidates, including withdrawals
+    # that were recorded after the last candidate.
+    my %tag_for;
+    for my $tag (split /\r?\n/, $tags // '') {
+        my ($release) = $tag =~ /\Av(\d+\.\d+\.\d+)(?:-RC[0-9]+)?\z/ or next;
+        next unless $applies->($release);
+        $tag_for{$release} = $tag if !exists $tag_for{$release} || $tag eq "v$release";
+    }
+
+    my %tagged = map { $_ => 1 } tagged_record_names(map {
+        "$tag_for{$_}:" . record_file_spec($_)
+    } sort keys %tag_for);
+    my %committed = map { $_ => 1 } grep { $applies->($_) }
+        (git_query('ls-tree', '-r', '--name-only', 'HEAD', '--', "$release_dir/") // '')
+            =~ m{/([0-9]+\.[0-9]+\.[0-9]+)\.txt\r?$}mg;
+
+    for my $release (sort keys %{{ %tag_for, %committed }}) {
+        my $record_file = record_file_spec($release);
+        my $tag = $tag_for{$release};
+        $tag = undef if defined $tag && !$tagged{"$tag:$record_file"};
+        my $archive = 'pod/perl' . ($release =~ tr/.//dr) . 'delta.pod';
+        my $revision = defined $tag && $tag eq "v$release" ? $tag
+                     : $committed{$release} && defined git_query('cat-file', '-e', "HEAD:$archive") ? 'HEAD'
+                     : $tag;
+        next unless defined $revision;
+
+        my $name = "$revision:$record_file";
+        my $text = git_output('show', $name);
+        my ($recorded_version, @records) = parse_record($text, $name);
+        die "'$name' is the record of v$recorded_version\n" unless $recorded_version eq $release;
+
+        my $label = $revision eq 'HEAD' ? "v$release" : $revision;
+        for my $record (@records) {
+            $notes{paths}{$record->{path}}{$record->{hash}} = $label;
+            $notes{hashes}{$record->{hash}}{$record->{path}} = $label;
+        }
+    }
+
+    return \%notes;
+}
+
+# A path can be used again for an unrelated note once its first note has
+# shipped. Only a fragment whose own history holds the recorded text is a
+# leftover copy of that note. Return the release that recorded it.
+sub shipped_ancestor ($file_spec, $recorded) {
+    return unless -e '.git';
+
+    my $log = git_query('log', '--format=', '--raw', '--no-abbrev',
+        '--no-renames', '--', $file_spec) // return;
+
+    while ($log =~ /^:[0-7]+ [0-7]+ [0-9a-f]+ ([0-9a-f]+) ([A-Z])/mg) {
+        my ($blob, $status) = ($1, $2);
+
+        # A removal ends the history of this note. Anything older belongs
+        # to another note that used the path before it.
+        last if $status eq 'D';
+
+        my $earlier = git_query('cat-file', 'blob', $blob) // return;
+        my $release = $recorded->{sha256_hex(clean_fragment($earlier))};
+        return $release if defined $release;
+    }
+
+    return;
+}
+
+sub check_shipped ($files, $version, $mode, $renamed) {
+    my %renamed = map { $_ => 1 } @$renamed;
+    my %pending = map { $_ => 1 } @$files;
+    my @unknown = grep { !$pending{$_} } sort keys %renamed;
+    die "Unknown pending fragment in --renamed: @unknown\n" if @unknown;
+    return unless @$files;
+
+    my $draft = -f $delta_file_spec ? slurp_or_die($delta_file_spec) : '';
+    my $draft_version = delta_version($draft);
+    my $need_tags = $mode ne 'assemble';
+    my $shipped = shipped_notes($version, $need_tags);
+
+    # The record of a release that has no tag yet can flag incomplete
+    # cleanup. Pruning needs a copy that has shipped.
+    my %draft_records;
+    if ($mode ne 'record') {
+        for my $release ($version, $draft_version) {
+            next unless defined $release && same_release_line($release, $version);
+            $draft_records{"$_->{path}\0$_->{hash}"} = record_file_spec($release)
+                for @{ release_records($release) // [] };
+        }
+    }
+
+    my (@removable, @problems);
+    for my $file_spec (@$files) {
+        my $hash = sha256_hex(fragment_text($file_spec));
+
+        # A note is the one that shipped if both its path and its text
+        # are recorded. The same text under another path can be a new
+        # note, so its removal has to be confirmed.
+        my $release = $shipped->{paths}{$file_spec}{$hash};
+        my $confirmed = delete $renamed{$file_spec};
+
+        if (!defined $release && (my $copies = $shipped->{hashes}{$hash})) {
+            my ($recorded_path) = sort keys %$copies;
+
+            if ($confirmed) {
+                $release = $copies->{$recorded_path};
+            } else {
+                warn "'$file_spec' has the text of '$recorded_path', which "
+                    . "$copies->{$recorded_path} recorded. If it is that note "
+                    . "under a new name, remove it with --prune-shipped "
+                    . "--renamed $file_spec.\n";
+                next;
+            }
+        } elsif ($confirmed) {
+            die "'$file_spec' in --renamed does not have the text of a "
+                . "note that was recorded under another name\n";
+        }
+
+        if (defined $release) {
+            push @removable, [$file_spec, $hash];
+            push @problems, "'$file_spec' was recorded in $release. Run --prune-shipped."
+                unless $mode eq 'prune-shipped';
+            next;
+        }
+
+        if (my $record_file_spec = $draft_records{"$file_spec\0$hash"}) {
+            push @problems, "'$file_spec' matches a record in '$record_file_spec', "
+                . "and that release has no tag here. "
+                . "Remove the paths printed by --record on the release branch. "
+                . "Fetch the release tags before pruning on blead.";
+            next;
+        }
+
+        my $recorded = $shipped->{paths}{$file_spec} or next;
+        $release = shipped_ancestor($file_spec, $recorded) // next;
+        warn "'$file_spec' is a later version of the note that $release "
+            . "recorded. If it corrects that note, apply the correction to "
+            . "the released perldelta and remove the fragment. Move new "
+            . "material to a fragment with a new name.\n";
+    }
+
+    if (@problems) {
+        push @problems, 'Nothing was removed.' if $mode eq 'prune-shipped';
+        die join("\n", @problems) . "\n";
+    }
+
+    # Recheck the contents before unlinking, in case the fragment was edited.
+    for my $removal (@removable) {
+        my ($file_spec, $hash) = @$removal;
+        die "'$file_spec' changed during the check. Run --prune-shipped again.\n"
+            unless sha256_hex(fragment_text($file_spec)) eq $hash;
+        unlink $file_spec or die "Failed to unlink '$file_spec': $!\n";
+        print "$file_spec\n";
+    }
+}
+
 # The rest of this file down to the usage text moves notes that were
 # written straight into pod/perldelta.pod, by a branch that predates the
 # fragments or by habit, into fragments.
@@ -1077,6 +1281,9 @@ Usage: perl Porting/makedelta [--stdout | --list | --force] [--empty]
        perl Porting/makedelta --link-issues
        perl Porting/makedelta --record [--edited PATH ...]
                              [--version X.Y.Z]
+       perl Porting/makedelta --check-shipped [--version X.Y.Z]
+       perl Porting/makedelta --prune-shipped [--renamed PATH ...]
+                             [--version X.Y.Z]
 
 Assembles pod/perldelta.pod from the fragments under pod/perldelta/.
 Requires Perl 5.36 or later. Run it directly, or with make delta.
@@ -1123,23 +1330,29 @@ Porting/release_managers_guide.pod.
               print their paths. Run it for a release without notes too.
   --edited PATH  With --record, confirm that you reviewed a rewritten
               note, before or after removing its fragment.
+  --check-shipped  Find fragments that a release has already recorded.
+  --prune-shipped  Remove the fragments whose path and text match such a
+              record.
+  --renamed PATH  With --prune-shipped, also remove a fragment that has
+              the text of a note recorded under another path.
 USAGE
 
 my %opt;
 GetOptions(\%opt, qw(
     help stdout list empty force version=s previous=s earlier=s port:s amend
-    link-issues record edited=s@
+    link-issues record edited=s@ check-shipped prune-shipped renamed=s@
 )) or die $usage;
 die $usage if @ARGV;
 
 my @actions = grep { defined $opt{$_} } qw(
     stdout list port
-    link-issues record
+    link-issues record check-shipped prune-shipped
 );
 my $action = $actions[0] // 'assemble';
 
 die $usage if @actions > 1 || ($opt{force} && @actions);
-die $usage if $opt{edited} && !$opt{record};
+die $usage if ($opt{edited} && !$opt{record})
+    || ($opt{renamed} && !$opt{'prune-shipped'});
 die $usage if $opt{empty} && $action !~ /\A(?:assemble|list|stdout)\z/;
 die $usage if $action eq 'port'
     ? grep { defined $opt{$_} } qw(empty version previous earlier)
@@ -1183,6 +1396,13 @@ die "Invalid perldelta version '$version'\n"
     unless $version =~ /\A\d+\.\d+\.\d+\z/;
 
 my @files = sort map { @$_ } values %$paths;
+
+# A preview works without Git history. When writing or checking the release
+# POD, look for notes already published by an earlier release.
+check_shipped(\@files, $version, $action, $opt{renamed} // [])
+    unless $opt{stdout};
+
+exit if $opt{'prune-shipped'} || $opt{'check-shipped'};
 
 my $previous = $opt{previous} // previous_version($version);
 die "Invalid previous version '$previous'\n"
