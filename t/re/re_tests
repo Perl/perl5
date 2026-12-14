@@ -1452,6 +1452,8 @@ foo(\R)bar	foo\rbar	y	$1	\r
 (\V)(\R)	foo\rbar	y	$1-$2	o-\r
 (\R)(\V)	foo\rbar	y	$1-$2	\r-b
 0|\R??\n0	\n\n	n	-	-	-	# GH17746: assertion failure
+\x{400}|\R??\r0	\r\r0	y	$&	\r\r0	-	GH #16990: UTF-8 pattern, non-UTF-8 subject
+\x{400}|\R??\r0	\r\r0\x{400}	y	$&	\r\r0	-	GH #16990: UTF-8 pattern and subject
 
 foo(\v+)bar	foo\r\n\x{85}\r\n\nbar	y	$1	\r\n\x{85}\r\n\n
 (\V+)(\v)	foo\r\n\x{85}\r\n\nbar	y	$1-$2	foo-\r
@@ -2172,6 +2174,7 @@ AB\s+\x{100}	AB \x{100}X	y	-	-
 /(A(A|B(*ACCEPT)|C)+D)(E)/	ABDE	y	$&	AB	-	# ACCEPT with CurlyM optimization GH #19484
 /(A(A|B(*ACCEPT)|C)+D)(E)/	ABCDE	y	$1-$2	AB-B	-	# ACCEPT with CurlyM optimization GH #19484
 /(A(A|B(*ACCEPT)|C)+D)(E)/	ABCDE	y	$&	AB	-	# ACCEPT with CurlyM optimization GH #19484
+/((0(*ACCEPT)){6}((0))?0)?(?0)/	000000	y	$&-$1-$2	0-0-0	-	# ACCEPT in a CURLYM group before a recursion GH #16984
 /(A(A|B(*ACCEPT)|C)D)(E)/	ABDE	y	$1-$2	AB-B	-	# ACCEPT without CurlyM optimization
 /(A(A|B(*ACCEPT)|C)D)(E)/	ABDE	y	$&	AB	-	# ACCEPT without CurlyM optimization
 /(A(A|B(*ACCEPT)|C)D)(E)/	ABCDE	y	$1-$2	AB-B	-	# ACCEPT without CurlyM optimization
@@ -2215,6 +2218,7 @@ AB\s+\x{100}	AB \x{100}X	y	-	-
 ((?|(?<a>a)(?-1)|(?<b>b)(?-1)|(?<c>c)(?-1)))	aa 	y	$1	aa		# GH 20653
 ((?|(?<a>a)(?-1)|(?<b>b)(?-1)|(?<c>c)(?-1)))	bb 	y	$1	bb		# GH 20653
 ((?|(?<a>a)(?-1)|(?<b>b)(?-1)|(?<c>c)(?-1)))	cc 	y	$1	cc		# GH 20653
+^(.*)(?|(\#)(\s*)(if).*?|(foo)(\((?:(?>[^()]+)|(?-1))*\)))$	x foo(a(b)c)	y	$1-$2-$3	x -foo-(a(b)c)	-	GH #18271: (?-1) in a later branch of (?|...)
 
 (?|(a)|(b))	b	y	$+	b		# GH 20912
 (?|(a)(?{$::plus_got=$+})|(b)(?{$::plus_got=$+}))	b	y	$::plus_got	b		# GH 20912
