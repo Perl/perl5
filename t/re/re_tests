@@ -1740,6 +1740,13 @@ ab[c\\\](??{"x"})]{3}d	ab\\](d	y	-	-
 /st/i	\x{DF}\x{FB05}	y	$&	\x{FB05}
 /ssst/i	\x{DF}\x{FB05}	y	$&	\x{DF}\x{FB05}
 
+# Open bugs: a multi-character fold must also match when the pattern can
+# match it through an optional or alternative element
+/^ss?$/iu	\x{DF}	Ty	-	-	-	GH \#17285: optional second s still matches a sharp s
+/^(?:a|b|c|s)s$/iu	\x{DF}	Ty	-	-	-	GH \#17285: non-capturing alternation before s matches a sharp s
+/^[abcs]s$/iu	\x{DF}	Ty	-	-	-	GH \#17285: class before s matches a sharp s
+/^ff?i$/iu	\x{FB03}	Ty	-	-	-	GH \#17285: optional second f still matches the ffi ligature
+
 # [perl #101970]
 /[[:lower:]]/i	\x{100}	y	$&	\x{100}
 /[[:upper:]]/i	\x{101}	y	$&	\x{101}
