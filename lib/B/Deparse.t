@@ -13,7 +13,7 @@ BEGIN {
 use warnings;
 use strict;
 
-my $tests = 72; # not counting those in the __DATA__ section
+my $tests = 75; # not counting those in the __DATA__ section
 
 use B::Deparse;
 my $deparse = B::Deparse->new();
@@ -665,6 +665,29 @@ EOF
     like $deparsed,
         qr/my \@rest = \@_\[1..\$#_];/m,
         'Deparsed signature with slurpy slurpy';
+}
+
+{
+    # In s'x$#c'R'x the $ is an end-of-line anchor followed by a /x
+    # comment, since single quotes suppress interpolation. Deparse
+    # escapes a $ that looks like the start of a variable, here $#c, which
+    # turns the anchor into a literal dollar sign. The deparsed code must
+    # still change "ax" and leave the literal 'ax$' alone.
+    my $orig = sub { my $s = shift; $s =~ s'x$#c'R'x; $s };
+    my $code = $deparse->coderef2text($orig);
+    my $copy = eval "sub $code";
+    ok($copy, "GH #17942: deparsed s'...'...' compiles")
+        or diag("error: $@");
+
+    SKIP: {
+        skip "deparsed code does not compile", 2 unless $copy;
+
+        local $::TODO = "GH #17942";
+        is($copy->("ax"), $orig->("ax"),
+           "GH #17942: deparsed s'x\$#c'R'x still matches at the end of the line");
+        is($copy->('ax$'), $orig->('ax$'),
+           "GH #17942: deparsed s'x\$#c'R'x does not match a literal dollar sign");
+    }
 }
 
 done_testing($tests);

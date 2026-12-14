@@ -28,7 +28,7 @@ skip_all_without_unicode_tables();
 my $has_locales = locales_enabled('LC_CTYPE');
 my $utf8_locale = find_utf8_ctype_locale();
 
-plan tests => 6837 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
+plan tests => 6839 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -3336,6 +3336,21 @@ SKIP:
         }
         is("@got", "(?^:x) 0 (?^:x) x",
            'GH #21605: a loop iteration restores the outer match when it ends');
+    }
+
+    # Open bug in the parsing of an interpolating pattern, marked TODO
+    # until it is fixed.
+
+    {
+        # In a pattern, \c\ takes the backslash as its character, so a
+        # following @a is literal, as it is in "\c\\@a".
+        my @a = ("a");
+        my $want = "\c\\@a";
+        is($want, chr(utf8::unicode_to_native(28)) . '@a',
+           'GH #14331: "\\c\\\\@a" in a string is the control character and a literal @a');
+
+        local $::TODO = "GH #14331";
+        ok($want =~ /^\c\\@a\z/, 'GH #14331: \\c\\ followed by @a in a pattern does not interpolate @a');
     }
 
 
