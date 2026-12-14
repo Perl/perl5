@@ -4852,7 +4852,12 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
                     goto got_it;
                 if (s >= strend)
                     break;
-                s += UTF8SKIP(s);
+
+                /* 'strend' may have been pulled back by 'dontbother', so the
+                 * next character may legitimately start beyond it.  Bound the
+                 * step by the real end instead, so that a truncated final
+                 * character cannot carry 's' past the string. */
+                s += UTF8_SAFE_SKIP(s, reginfo->strend);
             };
         }
         else {
