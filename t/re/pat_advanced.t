@@ -1348,7 +1348,6 @@ sub run_tests {
         # Backtracking into (*PRUNE) ends the attempt at this start
         # position, even when a (*THEN) elsewhere in the pattern gives
         # the alternations something to stop at.  GH #21755
-        local $::TODO = "(*PRUNE) is caught by an alternation when (*THEN) is present";
 
         my @seen;
         my $then_prune = qr/
