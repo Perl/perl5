@@ -12219,7 +12219,15 @@ S_reghopmaybe3(U8* s, SSize_t off, const U8* const lim)
     if (off >= 0) {
         while (off-- && s < lim) {
             /* XXX could check well-formedness here */
-            s += UTF8SKIP(s);
+            U8 *new_s = s + UTF8SKIP(s);
+
+            /* A character that runs past 'lim' cannot be hopped over without
+             * overshooting, which is what NULL reports.  'lim' can fall
+             * inside a character when the string is malformed, and callers
+             * use the result as a start that must not lie beyond 'lim'. */
+            if (new_s > lim)
+                return NULL;
+            s = new_s;
         }
         if (off >= 0)
             return NULL;
