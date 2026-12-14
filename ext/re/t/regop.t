@@ -62,7 +62,7 @@ foreach my $testout ( @tests ) {
 # reason ends at its first colon, so it cannot contain one.
 # If you add a test make sure you update $NUM_SECTS
 # the commented output is just for legacy/debugging purposes
-BEGIN{ $NUM_SECTS= 27 }
+BEGIN{ $NUM_SECTS= 32 }
 
 __END__
 #Compiling REx "X(A|[B]Q||C|D)Y"
@@ -448,17 +448,34 @@ SROPEN
 ! SUSPEND
 %MATCHED%
 ---
-# With BRANCHJ the empty alternation is not reduced to NOTHING, so the
-# atomic group keeps its wrapper.
-#Compiling REx "^xxxxxxxx..."
-#75006: SUSPEND (75020)
-#75008:   BRANCHJ (buf:0/0) (75014)
-#75011:     NOTHING (75018)
-#75012:     LONGJMP (75018)
-#75014:   BRANCHJ (buf:0/0) (75018)
-#75017:     NOTHING (75018)
-#75018:   SUCCEED (0)
-#75019: TAIL (75020)
+# The patterns below are long enough that the compiler uses BRANCHJ and
+# LONGJMP.  An empty alternation must still be reduced to NOTHING, so an
+# empty atomic group around one disappears too.
+#Compiling REx "^xxxxxxxx...(?>|)y"
+TODO: empty alternation kept under BRANCHJ: ! BRANCHJ
+TODO: empty alternation kept under BRANCHJ: ! SUSPEND
+%MATCHED%
+---
+#Compiling REx "^xxxxxxxx...(?:|)y"
+TODO: empty alternation kept under BRANCHJ: ! BRANCHJ
+%MATCHED%
+---
+# The capture group stays, around a NOTHING
+#Compiling REx "^xxxxxxxx...(|)y"
+OPEN1
+CLOSE1
+TODO: empty alternation kept under BRANCHJ: ! BRANCHJ
+%MATCHED%
+---
+#Compiling REx "^xxxxxxxx...(?:(?:|)|)y"
+TODO: empty alternation kept under BRANCHJ: ! BRANCHJ
+%MATCHED%
+---
+#Compiling REx "^xxxxxxxx...(?:|)*y"
+TODO: empty alternation kept under BRANCHJ: ! BRANCHJ
+%MATCHED%
+---
+# An alternation with a non-empty branch keeps its branches
+#Compiling REx "^xxxxxxxx...(?:|a)y"
 BRANCHJ
-SUSPEND
 %MATCHED%

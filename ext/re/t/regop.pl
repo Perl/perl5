@@ -33,6 +33,11 @@ my @tests=(
   'ab' => 'a(*asr:)b',
   'ab' => 'a(*sr:(*asr:))b',
   '${big}y' => '/^$big(?>|)y/',
+  '${big}y' => '/^$big(?:|)y/',
+  '${big}y' => '/^$big(|)y/',
+  '${big}y' => '/^$big(?:(?:|)|)y/',
+  '${big}y' => '/^$big(?:|)*y/',
+  '${big}y' => '/^$big(?:|a)y/',
 );
 while (@tests) {
     my ($str,$pat)=splice @tests,0,2;
