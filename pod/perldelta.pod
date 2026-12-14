@@ -570,6 +570,16 @@ Since Perl 5.20 such a call ran C<FETCH>, so C<STORE> saw, and usually saved,
 the value C<FETCH> returned instead of the one being assigned.  The same applied
 to XS code using C<SvRX> or C<SvRXOK>.
 
+=item *
+
+Matching a regular expression against a UTF-8 flagged string whose last
+character was truncated, which is malformed, could read or write beyond the end
+of the string.  Captures such as C<$1> could include bytes from past the end,
+substitutions could corrupt the heap, and the optimizer could search memory past
+the string.  The regular expression engine no longer reads or writes past the
+end of the string.  The same optimizer overrun was behind an older fuzzer
+report.  [GH #16020]
+
 =back
 
 =head1 Known Problems
