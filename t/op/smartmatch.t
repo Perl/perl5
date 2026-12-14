@@ -75,7 +75,7 @@ my %keyandmore = map { $_ => 0 } @keyandmore;
 my %fooormore = map { $_ => 0 } @fooormore;
 
 # Load and run the tests
-plan tests => 349+4;
+plan tests => 349+6;
 
 while (<DATA>) {
   SKIP: {
@@ -198,6 +198,16 @@ sub NOT_DEF() { undef }
     fresh_perl_is('print(0->[0 ~~ (0 =~ qr/1/)])', '',
                   { switches => [ "-M-warnings=deprecated" ] },
                   "don't qr-ify right-side match against a stacked argument");
+}
+
+{
+    # A /g match on the right of ~~ must update pos() of the left
+    # operand, as it does with =~.
+    my $x = "abc";
+    ok($x ~~ /abc/g, 'GH #9783: $x ~~ /abc/g matches');
+
+    local $::TODO = "GH #9783";
+    is(pos($x), 3, 'GH #9783: $x ~~ /abc/g sets pos($x)');
 }
 
 # Prefix character :
