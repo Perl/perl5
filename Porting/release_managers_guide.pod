@@ -1025,7 +1025,9 @@ Once all tests pass, commit your changes.
 
 =head3 Check release records
 
-Check the notes before tagging, while they are easy to fix.
+Check the notes now, while they are easy to fix. F<Porting/makerel> makes
+the same check, but not until after you have created the tag. It also
+needs Perl 5.36 or later.
 
  $ perl Porting/makedelta --check-release
 
@@ -1193,8 +1195,8 @@ to prevent OS X resource files from being included in your tarball. After
 creating the tarball following the instructions below, inspect it to ensure
 you don't have files like F<._foobar>.
 
-Create a tarball. Use the C<-s> option to specify a suitable suffix for
-the tarball and directory name:
+Create a tarball with Perl 5.36 or later. Use C<-s> to specify a suffix
+for the tarball and directory name:
 
  $ cd root/of/perl/tree
 
@@ -1205,6 +1207,14 @@ This creates the directory F<../perl-x.y.z-RC1> or similar, copies all
 the MANIFEST files into it, sets the correct permissions on them, then
 tars it up as F<../perl-x.y.z-RC1.tar.gz>.  The C<-x> also produces a
 C<tar.xz> file.
+
+F<Porting/makerel> checks the perldelta before it creates anything. The
+release needs a committed record, with its fragments removed. The
+document needs acknowledgements and the current version in C<NAME>.
+Remove any placeholders and use C<makedelta --link-issues> to remove
+the draft digest. When packaging a checkout with an unfinished
+perldelta, such as a test tarball from blead, pass C<--allow-draft>.
+This reports the problems and continues packaging.
 
 If you're getting your tarball suffixed with -uncommitted and you're sure
 your changes were all committed, you can override the suffix with:

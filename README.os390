@@ -138,7 +138,7 @@ If instead you want the latest unstable development release, clone Perl:
 Either way, after getting the C<perl> directory populated, do
 
   cd perl
-  perl Porting/makerel -e
+  perl Porting/makerel -e --allow-draft
 
 This will use whatever perl already is on the system to create an EBCDIC
 tarball named I<perl-V.R.M.tar.gz>.

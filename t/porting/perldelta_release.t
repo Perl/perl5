@@ -141,7 +141,7 @@ my $work = "$scratch/work";
 make_path("$work/Porting", "$work/pod/perldelta/bug-fixes");
 chdir $work or die "Failed to enter '$work': $!\n";
 
-for my $file_spec (qw(Porting/makedelta Porting/pod_lib.pl
+for my $file_spec (qw(Porting/makedelta Porting/makerel Porting/pod_lib.pl
                       pod/perldelta/base.pod.in)) {
     copy("$root/$file_spec", $file_spec)
         or die "Failed to copy '$root/$file_spec' to '$file_spec': $!\n";
@@ -597,6 +597,72 @@ git('reset', '-q', '--hard', git('commit-tree', git('write-tree'),
 tool_fails(qr/'\Q$merge_path\E' was removed with the notes for this release, but has no release record/,
     'finds a replacement dropped in the merge even if the original was deleted earlier',
     '--check-release', @replacement_resolution);
+
+# A deliberately incomplete MANIFEST stops makerel right after the perldelta
+# gate. The fixture never reaches the code that copies files for packaging.
+my $release_dir = "$scratch/packages";
+my @makerel = ('Porting/makerel', '-n', '-r', $release_dir);
+write_or_die('MANIFEST', "missing-release-input\tStop after the release gate\n");
+write_or_die('patchlevel.h', <<'HEADER');
+#define PERL_REVISION       5
+#define PERL_VERSION        45
+#define PERL_SUBVERSION     23
+HEADER
+
+my $final_pod = <<'POD';
+=head1 NAME
+
+perldelta - what is new for perl v5.45.23
+
+=head1 Acknowledgements
+
+Thanks to the contributors.
+
+=cut
+POD
+write_or_die('pod/perldelta/releases/5.45.23.txt', "perldelta 5.45.23\n");
+my $final_file = 'pod/perldelta.pod';
+write_or_die($final_file, $final_pod);
+commit('Record the finished release');
+
+my (undef, $packaged, $packaging_errors) = run_script(@makerel);
+ok(!$packaged, 'the missing manifest input prevents packaging');
+like($packaging_errors, qr/Can't make a release with MANIFEST files missing/,
+    'a finalized perldelta reaches the manifest check');
+unlike($packaging_errors, qr/Finish the perldelta/, 'the release gate accepts the finalized POD');
+
+my $draft_marker = '=for comment makedelta ' . sha256_hex($final_pod) . "\n\n";
+write_or_die($final_file, $draft_marker . $final_pod);
+(undef, $packaged, $packaging_errors) = run_script(@makerel);
+ok(!$packaged && $packaging_errors =~ /The perldelta has a draft digest/,
+    'the release gate refuses to package a draft digest') or diag($packaging_errors);
+tool_ok('finalizes a draft even when there are no issue references', '--link-issues');
+is(slurp_or_die($final_file), $final_pod, 'finalizing a draft without links removes only the digest');
+
+make_path('pod/perldelta/bug-fixes');
+write_or_die($merge_path, "A pending note.\n");
+git('add', '--', $merge_path);
+my $unfinished = $final_pod =~ s/5\.45\.23/5.45.22/r;
+$unfinished =~ s/Thanks to the contributors\./XXX/;
+write_or_die($final_file, $unfinished);
+(undef, $packaged, $packaging_errors) = run_script(@makerel);
+ok(!$packaged && $packaging_errors =~ /Finish the perldelta before packaging/,
+    'the release gate refuses to package an unfinished perldelta') or diag($packaging_errors);
+like($packaging_errors, qr/Porting\/makedelta --check-release failed/,
+    'reports a failure from the release audit');
+like($packaging_errors, qr/Release-note fragments are still pending/, 'reports a pending fragment');
+like($packaging_errors, qr/The perldelta NAME must describe version 5\.45\.23/,
+    'reports the wrong NAME');
+like($packaging_errors, qr/The perldelta contains template placeholders/, 'reports the placeholder');
+unlike($packaging_errors, qr/The perldelta has no acknowledgements/,
+    'recognizes a paragraph in Acknowledgements even when it is a placeholder');
+write_or_die($final_file, $unfinished =~ s/\nXXX\n/\n/r);
+(undef, $packaged, $packaging_errors) = run_script(@makerel, '--allow-draft');
+ok(!$packaged && $packaging_errors =~ /Packaging a draft perldelta for testing/,
+    '--allow-draft allows progress past the release gate') or diag($packaging_errors);
+like($packaging_errors, qr/The perldelta has no acknowledgements\./, 'reports missing acknowledgements');
+like($packaging_errors, qr/Can't make a release with MANIFEST files missing/,
+    'a permitted draft reaches the manifest check');
 
 chdir $root or die "Failed to enter '$root': $!\n";
 
