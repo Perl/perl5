@@ -45,6 +45,23 @@ XXX For a release on a stable branch, this section aspires to be:
 
 [ List each incompatible change as a =head2 entry ]
 
+=head2 C<\N{...}> inside C<\Q...\E> in a pattern is the character it names
+
+Inside C<\Q...\E> in a pattern, a named character such as C<\N{COLON}>
+now matches that character.  It used to become the literal text of its
+C<\N{U+...}> form, so the pattern matched the text C<\N{U+3A}>.  The
+character is now quoted like the rest of the C<\Q...\E> text.
+
+A dotted C<\N{U+41.42}> there now matches the characters C<"AB">.  A
+C<\U>, C<\L> or C<\F> applied to the C<\Q...\E> text now sees the
+character, so C<"A" =~ /\U\Q\N{LATIN SMALL LETTER A}\E\E/> matches.  As
+outside C<\Q>, a C<\N{...}> there makes the pattern use Unicode rules,
+so C<qr/\Q\N{COLON}/> is now C<(?^u:\:)>.  A C<qr> handler installed
+with C<overload::constant> now receives the character rather than the
+C<\N{U+...}> text.  In a bracketed class, a C<\N{...}> inside C<\Q...\E>
+that names several characters adds each of them, as C<[\QAB\E]> does.
+[GH #13257]
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.
@@ -165,6 +182,14 @@ However, any changes to F<pod/perldiag.pod> should go in the L</Diagnostics>
 section.
 
 Additionally, the following selected changes have been made:
+
+=head3 L<perlop>
+
+L<perlop/"Gory details of parsing quoted constructs"> now says that
+inside C<\Q...\E> a C<\N{...}> is converted to the character it names
+before it is quoted, and that neither C<#> nor C<(?#> starts a comment
+there.  The description of C<\Q> in patterns also mentions the
+C<\N{...}> conversion.
 
 =head3 L<XXX>
 
@@ -363,6 +388,23 @@ manager will later use a regex to expand these into links.
 [ List each fix as an =item entry ]
 
 =over 4
+
+=item *
+
+Under C</x>, a C<#> between C<\Q> and C<\E> in a pattern was taken as the
+start of a comment, so the C<\E> and the rest of the line were quoted and
+matched as literal text.  C<"a#b" =~ /\Qa#b\E/x> now matches.  A C<(?#>
+inside C<\Q...\E> is likewise quoted text rather than a comment.  Text
+after a C<#> or C<(?#> there used to be copied unprocessed, and is now
+handled like the rest of the C<\Q...\E> text, so C<qr/\Q(?#$x)\E/> now
+interpolates C<$x> instead of matching the literal text C<(?#$x)>.
+[GH #13257]
+
+=item *
+
+C<\N{...}> inside C<\Q...\E> in a pattern now matches the character it
+names; see L</C<\N{...}> inside C<\Q...\E> in a pattern is the character
+it names>.  [GH #13257]
 
 =item *
 
