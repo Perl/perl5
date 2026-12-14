@@ -61,8 +61,6 @@ sub check {
 # subject's bytes, and a substitution must not see a match that ends
 # beyond the string.
 {
-    local $::TODO = 'regrepeat() steps past a truncated final character';
-
     # 0xFF and 0xFE start Perl's extended UTF-8 sequences of 13 and 7
     # bytes.  The others are truncated 2, 3 and 4 byte characters.
     for my $hex (qw(41ff 41fe 41c3 41e282 41f09f98)) {
