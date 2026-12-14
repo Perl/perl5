@@ -16,16 +16,16 @@
 
 START_EXTERN_C
 
-extern REGEXP*	my_re_compile (pTHX_ SV * const pattern, const U32 pm_flags);
-extern REGEXP*	my_re_op_compile (pTHX_ SV ** const patternp, int pat_count,
-		    OP *expr, const regexp_engine* eng, REGEXP *volatile old_re,
-		     bool *is_bare_re, U32 rx_flags, U32 pm_flags);
+extern REGEXP*  my_re_compile (pTHX_ SV * const pattern, const U32 pm_flags);
+extern REGEXP*  my_re_op_compile (pTHX_ SV ** const patternp, int pat_count,
+                    OP *expr, const regexp_engine* eng, REGEXP *volatile old_re,
+                     bool *is_bare_re, U32 rx_flags, U32 pm_flags);
 
-extern I32	my_regexec (pTHX_ REGEXP * const prog, char* stringarg, char* strend,
-			    char* strbeg, SSize_t minend, SV* screamer,
-			    void* data, U32 flags);
+extern I32      my_regexec (pTHX_ REGEXP * const prog, char* stringarg, char* strend,
+                            char* strbeg, SSize_t minend, SV* screamer,
+                            void* data, U32 flags);
 
-extern char*	my_re_intuit_start(pTHX_
+extern char*    my_re_intuit_start(pTHX_
                     REGEXP * const rx,
                     SV *sv,
                     const char * const strbeg,
@@ -34,25 +34,25 @@ extern char*	my_re_intuit_start(pTHX_
                     const U32 flags,
                     re_scream_pos_data *data);
 
-extern SV*	my_re_intuit_string (pTHX_ REGEXP * const prog);
+extern SV*      my_re_intuit_string (pTHX_ REGEXP * const prog);
 
-extern void	my_regfree (pTHX_ REGEXP * const r);
+extern void     my_regfree (pTHX_ REGEXP * const r);
 
-extern void	my_reg_numbered_buff_fetch(pTHX_ REGEXP * const rx, const I32 paren,
-					   SV * const usesv);
-extern void	my_reg_numbered_buff_store(pTHX_ REGEXP * const rx, const I32 paren,
-					   SV const * const value);
-extern I32	my_reg_numbered_buff_length(pTHX_ REGEXP * const rx,
-					    const SV * const sv, const I32 paren);
+extern void     my_reg_numbered_buff_fetch(pTHX_ REGEXP * const rx, const I32 paren,
+                                           SV * const usesv);
+extern void     my_reg_numbered_buff_store(pTHX_ REGEXP * const rx, const I32 paren,
+                                           SV const * const value);
+extern I32      my_reg_numbered_buff_length(pTHX_ REGEXP * const rx,
+                                            const SV * const sv, const I32 paren);
 
-extern SV*	my_reg_named_buff(pTHX_ REGEXP * const, SV * const, SV * const,
-                              const U32);
-extern SV*	my_reg_named_buff_iter(pTHX_ REGEXP * const rx,
-                                   const SV * const lastkey, const U32 flags);
+extern SV*      my_reg_named_buff(pTHX_ REGEXP * const, SV * const, SV * const,
+                                  const U32);
+extern SV*      my_reg_named_buff_iter(pTHX_ REGEXP * const rx,
+                                       const SV * const lastkey, const U32 flags);
 
 extern SV*      my_reg_qr_package(pTHX_ REGEXP * const rx);
 #if defined(USE_ITHREADS)
-extern void*	my_regdupe (pTHX_ REGEXP * const r, CLONE_PARAMS *param);
+extern void*    my_regdupe (pTHX_ REGEXP * const r, CLONE_PARAMS *param);
 #endif
 extern void     my_regprop(pTHX_
     const regexp *prog, SV* sv, const regnode* o,
@@ -106,14 +106,14 @@ const struct regexp_engine wild_reg_engine = {
 
 #define newSVbool_(x) newSViv((x) ? 1 : 0)
 
-MODULE = re	PACKAGE = re
+MODULE = re     PACKAGE = re
 
 void
 install()
     PPCODE:
-        PL_colorset = 0;	/* Allow reinspection of ENV. */
+        PL_colorset = 0;        /* Allow reinspection of ENV. */
         /* PL_debug |= DEBUG_r_FLAG; */
-	XPUSHs(sv_2mortal(newSViv(PTR2IV(&my_reg_engine))));
+        XPUSHs(sv_2mortal(newSViv(PTR2IV(&my_reg_engine))));
 
 void
 regmust(sv)

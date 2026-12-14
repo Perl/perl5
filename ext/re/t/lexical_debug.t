@@ -3,8 +3,8 @@
 BEGIN {
     require Config;
     if (($Config::Config{'extensions'} !~ /\bre\b/) ){
-	print "1..0 # Skip -- Perl configured without re module\n";
-	exit 0;
+        print "1..0 # Skip -- Perl configured without re module\n";
+        exit 0;
     }
 }
 
@@ -47,19 +47,19 @@ print qq(matched: @matched\n);
 PROG
 
 is(scalar(() = $native =~ /native input, fused octet transitions/g), 3,
-   'tracing executes the fused native loop for each target');
+    'tracing executes the fused native loop for each target');
 my $e = sprintf '%X', utf8::unicode_to_native(0xe9);
 like($native, qr/TRIE: Char:0x$e\s+CP:0x$e\s+.* - good ->.* via St:0x[1-9A-F]/,
-     'trace shows a successful two-octet character and its middle state');
+    'trace shows a successful two-octet character and its middle state');
 my $bad = sprintf '%X', utf8::unicode_to_native(0xea);
 like($native, qr/TRIE: Char:0x$bad\s+CP:0x$bad\s+.* - fail ->.* via St:0x[1-9A-F]/,
-     'trace shows a failed continuation transition and its middle state');
+    'trace shows a failed continuation transition and its middle state');
 my $q = sprintf '%X', ord 'q';
 like($native, qr/TRIE: Char:0x$q\s+.* - fail ->/,
-     'trace shows a failed first transition');
+    'trace shows a failed first transition');
 my $a = sprintf '%X', ord 'a';
 like($native, qr/TRIE: Char:0x$a\s+.* - good ->/,
-     'trace shows an invariant native character');
+    'trace shows an invariant native character');
 unlike($native, qr/TRIE: Octet:/,
-       'native trace reports characters rather than individual UTF octets');
+    'native trace reports characters rather than individual UTF octets');
 like($native, qr/matched: 1 0 0/, 'traced matches give the expected results');

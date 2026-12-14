@@ -3,11 +3,11 @@
 # Most of the strict effects are tested for in t/re/reg_mesgs.t
 
 BEGIN {
-        require Config;
-        if (($Config::Config{'extensions'} !~ /\bre\b/) ){
-                print "1..0 # Skip -- Perl configured without re module\n";
-                exit 0;
-        }
+    require Config;
+    if (($Config::Config{'extensions'} !~ /\bre\b/) ){
+        print "1..0 # Skip -- Perl configured without re module\n";
+        exit 0;
+    }
 }
 
 use strict;

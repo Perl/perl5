@@ -4,12 +4,12 @@ package re;
 use strict;
 use warnings;
 
-our $VERSION     = "0.48";
+our $VERSION     = "0.49";
 our @ISA         = qw(Exporter);
 our @EXPORT_OK   = qw{
-	is_regexp regexp_pattern
-	regname regnames regnames_count
-	regmust optimization
+    is_regexp regexp_pattern
+    regname regnames regnames_count
+    regmust optimization
 };
 our %EXPORT_OK = map { $_ => 1 } @EXPORT_OK;
 
@@ -21,38 +21,37 @@ my %bitmask = (
 my $flags_hint = 0x02000000; # HINT_RE_FLAGS
 my $PMMOD_SHIFT = 0;
 my %reflags = (
-    m => 1 << ($PMMOD_SHIFT + 0),
-    s => 1 << ($PMMOD_SHIFT + 1),
-    i => 1 << ($PMMOD_SHIFT + 2),
-    x => 1 << ($PMMOD_SHIFT + 3),
-   xx => 1 << ($PMMOD_SHIFT + 4),
-    n => 1 << ($PMMOD_SHIFT + 5),
-    p => 1 << ($PMMOD_SHIFT + 6),
+    m   => 1 << ($PMMOD_SHIFT + 0),
+    s   => 1 << ($PMMOD_SHIFT + 1),
+    i   => 1 << ($PMMOD_SHIFT + 2),
+    x   => 1 << ($PMMOD_SHIFT + 3),
+    xx  => 1 << ($PMMOD_SHIFT + 4),
+    n   => 1 << ($PMMOD_SHIFT + 5),
+    p   => 1 << ($PMMOD_SHIFT + 6),
     strict => 1 << ($PMMOD_SHIFT + 10),
-# special cases:
-    d => 0,
-    l => 1,
-    u => 2,
-    a => 3,
-    aa => 4,
+    # special cases:
+    d   => 0,
+    l   => 1,
+    u   => 2,
+    a   => 3,
+    aa  => 4,
 );
 
 sub setcolor {
- eval {				# Ignore errors
-  require Term::Cap;
+    eval {                         # Ignore errors
+        require Term::Cap;
 
-  my $terminal = Tgetent Term::Cap ({OSPEED => 9600}); # Avoid warning.
-  my $props = $ENV{PERL_RE_TC} || 'md,me,so,se,us,ue';
-  my @props = split /,/, $props;
-  my $colors = join "\t", map {$terminal->Tputs($_,1)} @props;
+        my $terminal = Tgetent Term::Cap ({OSPEED => 9600}); # Avoid warning.
+        my $props = $ENV{PERL_RE_TC} || 'md,me,so,se,us,ue';
+        my @props = split /,/, $props;
+        my $colors = join "\t", map {$terminal->Tputs($_,1)} @props;
 
-  $colors =~ s/\0//g;
-  $ENV{PERL_RE_COLORS} = $colors;
- };
- if ($@) {
-    $ENV{PERL_RE_COLORS} ||= qq'\t\t> <\t> <\t\t';
- }
-
+        $colors =~ s/\0//g;
+        $ENV{PERL_RE_COLORS} = $colors;
+    };
+    if ($@) {
+        $ENV{PERL_RE_COLORS} ||= qq'\t\t> <\t> <\t\t';
+    }
 }
 
 my %flags = (
@@ -86,7 +85,7 @@ $flags{ALL} = -1 & ~($flags{BUFFERS}
 $flags{All} = $flags{all} = $flags{DUMP} | $flags{EXECUTE};
 $flags{Extra} = $flags{EXECUTE} | $flags{COMPILE} | $flags{GPOS};
 $flags{More} = $flags{MORE} =
-                    $flags{All} | $flags{TRIEC} | $flags{TRIEM} | $flags{STATE};
+    $flags{All} | $flags{TRIEC} | $flags{TRIEM} | $flags{STATE};
 $flags{State} = $flags{DUMP} | $flags{EXECUTE} | $flags{STATE};
 $flags{TRIE} = $flags{DUMP} | $flags{EXECUTE} | $flags{TRIEC};
 
@@ -101,15 +100,15 @@ if (defined &DynaLoader::boot_DynaLoader) {
 sub _load_unload {
     my ($on)= @_;
     if ($on) {
-	# We call install() every time, as if we didn't, we wouldn't
-	# "see" any changes to the color environment var since
-	# the last time it was called.
+        # We call install() every time, as if we didn't, we wouldn't
+        # "see" any changes to the color environment var since
+        # the last time it was called.
 
-	# install() returns an integer, which if casted properly
-	# in C resolves to a structure containing the regexp
-	# hooks. Setting it to a random integer will guarantee
-	# segfaults.
-	$^H{regcomp} = install();
+        # install() returns an integer, which if casted properly
+        # in C resolves to a structure containing the regexp
+        # hooks. Setting it to a random integer will guarantee
+        # segfaults.
+        $^H{regcomp} = install();
     } else {
         delete $^H{regcomp};
     }
@@ -130,7 +129,7 @@ sub bits {
     }
 
     # Process each subpragma parameter
-   ARG:
+    ARG:
     foreach my $idx (0..$#_){
         my $s=$_[$idx];
         if ($s eq 'Debug' or $s eq 'Debugcolor') {
@@ -163,14 +162,14 @@ sub bits {
             # These default flags should be kept in sync with the same values
             # in regcomp.h
             ${^RE_DEBUG_FLAGS} = $flags{'EXECUTE'} | $flags{'DUMP'};
-	    setcolor() if $s =~/color/i;
-	    _load_unload($on);
+            setcolor() if $s =~/color/i;
+            _load_unload($on);
             $seen_debug = 1;
         } elsif (exists $bitmask{$s}) {
-	    $bits |= $bitmask{$s};
-	} elsif ($EXPORT_OK{$s}) {
-	    require Exporter;
-	    re->export_to_level(2, 're', $s);
+            $bits |= $bitmask{$s};
+        } elsif ($EXPORT_OK{$s}) {
+            require Exporter;
+            re->export_to_level(2, 're', $s);
         } elsif ($s eq 'strict') {
             if ($on) {
                 $^H{reflags} |= $reflags{$s};
@@ -190,19 +189,19 @@ sub bits {
                 # Turn off warnings if we turned them on.
                 warnings->unimport('regexp') if $^H{re_strict};
             }
-	    if ($^H{reflags}) {
+            if ($^H{reflags}) {
                 $^H |= $flags_hint;
             }
             else {
                 $^H &= ~$flags_hint;
             }
-	} elsif ($s =~ s/^\///) {
-	    my $reflags = $^H{reflags} || 0;
-	    my $seen_charset;
+        } elsif ($s =~ s/^\///) {
+            my $reflags = $^H{reflags} || 0;
+            my $seen_charset;
             my $x_count = 0;
-	    while ($s =~ m/( . )/gx) {
+            while ($s =~ m/( . )/gx) {
                 local $_ = $1;
-		if (/[adul]/) {
+                if (/[adul]/) {
                     # The 'a' may be repeated; hide this from the rest of the
                     # code by counting and getting rid of all of them, then
                     # changing to 'aa' if there is a repeat.
@@ -211,7 +210,7 @@ sub bits {
                         my $a_count = $s =~ s/a//g;
                         pos $s = $sav_pos - 1;  # -1 because got rid of the 'a'
                         if ($a_count > 2) {
-			    require Carp;
+                            require Carp;
                             Carp::carp(
                             qq 'The "a" flag may only appear a maximum of twice'
                             );
@@ -220,9 +219,9 @@ sub bits {
                             $_ = 'aa';
                         }
                     }
-		    if ($on) {
-			if ($seen_charset) {
-			    require Carp;
+                    if ($on) {
+                        if ($seen_charset) {
+                            require Carp;
                             if ($seen_charset ne $_) {
                                 Carp::carp(
                                 qq 'The "$seen_charset" and "$_" flags '
@@ -235,20 +234,20 @@ sub bits {
                                 .qq 'twice'
                                 );
                             }
-			}
-			$^H{reflags_charset} = $reflags{$_};
-			$seen_charset = $_;
-		    }
-		    else {
-			delete $^H{reflags_charset}
-                                     if defined $^H{reflags_charset}
-                                        && $^H{reflags_charset} == $reflags{$_};
-		    }
-		} elsif (exists $reflags{$_}) {
+                        }
+                        $^H{reflags_charset} = $reflags{$_};
+                        $seen_charset = $_;
+                    }
+                    else {
+                        delete $^H{reflags_charset}
+                            if defined $^H{reflags_charset}
+                                && $^H{reflags_charset} == $reflags{$_};
+                    }
+                } elsif (exists $reflags{$_}) {
                     if ($_ eq 'x') {
                         $x_count++;
                         if ($x_count > 2) {
-			    require Carp;
+                            require Carp;
                             Carp::carp(
                             qq 'The "x" flag may only appear a maximum of twice'
                             );
@@ -259,31 +258,31 @@ sub bits {
                     }
 
                     $on
-		      ? $reflags |= $reflags{$_}
-		      : ($reflags &= ~$reflags{$_});
-		} else {
-		    require Carp;
-		    Carp::carp(
-		     qq'Unknown regular expression flag "$_"'
-		    );
-		    next ARG;
-		}
-	    }
-	    ($^H{reflags} = $reflags or defined $^H{reflags_charset})
-	                    ? $^H |= $flags_hint
-	                    : ($^H &= ~$flags_hint);
-	} else {
-	    require Carp;
+                        ? $reflags |= $reflags{$_}
+                        : ($reflags &= ~$reflags{$_});
+                } else {
+                    require Carp;
+                    Carp::carp(
+                    qq'Unknown regular expression flag "$_"'
+                    );
+                    next ARG;
+                }
+            }
+            ($^H{reflags} = $reflags or defined $^H{reflags_charset})
+                            ? $^H |= $flags_hint
+                            : ($^H &= ~$flags_hint);
+        } else {
+            require Carp;
             if ($seen_debug && defined $flags{$s}) {
                 Carp::carp("Use \"Debug\" not \"debug\", to list debug types"
                          . " in \"re\".  \"$s\" ignored");
             }
             else {
                 Carp::carp("Unknown \"re\" subpragma '$s' (known ones are: ",
-                       join(', ', map {qq('$_')} 'debug', 'debugcolor', sort keys %bitmask),
-                       ")");
+                           join(', ', map {qq('$_')} 'debug', 'debugcolor', sort keys %bitmask),
+                           ")");
             }
-	}
+        }
     }
 
     if ($turning_all_off) {
@@ -317,51 +316,51 @@ re - Perl pragma to alter regular expression behaviour
 =head1 SYNOPSIS
 
     use re 'taint';
-    ($x) = ($^X =~ /^(.*)$/s);     # $x is tainted here
+    ($x) = ($^X =~ /^(.*)$/s);      # $x is tainted here
 
     $pat = '(?{ $foo = 1 })';
     use re 'eval';
-    /foo${pat}bar/;		   # won't fail (when not under -T
-                                   # switch)
+    /foo${pat}bar/;                 # won't fail (when not under -T
+                                    # switch)
 
     {
-	no re 'taint';		   # the default
-	($x) = ($^X =~ /^(.*)$/s); # $x is not tainted here
+        no re 'taint';              # the default
+        ($x) = ($^X =~ /^(.*)$/s);  # $x is not tainted here
 
-	no re 'eval';		   # the default
-	/foo${pat}bar/;		   # disallowed (with or without -T
-                                   # switch)
+        no re 'eval';               # the default
+        /foo${pat}bar/;             # disallowed (with or without -T
+                                    # switch)
     }
 
-    use re 'strict';               # Raise warnings for more conditions
+    use re 'strict';                # Raise warnings for more conditions
 
     use re '/ix';
     "FOO" =~ / foo /; # /ix implied
     no re '/x';
     "FOO" =~ /foo/; # just /i implied
 
-    use re 'debug';		   # output debugging info during
-    /^(.*)$/s;			   # compile and run time
+    use re 'debug';                 # output debugging info during
+    /^(.*)$/s;                      # compile and run time
 
 
-    use re 'debugcolor';	   # same as 'debug', but with colored
-                                   # output
+    use re 'debugcolor';            # same as 'debug', but with colored
+                                    # output
     ...
 
-    use re qw(Debug All);          # Same as "use re 'debug'", but you
-                                   # can use "Debug" with things other
-                                   # than 'All'
-    use re qw(Debug More);         # 'All' plus output more details
-    no re qw(Debug ALL);           # Turn on (almost) all re debugging
-                                   # in this scope
+    use re qw(Debug All);           # Same as "use re 'debug'", but you
+                                    # can use "Debug" with things other
+                                    # than 'All'
+    use re qw(Debug More);          # 'All' plus output more details
+    no re qw(Debug ALL);            # Turn on (almost) all re debugging
+                                    # in this scope
 
     use re qw(is_regexp regexp_pattern); # import utility functions
     my ($pat,$mods)=regexp_pattern(qr/foo/i);
     if (is_regexp($obj)) {
         print "Got regexp: ",
-            scalar regexp_pattern($obj); # just as perl would stringify
-    }                                    # it but no hassle with blessed
-                                         # re's.
+            scalar regexp_pattern($obj);  # just as perl would stringify
+    }                                     # it but no hassle with blessed
+                                          # re's.
 
 (We use $^X in these examples because it's tainted by default.)
 
@@ -384,7 +383,7 @@ appearing literally within the regexp.  That is normally disallowed, since
 it is a
 potential security risk.  Note that this pragma is ignored when the regular
 expression is obtained from tainted data, i.e.  evaluation is always
-disallowed with tainted regular expressions.  See L<perlre/(?{ code })> 
+disallowed with tainted regular expressions.  See L<perlre/(?{ code })>
 and L<perlre/(??{ code })>.
 
 For the purpose of this pragma, interpolation of precompiled regular
@@ -412,19 +411,19 @@ warnings category (if not already on) within its scope.
 As an example of something that is caught under C<'strict'>, but not
 otherwise, is the pattern
 
- qr/\xABC/
+    qr/\xABC/
 
 The C<"\x"> construct without curly braces should be followed by exactly two
 hex digits; this one is followed by three.  This currently evaluates as
 equivalent to
 
- qr/\x{AB}C/
+    qr/\x{AB}C/
 
 that is, the character whose code point value is C<0xAB>, followed by the
 letter C<C>.  But since C<C> is a hex digit, there is a reasonable chance
 that the intent was
 
- qr/\x{ABC}/
+    qr/\x{ABC}/
 
 that is the single character at C<0xABC>.  Under C<'strict'> it is an error to
 not follow C<\x> with exactly two hex digits.  When not under C<'strict'> a
@@ -693,7 +692,7 @@ the B<-Drv> command-line switches.)
 
 Enable DUMP and all non-extra execute options. Equivalent to:
 
-  use re 'debug';
+    use re 'debug';
 
 =item MORE
 
@@ -734,7 +733,7 @@ In list context it returns a two element list, the first element
 containing the pattern and the second containing the modifiers used when
 the pattern was compiled.
 
-  my ($pat, $mods) = regexp_pattern($ref);
+    my ($pat, $mods) = regexp_pattern($ref);
 
 In scalar context it returns the same as perl would when stringifying a raw
 C<qr//> with the same pattern inside.  If the argument is not a compiled
