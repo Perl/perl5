@@ -2374,54 +2374,54 @@ efgcd|(?:abx|aby)\d	zzaby4	y	$&	aby4	-	extracted prefix in the final branch
 # Otherwise an enclosing trie pass can discard the branch structure needed
 # by backtracking control verbs.  Keep both failing and successful paths here
 # to ensure that this protection does not disable prefix extraction itself.
-(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	n	-	-	-	(Don't) flatten *THEN
+(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	y	$&	ab	-	(Don't) flatten *THEN
 (?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	ab	y	$&	ab	-	extracted one-character prefix, successful SKIP path
 (?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	ac	n	-	-	-	extracted one-character prefix, SKIP blocks alternatives
 (?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	xy	y	$&	xy	-	sibling THEN path remains reachable
 
-x(*THEN)y|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|a	aab	n	-	-	-	protected nested trie in middle
-x(*THEN)y|z|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)	aab	n	-	-	-	protected nested trie last
-z|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	n	-	-	-	extra sibling before protected trie
-(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|z|x(*THEN)y|a	aab	n	-	-	-	extra sibling after protected trie
+x(*THEN)y|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|a	aab	y	$&	ab	-	protected nested trie in middle
+x(*THEN)y|z|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)	aab	y	$&	ab	-	protected nested trie last
+z|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	y	$&	ab	-	extra sibling before protected trie
+(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|z|x(*THEN)y|a	aab	y	$&	ab	-	extra sibling after protected trie
 
-(?:(?:ab(*SKIP)c|abd)|ab(*COMMIT)c)|x(*THEN)y|ab	ababc	n	-	-	-	extracted two-character prefix
+(?:(?:ab(*SKIP)c|abd)|ab(*COMMIT)c)|x(*THEN)y|ab	ababc	y	$&	abc	-	extracted two-character prefix
 (?:(?:ab(*SKIP)c|abd)|ab(*COMMIT)c)|x(*THEN)y|ab	abc	y	$&	abc	-	two-character prefix successful path
-(?:(?:foo(*SKIP)x|fooy)|foo(*COMMIT)x)|z(*THEN)q|foo	foofoox	n	-	-	-	extracted three-character prefix
+(?:(?:foo(*SKIP)x|fooy)|foo(*COMMIT)x)|z(*THEN)q|foo	foofoox	y	$&	foox	-	extracted three-character prefix
 (?:(?:foo(*SKIP)x|fooy)|foo(*COMMIT)x)|z(*THEN)q|foo	foox	y	$&	foox	-	three-character prefix successful path
-(?:(?:prefix(*SKIP)X|prefixY)|prefix(*COMMIT)X)|other(*THEN)Z|prefix	prefixprefixX	n	-	-	-	long extracted prefix
+(?:(?:prefix(*SKIP)X|prefixY)|prefix(*COMMIT)X)|other(*THEN)Z|prefix	prefixprefixX	y	$&	prefixX	-	long extracted prefix
 (?:(?:prefix(*SKIP)X|prefixY)|prefix(*COMMIT)X)|other(*THEN)Z|prefix	prefixX	y	$&	prefixX	-	long prefix successful path
 
-(?:(?:\x{100}(*SKIP)b|\x{100}c)|\x{100}(*COMMIT)b)|x(*THEN)y|\x{100}	\x{100}\x{100}b	n	-	-	-	UTF-8 prefix
+(?:(?:\x{100}(*SKIP)b|\x{100}c)|\x{100}(*COMMIT)b)|x(*THEN)y|\x{100}	\x{100}\x{100}b	y	$&	\x{100}b	-	UTF-8 prefix
 (?:(?:\x{100}(*SKIP)b|\x{100}c)|\x{100}(*COMMIT)b)|x(*THEN)y|\x{100}	\x{100}b	y	$&	\x{100}b	-	UTF-8 prefix successful path
-(?:(?:\x{100}\x{101}(*SKIP)b|\x{100}\x{101}c)|\x{100}\x{101}(*COMMIT)b)|x(*THEN)y|\x{100}\x{101}	\x{100}\x{101}\x{100}\x{101}b	n	-	-	-	multi-character UTF-8 prefix
+(?:(?:\x{100}\x{101}(*SKIP)b|\x{100}\x{101}c)|\x{100}\x{101}(*COMMIT)b)|x(*THEN)y|\x{100}\x{101}	\x{100}\x{101}\x{100}\x{101}b	y	$&	\x{100}\x{101}b	-	multi-character UTF-8 prefix
 (?:(?:\x{100}\x{101}(*SKIP)b|\x{100}\x{101}c)|\x{100}\x{101}(*COMMIT)b)|x(*THEN)y|\x{100}\x{101}	\x{100}\x{101}b	y	$&	\x{100}\x{101}b	-	multi-character UTF-8 prefix successful path
-(?:(?:a\x00(*SKIP)b|a\x00c)|a\x00(*COMMIT)b)|x(*THEN)y|a\x00	a\x00a\x00b	n	-	-	-	prefix containing NUL
+(?:(?:a\x00(*SKIP)b|a\x00c)|a\x00(*COMMIT)b)|x(*THEN)y|a\x00	a\x00a\x00b	y	$&	a\x{0}b	-	prefix containing NUL
 (?:(?:a\x00(*SKIP)b|a\x00c)|a\x00(*COMMIT)b)|x(*THEN)y|a\x00	a\x00b	y	$&	a\x00b	-	prefix containing NUL successful path
 
-(?u:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	aab	n	-	-	-	extracted prefix under Unicode rules
-(?a:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	aab	n	-	-	-	extracted prefix under ASCII rules
-(?aa:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	aab	n	-	-	-	extracted prefix under strict ASCII rules
-(?l:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	aab	n	-	-	-	extracted prefix under locale rules
-(?i:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	AAB	n	-	-	-	folded trie adjacent case
+(?u:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	aab	y	$&	ab	-	extracted prefix under Unicode rules
+(?a:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	aab	y	$&	ab	-	extracted prefix under ASCII rules
+(?aa:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	aab	y	$&	ab	-	extracted prefix under strict ASCII rules
+(?l:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	aab	y	$&	ab	-	extracted prefix under locale rules
+(?i:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	AAB	y	$&	AB	-	folded trie adjacent case
 (?i:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)	AB	y	$&	AB	-	folded trie successful path
-(?ui:(?:(?:\x{100}(*SKIP)b|\x{100}c)|\x{100}(*COMMIT)b)|x(*THEN)y|\x{100})	\x{100}\x{100}b	n	-	-	-	folded UTF-8 prefix
+(?ui:(?:(?:\x{100}(*SKIP)b|\x{100}c)|\x{100}(*COMMIT)b)|x(*THEN)y|\x{100})	\x{100}\x{100}b	y	$&	\x{100}b	-	folded UTF-8 prefix
 
-(?:(?:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|z)|q)|x(*THEN)y|a	aab	n	-	-	-	three nested alternation levels
-(?:(?:(?:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|z)|q)|r)|x(*THEN)y|a	aab	n	-	-	-	four nested alternation levels
+(?:(?:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|z)|q)|x(*THEN)y|a	aab	y	$&	ab	-	three nested alternation levels
+(?:(?:(?:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|z)|q)|r)|x(*THEN)y|a	aab	y	$&	ab	-	four nested alternation levels
 (?:(?:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|z)|q)|x(*THEN)y|a	z	y	$&	z	-	deeper nested sibling remains reachable
 
-(?:(?:a(*PRUNE)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	n	-	-	-	PRUNE continuation after extracted prefix
+(?:(?:a(*PRUNE)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	y	$&	ab	-	PRUNE continuation after extracted prefix
 (?:(?:a(*THEN)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	n	-	-	-	THEN continuation after extracted prefix
-(?:(?:a(*MARK:A)(*SKIP:A)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	n	-	-	-	named SKIP continuation after extracted prefix
+(?:(?:a(*MARK:A)(*SKIP:A)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	y	$&	ab	-	named SKIP continuation after extracted prefix
 (?:(?:a(*MARK:A)(*SKIP:A)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	ab	y	$&	ab	-	named SKIP successful path
 
-((?:(?:a(*SKIP)b|ac)|a(*COMMIT)b))|x(*THEN)y|a	aab	n	-	-	-	outer capture around protected trie
+((?:(?:a(*SKIP)b|ac)|a(*COMMIT)b))|x(*THEN)y|a	aab	y	$&	ab	-	outer capture around protected trie
 ((?:(?:a(*SKIP)b|ac)|a(*COMMIT)b))|x(*THEN)y|a	ab	y	$1	ab	-	outer capture successful path
-(?:(?:(?<skip>a)(*SKIP)b|(?<cee>ac))|(?<commit>a)(*COMMIT)b)|(?<ex>x)(*THEN)y|(?<plain>a)	aab	n	-	-	-	named captures around protected trie
+(?:(?:(?<skip>a)(*SKIP)b|(?<cee>ac))|(?<commit>a)(*COMMIT)b)|(?<ex>x)(*THEN)y|(?<plain>a)	aab	y	$&	ab	-	named captures around protected trie
 
-(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|(?:(?:m(*PRUNE)n|mo)|m(*COMMIT)n)|x(*THEN)y|a	aab	n	-	-	-	first of two protected nested tries
-(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|(?:(?:m(*PRUNE)n|mo)|m(*COMMIT)n)|x(*THEN)y|a	mmn	n	-	-	-	second of two protected nested tries
-(?:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)Z)|x(*THEN)y|aZ	aabZ	n	-	-	-	protected nested trie with trailing literal
+(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|(?:(?:m(*PRUNE)n|mo)|m(*COMMIT)n)|x(*THEN)y|a	aab	y	$&	ab	-	first of two protected nested tries
+(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|(?:(?:m(*PRUNE)n|mo)|m(*COMMIT)n)|x(*THEN)y|a	mmn	y	$&	mn	-	second of two protected nested tries
+(?:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)Z)|x(*THEN)y|aZ	aabZ	y	$&	abZ	-	protected nested trie with trailing literal
 
 \A(?:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)\z	aab	n	-	-	-	anchored protected nested trie
 \A(?:(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a)\z	ab	y	$&	ab	-	anchored successful path
@@ -2437,10 +2437,10 @@ z|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	n	-	-	-	extra sibling before 
 # GH #21755: backtracking into (*PRUNE) ends the attempt even when a
 # (*THEN) elsewhere makes the alternations yes states.  Inside a repeat
 # the alternation used to catch the failure and loop without bound.
-(?:b|(*PRUNE))+x(*THEN)	b	nTB	-	-	runs out of memory before the fix	(*PRUNE) in a repeat with a later (*THEN)
-(?:b|(*PRUNE))+x(*THEN)	bzx	yTB	$&	x	runs out of memory before the fix	(*PRUNE) in a repeat, match at a later start
-(?:b|(*SKIP))+x(*THEN)	bzx	yTB	$&	x	runs out of memory before the fix	(*SKIP) in a repeat with a later (*THEN)
-(?:b|(*COMMIT))+x(*THEN)	bzx	nTB	-	-	runs out of memory before the fix	(*COMMIT) in a repeat with a later (*THEN)
+(?:b|(*PRUNE))+x(*THEN)	b	n	-	-	-	(*PRUNE) in a repeat with a later (*THEN)
+(?:b|(*PRUNE))+x(*THEN)	bzx	y	$&	x	-	(*PRUNE) in a repeat, match at a later start
+(?:b|(*SKIP))+x(*THEN)	bzx	y	$&	x	-	(*SKIP) in a repeat with a later (*THEN)
+(?:b|(*COMMIT))+x(*THEN)	bzx	n	-	-	-	(*COMMIT) in a repeat with a later (*THEN)
 
 # GH #16250: skipped optional lookbehind clears captures from earlier attempts
 b(?=.*(?<=(?<=(.{4}))?(.{5})).$)	abcd5678	y	${\(defined($1) ? $1 : q(undef))}:$2	undef:cd567	-	lookahead and lookbehind

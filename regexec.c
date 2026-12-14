@@ -10258,8 +10258,12 @@ NULL
             UNWIND_PAREN(ST.lastparen, ST.lastcloseparen);
             CAPTURE_CLEAR(ST.before_paren+1, ST.after_paren, "BRANCH_next_fail");
             scan = ST.next_branch;
-            /* no more branches? */
-            if (!scan || (OP(scan) != BRANCH && OP(scan) != BRANCHJ)) {
+            /* No more branches? A no_final left set here was not from a
+             * (*THEN), but from a (*PRUNE), (*SKIP) or (*COMMIT) whose
+             * unwind stopped at this branch only because a (*THEN)
+             * elsewhere made it a yes state. Those verbs end the whole
+             * attempt, so this branch must not try its next alternative. */
+            if (no_final || !scan || (OP(scan) != BRANCH && OP(scan) != BRANCHJ)) {
                 DEBUG_EXECUTE_r({
                     re_exec_indentf("%sBRANCH failed...%s\n",
                         depth,
