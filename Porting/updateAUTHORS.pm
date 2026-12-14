@@ -1074,6 +1074,12 @@ sub _logical_exclude_author {
     if ($author =~ s/\s*<unknown>\z//) {
         return 1 if $author =~ /^\w+$/;
     }
+
+    # github bot accounts
+    if ($author =~ /<(?:\d+\+)?[a-zA-Z0-9-]+\[bot\]\@users\.noreply\.github\.com>\z/) {
+        return 1;
+    }
+
     return 0;
 }
 
