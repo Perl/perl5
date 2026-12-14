@@ -876,8 +876,21 @@ The assembler processes fragments in alphabetical order by file name
 within each section. Arrange the entries as needed while editing the
 final document.
 
-If it reports that F<pod/perldelta.pod> contains edits, a change was
-merged that added its note there instead of in a fragment. Use
+For a maint point release or an in-place assembly on a C<maint-5.X>
+branch, the assembler fetches release tags from the Perl upstream
+remote it selects. If the fetch fails, it reports the command to run.
+C<--stdout> uses the tags already in your checkout.
+
+The target version determines whether the assembler adds backport
+annotations. If the branch and target name different series, the
+assembler warns. For a maint point release, it adds "Backported from
+Perl 5.45.6." or the corresponding first release to each recognized
+note. Review and edit that sentence along with the rest of the entry.
+If the assembler warns that identical text shipped under a different
+file name, confirm that it is the same note with C<--renamed PATH>.
+
+If C<makedelta> reports that F<pod/perldelta.pod> contains edits, a
+change was merged that added its note there instead of in a fragment. Use
 C<git log -p> on that file to find the note and move it into a fragment.
 Then run the command again with C<--force>, which replaces the file and
 lists the paragraphs it dropped.

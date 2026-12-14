@@ -144,6 +144,14 @@ The release manager refreshes the file at the start of release
 preparation, and edits it directly from then until the release. See
 F<Porting/release_managers_guide.pod> for that part of the workflow.
 
+=head2 Maintenance backports
+
+When a maint point release includes a note that a development or
+stable release already shipped, the assembler names the first release
+that recorded the note. For example, it adds "Backported from Perl
+5.45.6." to the entry. Keep the fragment text and file name when you
+backport a change so the assembler can recognize it.
+
 =head2 Style
 
 Pod is more a physical markup language, rather than a logical markup language.

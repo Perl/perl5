@@ -664,6 +664,119 @@ like($packaging_errors, qr/The perldelta has no acknowledgements\./, 'reports mi
 like($packaging_errors, qr/Can't make a release with MANIFEST files missing/,
     'a permitted draft reaches the manifest check');
 
+# The source tags are on a branch that the maint checkout has not merged.
+my $backports = "$scratch/backports";
+make_path("$backports/Porting", "$backports/pod/perldelta/bug-fixes",
+    "$backports/pod/perldelta/releases");
+chdir $backports or die "Failed to enter '$backports': $!\n";
+for my $file_spec (qw(Porting/makedelta Porting/pod_lib.pl pod/perldelta/base.pod.in)) {
+    copy("$work/$file_spec", $file_spec)
+        or die "Failed to copy '$work/$file_spec' to '$file_spec': $!\n";
+}
+
+write_or_die('pod/.gitignore', "/perl5443delta.pod\n");
+write_or_die('patchlevel.h', <<'HEADER');
+#define PERL_REVISION       5
+#define PERL_VERSION        44
+#define PERL_SUBVERSION     3
+HEADER
+git('init', '-q');
+my $branch_point = commit('Start the backport fixture');
+
+my $exact_path = 'pod/perldelta/bug-fixes/exact.pod';
+my $adjusted_path = 'pod/perldelta/bug-fixes/adjusted.pod';
+my $moved_from = 'pod/perldelta/bug-fixes/original-name.pod';
+my $moved_to = 'pod/perldelta/bug-fixes/renamed.pod';
+my $stable_path = 'pod/perldelta/bug-fixes/stable.pod';
+my $maint_path = 'pod/perldelta/bug-fixes/maint-only.pod';
+my $exact_text = 'An exact backport.';
+my $original_text = 'A fix that uses the new API.';
+my $adjusted_text = 'A fix adapted to the old API.';
+my $moved_text = 'A fix whose file has a new name.';
+my $stable_text = 'A fix first shipped in a stable release.';
+my $maint_text = 'A note for this maint release.';
+write_or_die($exact_path, "$exact_text\n");
+write_or_die($adjusted_path, "$original_text\n");
+write_or_die($moved_from, "$moved_text\n");
+write_or_die($stable_path, "$stable_text\n");
+my $source = commit('Add the notes on the source branch');
+
+sub tag_record ($tag, @notes) {
+    my ($release) = $tag =~ /\Av(\d+\.\d+\.\d+)/;
+    write_or_die("pod/perldelta/releases/$release.txt", "perldelta $release\n"
+        . join('', map { 'included ' . sha256_hex($_->[1]) . " $_->[0]\n" } @notes));
+    commit("Record $tag");
+    git('tag', $tag);
+}
+
+tag_record('v5.45.6', [$exact_path, $exact_text], [$adjusted_path, $original_text],
+    [$moved_from, $moved_text]);
+tag_record('v5.45.10', [$exact_path, $exact_text], [$adjusted_path, $adjusted_text]);
+tag_record('v5.46.0', [$stable_path, $stable_text]);
+tag_record('v5.42.2', [$maint_path, $maint_text]);
+tag_record('v5.47.0-RC1', [$maint_path, $maint_text]);
+git('checkout', '-q', '-b', 'fixture-maint', $branch_point);
+git('cherry-pick', $source);
+write_or_die($adjusted_path, "$adjusted_text\n");
+git('mv', $moved_from, $moved_to);
+write_or_die($maint_path, "$maint_text\n");
+commit('Adapt the notes for maint');
+
+my $preview = tool_warns(qr/renamed\.pod.*original-name\.pod.*--renamed/s,
+    'warns when the source recorded the text under another name', '--stdout');
+like($preview, qr/\Q$exact_text\E\n\nBackported from Perl 5\.45\.6\./,
+    'names the earliest tagged release with the path and text');
+like($preview, qr/\Q$adjusted_text\E\n\nBackported from Perl 5\.45\.6\./,
+    'finds the earlier version in the backport history before the exact match');
+like($preview, qr/\Q$stable_text\E\n\nBackported from Perl 5\.46\.0\./,
+    'attributes a backport from a stable release');
+unlike($preview, qr/\Q$moved_text\E\n\nBackported/, 'leaves a possible rename unannotated');
+unlike($preview, qr/\Q$maint_text\E\n\nBackported/, 'ignores another maint line and release candidates');
+my @confirm_rename = ('--renamed', $moved_to);
+my $confirmed_preview = tool_ok('confirms the rename explicitly', '--stdout', @confirm_rename);
+like($confirmed_preview, qr/\Q$moved_text\E\n\nBackported from Perl 5\.45\.6\./,
+    'attributes the confirmed rename');
+tool_fails(qr/does not have the text of a note that was recorded under another name/,
+    'a note with no recorded source cannot be confirmed', '--stdout', '--renamed', $maint_path);
+
+for my $version ('5.45.11', '5.46.0') {
+    my $non_maint = tool_ok("previews $version with no backport lookup",
+        '--stdout', '--version', $version);
+    unlike($non_maint, qr/Backported from Perl/, "does not annotate $version");
+}
+
+git('checkout', '-q', '--detach', 'HEAD');
+is(tool_ok('the target version identifies maint with a detached HEAD',
+        '--stdout', @confirm_rename),
+    $confirmed_preview, 'a detached preview uses the same source releases');
+git('checkout', '-q', '-b', 'maint-5.44');
+my $mismatch = qr/Branch 'maint-5\.44' is for Perl 5\.44, but the draft targets Perl 5\.45\.7/;
+my $development = tool_warns($mismatch, 'warns about a mismatched maint branch and target',
+    '--stdout', '--version', '5.45.7');
+unlike($development, qr/Backported from Perl/, 'a maint branch does not annotate a development target');
+
+my $upstream = "$scratch/perl5-tags.git";
+git('clone', '-q', '--bare', '.', $upstream);
+git('tag', '-d', qw(v5.45.6 v5.45.10 v5.46.0));
+my $without_tags = tool_ok('previews silently without development and stable tags', '--stdout');
+unlike($without_tags, qr/Backported from Perl/, 'leaves the preview unannotated when tags are absent');
+git('remote', 'add', 'origin', "$scratch/missing-upstream.git");
+tool_fails(qr/Fetching release tags from 'origin'.*Cannot check for backported release notes.*git fetch --tags origin/s,
+    'reports the fetch failure and gives the retry command', @confirm_rename);
+tool_fails(qr/$mismatch.*Fetching release tags from 'origin'.*git fetch --tags origin/s,
+    'a maint branch refreshes tags even with a mismatched target', '--version', '5.45.7');
+ok(!-e 'pod/perldelta.pod', 'a failed fetch leaves the draft alone');
+git('fetch', '-q', '--no-tags', $upstream, 'refs/tags/v5.45.6:refs/tags/v5.45.6');
+my $stale_preview = tool_ok('previews from the older local tag without fetching',
+    '--stdout', @confirm_rename);
+unlike($stale_preview, qr/\Q$stable_text\E\n\nBackported/, 'the stable source tag is still missing');
+git('remote', 'set-url', 'origin', $upstream);
+tool_warns(qr/Fetching release tags from 'origin'/,
+    'in-place assembly refreshes release tags even when older tags exist', @confirm_rename);
+is(slurp_or_die('pod/perldelta.pod'), $confirmed_preview,
+    'the fetched tags give the same result as the local preview');
+tool_ok('records the fragments with the annotations still in the draft', '--record');
+
 chdir $root or die "Failed to enter '$root': $!\n";
 
 done_testing();

@@ -7,6 +7,7 @@ use File::Path qw(make_path);
 use File::Spec;
 use File::Temp qw(tempfile);
 use Getopt::Long qw(GetOptions);
+use version ();
 
 # Windows make invokes this from win32, where the host perl.exe is on PATH.
 my $checkout_dir = dirname(__FILE__) . '/..';
@@ -168,7 +169,7 @@ sub note_paragraphs ($text, $include_markup = 0) {
 #   items        an "=item NAME" from the fragment, followed by its text
 #
 # Fragments that give the same heading or item name share it.
-sub render_entries ($paths, $style, $level, $version) {
+sub render_entries ($paths, $style, $level, $version, $backports) {
     my @entries;
     my @titles_in_order;
     my %bodies_by_title;
@@ -194,9 +195,11 @@ sub render_entries ($paths, $style, $level, $version) {
 
         $entry = expand_variables($entry, { DELTA_VERSION => $version },
             $file_spec);
+        my $from = $backports->{$file_spec};
+        my $credit = defined $from ? "\n\nBackported from Perl $from." : '';
 
         if (!defined $title_re) {
-            push @entries, $entry;
+            push @entries, $entry . $credit;
             next;
         }
 
@@ -211,7 +214,7 @@ sub render_entries ($paths, $style, $level, $version) {
         # Several fragments can share a title, such as a manual page or a
         # platform.
         push @titles_in_order, $title unless exists $bodies_by_title{$title};
-        push @{$bodies_by_title{$title}}, $body;
+        push @{$bodies_by_title{$title}}, $body . $credit;
     }
 
     if ($style eq 'headed') {
@@ -237,7 +240,7 @@ sub render_entries ($paths, $style, $level, $version) {
     return join "\n\n", '=over 4', (map { "=item *\n\n$_" } @entries), '=back';
 }
 
-sub render_section ($section, $paths, $version) {
+sub render_section ($section, $paths, $version, $backports) {
     my ($heading, $body) = split /\n/, $section, 2;
     $body //= '';
     my ($level) = $heading =~ /^=head([1-3]) /;
@@ -249,13 +252,13 @@ sub render_section ($section, $paths, $version) {
         ($body, @children) = split /(?=^=head$child_level )/m, $body;
         $body //= '';
     }
-    my @subsections = map { render_section($_, $paths, $version) } @children;
+    my @subsections = map { render_section($_, $paths, $version, $backports) } @children;
 
     # Each template slot names a category and the format for its entries.
     my $optional = $body =~ s/^=for perldelta optional\h*\n//m;
     my $has_entries;
     my $has_slot = $body =~ s{^=for perldelta ([\w-]+) (list|pod|headed-list|headed|items)\h*\n}{
-        my $entries = render_entries($paths->{$1} // [], $2, $level, $version);
+        my $entries = render_entries($paths->{$1} // [], $2, $level, $version, $backports);
         $has_entries = 1 if length $entries;
         $entries;
     }gme;
@@ -269,7 +272,7 @@ sub render_section ($section, $paths, $version) {
     return $heading, (length $body ? $body : ()), @subsections;
 }
 
-sub render_delta ($base, $paths, $version, $previous, $earlier) {
+sub render_delta ($base, $paths, $version, $previous, $earlier, $backports = {}) {
     my %variables = (
         DELTA_VERSION => $version,
         PREVIOUS_VERSION => $previous,
@@ -280,7 +283,7 @@ sub render_delta ($base, $paths, $version, $previous, $earlier) {
     my ($preamble, @sections) = split /(?=^=head1 )/m, $base;
     $preamble =~ s/\s+\z//;
     return join("\n\n", $preamble,
-        map { render_section($_, $paths, $version) } @sections) . "\n";
+        map { render_section($_, $paths, $version, $backports) } @sections) . "\n";
 }
 
 # Protect a draft once the release manager starts editing it.
@@ -564,10 +567,15 @@ sub same_release_line ($older, $target) {
         || ($old_series == $series && $old_point > $point);
 
     # Maint backports are independent of blead and of other maint series.
-    return $old_series == $series if $series % 2 == 0 && $point;
+    return $old_series == $series if is_maint_release($target);
 
     # Blead and a stable .0 release follow the development and .0 releases.
     return $old_series % 2 || $old_point == 0;
+}
+
+sub is_maint_release ($release) {
+    my (undef, $series, $point) = split /\./, $release;
+    return $series % 2 == 0 && $point != 0;
 }
 
 # Most historical tags predate records. Ask Git about those paths together
@@ -588,6 +596,12 @@ sub tagged_record_names (@names) {
     my @types = split /\r?\n/, $output;
     die "Unexpected output from Git object queries.\n" unless @types == @names;
     return map { $names[$_] } grep { $types[$_] eq 'blob' } 0 .. $#names;
+}
+
+sub git_release_records ($name, $release) {
+    my ($recorded_version, @records) = parse_record(git_output('show', $name), $name);
+    die "'$name' is the record of v$recorded_version\n" unless $recorded_version eq $release;
+    return @records;
 }
 
 # A ledger can be committed while a release is still being prepared. A
@@ -634,13 +648,8 @@ sub shipped_notes ($version, $need_tags, $exclude = undef) {
                      : $tag;
         next unless defined $revision;
 
-        my $name = "$revision:$record_file";
-        my $text = git_output('show', $name);
-        my ($recorded_version, @records) = parse_record($text, $name);
-        die "'$name' is the record of v$recorded_version\n" unless $recorded_version eq $release;
-
         my $label = $revision eq 'HEAD' ? "v$release" : $revision;
-        for my $record (@records) {
+        for my $record (git_release_records("$revision:$record_file", $release)) {
             next if $record->{outcome} eq 'withdrawn';
             $notes{paths}{$record->{path}}{$record->{hash}} = $label;
             $notes{hashes}{$record->{hash}}{$record->{path}} = $label;
@@ -653,12 +662,13 @@ sub shipped_notes ($version, $need_tags, $exclude = undef) {
 # A path can be used again for an unrelated note once its first note has
 # shipped. Only a fragment whose own history holds the recorded text is a
 # leftover copy of that note. Return the release that recorded it.
-sub shipped_ancestor ($file_spec, $recorded) {
+sub shipped_ancestor ($file_spec, $recorded, $prefer = undef) {
     return unless -e '.git';
 
     my $log = git_query('log', '--format=', '--raw', '--no-abbrev',
         '--no-renames', '--', $file_spec) // return;
 
+    my $found;
     while ($log =~ /^:[0-7]+ [0-7]+ [0-9a-f]+ ([0-9a-f]+) ([A-Z])/mg) {
         my ($blob, $status) = ($1, $2);
 
@@ -666,12 +676,121 @@ sub shipped_ancestor ($file_spec, $recorded) {
         # to another note that used the path before it.
         last if $status eq 'D';
 
-        my $earlier = git_query('cat-file', 'blob', $blob) // return;
+        my $earlier = git_query('cat-file', 'blob', $blob) // last;
         my $release = $recorded->{sha256_hex(clean_fragment($earlier))};
-        return $release if defined $release;
+        next unless defined $release;
+        return $release unless defined $prefer;
+        $found = $prefer->($found, $release);
     }
 
-    return;
+    return $found;
+}
+
+sub backport_record_names ($target) {
+    return unless -e '.git';
+
+    my ($revision, $series) = split /\./, $target;
+    my $tags = git_query('tag', '--sort=version:refname', '--list', "v$revision.*");
+    my @names;
+
+    # A maint branch need not contain the branch that shipped the note.
+    # Use final tags from other release lines, even outside HEAD's ancestry.
+    for my $tag (split /\r?\n/, $tags // '') {
+        my ($source_series, $point) = $tag =~ /\Av\Q$revision\E\.(\d+)\.(\d+)\z/;
+        next unless defined $source_series && $source_series != $series
+            && ($source_series % 2 || $point == 0);
+        push @names, "refs/tags/$tag:" . record_file_spec(substr($tag, 1));
+    }
+
+    return tagged_record_names(@names);
+}
+
+sub fetch_backport_tags ($branch) {
+    die "Cannot check for backported release notes outside a Git checkout.\n"
+        unless -e '.git';
+
+    my @remotes = split /\r?\n/, git_query('remote') // '';
+    my %remotes = map { $_ => 1 } @remotes;
+    my $tracked = length $branch ? git_query('config', '--get', "branch.$branch.remote") // '' : '';
+    chomp $tracked;
+    my ($remote) = grep { $remotes{$_} } ('perl5', 'upstream', $tracked, 'origin');
+    $remote //= $remotes[0] if @remotes == 1;
+    die "Cannot check for backported release notes. Fetch the Perl release tags "
+        . "with 'git fetch --tags <remote>', then retry.\n"
+        unless defined $remote;
+
+    warn "Fetching release tags from '$remote' to check for backported release notes.\n";
+    die "Cannot check for backported release notes. Run 'git fetch --tags $remote', then retry.\n"
+        if system('git', 'fetch', '--tags', '--', $remote) != 0;
+}
+
+sub earlier_release ($first, $second) {
+    return $second unless defined $first;
+    return $first unless defined $second;
+    return version->parse("v$first") <= version->parse("v$second") ? $first : $second;
+}
+
+sub backport_sources ($files, $target, $preview, $renamed) {
+    local $ENV{GIT_NO_LAZY_FETCH} = 1 if $preview;
+    my $branch = -e '.git'
+        ? git_query('symbolic-ref', '--quiet', '--short', 'HEAD') // '' : '';
+    $branch =~ s/\r?\n\z//;
+    my ($branch_series) = $branch =~ /\Amaint-(\d+\.\d+)\z/;
+    my $maint_target = is_maint_release($target);
+    return {} unless $maint_target || defined $branch_series;
+
+    my ($target_series) = $target =~ /\A(\d+\.\d+)\./;
+    warn "Branch '$branch' is for Perl $branch_series, but the draft targets Perl $target.\n"
+        if defined $branch_series && $branch_series ne $target_series;
+
+    my %pending = map { $_ => 1 } @$files;
+    my @unknown = sort grep { !$pending{$_} } @$renamed;
+    die "Unknown pending fragment in --renamed: @unknown\n" if @unknown;
+
+    # Older local tags do not show whether a newer release shipped a note.
+    fetch_backport_tags($branch) if !$preview && (defined $branch_series || @$files);
+    return {} unless $maint_target && @$files;
+
+    my @names = backport_record_names($target);
+    return {} if $preview && !@names;
+
+    my (%paths, %hashes);
+    for my $name (@names) {
+        my ($release) = $name =~ m{\Arefs/tags/v([\d.]+):};
+        for my $record (git_release_records($name, $release)) {
+            next if $record->{outcome} eq 'withdrawn';
+            $paths{$record->{path}}{$record->{hash}} //= $release;
+            $hashes{$record->{hash}}{$record->{path}} //= $release;
+        }
+    }
+
+    my %confirmed = map { $_ => 1 } @$renamed;
+    my %sources;
+    for my $file_spec (@$files) {
+        my $hash = sha256_hex(fragment_text($file_spec));
+        my $at_path = $paths{$file_spec} // {};
+        my $release = $at_path->{$hash};
+        if (keys %$at_path && (!defined $release || keys %$at_path > 1)) {
+            $release = earlier_release($release,
+                shipped_ancestor($file_spec, $at_path, \&earlier_release));
+        }
+
+        my $copies = $hashes{$hash} // {};
+        my @other_paths = sort grep { $_ ne $file_spec } keys %$copies;
+        if ($confirmed{$file_spec}) {
+            die "'$file_spec' in --renamed does not have the text of a "
+                . "note that was recorded under another name\n" unless @other_paths;
+            $release = earlier_release($release, $copies->{$_}) for @other_paths;
+        } elsif (!defined $release && @other_paths) {
+            my $recorded_path = $other_paths[0];
+            warn "'$file_spec' has the text of '$recorded_path', which Perl "
+                . "$copies->{$recorded_path} recorded. To identify it as a backport, "
+                . "pass --renamed $file_spec.\n";
+        }
+        $sources{$file_spec} = $release if defined $release;
+    }
+
+    return \%sources;
 }
 
 sub check_shipped ($files, $version, $mode, $renamed) {
@@ -1434,7 +1553,7 @@ sub port_notes ($request, $base, $types, $amend) {
 my $usage = <<'USAGE';
 Usage: perl Porting/makedelta [--stdout | --list | --force] [--empty]
                              [--version X.Y.Z] [--previous X.Y.Z]
-                             [--earlier X.Y.Z] [--help]
+                             [--earlier X.Y.Z] [--renamed PATH ...] [--help]
        perl Porting/makedelta --port [BRANCH | REV | REV..REV] [--amend]
        perl Porting/makedelta --link-issues
        perl Porting/makedelta --record [--edited PATH ...] [--withdrawn PATH ...]
@@ -1494,8 +1613,9 @@ Porting/release_managers_guide.pod.
   --check-shipped  Find fragments that a release has already recorded.
   --prune-shipped  Remove the fragments whose path and text match such a
               record.
-  --renamed PATH  With --prune-shipped, also remove a fragment that has
-              the text of a note recorded under another path.
+  --renamed PATH  Confirm that a fragment has the text of a note that
+              shipped under another path. A maint draft then names its
+              source release. With --prune-shipped, it removes the fragment.
   --check-release  Check that the release has a committed record and that
               the release POD has the notes removed for it.
 USAGE
@@ -1516,7 +1636,7 @@ my $action = $actions[0] // 'assemble';
 
 die $usage if @actions > 1 || ($opt{force} && @actions);
 die $usage if (($opt{edited} || $opt{withdrawn}) && !$opt{record})
-    || ($opt{renamed} && !$opt{'prune-shipped'});
+    || ($opt{renamed} && $action !~ /\A(?:assemble|stdout|prune-shipped)\z/);
 die $usage if $opt{empty} && $action !~ /\A(?:assemble|list|stdout)\z/;
 die $usage if $action eq 'port'
     ? grep { defined $opt{$_} } qw(empty version previous earlier)
@@ -1558,12 +1678,14 @@ if ($opt{list}) {
 my $version = $opt{version} // default_version($opt{stdout} ? 1 : 0);
 die "Invalid perldelta version '$version'\n"
     unless $version =~ /\A\d+\.\d+\.\d+\z/;
+die "--renamed is only for a maint draft or --prune-shipped.\n"
+    if $opt{renamed} && !$opt{'prune-shipped'} && !is_maint_release($version);
 
 my @files = sort map { @$_ } values %$paths;
 
-# A preview works without Git history. When writing or checking the release
-# POD, look for notes already published by an earlier release.
-check_shipped(\@files, $version, $action, $opt{renamed} // [])
+# A preview can use local tags for backports. Checking the current release
+# line for duplicate notes needs its Git history.
+check_shipped(\@files, $version, $action, $opt{'prune-shipped'} ? $opt{renamed} // [] : [])
     unless $opt{stdout};
 
 if ($opt{'check-release'}) {
@@ -1580,7 +1702,10 @@ my $earlier = $opt{earlier};
 die "Invalid earlier version '$earlier'\n"
     if defined $earlier && $earlier !~ /\A\d+\.\d+\.\d+\z/;
 
-my $draft = render_delta($base, $paths, $version, $previous, $earlier);
+my $backports = $action =~ /\A(?:assemble|stdout)\z/
+    ? backport_sources(\@files, $version, $opt{stdout} ? 1 : 0, $opt{renamed} // [])
+    : {};
+my $draft = render_delta($base, $paths, $version, $previous, $earlier, $backports);
 
 if ($opt{record}) {
     record_fragments(\@files, $version, $opt{edited} // [], $opt{withdrawn} // []);
