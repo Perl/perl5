@@ -79,7 +79,7 @@ jobs:
         env:
           GITHUB_CONTEXT: ${{ toJson(github) }}
         run: echo "$GITHUB_CONTEXT"
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 1000
       - name: git setup
@@ -187,7 +187,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgdbm-dev libdb-dev
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
         if: steps.ci_config.outputs.ci_skip_sanity != 'true'
@@ -274,7 +274,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgdbm-dev libdb-dev
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - name: git cfg
         run: |
           git config diff.renameLimit 999999
@@ -386,7 +386,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgdbm-dev libdb-dev
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - name: git cfg
         run: |
           git config diff.renameLimit 999999
@@ -438,7 +438,7 @@ jobs:
           - "-Duseithreads -Duseshrplib"
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - name: Configure
         run: |
           sh ./Configure -des -Dusedevel ${{ matrix.CONFIGURE_ARGS }}
@@ -467,7 +467,7 @@ jobs:
 
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       #- name: Install clcache
       #  shell: cmd
       #  run: |
@@ -523,7 +523,7 @@ jobs:
 
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - name: Install mingw-64
         run: |
           mkdir C:\perl_ci && cd C:\perl_ci
@@ -576,7 +576,7 @@ jobs:
       # we use Cygwin git, so no need to configure git here.
 
       - name: Set up Cygwin
-        uses: cygwin/cygwin-install-action@v3
+        uses: cygwin/cygwin-install-action@v7.0.0
         with:
           packages: >
               cygwin-devel gcc-core gcc-g++ make w32api-headers binutils libtool
@@ -669,7 +669,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgdbm-dev libdb-dev
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - name: git cfg
         run: |
           git config diff.renameLimit 999999
@@ -720,7 +720,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgdbm-dev libdb-dev
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - name: git cfg
         run: |
           git config diff.renameLimit 999999
@@ -768,7 +768,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgdbm-dev libdb-dev
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - name: git cfg
         run: |
           git config diff.renameLimit 999999
@@ -832,7 +832,7 @@ jobs:
             label: -Uusethreads
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - name: Set up perl
         uses: shogo82148/actions-setup-perl@v1.44.6
         with:
@@ -869,7 +869,7 @@ jobs:
       fail-fast: false
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - name: perl -V
         run: /usr/bin/perl -V
       - name: Build and test dist modules

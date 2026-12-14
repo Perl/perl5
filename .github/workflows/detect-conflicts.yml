@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - blead
+  pull_request_target:
+    types: [synchronize]
+
 permissions: {}
 jobs:
   conflicts:
@@ -14,9 +17,9 @@ jobs:
     if: ( github.event.pull_request.head.repo.full_name == 'Perl/perl5' || github.repository == 'Perl/perl5' )
     steps:
       # improve the chance that the mergeable status is computed
-      - uses: mschilde/auto-label-merge-conflicts@master
+      - uses: eps1lon/actions-label-merge-conflict@v3.1.0
         with:
-          CONFLICT_LABEL_NAME: "hasConflicts"
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MAX_RETRIES: 600 # 600 * 10 sec => 100 minutes
-          WAIT_MS: 10000 # 10 sec
+          dirtyLabel: "hasConflicts"
+          repoToken: "${{ secrets.GITHUB_TOKEN }}"
+          retryAfter: 10 # seconds
+          retryMax: 600 # 600 * 10 sec => 100 minutes
