@@ -680,6 +680,25 @@ $(?<=^(a))	a	y	$1	a
 ^(a(?{ "x" =~ m{x}})b)(??{ $1 })	abab	y	$&	abab
 (>a+)ab	aaab	n	-	-
 (?>a+)b	aaab	y	-	-
+a(?>)b	ab	y	$&	ab		Empty atomic group
+a(?>)b	a b	n	-	-
+a(?>|)b	ab	y	$&	ab
+a(?>(?:))b	ab	y	$&	ab
+a(?x:(?> (?#c) ))b	ab	y	$&	ab
+a(*atomic:)b	ab	y	$&	ab
+a(?>)*b	ab	y	$&	ab
+a(?>)+b	ab	y	$&	ab
+a(?>){2,}b	ab	y	$&	ab
+(?>)a*ab	aaab	y	$&	aaab
+a*(?>)ab	aaab	y	$&	aaab
+(a(?>)b)(?>)(c)	abc	y	$1-$2	ab-c
+a(*atomic:|)b	ab	y	$&	ab
+a(?>(?=))b	ab	y	$&	ab
+a(?>(?<=))b	ab	y	$&	ab
+a(*asr:)b	ab	y	$&	ab
+a(*sr:(*asr:))b	ab	y	$&	ab
+^a(?>|z)zb	azb	y	$&	azb		Not empty, the empty alternative wins
+^a(?>|z)b	azb	n	-	-
 ([[:]+)	a:[b]:	y	$1	:[
 ([[=]+)	a=[b]=	y	$1	=[
 ([[.]+)	a.[b].	y	$1	.[
