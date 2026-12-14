@@ -377,6 +377,11 @@ class, such as C<[\x{DF}]> under C</i>.
 
 XXX
 
+=item *
+
+A UTF-8 string interpolated with other text into a pattern compiled
+under C<use bytes> is no longer encoded a second time.  [GH #25178]
+
 =back
 
 =head1 Known Problems
@@ -388,6 +393,12 @@ platform specific bugs also go here.
 [ List each fix as an =item entry ]
 
 =over 4
+
+=item *
+
+In a pattern compiled under C<use bytes>, a UTF-8 string interpolated
+before an object with overloaded concatenation is still encoded a second
+time, since the overload runs outside the pragma.
 
 =item *
 
