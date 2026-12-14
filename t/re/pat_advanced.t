@@ -2437,6 +2437,17 @@ EOF
 
         ok "${big}ay" =~ /^$big(?:|a)y\z/,
             'alternation with an empty branch, long pattern';
+
+        # Too many empty branches for the 16-bit link of the NOTHING that
+        # would replace them, so the capture keeps them.
+        my $alt = '|' x 20000;
+        ok "${big}y" =~ /^$big($alt)y\z/,
+            'many empty branches in a capture, long pattern';
+        is "@-", "0 300000", '... capturing the empty string';
+        ok "${big}z" !~ /^$big($alt)y\z/,
+            'many empty branches in a capture, long pattern, no match';
+        ok "${big}y" =~ /^$big(?:$alt)y\z/,
+            'many empty branches, long pattern';
     }
 
 

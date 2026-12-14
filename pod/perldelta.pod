@@ -95,6 +95,13 @@ literal C<ab> without entering and leaving an atomic group at run time.
 
 =item *
 
+An alternation whose branches are all empty, such as C<(?:|)>, is now
+removed from patterns long enough to need 32-bit jumps as well as from
+shorter ones.  Previously such patterns kept it, and an empty atomic
+group around it, in the compiled program.
+
+=item *
+
 XXX
 
 =back

@@ -477,27 +477,27 @@ SROPEN
 # LONGJMP.  An empty alternation must still be reduced to NOTHING, so an
 # empty atomic group around one disappears too.
 #Compiling REx "^xxxxxxxx...(?>|)y"
-TODO: empty alternation kept under BRANCHJ: ! BRANCHJ
-TODO: empty alternation kept under BRANCHJ: ! SUSPEND
+! BRANCHJ
+! SUSPEND
 %MATCHED%
 ---
 #Compiling REx "^xxxxxxxx...(?:|)y"
-TODO: empty alternation kept under BRANCHJ: ! BRANCHJ
+! BRANCHJ
 %MATCHED%
 ---
 # The capture group stays, around a NOTHING
 #Compiling REx "^xxxxxxxx...(|)y"
 OPEN1
 CLOSE1
-TODO: empty alternation kept under BRANCHJ: ! BRANCHJ
+! BRANCHJ
 %MATCHED%
 ---
 #Compiling REx "^xxxxxxxx...(?:(?:|)|)y"
-TODO: empty alternation kept under BRANCHJ: ! BRANCHJ
+! BRANCHJ
 %MATCHED%
 ---
 #Compiling REx "^xxxxxxxx...(?:|)*y"
-TODO: empty alternation kept under BRANCHJ: ! BRANCHJ
+! BRANCHJ
 %MATCHED%
 ---
 # An alternation with a non-empty branch keeps its branches
