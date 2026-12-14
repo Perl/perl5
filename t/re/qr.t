@@ -6,7 +6,7 @@ BEGIN {
     set_up_inc('../lib');
 }
 
-plan tests => 4;
+plan tests => 6;
 
 my $rx = qr//;
 
@@ -61,4 +61,21 @@ for($'){
  tie my $flile, "qrBug";
  $flile =~ qr/(?:)/;
  is $scratch, "[fetching]", '/$qr/ with magical LHS';
+}
+
+# A REGEXP scalar assigned to a tied hash element must reach STORE as a
+# regexp, as it reaches an element of an ordinary hash.
+{
+ my $stored;
+ sub qrStore::TIEHASH { bless {}, 'qrStore' }
+ sub qrStore::FETCH { }
+ sub qrStore::STORE { $stored = re::is_regexp($_[2]) ? "regexp" : "string" }
+ my %plain;
+ $plain{x} = ${qr/foo/};
+ ok re::is_regexp($plain{x}), 'GH #13679: an ordinary hash element keeps the REGEXP';
+
+ tie my %h, "qrStore";
+ $h{x} = ${qr/foo/};
+ local $::TODO = "GH #13679";
+ is $stored, "regexp", 'GH #13679: tied STORE receives the REGEXP';
 }
