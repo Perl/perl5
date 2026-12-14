@@ -447,6 +447,8 @@ F<release_managers_guide.pod> for the release workflow.
 Assembles F<pod/perldelta.pod> from the fragments under F<pod/perldelta/>.
 With C<--port> it moves the notes that a branch wrote into that file to
 fragments.
+For the release manager, it also records which fragments went into a
+release.
 
 =item F<new-perldelta.pl>
 

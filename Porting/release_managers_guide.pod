@@ -955,21 +955,32 @@ unfinished links. Fill in the missing text or remove it.
 
  $ git grep XXX -- pod/perldelta.pod
 
-=head4 Retire consumed fragments
+=head4 Record consumed fragments
 
-After reviewing the final POD, list the pending fragments. Check that
-the document includes the notes from every listed file. If any belong
-to a later release, leave their paths out of the list.
+Once the document is ready, record the fragments that went into it. The
+record is a file of its own, F<pod/perldelta/releases/5.X.Y.txt>. It lists
+each fragment with a digest of its text, so that a cherry-picked copy of a
+shipped note can be recognised later. If the tool reports missing text for
+a rewritten note, check that the final document covers it, then pass
+C<--edited PATH>. This is your confirmation. The tool skips the text check
+for that fragment. Repeat the option for each rewritten note. You can also
+use it later if you reword a note after removing its fragment.
 
  $ fragment_list=$(mktemp) &&
-     perl Porting/makedelta --list > "$fragment_list"
+     perl Porting/makedelta --record > "$fragment_list"
+
+Run the command for a release without notes too. The record it writes then
+lists no fragments, distinguishing that case from a missing record. The
+tool stages the record. Do not edit it by hand.
+
+After that command succeeds, remove the recorded fragments and commit the
+removals with the record and F<pod/perldelta.pod>.
+
  $ if test -s "$fragment_list"; then
      git --literal-pathspecs rm --pathspec-from-file="$fragment_list"
    fi
- $ git add -- pod/perldelta.pod
+ $ git add -- pod/perldelta.pod pod/perldelta/releases
  $ git commit -m 'Finalize perldelta for 5.X.Y'
-
-Keep the list until the release branch has been merged back.
 
 =for checklist skip BLEAD-POINT MAINT
 

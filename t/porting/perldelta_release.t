@@ -79,6 +79,12 @@ sub tool_ok ($name, @args) {
 }
 
 # The tool succeeds, and says something on the way.
+sub tool_warns ($want, $name, @args) {
+    my ($output, $ok, $errors) = run_tool(@args);
+    ok($ok && $errors =~ $want, $name) or diag($errors);
+    return $output;
+}
+
 # The tool fails and explains why.
 sub tool_fails ($want, $name, @args) {
     my ($output, $ok, $errors) = run_tool(@args);
@@ -179,6 +185,73 @@ like($linked, qr/^<pre>See GH #12346\.<\/pre>$/m,
 like(tool_ok('links the issue references again', '--link-issues'),
     qr/\ALinked 0 issue references /, 'a linked reference is not linked twice');
 is(slurp_or_die('pod/perldelta.pod'), $linked, 'the second pass changes nothing');
+
+# Recording compares the fragments with the linked text.
+my $record = 'pod/perldelta/releases/5.45.12.txt';
+my $header = qr/(?:#[^\n]*\n)+perldelta 5\.45\.12\n/;
+
+is(tool_ok('records a note whose code example names an issue', '--record', @version),
+    "$issue_path\n", 'lists the recorded fragment');
+like(slurp_or_die($record), qr/\A${header}included [0-9a-f]{64} \Q$issue_path\E\n\z/,
+    'writes the record of the release');
+is(slurp_or_die('pod/perldelta.pod'), $linked, 'recording leaves the POD alone');
+is(git('status', '--porcelain', '--', $record), "A  $record", 'stages the record');
+
+git('reset', '-q');
+remove($record);
+
+write_or_die('pod/perldelta.pod', $linked =~ s{/issues/12345}{/issues/54321}r);
+tool_fails(qr/Text missing from 'pod\/perldelta\.pod' for:\s+\Q$issue_path\E/,
+    'a link to a different issue requires confirmation', '--record', @version);
+ok(!-e $record, 'failed recording writes no record');
+
+remove($issue_path, 'pod/perldelta.pod');
+
+# The release manager rewrites one note of the draft.
+my $first = 'pod/perldelta/bug-fixes/first.pod';
+my $picked = "The picked fix.\n\nDetails also shipped.\n";
+write_or_die($first, $picked);
+
+my $release_draft = write_draft(@version)
+    =~ s/The picked fix\./A release editor rewrote the picked fix./r;
+write_or_die('pod/perldelta.pod', $release_draft);
+
+tool_fails(qr/Text missing from 'pod\/perldelta\.pod' for:\s+\Q$first\E/,
+    'an editorial rewrite requires explicit confirmation', '--record', @version);
+
+my ($recorded_paths, $recorded_ok, $confirmation) =
+    run_tool('--record', '--edited', $first, @version);
+
+ok($recorded_ok, 'records the original fragment after a confirmed rewrite');
+like($confirmation, qr/\AConfirming the edited note for '\Q$first\E'/,
+    'shows the fragment whose rewrite was confirmed');
+is($recorded_paths, "$first\n", 'lists the confirmed fragment');
+like(slurp_or_die($record), qr/\A${header}edited   [0-9a-f]{64} \Q$first\E\n\z/,
+    'records the editorial confirmation');
+
+is(tool_ok('lists the fragments', '--list'), "$first\n",
+    'a release record is not taken for a fragment');
+
+remove($first);
+commit('Record 5.45.12');
+
+# A release without notes is recorded too.
+my @empty = ('--version', '5.45.14');
+my $empty_record = 'pod/perldelta/releases/5.45.14.txt';
+write_draft(@empty);
+
+is(tool_ok('records a release without notes', '--record', @empty), '',
+    'has no fragments to list');
+like(slurp_or_die($empty_record), qr/\A(?:#[^\n]*\n)+perldelta 5\.45\.14\n\z/,
+    'the record names the release and nothing else');
+
+write_or_die($empty_record, "perldelta 5.45.14\nincluded nonsense\n");
+tool_fails(qr/\AMalformed release record '\Q$empty_record\E': included nonsense\n\z/,
+    'refuses a record that it cannot read', '--record', @empty);
+
+git('reset', '-q');
+remove($empty_record);
+write_or_die('pod/perldelta.pod', $release_draft);
 
 chdir $root or die "Failed to enter '$root': $!\n";
 

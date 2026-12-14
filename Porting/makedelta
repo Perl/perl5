@@ -16,6 +16,7 @@ require './Porting/pod_lib.pl';
 my $source_dir = 'pod/perldelta';
 my $template_file_spec = "$source_dir/base.pod.in";
 my $delta_file_spec = 'pod/perldelta.pod';
+my $release_dir = "$source_dir/releases";
 
 sub default_version ($preview = 0) {
     my $draft_version;
@@ -83,6 +84,9 @@ sub fragment_paths ($types) {
                 || $file_spec =~ m{(?:\A|/)(?:\.[^/]+|\#[^/]+\#)\z|(?:~|\.orig|\.rej|\.bak)\z};
             return if $file_spec eq $template_file_spec
                 || $file_spec =~ m{/template\.pod\.in\z};
+
+            # The release records are kept next to the fragments.
+            return if $file_spec =~ m{\A\Q$release_dir\E/[^/]+\.txt\z};
 
             die "Invalid perldelta fragment path '$file_spec'. "
                 . "Use a .pod file or move scratch files out of '$source_dir'.\n"
@@ -411,6 +415,136 @@ sub link_delta_issues {
     replace_file($delta_file_spec, $linked) if $count || $had_digest;
     print "Linked $count issue reference" . ($count == 1 ? '' : 's')
         . " in '$delta_file_spec'.\n";
+}
+
+sub delta_version ($text) {
+    return ($text =~ /^perl(?:\d+)?delta - what is new for perl v?(\d+\.\d+\.\d+)\r?$/m)[0];
+}
+
+# A release record lists the fragments that went into the perldelta of
+# one release. It is a file of its own, so that it stays out of the
+# installed documentation and cannot be lost while the POD is edited.
+# After the comments comes a line that names the release, and then one
+# line for each fragment:
+#
+#   perldelta 5.45.6
+#   included SHA256 pod/perldelta/bug-fixes/12345-example.pod
+#   edited   SHA256 pod/perldelta/internal/67890-other.pod
+#
+# The digest is of the fragment's text. "edited" means the wording changed.
+# A release without notes has a record without fragment lines, which is
+# how we tell it from a release that was never recorded.
+sub record_file_spec ($version) {
+    return "$release_dir/$version.txt";
+}
+
+sub parse_record ($text, $name) {
+    my ($release, @records);
+
+    for my $line (split /\r?\n/, $text) {
+        next if $line =~ /\A(?:#|\h*\z)/;
+
+        if (!defined $release) {
+            ($release) = $line =~ /\Aperldelta (\d+\.\d+\.\d+)\z/
+                or die "Malformed release record '$name': $line\n";
+            next;
+        }
+
+        my ($outcome, $hash, $file_spec) = $line
+            =~ m{\A(included|edited)\h+([0-9a-f]{64}) (pod/perldelta/[^/]+/[^/]+\.pod)\z}
+            or die "Malformed release record '$name': $line\n";
+
+        push @records, {
+            release => $release,
+            path    => $file_spec,
+            hash    => $hash,
+            outcome => $outcome,
+        };
+    }
+
+    die "Release record '$name' does not name its release\n"
+        unless defined $release;
+    return ($release, @records);
+}
+
+# Return the fragments recorded for a release, or nothing if the release
+# has no record.
+sub release_records ($version) {
+    my $file_spec = record_file_spec($version);
+    return unless -f $file_spec;
+
+    my ($release, @records) = parse_record(slurp_or_die($file_spec), $file_spec);
+    die "'$file_spec' is the record of v$release\n" unless $release eq $version;
+    return \@records;
+}
+
+sub missing_paragraphs ($entry, $version, $file_spec, $included) {
+    my $rendered = expand_variables($entry, { DELTA_VERSION => $version }, $file_spec);
+    return grep { !$included->{$_} } note_paragraphs($rendered, 1);
+}
+
+sub record_fragments ($files, $version, $edited) {
+    my $delta = slurp_or_die($delta_file_spec);
+    die "'$delta_file_spec' must describe v$version before recording fragments\n"
+        unless (delta_version($delta) // '') eq $version;
+
+    my %edited = map { $_ => 1 } @$edited;
+    my %included = map { $_ => 1 } note_paragraphs($delta, 1);
+    my %pending = map { $_ => 1 } @$files;
+
+    # Keep what earlier passes recorded.
+    my (%recorded, %known);
+    for my $record (@{ release_records($version) // [] }) {
+        my $file_spec = $record->{path};
+        $known{$file_spec} = 1;
+        # The note can be reworded again after its fragment has gone.
+        $record->{outcome} = 'edited'
+            if !$pending{$file_spec} && $edited{$file_spec};
+        $recorded{"$file_spec\0$record->{hash}"} = $record->{outcome};
+    }
+    delete @edited{grep { !$pending{$_} } keys %known};
+
+    my @missing;
+    for my $file_spec (@$files) {
+        my $entry = fragment_text($file_spec);
+        my $confirmed_edit = delete $edited{$file_spec};
+
+        if (!$confirmed_edit
+                && missing_paragraphs($entry, $version, $file_spec, \%included)) {
+            push @missing, $file_spec;
+            next;
+        }
+
+        warn "Confirming the edited note for '$file_spec'. Original fragment follows.\n$entry\n"
+            if $confirmed_edit;
+        $recorded{"$file_spec\0" . sha256_hex($entry)}
+            = $confirmed_edit ? 'edited' : 'included';
+    }
+
+    die "Unknown pending fragment in --edited: " . join(', ', sort keys %edited) . "\n"
+        if %edited;
+    die "Text missing from '$delta_file_spec' for:\n  " . join("\n  ", @missing)
+        . "\nInclude the notes or verify the final wording and confirm with --edited PATH.\n"
+        if @missing;
+
+    my $content = join '',
+        "# The fragments that went into the perldelta for perl $version.\n",
+        "# Written by \"perl Porting/makedelta --record\". Do not edit.\n",
+        "perldelta $version\n",
+        map {
+            my ($file_spec, $hash) = split /\0/;
+            sprintf "%-8s %s %s\n", $recorded{$_}, $hash, $file_spec;
+        } sort keys %recorded;
+
+    my $record_file_spec = record_file_spec($version);
+    make_path($release_dir);
+    replace_file($record_file_spec, $content)
+        unless -f $record_file_spec && slurp_or_die($record_file_spec) eq $content;
+
+    # The record has to be committed with the removal of the fragments.
+    git_output('add', '--', $record_file_spec) if -e '.git';
+
+    print "$_\n" for @$files;
 }
 
 # The rest of this file down to the usage text moves notes that were
@@ -941,6 +1075,8 @@ Usage: perl Porting/makedelta [--stdout | --list | --force] [--empty]
                              [--earlier X.Y.Z] [--help]
        perl Porting/makedelta --port [BRANCH | REV | REV..REV] [--amend]
        perl Porting/makedelta --link-issues
+       perl Porting/makedelta --record [--edited PATH ...]
+                             [--version X.Y.Z]
 
 Assembles pod/perldelta.pod from the fragments under pod/perldelta/.
 Requires Perl 5.36 or later. Run it directly, or with make delta.
@@ -975,26 +1111,35 @@ them moved to fragments. This needs Git.
               or REV..REV for exactly those commits. The result is staged.
               Text that fits no section is reported and nothing is restored.
   --amend     With --port REV for the commit at HEAD, amend that commit.
+
 The remaining actions are for the release manager. See
 Porting/release_managers_guide.pod.
 
   --link-issues  Turn the issue references in pod/perldelta.pod, such as
               GH #12345, into links. It removes the draft digest and
               leaves code examples alone.
+  --record    Check that the release POD has the text of every fragment,
+              list the fragments in pod/perldelta/releases/X.Y.Z.txt and
+              print their paths. Run it for a release without notes too.
+  --edited PATH  With --record, confirm that you reviewed a rewritten
+              note, before or after removing its fragment.
 USAGE
 
 my %opt;
 GetOptions(\%opt, qw(
-    help stdout list empty force version=s previous=s earlier=s port:s amend link-issues
+    help stdout list empty force version=s previous=s earlier=s port:s amend
+    link-issues record edited=s@
 )) or die $usage;
 die $usage if @ARGV;
 
 my @actions = grep { defined $opt{$_} } qw(
-    stdout list port link-issues
+    stdout list port
+    link-issues record
 );
 my $action = $actions[0] // 'assemble';
 
 die $usage if @actions > 1 || ($opt{force} && @actions);
+die $usage if $opt{edited} && !$opt{record};
 die $usage if $opt{empty} && $action !~ /\A(?:assemble|list|stdout)\z/;
 die $usage if $action eq 'port'
     ? grep { defined $opt{$_} } qw(empty version previous earlier)
@@ -1037,6 +1182,8 @@ my $version = $opt{version} // default_version($opt{stdout} ? 1 : 0);
 die "Invalid perldelta version '$version'\n"
     unless $version =~ /\A\d+\.\d+\.\d+\z/;
 
+my @files = sort map { @$_ } values %$paths;
+
 my $previous = $opt{previous} // previous_version($version);
 die "Invalid previous version '$previous'\n"
     unless $previous =~ /\A\d+\.\d+\.\d+\z/;
@@ -1046,6 +1193,11 @@ die "Invalid earlier version '$earlier'\n"
     if defined $earlier && $earlier !~ /\A\d+\.\d+\.\d+\z/;
 
 my $draft = render_delta($base, $paths, $version, $previous, $earlier);
+
+if ($opt{record}) {
+    record_fragments(\@files, $version, $opt{edited} // []);
+    exit;
+}
 
 my $content = '=for comment makedelta ' . sha256_hex($draft) . "\n\n" . $draft;
 if ($opt{stdout}) {
