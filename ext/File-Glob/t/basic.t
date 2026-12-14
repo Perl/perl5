@@ -291,7 +291,14 @@ BEGIN { *glob = \&File::Glob::csh_glob }
 is +(glob "a'b'")[0], (<a'b' c>)[0], "a'b' with and without spaces";
 is <a"b">, 'ab', 'a"b" without spaces';
 is_deeply [<a"b" c>], [qw<ab c>], 'a"b" without spaces';
+# This test globs .\* twice and compares the results. On Windows that
+# lists t/, where other tests create and delete files at the same time,
+# so in parallel runs the two lists sometimes differ. Run it in t/base,
+# which no test writes to, as basic.t already does for its first
+# directory listing.
+chdir "base" or die "chdir base: $!";
 is_deeply [<\\* .\\*>], [<\\*>,<.\\*>], 'backslashes with(out) spaces';
+chdir ".." or die "chdir .. $!";
 like <\\ >, qr/^\\? \z/, 'final escaped space';
 is <a"b>, 'a"b', 'unmatched quote';
 is < a"b >, 'a"b', 'unmatched quote with surrounding spaces';
