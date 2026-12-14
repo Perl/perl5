@@ -1784,6 +1784,13 @@ a(*MARK:cut)a(*SKIP:cut)bc	aaabc	y	$&	aabc	-	named skip resumes at mark
 (?(DEFINE)(?<p>ab(*COMMIT)))(?&p)?xyz	ab xyz	n	-	-	-	commit in optional subpattern call
 \x{100}\x{100}(*SKIP)bc	\x{100}\x{100}\x{100}bc	n	-	-	-	UTF-8 literal must not span skip
 (?:\x{100}b(*COMMIT))?xyz	\x{100}b xyz	n	-	-	-	UTF-8 optional commit
+(?:1(*COMMIT)2)+.	1213	n	-	-	-	GH #14983: commit in a + group fires on backtracking
+(?:1(*COMMIT)2){1,}.	1213	n	-	-	-	GH #14983: commit in a {1,} group fires on backtracking
+(?:1(*COMMIT)2)+.	12123	y	$&	12123	-	GH #14983: successful path
+\A(?:.(*COMMIT))*c	abcd	n	-	-	-	GH #17074: commit in a * group fires on backtracking
+(a(*COMMIT)b){0}a(?1)|aac	aac	n	-	-	-	GH #16629: commit in a called {0} group
+(?(DEFINE)(a(*COMMIT)b))a(?1)|aac	aac	n	-	-	-	GH #18897: commit in a called DEFINE group
+(a(*COMMIT)b){0}a(?1)|aac	xaab	y	$&	aab	-	GH #16629: successful call path
 
 # Word boundaries after (*SKIP).
 \b(?:\w+=(*SKIP)(*F)|admin)\b	admin	y	$&	admin	-	bare deny word
