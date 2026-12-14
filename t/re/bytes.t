@@ -15,7 +15,6 @@ use strict;
 use warnings;
 
 my $TODO_INTUIT = 'the optimizer sees characters under use bytes';
-my $TODO_CONCAT = 'interpolation encodes UTF-8 elements again';
 my $TODO_WIDE = 'escapes above 0xFF are not octets';
 my $TODO_NAME = 'a Latin-1 \p{Name=...} is read as UTF-8';
 
@@ -239,7 +238,6 @@ SKIP: {
     my $p = $wide;
     my $x = 0;
 
-    local $::TODO = $TODO_CONCAT;
     ok(do { use bytes; $s =~ /$p(?{ $x = 1 })b/ } && $x,
        'a code block after an interpolated element runs');
 }
@@ -589,7 +587,6 @@ SKIP: {
     ok(do { use bytes; $s =~ /$p/ },
        'an interpolated UTF-8 string is octets');
 
-    local $::TODO = $TODO_CONCAT;
     ok(do { use bytes; $s =~ /a$p/ },
        '... also when concatenated with a literal');
     ok(do { use bytes; $s =~ /a${p}b/ },
@@ -610,7 +607,6 @@ SKIP: {
     my $high = "$e$hi";
     my $s    = "a${wide}b";
 
-    local $::TODO = $TODO_CONCAT;
     ok(do { use bytes; $two =~ /$p$p/ }, 'two UTF-8 elements');
     ok(do { use bytes; $high =~ /^$p$hi$/ },
        'a UTF-8 element followed by a high byte');

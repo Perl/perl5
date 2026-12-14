@@ -795,12 +795,28 @@ S_concat_pat(pTHX_ RExC_state_t * const pRExC_state,
                 STRLEN dlen;
                 char *dst = SvPV_force_nomg(pat, dlen);
                 orig_patlen = dlen;
-                if (SvUTF8(msv) && !SvUTF8(pat)) {
-                    S_pat_upgrade_to_utf8(aTHX_ pRExC_state, &dst, &dlen);
-                    sv_setpvn(pat, dst, dlen);
-                    SvUTF8_on(pat);
+                if (IN_BYTES) {
+                    /* Under 'use bytes' the pattern is compiled as octets,
+                     * so each element contributes the bytes of its buffer
+                     * whatever its UTF-8 flag and that of pat.
+                     * sv_catsv_nomg() would encode a UTF-8 element a
+                     * second time once pat has the flag, as it can after
+                     * an overloaded concatenation.  Turn the flag off, so
+                     * that pat never holds octets marked as UTF-8 that may
+                     * not be valid UTF-8. */
+                    STRLEN slen;
+                    const char *s = SvPV_nomg_const(msv, slen);
+                    SvUTF8_off(pat);
+                    sv_catpvn_nomg(pat, s, slen);
                 }
-                sv_catsv_nomg(pat, msv);
+                else {
+                    if (SvUTF8(msv) && !SvUTF8(pat)) {
+                        S_pat_upgrade_to_utf8(aTHX_ pRExC_state, &dst, &dlen);
+                        sv_setpvn(pat, dst, dlen);
+                        SvUTF8_on(pat);
+                    }
+                    sv_catsv_nomg(pat, msv);
+                }
                 rx = msv;
             }
             else {
