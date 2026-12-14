@@ -366,6 +366,12 @@ manager will later use a regex to expand these into links.
 
 =item *
 
+A regex code block that declares a lexical sub, as in
+C<(?{ my sub f { ... } ... })>, could fail an assertion or crash when it
+ran.  [GH #16867]
+
+=item *
+
 XXX
 
 =back

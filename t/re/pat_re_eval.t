@@ -1775,7 +1775,6 @@ CODE
         # A code block that declares a lexical sub starts with the ops
         # that introduce the sub, wherever the declaration appears, not
         # with a nextstate.
-        local $::TODO = "GH #16867";
 
         fresh_perl_is(<<~'PROG', "ok", {}, 'GH #16867: a code block that declares a lexical sub');
             s((?{my sub f})())00;
@@ -1944,17 +1943,13 @@ CODE
     # runs them silently. Skip them there so they cannot pass by accident.
 
     SKIP: {
-        skip "assertion failures need a DEBUGGING perl", 3
+        skip "assertion failures need a DEBUGGING perl", 2
             unless $Config{ccflags} =~ /(?<!\S)-DDEBUGGING(?!\S)/;
 
-        local $::TODO = "GH #15051, GH #16867, GH #16876";
+        local $::TODO = "GH #15051, GH #16876";
 
         runs_without_crash(<<~'PROG', 'GH #15051: qr// with a code block and a slice of @0');
             qr/(?{})@0{()}@0/;
-            PROG
-
-        runs_without_crash(<<~'PROG', 'GH #16867: a code block that declares a lexical sub');
-            s((?{my sub f})())00;
             PROG
 
         runs_without_crash(<<~'PROG', 'GH #16876: empty-pattern s/// in a code block of s///g on a number');
