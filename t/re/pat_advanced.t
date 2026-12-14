@@ -1338,6 +1338,22 @@ sub run_tests {
     }
 
     {
+        # The optimizer tries only the start positions where 'a' or 'q'
+        # can begin, while (??{""}) disables that and every position is
+        # tried. Skipping start positions that cannot match must not
+        # change the $REGERROR left by the failed match.
+        local $REGERROR;
+        "axy" =~ /a(*PRUNE:X)bc|qq/;
+        my $optimized = $REGERROR;
+        "axy" =~ /(??{""})a(*PRUNE:X)bc|qq/;
+        my $unoptimized = $REGERROR;
+
+        local $::TODO = "GH #16630";
+        is($optimized, $unoptimized,
+           'GH #16630: $REGERROR after a failed match does not depend on optimization');
+    }
+
+    {
         #Mindnumbingly simple test of (*THEN)
         for ("ABC","BAX") {
             ok /A (*THEN) X | B (*THEN) C/x, "Simple (*THEN) test";
