@@ -1290,6 +1290,47 @@ sub run_tests {
     }
 
     {
+        # Once a (*COMMIT) has been backtracked into, no later position
+        # may be tried, including the end of the string, which the
+        # boundary searches try last.  A UTF-8 target used to try it.
+
+        my $todo = "boundary searches try the end after (*COMMIT)";
+        for my $test (
+            [ '\b(*COMMIT)',      "a",    0, 0 ],
+            [ '\B(*COMMIT)',      "\n",   0, 0 ],
+            [ '(?a)\b(*COMMIT)',  "a b",  0, 0 ],
+            [ '(?a)\B(*COMMIT)',  "\n",   0, 0 ],
+            # Start inside the string so the first boundary is internal.
+            # The sentence boundary needs punctuation before the space.
+            [ '\b{lb}(*COMMIT)',  "A! B", 1, 3 ],
+            [ '\b{gcb}(*COMMIT)', "A! B", 1, 1 ],
+            [ '\b{sb}(*COMMIT)',  "A! B", 1, 3 ],
+            [ '\b{wb}(*COMMIT)',  "A! B", 1, 1 ],
+        ) {
+            my ($pat, $subject, $from, $start) = @$test;
+            my (@bytes, @utf8);
+
+            my $str = $subject;
+            pos($str) = $from;
+            push @bytes, $-[0] while $str =~ /$pat/g;
+
+            $str = $subject;
+            utf8::upgrade($str);
+            pos($str) = $from;
+            push @utf8, $-[0] while $str =~ /$pat/g;
+
+            is("@bytes", $start, "/$pat/g on a byte string matches once at $start");
+            local $::TODO = $todo;
+            is("@utf8", $start, "/$pat/g on a UTF-8 string matches once at $start");
+        }
+
+        my $str = "a";
+        utf8::upgrade($str);
+        local $::TODO = $todo;
+        unlike($str, qr/\b(*COMMIT)(?!a)/, "(*COMMIT) stops a search without /g");
+    }
+
+    {
         # Test named commits and the $REGERROR var
         local $REGERROR;
         for my $name ('', ':foo') {
