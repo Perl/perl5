@@ -174,8 +174,6 @@ check('41e24243', q{$s =~ /^(.*)$/s ? hx($1) : 'no match'},
 
 # A script run checks each character in the part of the string it covers.
 {
-    local $::TODO = 'isSCRIPT_RUN() decodes past the end of its range';
-
     for my $hex (qw(41ff 41fe 41c3 41e282 41f09f98)) {
         check($hex, q{$s =~ /(*sr:(.+))/ ? hx($1) : 'no match'},
               $hex, '(*sr:(.+)) captures the whole string');
