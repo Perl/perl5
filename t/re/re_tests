@@ -1998,6 +1998,11 @@ A+(*PRUNE)BC(?{})	AAABC	y	$&	AAABC
 /[#]b/x	a#b	y	$&	#b
 /[#](?{})/x	a#b	y	$&	#
 /[#](??{'b'})/x	a#b	y	$&	#b
+
+# Open bugs: \Q...\E under /x
+/^\Qa#b\E$/x	a#b	Ty	-	-	-	GH \#13257: a hash quoted by \Q is literal under /x
+/^\Qa#\Eb$/x	a#b	Ty	-	-	-	GH \#13257: text after \E stays part of the pattern under /x
+
 /(?#)(?{})b/	a#b	y	$&	b
 /(?#)(??{'b'})/	a#b	y	$&	b
 /[(?#](?{})b/	a#b	y	$&	#b
