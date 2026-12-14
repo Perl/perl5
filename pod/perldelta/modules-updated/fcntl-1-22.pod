@@ -1,0 +1,3 @@
+L<Fcntl> has been upgraded from version 1.21 to 1.22.
+
+It now provides access to C<O_PATH> on Linux and FreeBSD.

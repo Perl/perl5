@@ -1,0 +1,5 @@
+Perl contributors now add release notes as individual POD files under
+F<pod/perldelta/>. This reduces merge conflicts when several patches add
+notes to the same section. F<pod/perldelta.pod> is assembled from those
+files by F<Porting/makedelta> and should not be edited directly. See
+L<perlhack> for how to add a note.

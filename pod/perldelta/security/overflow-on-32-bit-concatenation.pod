@@ -1,0 +1,7 @@
+=head2 Overflow on 32-bit multiple string concatenation
+
+On 32-bit systems, a string concatenation, where the same large string
+appears multiple times, could cause an integer overflow when calculating
+the result's length; e.g. C<$long .= "$long$long$long$long....";>.
+
+CVE-2026-144431.

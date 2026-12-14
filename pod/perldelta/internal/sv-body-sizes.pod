@@ -1,0 +1,2 @@
+The SV body allocation table now uses wider size fields.  XS code using
+the old table layout must be rebuilt against the updated headers.
