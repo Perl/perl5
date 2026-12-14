@@ -14617,11 +14617,8 @@ The op tree representing the expression is returned.  If an optional
 expression is absent, a null pointer is returned, otherwise the pointer
 will be non-null.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree is returned anyway.  The error is reflected in the parser state,
-normally resulting in a single exception at the top level of parsing
-which covers all the compilation errors that occurred.  Some compilation
-errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 =cut
 */
@@ -14651,11 +14648,8 @@ The op tree representing the expression is returned.  If an optional
 expression is absent, a null pointer is returned, otherwise the pointer
 will be non-null.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree is returned anyway.  The error is reflected in the parser state,
-normally resulting in a single exception at the top level of parsing
-which covers all the compilation errors that occurred.  Some compilation
-errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 =cut
 */
@@ -14686,11 +14680,8 @@ The op tree representing the expression is returned.  If an optional
 expression is absent, a null pointer is returned, otherwise the pointer
 will be non-null.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree is returned anyway.  The error is reflected in the parser state,
-normally resulting in a single exception at the top level of parsing
-which covers all the compilation errors that occurred.  Some compilation
-errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 =cut
 */
@@ -14719,11 +14710,8 @@ real op, never a null pointer.  It will normally be a C<lineseq> list,
 including C<nextstate> or equivalent ops.  No ops to construct any kind
 of runtime scope are included by virtue of it being a block.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree (most likely null) is returned anyway.  The error is reflected in
-the parser state, normally resulting in a single exception at the top
-level of parsing which covers all the compilation errors that occurred.
-Some compilation errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 The C<flags> parameter is reserved for future use, and must always
 be zero.
@@ -14759,11 +14747,8 @@ pass to L</newSTATEOP>.  It will not normally include a C<nextstate> or
 equivalent op (except for those embedded in a scope contained entirely
 within the statement).
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree (most likely null) is returned anyway.  The error is reflected in
-the parser state, normally resulting in a single exception at the top
-level of parsing which covers all the compilation errors that occurred.
-Some compilation errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 The C<flags> parameter is reserved for future use, and must always
 be zero.
@@ -14793,10 +14778,11 @@ label is optional, otherwise it is mandatory.
 The name of the label is returned in the form of a fresh scalar.  If an
 optional label is absent, a null pointer is returned.
 
-If an error occurs in parsing, which can only occur if the label is
-mandatory, a valid label is returned anyway.  The error is reflected in
-the parser state, normally resulting in a single exception at the top
-level of parsing which covers all the compilation errors that occurred.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.  If an error occurs in parsing, which can only occur if
+the label is mandatory, a valid label is returned anyway.  The error is
+reflected in the parser state, normally resulting in a single exception at the
+top level of parsing which covers all the compilation errors that occurred.
 
 =cut
 */
@@ -14869,11 +14855,8 @@ a subroutine definition (which has compile-time side effects).  If not
 null, it will be the result of a L</newSTATEOP> call, normally including
 a C<nextstate> or equivalent op.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree (most likely null) is returned anyway.  The error is reflected in
-the parser state, normally resulting in a single exception at the top
-level of parsing which covers all the compilation errors that occurred.
-Some compilation errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 The C<flags> parameter is reserved for future use, and must always
 be zero.
@@ -14909,11 +14892,8 @@ were no statements or if there were only subroutine definitions (which
 have compile-time side effects).  If not null, it will be a C<lineseq>
 list, normally including C<nextstate> or equivalent ops.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree is returned anyway.  The error is reflected in the parser state,
-normally resulting in a single exception at the top level of parsing
-which covers all the compilation errors that occurred.  Some compilation
-errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 The C<flags> parameter is reserved for future use, and must always
 be zero.
