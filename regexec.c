@@ -4718,8 +4718,14 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
         if (minlen) {
             const OPCODE op = OP(progi->regstclass);
             /* don't bother with what can't match */
-            if (REGNODE_TYPE(op) != EXACT && REGNODE_TYPE(op) != TRIE)
+            if (REGNODE_TYPE(op) != EXACT && REGNODE_TYPE(op) != TRIE) {
                 strend = HOPc(strend, -(minlen - 1));
+
+                /* The earlier length check counts bytes, so a UTF-8
+                 * string can still have too few characters left. */
+                if (strend < s)
+                    goto phooey;
+            }
         }
         DEBUG_EXECUTE_r({
             SV * const prop = sv_newmortal();
