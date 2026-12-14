@@ -156,8 +156,6 @@ check('41e24243', q{$s =~ /^(.*)$/s ? hx($1) : 'no match'},
         fresh_perl($prog, {});
     };
 
-    local $::TODO = 'reghopmaybe3() hops beyond its limit';
-
     like($out, qr/^no match$/m, 'e2f48fbfbf: m{./.} does not match');
     like($out, qr/^Match rejected by optimizer$/m,
          'e2f48fbfbf: the optimizer rejects m{./.} without searching');
