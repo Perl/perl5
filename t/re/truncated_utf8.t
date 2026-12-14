@@ -128,8 +128,6 @@ check('41e24243', q{$s =~ /^(.*)$/s ? hx($1) : 'no match'},
 # Trying each start position in turn.  An empty pattern can match at every
 # position, including the end of the string, but not after it.
 {
-    local $::TODO = 'the start position loop steps past a truncated final character';
-
     for my $hex (qw(41ff 41fe 41c3 41e282 41f09f98)) {
         my $tail = substr $hex, 2;
 
