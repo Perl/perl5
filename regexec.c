@@ -12947,7 +12947,11 @@ Perl_isSCRIPT_RUN(pTHX_ const U8 * s, const U8 * send, const bool utf8_target)
         /* Here, isn't an ASCII digit.  Find the code point of the character */
         if (! UTF8_IS_INVARIANT(*s)) {
             Size_t len;
-            cp = valid_utf8_to_uv((U8 *) s, &len);
+
+            /* Bound the decode by 'send': a malformed UTF-8 string can end in
+             * a truncated character whose start byte claims more bytes than
+             * remain */
+            (void) utf8_to_uv_flags((U8 *) s, send, &cp, &len, UTF8_ALLOW_ANY);
             s += len;
         }
         else {
