@@ -147,4 +147,24 @@ do("../Porting/merge-deltas.pl") or die $@ || $!;
     EXPECTED
 }
 
+# The template or an older draft can omit a section that the master has.
+{
+    my $master = tree_for("=head1 Notice\n\nKeep this notice.\n");
+    my $template = tree_for("=head1 NAME\n\nTemplate perldelta\n");
+    local $::TODO = q{Missing template headings collapse the position list};
+    my @positions = find_pos_in($master, $template, 'Notice');
+    is(scalar @positions, 2, 'an absent template heading keeps its place in the result');
+    my @warnings;
+    my $error;
+    {
+        local $SIG{__WARN__} = sub { push @warnings, @_ };
+        eval { remove_identical($master, q{Notice}, $template); 1 }
+            or $error = $@;
+    }
+    is($error // q{}, q{}, q{a missing template section does not abort});
+    is(join('', @warnings), '', 'a missing template section needs no comparison');
+    undef $::TODO;
+    like(as_pod($master), qr/^Keep this notice\.$/m, 'keeps the master section');
+}
+
 done_testing;
