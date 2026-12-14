@@ -1,11 +1,11 @@
 #!./perl
 
 BEGIN {
-	require Config;
-	if (($Config::Config{'extensions'} !~ /\bre\b/) ){
-        	print "1..0 # Skip -- Perl configured without re module\n";
-		exit 0;
-	}
+    require Config;
+    if (($Config::Config{'extensions'} !~ /\bre\b/) ){
+        print "1..0 # Skip -- Perl configured without re module\n";
+        exit 0;
+    }
 }
 
 use strict;
@@ -21,7 +21,7 @@ $INC{ 'Term/Cap.pm' } = 1;
 local $ENV{PERL_RE_TC};
 re::setcolor();
 is( $ENV{PERL_RE_COLORS}, "md\tme\tso\tse\tus\tue", 
-	'setcolor() should provide default colors' );
+    'setcolor() should provide default colors' );
 $ENV{PERL_RE_TC} = 'su,n,ny';
 re::setcolor();
 is( $ENV{PERL_RE_COLORS}, "su\tn\tny", '... or use $ENV{PERL_RE_COLORS}' );
@@ -30,7 +30,7 @@ is( $ENV{PERL_RE_COLORS}, "su\tn\tny", '... or use $ENV{PERL_RE_COLORS}' );
 # get on
 my $warn;
 local $SIG{__WARN__} = sub {
-	$warn = shift;
+    $warn = shift;
 };
 #eval { re::bits(1) };
 #like( $warn, qr/Useless use/, 'bits() should warn with no args' );
@@ -38,13 +38,13 @@ local $SIG{__WARN__} = sub {
 delete $ENV{PERL_RE_COLORS};
 re::bits(0, 'debug');
 is( $ENV{PERL_RE_COLORS}, undef,
-	"... should not set regex colors given 'debug'" );
+    "... should not set regex colors given 'debug'" );
 re::bits(0, 'debugcolor');
 isnt( $ENV{PERL_RE_COLORS}, '', 
-	"... should set regex colors given 'debugcolor'" );
+    "... should set regex colors given 'debugcolor'" );
 re::bits(0, 'nosuchsubpragma');
 like( $warn, qr/Unknown "re" subpragma/, 
-	'... should warn about unknown subpragma' );
+    '... should warn about unknown subpragma' );
 ok( re::bits(0, 'taint') & $re_taint_bit, '... should set taint bits' );
 ok( re::bits(0, 'eval')  & $re_eval_bit, '... should set eval bits' );
 
@@ -78,18 +78,18 @@ is($_, $message, "re doesn't clobber \$_");
 package Term::Cap;
 
 sub Tgetent {
-	bless({}, $_[0]);
+    bless({}, $_[0]);
 }
 
 sub Tputs {
-	return $_[1];
+    return $_[1];
 }
 
 package main;
 
 {
-  my $w;
-  local $SIG{__WARN__} = sub { warn shift; ++$w };
-  re->import();
-  is $w, undef, 'no warning for "use re;" (which is not useless)';
+    my $w;
+    local $SIG{__WARN__} = sub { warn shift; ++$w };
+    re->import();
+    is $w, undef, 'no warning for "use re;" (which is not useless)';
 }

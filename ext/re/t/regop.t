@@ -3,8 +3,8 @@
 BEGIN {
     require Config;
     if (($Config::Config{'extensions'} !~ /\bre\b/) ){
-	print "1..0 # Skip -- Perl configured without re module\n";
-	exit 0;
+        print "1..0 # Skip -- Perl configured without re module\n";
+        exit 0;
     }
 }
 
@@ -35,15 +35,15 @@ foreach my $testout ( @tests ) {
     while (@strs) {
         local $_= shift @strs;
         last if !$_
-             or /^---/;
+            or /^---/;
         next if /^\s*#/;
         s/^\s+//;
         s/\s+$//;
         ok( $testout=~/\Q$_\E/, "$_: /$pattern/" )
             or do {
                 !$diaged++ and diag("PATTERN: /$pattern/\n\n"
-		    . "EXPECTED:\n$_\n\n"
-		    . "WITHIN GOT:\n$testout");
+                    . "EXPECTED:\n$_\n\n"
+                    . "WITHIN GOT:\n$testout");
             };
     }
 }

@@ -6,13 +6,13 @@ use Config;
 #   [ src => @deps ]
 our @files = (
     # compiler files ########################################
-    ['regcomp.c'        => 'dquote.c', 'invlist_inline.h'   ],
-    ['regcomp_invlist.c' => 'invlist_inline.h'              ],
+    ['regcomp.c'          => 'dquote.c', 'invlist_inline.h' ],
+    ['regcomp_invlist.c'  => 'invlist_inline.h'             ],
     ['regcomp_study.c'                                      ],
     ['regcomp_trie.c'                                       ],
     ['regcomp_debug.c'                                      ],
     # execution engine files ################################
-    ['regexec.c'        => 'invlist_inline.h'               ],
+    ['regexec.c'          => 'invlist_inline.h'             ],
     # misc files ############################################
     ['dquote.c'                                             ],
     ['invlist_inline.h'                                     ],
@@ -34,20 +34,20 @@ for my $arg (@ARGV) {
 }
 
 $defines .= ' -DPERL_EXT_RE_STATIC'
-	if exists($args{LINKTYPE}) && $args{LINKTYPE} eq 'static';
+    if exists($args{LINKTYPE}) && $args{LINKTYPE} eq 'static';
 
 my @libs;
 if ($^O eq 'cygwin' && $Config{usequadmath}) {
     push @libs, qw(quadmath);
 }
 WriteMakefile(
-    NAME		=> 're',
+    NAME                => 're',
     @libs ? ( 'LIBS' => [ join(" ", map { "-l$_" } @libs) ] ) : (),
-    VERSION_FROM	=> 're.pm',
-    XSPROTOARG		=> '-noprototypes',
-    OBJECT		=> "@objects",
-    DEFINE             => $defines,
-    clean		=> { FILES => '*$(OBJ_EXT) invlist_inline.h *.c ../../lib/re.pm' },
+    VERSION_FROM        => 're.pm',
+    XSPROTOARG          => '-noprototypes',
+    OBJECT              => "@objects",
+    DEFINE              => $defines,
+    clean               => { FILES => '*$(OBJ_EXT) invlist_inline.h *.c ../../lib/re.pm' },
 );
 
 package MY;
@@ -66,8 +66,8 @@ sub postamble {
         $postamble .=
     <<EOF;
 $target : $src_file
-	- \$(RM_F) $target
-	\$(CP) $src_file $target
+\t- \$(RM_F) $target
+\t\$(CP) $src_file $target
 
 EOF
         next if $target eq $file;
@@ -88,11 +88,11 @@ sub MY::c_o {
     my $inh = $self->SUPER::c_o(@_);
     use Config;
     if ($Config{osname} eq 'aix' && $Config{ccversion} eq '5.0.1.0') {
-	# Known buggy optimizer.
-	my $cccmd = $self->const_cccmd;
-	$cccmd =~ s/^CCCMD\s*=\s*//;
-	$cccmd =~ s/\s\$\(OPTIMIZE\)\s/ /;
-	$inh .= qq{
+        # Known buggy optimizer.
+        my $cccmd = $self->const_cccmd;
+        $cccmd =~ s/^CCCMD\s*=\s*//;
+        $cccmd =~ s/\s\$\(OPTIMIZE\)\s/ /;
+        $inh .= qq{
 
 re_comp\$\(OBJ_EXT\): re_comp.c
 \t$cccmd \$(CCCDLFLAGS) -I\$(PERL_INC) \$(DEFINE) \$*.c
