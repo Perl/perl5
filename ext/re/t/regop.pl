@@ -1,5 +1,9 @@
 use re Debug=>qw(DUMP EXECUTE TRIEC TEST);
 require '../../t/charset_tools.pl';
+
+# Long enough that the compiler restarts using BRANCHJ and LONGJMP.
+our $big = 'x' x 300000;
+
 my @tests=(
   XY     =>  'X(A|[B]Q||C|D)Y' ,
   foobar =>  '[f][o][o][b][a][r]',
@@ -16,6 +20,19 @@ my @tests=(
   '_' => '/_|#/i',
   uni_to_native("\x{00DF}") . '_' => '/(?a:[\x{1E9E}_]_)/i',
   '_a' => '/_a|_b/i',
+  'ab' => 'a(?>)b',
+  'ab' => 'a(?>|)b',
+  'ab' => 'a(?>(?:))b',
+  'ab' => '/a(?> (?#c) )b/x',
+  'ab' => 'a(*atomic:)b',
+  'ab' => 'a(?>)*b',
+  'ab' => 'a(*atomic:|)b',
+  'ab' => '/a(*atomic: (?#c) )b/x',
+  'ab' => 'a(?>(?=))b',
+  'ab' => 'a(?>(?<=))b',
+  'ab' => 'a(*asr:)b',
+  'ab' => 'a(*sr:(*asr:))b',
+  '${big}y' => '/^$big(?>|)y/',
 );
 while (@tests) {
     my ($str,$pat)=splice @tests,0,2;
