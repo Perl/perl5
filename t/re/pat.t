@@ -3418,7 +3418,7 @@ SKIP:
 
 
     {
-        # Test the super-linear cache
+        # Test the super-linear cache (SLC)
 
         # Use the minimum countdown before enabling the cache, to ensure
         # the cache is being exercised wherever possible:
@@ -3426,6 +3426,8 @@ SKIP:
 
         # RT #79152
         # Test the super-linear cache against nested quantifiers.
+        # See perlreguts for an explanation of why outer quantifiers
+        # with a minimum of 2 or more should disable the cache.
 
         ok("xayxay" =~ /^.*(x(a|bc)*y){2,}/,  'SLC RT #79152 1');
         is($&, "xayxay",                      'SLC RT #79152 1 $&');
@@ -3443,13 +3445,16 @@ SKIP:
             =~ /^(a*?)(?!(a{6}|a{5})*$)/,     'SLC +ve');
         is($+[1], "12",                       'SLC +ve $+[1]');
 
-        # Test running a nested external sub-pattern
+        # Test running a nested external sub-pattern: the inner pattern
+        # should run with any caches disabled.
 
         my $inner_qr = qr/(x(a|bc)*y)/;
         ok("xayxay" =~ /^.*(??{ $inner_qr }){2,3}/, 'SLC nested qr');
         is($&, "xayxay",                            'SLC nested qr $&');
 
-        # Non-regular items such as back-references
+        # The presence of non-regular items such as back-references should
+        # disable setting the cache for any WHILEMs to the left of the
+        # non-regular item.
 
         ok( "aaabbbaa"
           =~ /^
@@ -3465,7 +3470,9 @@ SKIP:
             "SLC backref"
         );
 
-        # multiple quantifiers
+        # Multiple quantifiers. Only the middle one goes super-linear:
+        # check that having a cache per quantifier works ok when not
+        # all caches gets enabled.
 
         ok("aa;bbbbbbbbbbbbbbbbbbbb;cc"
             =~ /^(aa?)*;(bb?)*bbbbbbbbbbbbbbbbbb;(cc?)*$/, "SLC multi");
