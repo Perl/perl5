@@ -25,7 +25,7 @@ BEGIN {
 our @global;
 
 
-plan tests => 556;  # Update this when adding/deleting tests.
+plan tests => 558;  # Update this when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -1487,6 +1487,21 @@ CODE
 
         my $got = join '', map defined ? $_ : '-', @got;
         is($got, "[A-[X-,X-,XY,XY],A-,AB,AB]", "GH22869");
+    }
+
+    # GH #17052: a code block inside a quantified group calls a sub that
+    # runs a different pattern containing a code block. $1 and $^N in the
+    # later iterations used to see the inner match ("A") instead of the
+    # outer one.
+
+    {
+        my $inner = sub { "A" =~ /(.)(?{})/ };
+
+        my (@one, @caret_n);
+        "xyz" =~ /(?:(.)(?{ push @one, $1; push @caret_n, $^N; $inner->() }))*/;
+
+        is("@one",     "x y z", 'GH #17052: $1 after a nested match');
+        is("@caret_n", "x y z", 'GH #17052: $^N after a nested match');
     }
 
     # GH #16197
