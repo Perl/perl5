@@ -91,6 +91,19 @@ my @preview = ('Porting/makedelta', '--stdout', '--version', $release);
 my $checkout_draft = tool_ok('renders the fragments in this checkout', @preview);
 check_pod($checkout_draft, 'the assembled checkout fragments are valid POD');
 
+# A note added to the assembled file by hand is lost when the file is next
+# assembled. The release manager's edits start with the acknowledgements.
+{
+    my $delta = slurp_or_die('pod/perldelta.pod') =~ s/\r\n/\n/gr;
+    my $released =
+        $delta =~ /^=head1 Acknowledgements\n\n(?:=for[^\n]*\n\n)?[^=]/m;
+    my $generated = $delta =~ s/\A=for comment makedelta ([0-9a-f]{64})\n\n//
+        && sha256_hex($delta) eq $1;
+
+    ok($released || $generated, 'pod/perldelta.pod has not been edited by hand')
+        or diag("Use 'perl Porting/makedelta --port' to move the edits to fragments. See perlhack.");
+}
+
 # Windows make invokes the assembler from win32/.
 chdir 'win32' or die "Failed to enter 'win32': $!\n";
 my $from_win32 = tool_ok('can run from the Windows makefile directory',

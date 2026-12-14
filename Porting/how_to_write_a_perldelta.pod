@@ -11,17 +11,138 @@ to do something, see if it's been done before, and if the approach works
 there, steal it. (L<perl5300delta> and L<perl5320delta> are both quite
 lengthy and contain good examples for many of the perldelta sections.)
 
-=head2 Template Automation
+=head2 Adding a fragment
 
-Note that F<Porting/perldelta_template.pod> contains a skeleton version of 
-a perldelta.pod file. Following the steps in the Release Manager's Guide
-(F<Porting/release_managers_guide.pod>) usually ensures hassle-free 
-rotation of the most recently completed perldelta.pod and preparation of
-a fresh new document ready for the next release.
+The notes for the next release are kept as separate POD files, called
+fragments, under F<pod/perldelta/>. Each section of the perldelta has a
+directory there. Pick the one that fits your change and copy its
+starter. For a bug fix, run this from the top of the checkout.
 
-The skeleton document also contains inline hints on how to prepare the
-final perldelta.pod. (These hints should be removed in turn as each section
-of the final perldelta.pod is completed.)
+    cp pod/perldelta/bug-fixes/template.pod.in \
+        pod/perldelta/bug-fixes/12345-fix-regex.pod
+
+Start the name with the number of the issue or pull request if there is
+one, and add a few words that describe the change. The number keeps the
+name from being used again for a different note in a later release.
+
+Replace the placeholder text. The starter shows what the section expects
+at the top of a fragment.
+
+=over 4
+
+=item *
+
+Most sections are lists. The fragment holds only the text of its entry,
+and the assembler supplies the C<=item *>.
+
+=item *
+
+In a section whose entries have titles, such as Core Enhancements, the
+fragment starts with a C<=head2> line.
+
+=item *
+
+A note about a manual page or a utility starts with a heading that names
+it, such as C<=head3 LE<lt>perlfuncE<gt>>. Notes with the same heading
+are gathered into one list under it.
+
+=item *
+
+A platform note starts with an C<=item> line that names the platform,
+such as C<=item Windows>. Notes for the same platform are gathered under
+one item.
+
+=back
+
+If the note needs to name the release that ships it, write
+C<{{DELTA_VERSION}}>.
+
+Run C<perl Porting/makedelta --stdout> with Perl 5.36 or later to preview
+the assembled document. You can also use
+C<./perl -Ilib Porting/makedelta --stdout> from a built checkout. The
+preview uses the version in the current draft. Pass C<--version> to
+preview a different release.
+
+Commit the fragment with your change. Do not edit F<pod/perldelta.pod>,
+and do not commit a regenerated copy of it, because every branch that
+changes that file conflicts with the others. If a change is reverted
+before it ships, delete its fragment in the same commit.
+
+=head2 Converting an existing branch
+
+A branch that wrote its notes into F<pod/perldelta.pod> conflicts with
+blead as soon as that file is refreshed. F<Porting/makedelta> can move
+the notes to fragments. It needs Git and Perl 5.36 or later.
+
+    perl Porting/makedelta --port
+
+With no argument it ports what the current branch has done to
+F<pod/perldelta.pod> since it left blead, uncommitted edits included. It
+looks for blead in the branch's upstream, then in the remotes, preferring
+C<perl5> and C<origin>, then in the local branches, and says which one it
+used. If it cannot tell which blead is meant, or the branch has more than
+one merge base with it, it stops and asks for an explicit range.
+
+Each note that the branch added becomes a fragment in the directory of
+its section. A changed note is written to the fragment that holds the old
+text, and the fragment of a removed note is deleted. A new fragment is
+named after the issue that the note mentions, or failing that the one
+issue that the commit messages mention, and the first few words of the
+note. Rename it if you can do better. The tool stages matching fragments
+already in the working tree along with the ones it writes. It then puts
+F<pod/perldelta.pod> back to the copy at the merge base with blead. Save
+any staged edits that differ from both copies before porting.
+
+    git diff --cached
+    perl Porting/makedelta --stdout | less
+
+When a rebase, a cherry-pick or a merge has stopped on a conflict in
+F<pod/perldelta.pod>, the same command ports the notes of the side that
+edited the file and resolves the conflict in favour of the assembled
+copy when it can identify that side. Review the staged result before
+continuing the operation. If the tool cannot identify the assembled
+side of a merge, resolve the conflict by hand.
+
+The argument selects other changes to port into the current checkout.
+
+    perl Porting/makedelta --port some-branch
+    perl Porting/makedelta --port 0123abcd
+    perl Porting/makedelta --port blead..some-branch
+    perl Porting/makedelta --port HEAD --amend
+
+A branch name means what that branch has done since it left blead, a
+revision means that one commit, and a range means the commits in it. This
+is how a committer applies a contributor's older branch. C<--amend>
+rewrites the commit at C<HEAD> so that it adds fragments in place of its
+edits to the assembled file.
+
+Only notes in the sections that take fragments can be ported. Anything
+else that the branch added, such as a new section or text outside a
+list, is printed under C<Not ported:>. The notes that could be placed are
+still written, but F<pod/perldelta.pod> is left alone and the command
+fails, so that nothing is lost. Move the remaining text by hand and
+restore the document from the base shown by the tool. When resolving a
+conflict, use the assembled side of the operation.
+
+=head2 The assembled file
+
+F<Porting/makedelta> writes F<pod/perldelta.pod> from the fragments and
+from F<pod/perldelta/base.pod.in>, which provides the section order and
+the common text. Sections that have no entries are left out. Within a
+section, the assembler processes fragments in alphabetical order by file
+name. The release manager arranges the entries in the final document.
+
+The assembled file in the repository is not updated by each change, so on
+blead it can be behind the fragments. A committer can refresh it at any
+time and commit the result on its own.
+
+    make delta
+
+The Windows makefiles have the same C<delta> target. It runs
+C<perl Porting/makedelta>, so it needs Perl 5.36 or later on the C<PATH>.
+The release manager refreshes the file at the start of release
+preparation, and edits it directly from then until the release. See
+F<Porting/release_managers_guide.pod> for that part of the workflow.
 
 =head2 Style
 
@@ -77,10 +198,9 @@ B<xor> I<regexp> - choose exactly one, and stick to it.
 
 =head2 Sections
 
-Historically, the perldelta has consisted of a sequence of C<=head1>
-sections, usually in the same order. Un-needed sections are deleted,
-and if something doesn't fit nicely into the existing sections, a new
-more appropriate section is created.
+F<pod/perldelta/base.pod.in> defines the sections and their order. The
+assembler omits empty optional sections. If a change needs a new
+section, add it to that template.
 
 =over
 
@@ -176,8 +296,8 @@ descriptions applying to files, this is prone to error. It's better to
 collate changes by module, and then summarize all changes to a module as a
 group.
 
-If Module::CoreList has been updated, then F<Porting/corelist-perldelta.pl>
-will automatically update two sections in F<perldelta>:
+If Module::CoreList has been updated, F<Porting/corelist-perldelta.pl>
+updates these sections in the assembled perldelta.
 
     * New Modules and Pragmata
     * Updated Modules and Pragmata

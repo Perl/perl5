@@ -752,10 +752,55 @@ Important platform-specific changes
 
 =back
 
-Please make sure you add the perldelta entry to the right section
-within F<pod/perldelta.pod>.  More information on how to write good
-perldelta entries is available in the C<Style> section of
-F<Porting/how_to_write_a_perldelta.pod>.
+Each perldelta entry is a small POD file of its own, called a fragment.
+The fragments are kept under F<pod/perldelta/>, in one directory for
+each section of the document.  To add an entry, copy the
+F<template.pod.in> of the section that fits your change to a new C<.pod>
+file in the same directory, and replace its placeholder text.
+
+    cp pod/perldelta/bug-fixes/template.pod.in \
+        pod/perldelta/bug-fixes/12345-regex-recompilation.pod
+
+Start the name with the number of the issue or pull request if there is
+one, and add a few words that describe the change.  The number keeps the
+name from being used again for a different note in a later release.
+
+Commit the fragment with your change.  Do not edit F<pod/perldelta.pod>,
+and do not commit a regenerated copy of it.  That file is assembled from
+the fragments by F<Porting/makedelta>.  Branches that each change it
+conflict when they are merged, which is what the fragments are there to
+avoid.  A committer refreshes the assembled file on blead from time to
+time in a commit of its own, and the release manager does so before a
+release.  F<t/porting/perldelta.t> fails if the file was edited by hand.
+
+If your branch already has its notes in F<pod/perldelta.pod> and contains
+the fragment tools, run this on the branch:
+
+    perl Porting/makedelta --port
+
+The tool compares the working copy with the merge base with blead.  It
+stages new or changed fragments, then restores the POD from that base.
+It can also help resolve a conflict during a rebase, cherry-pick or
+merge.  Text it cannot place stays in the edited POD for you to move by
+hand.
+
+For a branch from before the fragment tools, use a checkout that
+contains them and pass the older branch by name:
+
+    perl Porting/makedelta --port old-branch
+
+You can also update the older branch with blead first and use
+C<--port> to help resolve a conflict.
+
+To see your entry in place, preview the assembled document.  This needs
+an installed Perl 5.36 or later, and does not need a built checkout.
+
+    perl Porting/makedelta --stdout
+
+From a built checkout you can use C<./perl -Ilib Porting/makedelta --stdout>.
+
+See F<Porting/how_to_write_a_perldelta.pod> for the sections, the layout
+that each one expects, and the style guide.
 
 =head2 What makes for a good patch?
 
