@@ -2179,6 +2179,24 @@ EOP
 	object_ok($r, 'Regexp', $message);
     }
 
+    {
+        # Whether a lookbehind matches must not depend on which pattern
+        # ran before it. Earlier tests in this file already disturb it,
+        # so run it in a fresh perl.
+        local $::TODO = "GH #21787";
+        fresh_perl_is(<<~'PROG', "[b]\n[b]", {}, 'GH #21787: possessive lookbehind matches after another lookbehind');
+            my $m = "";
+            $m .= "[$&]" while "abba" =~ /(?<=b{1}+)b/g;
+            print "$m\n";
+
+            1 while "abba" =~ /(?<=)a{1}+/g;
+
+            $m = "";
+            $m .= "[$&]" while "abba" =~ /(?<=b{1}+)b/g;
+            print "$m\n";
+            PROG
+    }
+
     # RT #82610
     like 'foo/file.fob', qr,^(?=[^\.])[^/]*/(?=[^\.])[^/]*\.fo[^/]$,;
 

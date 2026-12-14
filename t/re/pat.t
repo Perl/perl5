@@ -28,7 +28,7 @@ skip_all_without_unicode_tables();
 my $has_locales = locales_enabled('LC_CTYPE');
 my $utf8_locale = find_utf8_ctype_locale();
 
-plan tests => 6834 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
+plan tests => 6837 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -3286,6 +3286,56 @@ SKIP:
         ok($str =~ s/bar//,"matched bar");
         ok($str =~ s/$copy/PQR/, 'replaced $copy with PQR');
         is($str, "PQR", 'final string should be PQR');
+    }
+
+    # Open bugs in the scoping of match results and of the empty pattern.
+    # Each is marked TODO until it is fixed.
+
+    {
+        # A recursive call that matches with the same op must not change
+        # the caller's $1. A call to a different op already restores it.
+        local $::TODO = "GH #6543";
+        my @got;
+        my $r;
+        $r = sub {
+            my ($str, $recurse) = @_;
+            $str =~ /(.*)/;
+            if ($recurse) {
+                $r->("bar", 0);
+                push @got, $1;
+            }
+        };
+        $r->("foo", 1);
+        undef $r;
+        is("@got", "foo", 'GH #6543: recursion through the same match op keeps the caller\'s $1');
+    }
+
+    {
+        # s//.../ must use the last successful pattern each time it runs,
+        # not the one it used on its first run.
+        local $::TODO = "GH #19907";
+        my @got;
+        for (my @list = ("ab", "cd")) {
+            /a/ || /c/;
+            s//($&)/;
+            push @got, $_;
+        }
+        is("@got", "(a)b (c)d", 'GH #19907: s//.../ follows the last successful pattern');
+    }
+
+    {
+        # Falling off the end of a loop body must undo the body's match
+        # as next does, so ${^LAST_SUCCESSFUL_PATTERN} and $& revert.
+        local $::TODO = "GH #21605";
+        my @got;
+        "x" =~ /x/;
+        for (0, 1) {
+            push @got, "${^LAST_SUCCESSFUL_PATTERN}";
+            /0/;
+            push @got, $&;
+        }
+        is("@got", "(?^:x) 0 (?^:x) x",
+           'GH #21605: a loop iteration restores the outer match when it ends');
     }
 
 
