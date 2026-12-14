@@ -1178,8 +1178,6 @@ EOP
         # the start of a comment.  It copied the rest of the line into
         # the quoted text unprocessed, so the \E and everything after it
         # became literal text to match.
-        local $::TODO = "GH #13257";
-
         ok("a#b" =~ /^\Qa#b\E$/x, 'GH #13257 - "#" inside \Q...\E under /x');
         ok("a# " =~ /^\Qa# \E$/x, 'GH #13257 - "# " inside \Q...\E under /x');
         ok("a#bc" =~ /^\Qa#b\Ec$/x,
@@ -1265,8 +1263,6 @@ EOP
         # \N{U+...} form for the regex compiler.  Inside \Q, quotemeta()
         # then made that text literal, so the pattern matched the
         # characters "\N{U+3A}" rather than ":".
-        local $::TODO = "GH #13257";
-
         ok(":" =~ /^\Q\N{COLON}\E$/, 'GH #13257 - \N{NAME} inside \Q');
         ok('\N{U+3A}' !~ /\Q\N{COLON}\E/,
             'GH #13257 - \N{NAME} inside \Q is not literal text');

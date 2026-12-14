@@ -1920,8 +1920,10 @@ is equivalent to
 
 For the pattern of regex operators (C<qr//>, C<m//> and C<s///>),
 the quoting from C<\Q> is applied after interpolation is processed,
-but before escapes are processed.  This allows the pattern to match
-literally (except for C<$> and C<@>).  For example, the following matches:
+but before escapes are processed, except that a named character
+C<\N{...}> is converted to the character it names before it is quoted.
+This allows the pattern to match literally (except for C<$> and C<@>).
+For example, the following matches:
 
     '\s\t' =~ /\Q\s\t/
 
@@ -3404,7 +3406,8 @@ and interpolation happens (almost) as with C<qq//> constructs.
 Processing of C<\N{...}> is also done here, and compiled into an intermediate
 form for the regex compiler.  (This is because, as mentioned below, the regex
 compilation may be done at execution time, and C<\N{...}> is a compile-time
-construct.)
+construct.)  Between C<\Q> and C<\E>, C<\N{...}> is instead converted to
+the character it names, as in C<qq//>, and that character is then quoted.
 
 However any other combinations of C<\> followed by a character
 are not substituted but only skipped, in order to parse them
@@ -3420,7 +3423,8 @@ subscript expression such as C<"foo$array[1+f("[xyz")]bar"> would be.
 Moreover, inside C<(?{BLOCK})>, S<C<(?# comment )>>, and
 a C<#>-comment in a C</x>-regular expression, no processing is
 performed whatsoever.  This is the first step at which the presence
-of the C</x> modifier is relevant.
+of the C</x> modifier is relevant.  Between C<\Q> and C<\E>, neither
+C<#> nor C<(?#> starts a comment, since everything there is quoted.
 
 Interpolation in patterns has several quirks: C<$|>, C<$(>, C<$)>, C<@+>
 and C<@-> are not interpolated, and constructs C<$var[SOMETHING]> are

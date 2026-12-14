@@ -3226,6 +3226,14 @@ S_scan_const(pTHX_ char *start)
     bool dorange = FALSE;               /* are we in a translit range? */
     bool didrange = FALSE;              /* did we just finish a range? */
     bool in_charclass = FALSE;          /* within /[...]/ */
+
+    /* Within \Q...\E in a pattern, quotemeta() will quote everything this
+     * returns, so nothing here can start a regex comment, and a named
+     * character has to become the character itself, not the \N{U+...}
+     * form that is only meaningful to the regex compiler. */
+    const bool in_quotemeta = PL_lex_inpat && PL_lex_casemods
+                && memchr(PL_lex_casestack, 'Q', PL_lex_casemods);
+
     const bool s_is_utf8 = cBOOL(UTF);  /* Is the source string assumed to be
                                            UTF8?  But, this can show as true
                                            when the source isn't utf8, as for
@@ -3714,7 +3722,12 @@ S_scan_const(pTHX_ char *start)
             /* skip for regexp comments /(?#comment)/, except for the last
              * char, which will be done separately.  Stop on (?{..}) and
              * friends (??{ ... }) or (*{ ... }) */
-        else if (*s == '(' && PL_lex_inpat && (s[1] == '?' || s[1] == '*') && !in_charclass) {
+        else if (   *s == '('
+                 && PL_lex_inpat
+                 && (s[1] == '?' || s[1] == '*')
+                 && !in_charclass
+                 && !in_quotemeta)
+        {
             if (s[1] == '?' && s[2] == '#') {
                 if (s_is_utf8) {
                     PERL_UINT_FAST8_T  len = UTF8SKIP(s);
@@ -3744,6 +3757,7 @@ S_scan_const(pTHX_ char *start)
         else if (*s == '#'
                  && PL_lex_inpat
                  && !in_charclass
+                 && !in_quotemeta
                  && ((PMOP*)PL_lex_inpat)->op_pmflags & RXf_PMf_EXTENDED)
         {
             while (s < send && *s != '\n')
@@ -3995,15 +4009,21 @@ S_scan_const(pTHX_ char *start)
                  * compiler).  Instead, they are converted to the \N{U+...}
                  * form to get the value from the charnames that is in effect
                  * right now, while preserving the fact that it was a named
-                 * character, so that the regex compiler knows this.
+                 * character, so that the regex compiler knows this.  The
+                 * exception is \N{} within \Q...\E in a pattern, which is
+                 * handled as in a non-pattern: quotemeta() would otherwise
+                 * turn the \N{U+...} form into literal text.  The result is
+                 * UTF-8, so the pattern still gets Unicode rules.
                  *
                  * The structure of this section of code (besides checking for
                  * errors and upgrading to utf8) is:
                  *    If the named character is of the form \N{U+...}, pass it
-                 *      through if a pattern; otherwise convert the code point
-                 *      to utf8
+                 *      through if a pattern outside \Q; otherwise convert the
+                 *      code point (or within \Q, each dotted code point) to
+                 *      utf8
                  *    Otherwise must be some \N{NAME}: convert to
-                 *      \N{U+c1.c2...} if a pattern; otherwise convert to utf8
+                 *      \N{U+c1.c2...} if a pattern outside \Q; otherwise
+                 *      convert to utf8
                  *
                  * Transliteration is an exception.  The conversion to utf8 is
                  * only done if the code point requires it to be representable.
@@ -4042,7 +4062,9 @@ S_scan_const(pTHX_ char *start)
                 }
 
                 if (*s == 'U' && s[1] == '+') { /* \N{U+...} */
-                    s += 2;	    /* Skip to next char after the 'U+' */
+                    char * const hex_start = s + 2;
+
+                    s = hex_start;  /* Skip to next char after the 'U+' */
                     if (PL_lex_inpat) {
 
                         /* In patterns, we can have \N{U+xxxx.yyyy.zzzz...} */
@@ -4065,20 +4087,42 @@ S_scan_const(pTHX_ char *start)
                             goto bad_NU;
                         }
 
-                        /* Pass everything through unchanged.
+                        /* Pass everything through unchanged, except within
+                         * \Q, where the code points are converted below.
                          * +1 is to include the '}' */
-                        Copy(bslash, d, rbrace - bslash + 1, char);
-                        d += rbrace - bslash + 1;
+                        if (! in_quotemeta) {
+                            Copy(bslash, d, rbrace - bslash + 1, char);
+                            d += rbrace - bslash + 1;
+                        }
                     }
-                    else {  /* Not a pattern: convert the hex to string */
-                        I32 flags = PERL_SCAN_ALLOW_UNDERSCORES
-                                  | PERL_SCAN_SILENT_ILLDIGIT
-                                  | PERL_SCAN_SILENT_OVERFLOW
-                                  | PERL_SCAN_DISALLOW_PREFIX;
-                        STRLEN len = e - s;
+
+                    if (! PL_lex_inpat || in_quotemeta) {
+                        /* Not a pattern, or within \Q in a pattern: convert
+                         * the hex to string */
+                        I32 flags;
+                        STRLEN len;
+                        char * cp_end;
+
+                        /* Within \Q in a pattern, the syntax check above has
+                         * accepted the \N{U+c1.c2...} form that patterns
+                         * allow.  Convert one code point per pass */
+                        s = hex_start;
+                      next_NU_code_point:
+                        cp_end = e;
+                        if (in_quotemeta) {
+                            char * const dot = (char *) memchr(s, '.', e - s);
+                            if (dot)
+                                cp_end = dot;
+                        }
+
+                        flags = PERL_SCAN_ALLOW_UNDERSCORES
+                              | PERL_SCAN_SILENT_ILLDIGIT
+                              | PERL_SCAN_SILENT_OVERFLOW
+                              | PERL_SCAN_DISALLOW_PREFIX;
+                        len = cp_end - s;
 
                         uv = grok_hex(s, &len, &flags, NULL);
-                        if (len == 0 || (len != (STRLEN)(e - s)))
+                        if (len == 0 || (len != (STRLEN)(cp_end - s)))
                             goto bad_NU;
 
                         if (    uv > MAX_LEGAL_CP
@@ -4136,6 +4180,19 @@ S_scan_const(pTHX_ char *start)
                                                    ? UNICODE_WARN_PERL_EXTENDED
                                                    : 0);
                         }
+
+                        if (cp_end < e) {
+                            /* A further code point of a dotted \N{U+...}
+                             * within \Q.  The input left per code point can
+                             * be shorter than its UTF-8 output, so make
+                             * room for it as well as for the rest of the
+                             * input.  See Note on sizing above. */
+                            const STRLEN off = d - SvPVX_const(sv);
+                            d = off + SvGROW(sv, off + UTF8_MAXBYTES
+                                                    + (send - rbrace) + 1);
+                            s = cp_end + 1;
+                            goto next_NU_code_point;
+                        }
                     }
                 }
                 else     /* Here is \N{NAME} but not \N{U+...}. */
@@ -4149,7 +4206,7 @@ S_scan_const(pTHX_ char *start)
                 else {  /* Successfully evaluated the name */
                     STRLEN len;
                     const char *str = SvPV_const(res, len);
-                    if (PL_lex_inpat) {
+                    if (PL_lex_inpat && ! in_quotemeta) {
 
                         if (! len) { /* The name resolved to an empty string */
                             const char * const empty_N = "\\N{_}";
@@ -4262,8 +4319,8 @@ S_scan_const(pTHX_ char *start)
                             *d++ = '}';	/* Done.  Add the trailing brace */
                         }
                     }
-                    else { /* Here, not in a pattern.  Convert the name to a
-                            * string. */
+                    else { /* Here, not a pattern, or within \Q in a
+                            * pattern.  Convert the name to a string. */
 
                         if (PL_lex_inwhat == OP_TRANS) {
                             str = SvPV_const(res, len);
