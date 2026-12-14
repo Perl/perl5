@@ -1549,7 +1549,8 @@ to CPAN.
 
 =head3 New perldelta
 
-Create a new perldelta.
+Archive the perldelta from the release tag and prepare the next draft. Use
+an installed Perl 5.36 or later.
 
 =over 4
 
@@ -1559,9 +1560,21 @@ Confirm that you have a clean checkout with no local changes.
 
 =item *
 
-Run:
+For the next point release, run the rotation with its default version.
 
  $ perl Porting/new-perldelta.pl
+
+When moving from BLEAD-FINAL to the next development series, pass the new
+version explicitly. For example, to start 5.47.0:
+
+ $ perl Porting/new-perldelta.pl --next-version 5.47.0
+
+The script reads the release tag and leaves any pending fragments in
+place. Commit or save any uncommitted edits to F<pod/perldelta.pod> before
+rotation. C<perl Porting/makedelta --stdout> uses the new draft's version
+even before you update F<patchlevel.h>. If rotation reports an error,
+inspect C<git status> before retrying. It can have written the archive
+or new draft before the build rules failed.
 
 =item *
 

@@ -290,10 +290,6 @@ example.
 
 This script regenerates F<Porting/config.sh> and F<Porting/config_H>.
 
-=head2 F<new-perldelta.pl>
-
-This script automates the process for creating perldelta.pl.
-
 =head2 F<newtests-perldelta.pl>
 
 This script outputs the added tests between the two versions of Perl.
@@ -451,6 +447,10 @@ F<release_managers_guide.pod> for the release workflow.
 Assembles F<pod/perldelta.pod> from the fragments under F<pod/perldelta/>.
 With C<--port> it moves the notes that a branch wrote into that file to
 fragments.
+
+=item F<new-perldelta.pl>
+
+Archives the perldelta of a tagged release and starts the next one.
 
 =back
 

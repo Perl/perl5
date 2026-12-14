@@ -6062,7 +6062,6 @@ Porting/merge_driver_lib.pl			Shared code for the git merge drivers
 Porting/merge_maintainers			git merge driver for Porting/Maintainers.pl
 Porting/merge_manifest				git merge driver for MANIFEST
 Porting/mksample				Generate Porting/config_H and Porting/config.sh
-Porting/new-perldelta.pl			Generate a new perldelta
 Porting/newtests-perldelta.pl			Generate Perldelta stub for newly added tests
 Porting/perldelta_template.pod			Reference template for merging and porting old perldeltas
 Porting/perlgov-team-update			Tool to update perlgov from perl-core-teaml
