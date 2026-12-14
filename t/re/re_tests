@@ -1973,6 +1973,10 @@ a?\R	a\n	y	$&	a\n
 ((A(*PRUNE)B|A(*PRUNE)D|A(*PRUNE)C))	AC	n	-	-
 ((A(*PRUNE)B|A(*PRUNE)C|A(*PRUNE)D))	AC	n	-	-
 
+# Open bugs: precedence of stacked backtracking verbs
+aaaaa(*COMMIT)(*PRUNE)b|a+c	aaaaaac	Ty	$-[0]-$+[0]	2-7	-	GH \#12853: (*PRUNE) after (*COMMIT) acts as (*PRUNE) alone
+aaaaa(*PRUNE)b|a+c	aaaaaac	y	$-[0]-$+[0]	2-7	-	GH \#12853: control without the leading (*COMMIT)
+
 A+?(*THEN)BC	AAABC	y	$&	ABC
 A+?(*PRUNE)BC	AAABC	y	$&	ABC
 A+(*THEN)BC	AAABC	y	$&	AAABC
@@ -2085,6 +2089,10 @@ A+(*PRUNE)BC(?{})	AAABC	y	$&	AAABC
 foo(*ACCEPT:foo)	foo	y	$::REGMARK	foo
 (foo(*ACCEPT:foo))	foo	y	$::REGMARK	foo
 A(*FAIL:foo)[BC]	A	n	$::REGERROR	foo
+
+# Open bugs: $REGMARK after a successful match
+\A(?>(*:A)a)((*:B)x|)	ab	Ty	$::REGMARK	A	-	GH \#16634: a mark in an atomic group on the successful path sets $REGMARK
+\A(?>(*:A)a)((*:B)x|)	ax	y	$::REGMARK	B	-	GH \#16634: control where the later mark is on the successful path
 
 \N(?#comment){SPACE}	A	c	-	Missing braces on \\N{}
 ab(?#Comment){2}c	abbc	y	$&	abbc
