@@ -14,6 +14,8 @@ BEGIN {
 use strict;
 use warnings;
 
+my $TODO_POS = 'pos() mixes up byte and character offsets';
+
 # The UTF-8 octets of a character string, as a byte string.
 sub enc {
     my $s = shift;
@@ -708,6 +710,378 @@ SKIP: {
     is($r, 'aYb', 's///r replaces the octets');
 }
 
+# pos() counts octets under 'use bytes' and characters outside, whichever
+# scope set it.
+
+{
+    my $s   = "\x{100}\x{101}\x{102}";
+    my $len = length enc("\x{100}");
+
+    my $t = $s;
+    $t =~ /\x{100}/g;
+    is(do { use bytes; pos($t) }, $len, 'pos from a character match');
+
+    $t = $s;
+    do { use bytes; $t =~ /\G.{$len}/gs };
+    is(pos($t), 1, 'pos from an octet match read outside');
+
+    $t = $s;
+    do { use bytes; pos($t) = $len };
+    is(do { use bytes; pos($t) }, $len, 'pos set and read under bytes');
+
+    local $::TODO = $TODO_POS;
+    is(pos($t), 1, '... read outside counts characters');
+
+    $t = $s;
+    pos($t) = 1;
+    is(do { use bytes; pos($t) }, $len,
+       'pos set outside and read under bytes counts octets');
+
+    my $got;
+    {
+        use bytes;
+        $got = $t =~ /\G(.)/gs ? $1 : undef;
+    }
+    is($got, substr(enc("\x{101}"), 0, 1),
+       '\G under bytes starts at the octet where the character starts');
+}
+
+# pos() as s///ge and a code block see it
+
+{
+    my $s   = "\x{100}\x{101}\x{102}";
+    my $len = length enc("\x{100}");
+    my $n   = 3 * $len;
+
+    my $t = $s;
+    my @at;
+    do { use bytes; $t =~ s/./push @at, pos($t); 'x'/gse };
+    is("@at", join(' ', 0 .. $n - 1),
+       'pos in the replacement of s///ge counts octets');
+    is($t, 'x' x $n, '... and every octet was replaced');
+
+    $t = $s;
+    @at = ();
+    do { use bytes; $t =~ /^(?:.(?{ push @at, pos() }))*$/s };
+    is("@at", join(' ', 1 .. $n), 'pos in a code block counts octets');
+}
+
+# A byte position set under 'use bytes' can fall inside a character.  It
+# then has no character position, so outside the pragma pos() is undef
+# and a //g match starts as if pos() were not set.  Under the pragma it
+# still reads as the byte offset.
+
+{
+    my @warnings;
+    local $SIG{__WARN__} = sub { push @warnings, @_ };
+
+    my $t = "\x{100}\x{101}";
+    my $u = $t;
+    do { use bytes; pos($t) = 1; $u =~ /./g };
+    is(do { use bytes; pos($t) }, 1, 'pos inside a character under bytes');
+    is(do { use bytes; pos($u) }, 1, 'pos after an octet match under bytes');
+    ok(do { use bytes; pos($t) ? 1 : 0 }, '... and is true there');
+
+    local $::TODO = $TODO_POS;
+    is(pos($t), undef, '... reads as undef outside');
+    ok(!pos($t), '... and is false');
+    ok($t =~ /\G(.)/g && $1 eq "\x{100}",
+       '... and \G matches at the start of the string');
+
+    # Without /g the match finds \G through the regex engine itself
+    my $v = "\x{100}\x{101}";
+    my $w = $v;
+    do { use bytes; pos($v) = 1; pos($w) = 1 };
+    ok($v =~ /\G(.)/ && $1 eq "\x{100}",
+       '... also for a \G match without //g');
+    $w =~ s/\G./x/;
+    is($w, "x\x{101}", '... and for s/\G//');
+
+    is(pos($u), undef, 'pos after an octet match inside a character');
+    ok($u =~ /(.)/g && $1 eq "\x{100}",
+       '... and the next //g match starts at the beginning');
+
+    # Downgrading turns the byte offset into a character offset, which a
+    # position inside a character does not have
+    my $d = chr(utf8::unicode_to_native(0xE9)) x 2;
+    utf8::upgrade($d);
+    my $b = $d;
+    do { use bytes; pos($d) = 1; pos($b) = 2 };
+    utf8::downgrade($d);
+    utf8::downgrade($b);
+    is(pos($d), undef, '... and is unset when the string is downgraded');
+    is(pos($b), 1, 'a byte position between characters is converted');
+
+    is("@warnings", '', 'no warnings from a position inside a character');
+}
+
+# A downgrade that fails leaves the string and its position as they were.
+# Without the pragma a //g match records a byte offset too.
+
+{
+    my @warnings;
+    local $SIG{__WARN__} = sub { push @warnings, @_ };
+
+    my $f = "\x{100}\x{101}";
+    my $m = $f;
+    my $g = "\x{100}\x{100}x";
+    do { use bytes; pos($f) = 2; pos($m) = 1 };
+    $g =~ /\x{100}/g;
+    ok(!utf8::downgrade($f, 1) && !utf8::downgrade($m, 1)
+           && !utf8::downgrade($g, 1),
+       'downgrading wide characters fails');
+    is(do { use bytes; pos($f) }, 2, '... and keeps a byte position');
+    is(do { use bytes; pos($m) }, 1, '... also one inside a character');
+
+    local $::TODO = $TODO_POS;
+    is(pos($f), 1, '... which still reads as characters outside');
+    is(pos($m), undef, '... or as undef');
+    is(pos($g), 1, '... and keeps the position of a //g match');
+    is("@warnings", '', '... with no warnings');
+}
+
+# A tied target is not a plain string, so pos() records its offset on a
+# different path.  Neither a truth test of pos() nor reading it in bytes
+# fetches the target again: the offset is taken against the value
+# fetched last.
+
+{
+    my $len = length enc("\x{100}");
+
+    tie my $tied, 'Fetch', "\x{100}\x{101}\x{102}";
+    do { use bytes; $tied =~ /\G.{$len}/gs };
+    is(do { use bytes; pos($tied) }, $len, 'pos of a tied target under bytes');
+
+    $Fetch::count = 0;
+    my $true = pos($tied) ? 1 : 0;
+    is($Fetch::count, 0, 'pos() as a truth value does not FETCH');
+    my $bytes = do { use bytes; pos($tied) };
+    is($Fetch::count, 0, '... nor does pos() read in bytes');
+    is($true, 1, '... which is true');
+    is($bytes, $len, '... and the byte offset');
+
+    local $::TODO = $TODO_POS;
+    is(pos($tied), 1, '... read outside counts characters');
+}
+
+# A byte position inside a character of the value fetched last
+
+{
+    tie my $mid, 'Fetch', "\x{100}\x{101}";
+    do { use bytes; $mid =~ /\G./gs };
+    $Fetch::count = 0;
+    my $mid_true = pos($mid) ? 1 : 0;
+    is($Fetch::count, 0, '... also inside a character');
+    is(do { use bytes; pos($mid) }, 1,
+       'a byte offset inside a character of a tied value reads as is in bytes');
+
+    local $::TODO = $TODO_POS;
+    is($mid_true, 0, 'pos() inside a character of a tied value is false');
+    is(pos($mid), undef, '... and reads as undef');
+}
+
+# A byte offset into a value that FETCH now returns as a byte string,
+# where bytes are characters
+
+{
+    tie my $now_bytes, 'Fetch', "\x{100}\x{101}";
+    do { use bytes; $now_bytes =~ /\G../gs };
+    ${ tied $now_bytes } = "ab\xE9";
+    is(pos($now_bytes), 2,
+       'a byte offset into a value now fetched as bytes stands as it is');
+
+    tie my $down, 'Fetch', "\x{100}ab";
+    do { use bytes; pos($down) = 1 };
+    ${ tied $down } = "\xC3\xA9ab";
+    utf8::downgrade($down);
+    is(pos($down), 1, '... and is kept when such a value is downgraded');
+}
+
+# A character offset set outside the pragma
+
+{
+    my $len = length enc("\x{100}");
+
+    tie my $chars, 'Fetch', "\x{100}\x{101}";
+    $chars =~ /./g;
+    pos($chars) = 1;
+
+    local $::TODO = $TODO_POS;
+    is(do { use bytes; pos($chars) }, $len,
+       'a character offset in a tied value read under bytes');
+}
+
+# A byte position past the end of a value that has since become shorter
+# is clipped to its length
+
+{
+    tie my $short, 'Fetch', "\x{100}" x 3;
+    do { use bytes; pos($short) = 4 };
+    ${ tied $short } = "\x{100}";
+
+    tie my $short_bytes, 'Fetch', "\x{100}\x{101}";
+    do { use bytes; pos($short_bytes) = 4 };
+    ${ tied $short_bytes } = "ab";
+
+    local $::TODO = $TODO_POS;
+    is(eval { pos($short) }, 1,
+       'a byte position past the end of a shorter tied value is clipped');
+    is(pos($short_bytes), 2, '... also when it is now a byte string');
+}
+
+# The engine sets pos() before each code block.  Under the pragma it can
+# record an offset inside a character of a tied target, which a later
+# block finds there.
+
+{
+    my @warnings;
+    local $SIG{__WARN__} = sub { push @warnings, @_ };
+    tie my $t, 'Fetch', "\x{100}\x{101}";
+    my (@bytes, @chars);
+    my $chars = sub { no bytes; push @chars, pos($t) };
+    do {
+        use bytes;
+        $t =~ /^ . (?{ push @bytes, pos(); $chars->() })
+                   (?{ push @bytes, pos(); $chars->() })
+                 . (?{ push @bytes, pos() })/sx;
+    };
+    is("@bytes", '1 1 2', 'pos() in code blocks on a tied target under bytes');
+    is("@warnings", '', '... with no warnings');
+    local $::TODO = $TODO_POS;
+    is(scalar(grep defined, @chars), 0, '... and reads as undef outside');
+}
+
+# An object with string overloading can stringify differently from one
+# read of pos() to the next, so a byte offset is converted on the string
+# it gives each time, not on what was cached from an earlier one
+
+{
+    my $o = bless [], 'OverPos';
+    $OverPos::str = "\x{100}\x{101}\x{102}";
+    do { use bytes; pos($o) = 2 };
+
+    {
+        local $::TODO = $TODO_POS;
+        $OverPos::calls = 0;
+        is(pos($o), 1, 'pos of an overloaded object set in bytes');
+        is($OverPos::calls, 1, '... stringifies it once');
+    }
+    $OverPos::str = "ab\x{100}\x{101}";
+    is(pos($o), 2, '... and counts on its new string');
+
+    # In boolean context pos() stringifies such an object only to see
+    # whether a byte offset falls inside a character
+    my $m = bless [], 'OverPos';
+    $OverPos::str = "\x{100}\x{101}";
+    do { use bytes; $m =~ /./g };
+    $OverPos::calls = 0;
+    my $true = pos($m) ? 1 : 0;
+    local $::TODO = $TODO_POS;
+    is($OverPos::calls, 1, 'pos() in boolean context stringifies it once');
+    is($true, 0, '... and is false inside a character');
+
+    # A character offset read under bytes is converted on the string the
+    # object gives now, clipped to its length.  A tied value is not
+    # fetched again, so its offset counts on the value fetched last,
+    # against which it was recorded.
+    my $e = bless [], 'OverPos';
+    $OverPos::str = "\x{100}\x{101}";
+    my $str = "$e";
+    pos($e) = 1;
+    $OverPos::str = "";
+    is(eval { use bytes; pos($e) }, 0,
+       '... and is clipped to a string that became empty under bytes');
+
+    tie my $gone, 'Fetch', "\x{100}\x{101}";
+    $str = "$gone";
+    pos($gone) = 1;
+    ${ tied $gone } = "";
+    is(do { use bytes; pos($gone) }, 2,
+       'a tied value read under bytes counts on the value fetched last');
+}
+
+# An lvalue pos() counts in the unit of the scope it was called in,
+# wherever the value is read or assigned
+
+{
+    my $s = "\x{100}\x{101}\x{102}";
+    $s =~ /./g;
+    my ($v, $w, $r);
+
+    sub pos_arg     { return $_[0] }
+    sub pos_arg_set { $_[0] = $_[1] }
+
+    local $::TODO = $TODO_POS;
+    $v = do { use bytes; pos_arg(pos $s) };
+    is($v, 2, 'pos() passed to a sub under bytes is read in bytes');
+    do { use bytes; pos_arg_set(pos $s, 4) };
+    is(pos($s), 2, '... and assigned in bytes');
+
+    for my $p (pos $s) { use bytes; $v = $p }
+    is($v, 2, 'a for alias of pos() outside bytes is read in characters');
+    do { use bytes; for my $p (pos $s) { no bytes; $w = $p } };
+    is($w, 4, '... and one made under bytes in bytes');
+
+    $r = do { use bytes; \pos $s };
+    is($$r, 4, 'a reference to pos() taken under bytes reads bytes');
+    $$r = 2;
+    is(pos($s), 1, '... and assigns bytes');
+    $r = \pos $s;
+    $v = do { use bytes; $$r };
+    is($v, 1, 'a reference taken outside reads characters under bytes');
+    do { use bytes; $$r = 2 };
+    is(do { use bytes; pos($s) }, 4, '... and assigns characters');
+}
+
+# pos() in a code block follows the scope the block was compiled in
+
+{
+    my $p = 'unset';
+    my $qr = qr/^.(?{ $p = pos() })/s;
+    my $s = "\x{100}\x{101}";
+    do { use bytes; $s =~ $qr };
+
+    local $::TODO = $TODO_POS;
+    is($p, undef,
+       'a code block compiled outside reads a position inside a character as undef');
+
+    # Each block reads it in the scope it was compiled in, also after an
+    # earlier block has run, for a tied target as for a plain string.  Run
+    # apart, since reading the position used to fail an assertion.
+    my $two_blocks = <<'EOC';
+package Fetch { sub TIESCALAR { my $v = $_[1]; bless \$v } sub FETCH { ${ $_[0] } } }
+my ($p1, $p2);
+my $qr = qr/^.(?{ $p1 = pos() }).(?{ $p2 = pos() })/s;
+my $s = "\x{100}\x{101}";
+tie my $t, 'Fetch', $s;
+for my $target ($s, $t) {
+    ($p1, $p2) = ('unset', 'unset');
+    do { use bytes; $target =~ $qr };
+    print $p1 // 'undef', ' ', $p2 // 'undef', "\n";
+}
+EOC
+    fresh_perl_is($two_blocks, "undef 1\nundef 1", {},
+       '... and so does a later one, for a tied target too');
+
+    # Blocks compiled in and out of the pragma, joined into one pattern,
+    # each read it in their own scope, whichever ran before
+    my $mixed = <<'EOC';
+package Fetch { sub TIESCALAR { my $v = $_[1]; bless \$v } sub FETCH { ${ $_[0] } } }
+our @p;
+my $out = qr{(?{ push @p, 'o:' . (pos() // 'undef') })};
+my $in = do { use bytes; qr{(?{ push @p, 'b:' . (pos() // 'undef') })} };
+my $s = "\x{100}\x{101}";
+tie my $t, 'Fetch', $s;
+for my $target ($s, $t) {
+    @p = ();
+    do { use bytes; $target =~ /^.$out$in$out$in/s };
+    print "@p\n";
+}
+EOC
+    fresh_perl_is($mixed, "o:undef b:1 o:undef b:1\no:undef b:1 o:undef b:1",
+       {}, '... also when blocks from both scopes are joined');
+}
+
 # The rule itself.  Under 'use bytes' a UTF-8 string is its octets, and
 # where a pattern was compiled decides how its text is read.  So a match
 # under the pragma must give what matching the encoded string gives
@@ -840,4 +1214,17 @@ package Cat {
             return $swap ? $other . $$self : $$self . $other;
         };
     sub new { my ($class, $v) = @_; return bless \$v, $class }
+}
+
+# An object whose string is $OverPos::str
+package OverPos {
+    our ($str, $calls);
+    use overload '""' => sub { $calls++; $str }, fallback => 1;
+}
+
+# A tied scalar that returns the value it was tied with
+package Fetch {
+    sub TIESCALAR { my ($class, $v) = @_; return bless \$v, $class }
+    our $count;
+    sub FETCH     { $count++; return ${ $_[0] } }
 }
