@@ -25,6 +25,38 @@ do("../Porting/merge-deltas.pl") or die $@ || $!;
     is( as_pod( tree_for($pod) ), $pod, 'as_pod( tree_pod ) round-trips' );
 }
 
+{
+    my $pod = <<~'POD';
+    =head1 Acknowledgements
+
+    =for comment perl Porting/acknowledgements.pl
+
+    =cut
+    POD
+
+    is(as_pod(tree_for($pod)), $pod, 'round-trips an assembly comment');
+}
+
+{
+    my $pod = <<~'POD';
+    =head1 NAME
+
+    =begin comment
+
+    First paragraph.
+
+    Second paragraph.
+
+    =end comment
+
+    =for :html B<Some text>
+
+    =cut
+    POD
+
+    is(as_pod(tree_for($pod)), $pod, 'preserves block paragraphs and resolved targets');
+}
+
 # loop_head1 (with unexpected head1)
 {
     my $template = tree_for( <<~ 'POD' );
@@ -120,6 +152,25 @@ do("../Porting/merge-deltas.pl") or die $@ || $!;
     EXPECTED
 }
 
+# copy_section with an empty section omitted from the master
+{
+    my $master = tree_for(<<~'POD');
+    =head1 NAME
+
+    Master perldelta
+
+    =head1 Reporting Bugs
+
+    Report bugs.
+    POD
+
+    my $delta = tree_for("=head1 Notice\n\nPrior notice.\n");
+
+    copy_section($master, 'Notice', $delta);
+    like(as_pod($master), qr/=head1 Notice\n\nPrior notice\.\n\n=head1 Reporting Bugs/,
+        'insert an omitted section in perldelta order');
+}
+
 # remove_identical
 {
     my $pod = <<~ 'POD';
@@ -151,7 +202,6 @@ do("../Porting/merge-deltas.pl") or die $@ || $!;
 {
     my $master = tree_for("=head1 Notice\n\nKeep this notice.\n");
     my $template = tree_for("=head1 NAME\n\nTemplate perldelta\n");
-    local $::TODO = q{Missing template headings collapse the position list};
     my @positions = find_pos_in($master, $template, 'Notice');
     is(scalar @positions, 2, 'an absent template heading keeps its place in the result');
     my @warnings;
@@ -163,7 +213,6 @@ do("../Porting/merge-deltas.pl") or die $@ || $!;
     }
     is($error // q{}, q{}, q{a missing template section does not abort});
     is(join('', @warnings), '', 'a missing template section needs no comparison');
-    undef $::TODO;
     like(as_pod($master), qr/^Keep this notice\.$/m, 'keeps the master section');
 }
 
