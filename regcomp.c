@@ -3377,6 +3377,8 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
     I32 num; /* numeric backreferences */
     SV * max_open;  /* Max number of unclosed parens */
     bool was_in_lookaround = RExC_in_lookaround;
+    bool is_empty_atomic = false;   /* (?>) etc. reduced to NOTHING */
+    bool alpha_counted_zerolen = false; /* (*...:) bumped seen_zerolen */
     I32 fake_eval = 0; /* matches paren */
 
     /* The difference between the following variables can be seen with  *
@@ -3694,9 +3696,18 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                         nextchar(pRExC_state);
                         return ret;
                     }
+                    else
+                    if ( paren == 't' ) {
+                        /* An empty atomic group is a no-op, like (?:).
+                         * Return before it is marked as a lookaround. */
+                        ret = reg_node(pRExC_state, NOTHING);
+                        nextchar(pRExC_state);
+                        return ret;
+                    }
                 }
 
                 RExC_seen_zerolen++;
+                alpha_counted_zerolen = true;
                 RExC_in_lookaround = true;
                 RExC_seen |= seen_flag_set;
 
@@ -4750,13 +4761,41 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
         }
     }
 
+    /* An atomic group whose body compiled to nothing but NOTHING nodes
+     * matches the empty string and leaves nothing to backtrack into, so it
+     * is equivalent to (?:).  Keep only its first node, already a NOTHING,
+     * and discard the rest of the body and the SUCCEED that ends it, which
+     * were the last nodes emitted. */
+    if (paren == '>' || paren == 't') {
+        regnode * const end = REGNODE_p(ender);
+        regnode * node = REGNODE_p(ret);
+
+        while (node && node != end && OP(node) == NOTHING)
+            node = regnext(node);
+
+        if (node == end && ender + NODE_STEP_REGNODE == RExC_emit) {
+            node = REGNODE_p(ret);
+            assert(OP(node) == NOTHING);
+            NEXT_OFF_set(node, 0);
+            RExC_emit = ret + NODE_STEP_REGNODE;
+            is_empty_atomic = true;
+
+            /* If parsing (*atomic:...) counted the group as zero-length,
+             * that would disable the isall optimisation.  The group is
+             * gone, so take the count back.  (The lookaround marking it
+             * also made is undone when this function returns.) */
+            if (alpha_counted_zerolen)
+                RExC_seen_zerolen--;
+        }
+    }
+
     {
         const char *p;
          /* Even/odd or x = don't care: 010101x10x */
         const char * const parens = "=!aA<,>Bbt";
          /* flag below is set to 0 up through 'A'; 1 for larger */
 
-        if (paren && (p = strchr(parens, paren))) {
+        if (paren && ! is_empty_atomic && (p = strchr(parens, paren))) {
             U8 node = ((p - parens) % 2) ? UNLESSM : IFMATCH;
             int flag = (p - parens) > 3;
 

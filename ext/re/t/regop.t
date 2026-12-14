@@ -369,29 +369,29 @@ TRIE-EXACTFU
 #Compiling REx "a(?>)b"
 #   1: EXACT <ab> (6)
 #   6: END (0)
-TODO: empty atomic group keeps its SUSPEND: EXACT <ab>
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
+EXACT <ab>
+! SUSPEND
 %MATCHED%
 ---
 #Compiling REx "a(?>|)b"
-TODO: empty atomic group keeps its SUSPEND: EXACT <ab>
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
+EXACT <ab>
+! SUSPEND
 %MATCHED%
 ---
 #Compiling REx "a(?>(?:))b"
-TODO: empty atomic group keeps its SUSPEND: EXACT <ab>
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
+EXACT <ab>
+! SUSPEND
 %MATCHED%
 ---
 #Compiling REx "a(?> (?#c) )b"
-TODO: empty atomic group keeps its SUSPEND: EXACT <ab>
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
+EXACT <ab>
+! SUSPEND
 %MATCHED%
 ---
 #Compiling REx "a(*atomic:)b"
-TODO: empty atomic group keeps its SUSPEND: EXACT <ab>
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
-TODO: empty atomic group keeps its SUSPEND: checking anchored isall
+EXACT <ab>
+! SUSPEND
+checking anchored isall
 %MATCHED%
 ---
 # A quantified empty atomic group compiles like (?:)*
@@ -404,30 +404,30 @@ TODO: empty atomic group keeps its SUSPEND: checking anchored isall
 #  10: EXACT <b> (12)
 #  12: END (0)
 CURLYX[0]{0,1}
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
+! SUSPEND
 %MATCHED%
 ---
 #Compiling REx "a(*atomic:|)b"
-TODO: empty atomic group keeps its SUSPEND: EXACT <ab>
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
-TODO: empty atomic group keeps its SUSPEND: checking anchored isall
+EXACT <ab>
+! SUSPEND
+checking anchored isall
 %MATCHED%
 ---
 #Compiling REx "a(*atomic: (?#c) )b"
-TODO: empty atomic group keeps its SUSPEND: EXACT <ab>
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
-TODO: empty atomic group keeps its SUSPEND: checking anchored isall
+EXACT <ab>
+! SUSPEND
+checking anchored isall
 %MATCHED%
 ---
 # The body is NOTHING from the empty lookaround shortcuts
 #Compiling REx "a(?>(?=))b"
-TODO: empty atomic group keeps its SUSPEND: EXACT <ab>
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
+EXACT <ab>
+! SUSPEND
 %MATCHED%
 ---
 #Compiling REx "a(?>(?<=))b"
-TODO: empty atomic group keeps its SUSPEND: EXACT <ab>
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
+EXACT <ab>
+! SUSPEND
 %MATCHED%
 ---
 # The atomic part of an atomic script run is a (?>...) group
@@ -439,13 +439,13 @@ TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
 #   6: EXACT <b> (8)
 #   8: END (0)
 SROPEN
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
+! SUSPEND
 %MATCHED%
 ---
 # Nested, it is compiled as (?>...) directly
 #Compiling REx "a(*sr:(*asr:))b"
 SROPEN
-TODO: empty atomic group keeps its SUSPEND: ! SUSPEND
+! SUSPEND
 %MATCHED%
 ---
 # With BRANCHJ the empty alternation is not reduced to NOTHING, so the
