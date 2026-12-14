@@ -7497,6 +7497,10 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                                during a successful match */
     U32 lastopen = 0;       /* last open we saw */
     bool has_cutgroup = RXp_HAS_CUTGROUP(rex) ? 1 : 0;
+    /* The (*THEN) whose failure is being unwound, and the end of an
+     * alternation that a failed BRANCH hands on to its next alternative. */
+    const regnode *cutgroup_node = NULL;
+    regnode *branch_alt_end = NULL;
     /* these three flags are set by various ops to signal information to
      * the very next op. They have a useful lifetime of exactly one loop
      * iteration, and are not preserved or restored by state pushes/pops
@@ -10030,6 +10034,28 @@ NULL
             ST.lastparen = RXp_LASTPAREN(rex);
             ST.lastcloseparen = RXp_LASTCLOSEPAREN(rex);
             ST.next_branch = next;
+            if (has_cutgroup) {
+                if (branch_alt_end) {
+                    ST.alt_end = branch_alt_end;
+                    branch_alt_end = NULL;
+                }
+                else {
+                    /* An alternative other than the last lies before the
+                     * next BRANCH, and its last node jumps to the end of the
+                     * alternation.  The last alternative is given the end by
+                     * the one before it. */
+                    regnode *body = scan;
+                    regnode *after = NULL;
+
+                    if (next && (OP(next) == BRANCH || OP(next) == BRANCHJ)
+                        && body < next)
+                    {
+                        while ((after = regnext(body)) && after < next)
+                            body = after;
+                    }
+                    ST.alt_end = after;
+                }
+            }
             REGCP_SET(ST.cp);
             if (RE_PESSIMISTIC_PARENS) {
                 regcppush(rex, 0, maxopenparen);
@@ -10047,6 +10073,7 @@ NULL
             NOT_REACHED; /* NOTREACHED */
 
         case CUTGROUP:  /*  /(*THEN)/  */
+            st->u.mark.cutgroup = scan;
             sv_yes_mark = st->u.mark.mark_name = VERB_HAS_ARG(scan)
                 ? MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ])
                 : NULL;
@@ -10056,6 +10083,7 @@ NULL
 
         case CUTGROUP_next_fail:
             do_cutgroup = 1;
+            cutgroup_node = st->u.mark.cutgroup;
             no_final = 1;
             if (st->u.mark.mark_name)
                 sv_commit = st->u.mark.mark_name;
@@ -10068,8 +10096,22 @@ NULL
 
         case BRANCH_next_fail: /* that branch failed; try the next, if any */
             if (do_cutgroup) {
-                do_cutgroup = 0;
-                no_final = 0;
+                /* A (*THEN) moves on to the next alternative of the
+                 * innermost alternation that encloses it.  This branch
+                 * is still on the stack after its alternation has been
+                 * left, so check that the (*THEN) lies inside the
+                 * alternative being tried, and otherwise keep unwinding. */
+                const regnode * const alt_limit =
+                    (   ST.next_branch
+                     && (   OP(ST.next_branch) == BRANCH
+                         || OP(ST.next_branch) == BRANCHJ))
+                    ? ST.next_branch
+                    : ST.alt_end;
+
+                if (!alt_limit || cutgroup_node < alt_limit) {
+                    do_cutgroup = 0;
+                    no_final = 0;
+                }
             }
             if (RE_PESSIMISTIC_PARENS) {
                 REGCP_UNWIND(ST.lastcp);
@@ -10093,6 +10135,8 @@ NULL
                 });
                 sayNO_SILENT;
             }
+            if (has_cutgroup)
+                branch_alt_end = ST.alt_end;
             continue; /* execute next BRANCH[J] op */
             /* NOTREACHED */
 

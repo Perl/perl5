@@ -1378,7 +1378,6 @@ sub run_tests {
         # A (*THEN) that follows an alternation does not backtrack into
         # it.  It moves on to the next alternative of an alternation
         # around it, or ends the attempt if there is none.  GH #22193
-        local $::TODO = "(*THEN) is caught by an alternation it follows";
 
         my @seen;
         "abcde" =~ m{

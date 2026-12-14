@@ -2402,10 +2402,10 @@ z|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	y	$&	ab	-	extra sibling befor
 # A (*THEN) moves on to the next alternative of the innermost alternation
 # that encloses it, not of an alternation that it follows.  Without one it
 # acts like (*PRUNE).  GH #17069, GH #21531, GH #22193
-\A(?:.|..)(*THEN)c	abc	nT	-	-	-	(*THEN) after an alternation, with none around it
-(?:a|.b)(*THEN)c|abd	abc	nT	-	-	-	(*THEN) after an inner alternation goes to the outer one
+\A(?:.|..)(*THEN)c	abc	n	-	-	-	(*THEN) after an alternation, with none around it
+(?:a|.b)(*THEN)c|abd	abc	n	-	-	-	(*THEN) after an inner alternation goes to the outer one
 (?:a|.b)(*THEN)c|abd	abd	y	$&	abd	-	(*THEN) after an inner alternation, outer alternative matches
-^a(?:(?:b|.c(*ACCEPT))(*THEN)(*FAIL)|bcd)	abcde	yT	$&	abcd	-	(*THEN) after an inner alternation with (*ACCEPT)
+^a(?:(?:b|.c(*ACCEPT))(*THEN)(*FAIL)|bcd)	abcde	y	$&	abcd	-	(*THEN) after an inner alternation with (*ACCEPT)
 ^(?:b|.)(*THEN)(*FAIL)|ab	ab	y	$&	ab	-	(*THEN) after an inner alternation at the top level
 
 # GH #12737: a (*THEN) in a word of a trie must try the trie's next word,
