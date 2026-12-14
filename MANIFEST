@@ -1739,6 +1739,7 @@ cpan/MIME-Base64/t/unicode.t			See whether MIME::Base64 works
 cpan/Module-Load/lib/Module/Load.pm		Module::Load
 cpan/Module-Load/t/01_Module-Load.t		Module::Load tests
 cpan/Module-Load/t/02_Module-Load.t		Module::Load tests
+cpan/Module-Load/t/03_inc-escape.t		Module::Load tests
 cpan/Module-Load/t/to_load/config_file		Module::Load tests
 cpan/Module-Load/t/to_load/LoadIt.pm		Module::Load tests
 cpan/Module-Load/t/to_load/LoadMe.pl		Module::Load tests
