@@ -2434,6 +2434,14 @@ z|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	n	-	-	-	extra sibling before 
 (?:(?:ab(?=c)c|ad(?=e)e)|af)|x(*THEN)y|a	abc	y	$&	abc	-	lookahead continuation in first trie word
 (?:(?:ab(?=c)c|ad(?=e)e)|af)|x(*THEN)y|a	ade	y	$&	ade	-	lookahead continuation in second trie word
 
+# GH #21755: backtracking into (*PRUNE) ends the attempt even when a
+# (*THEN) elsewhere makes the alternations yes states.  Inside a repeat
+# the alternation used to catch the failure and loop without bound.
+(?:b|(*PRUNE))+x(*THEN)	b	nTB	-	-	runs out of memory before the fix	(*PRUNE) in a repeat with a later (*THEN)
+(?:b|(*PRUNE))+x(*THEN)	bzx	yTB	$&	x	runs out of memory before the fix	(*PRUNE) in a repeat, match at a later start
+(?:b|(*SKIP))+x(*THEN)	bzx	yTB	$&	x	runs out of memory before the fix	(*SKIP) in a repeat with a later (*THEN)
+(?:b|(*COMMIT))+x(*THEN)	bzx	nTB	-	-	runs out of memory before the fix	(*COMMIT) in a repeat with a later (*THEN)
+
 # GH #16250: skipped optional lookbehind clears captures from earlier attempts
 b(?=.*(?<=(?<=(.{4}))?(.{5})).$)	abcd5678	y	${\(defined($1) ? $1 : q(undef))}:$2	undef:cd567	-	lookahead and lookbehind
 b(?=.*(?<=(?<=(.{4}))?(.{5})).$)	abcde5678	y	${\(defined($1) ? $1 : q(undef))}:$2	undef:de567	-	lookahead and lookbehind
