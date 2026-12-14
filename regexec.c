@@ -2080,6 +2080,15 @@ STMT_START {                                                                \
 
 #define LAST_REGTRY_SKIPPED_FORWARD(reginfo) (reginfo->cutpoint)
 
+/* Whether the search may still try a match at s.  After a failed regtry(), s
+ * is at the cutpoint a (*SKIP) or (*COMMIT) set, if any.  A (*COMMIT) cuts at
+ * the end of the string, and then nothing may be tried, not even the end that
+ * the boundary searches try last.  A byte scan has stepped past the end by
+ * then, but a UTF-8 scan stops on it. */
+#define FBC_CAN_TRY_AT(s)                                                   \
+    (   (s) < reginfo->strend                                               \
+     || ((s) == reginfo->strend && reginfo->cutpoint != reginfo->strend))
+
 /* We keep track of where the next character should start after an occurrence
  * of the one we're looking for.  Knowing that, we can see right away if the
  * next occurrence is adjacent to the previous.  When 'doevery' is false, we
@@ -2089,7 +2098,7 @@ STMT_START {                                                                \
                 || s != previous_occurrence_end                     \
                 || LAST_REGTRY_SKIPPED_FORWARD(reginfo) )           \
             && (   reginfo->intuit                                  \
-                || (s <= reginfo->strend && regtry(reginfo, &s))))  \
+                || (FBC_CAN_TRY_AT(s) && regtry(reginfo, &s))))    \
         {                                                           \
             goto got_it;                                            \
         }
@@ -2285,7 +2294,7 @@ STMT_START {                                                                \
  * string (which should be zero length without having to look at the string
  * contents) */
 #define REXEC_FBC_TRYIT                                                     \
-    if (reginfo->intuit || (s <= reginfo->strend && regtry(reginfo, &s)))   \
+    if (reginfo->intuit || (FBC_CAN_TRY_AT(s) && regtry(reginfo, &s)))     \
         goto got_it
 
 /* The only difference between the BOUND and NBOUND cases is that
@@ -3216,7 +3225,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
          * boundary by definition, so matches, depending on other constraints.
          * */
         if (   reginfo->intuit
-            || (s <= reginfo->strend && regtry(reginfo, &s)))
+            || (FBC_CAN_TRY_AT(s) && regtry(reginfo, &s)))
         {
             goto got_it;
         }
@@ -3419,7 +3428,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
          * */
 
         if (   reginfo->intuit
-            || (s <= reginfo->strend && regtry(reginfo, &s)))
+            || (FBC_CAN_TRY_AT(s) && regtry(reginfo, &s)))
         {
             goto got_it;
         }
@@ -4316,6 +4325,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
 
     reginfo->prog = rx;	 /* Yes, sorry that this is confusing.  */
     reginfo->intuit = 0;
+    reginfo->cutpoint = NULL;
     reginfo->is_utf8_pat = cBOOL(RX_UTF8(rx));
     reginfo->warned = false;
     reginfo->sv = sv;
