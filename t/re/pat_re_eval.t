@@ -1873,9 +1873,9 @@ CODE
     }
 
     {
-        # Code blocks borrowed from an interpolated qr// must not depend
-        # on that qr// object staying a regexp.
-        local $::TODO = "GH #16878";
+        # A qr// object can be assigned to, which turns it into a plain
+        # scalar. Neither the code blocks borrowed from it nor a running
+        # (??{}) match may depend on it staying a regexp.
 
         fresh_perl_is(<<~'PROG', "ok", {}, 'GH #16878: (??{}) assigns a new qr// through the REGEXP of another');
             $t = qr{(?{ })};
@@ -1926,14 +1926,6 @@ CODE
         local $::TODO = "GH #15841";
         runs_without_crash(<<~'PROG', 'GH #15841: return in an interpolated block of a runtime qr// with a code block');
             qr!@{return%0}0[(?{!
-            PROG
-    }
-
-    {
-        local $::TODO = "GH #16878";
-        runs_without_crash(<<~'PROG', 'GH #16878: (??{}) assigns a new qr// through the REGEXP of another');
-            $t = qr{(?{ })};
-            /(??{ $$t = qr{$t-} })/;
             PROG
     }
 

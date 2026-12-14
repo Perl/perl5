@@ -9525,11 +9525,21 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                      * supports compiling code blocks and stuff */
                     assert(rex->engine && rex->engine->op_comp);
                     assert(!(EVAL_NODE_FLAGS(scan) & ~RXf_PMf_COMPILETIME));
+                    bool is_bare_re = false;
                     re_sv = rex->engine->op_comp(aTHX_ &ret, 1, NULL,
-                                rex->engine, NULL, NULL,
+                                rex->engine, NULL, &is_bare_re,
                                 /* copy /msixn etc to inner pattern */
                                 EVAL_COMPILE_FLAGS(scan),
                                 pm_flags);
+
+                    /* A bare qr// object comes back as it is. Match with
+                     * a copy, as above, rather than with an object that
+                     * the user can assign to during the match. */
+                    if (is_bare_re) {
+                        REGEXP *copy = reg_temp_copy(NULL, re_sv);
+                        ReREFCNT_dec(re_sv);
+                        re_sv = copy;
+                    }
 
                     if (!(SvFLAGS(ret)
                           & (SVs_TEMP | SVs_GMG | SVf_ROK))
