@@ -387,6 +387,32 @@ sub git_query (@args) {
     return $output;
 }
 
+# Link the issue references of the release POD. An indented paragraph is
+# shown as it is written, so a link there would come out as markup.
+sub link_delta_issues {
+    my $delta = slurp_or_die($delta_file_spec);
+    my $had_digest = $delta =~ s/\A=for comment makedelta [0-9a-f]{64}\r?\n\r?\n//;
+    my ($linked, $count) = ('', 0);
+    my @targets;
+
+    for my $part (split /(\r?\n(?:\h*\r?\n)+)/, $delta) {
+        if ($part =~ /\A=begin\h+(\S+)/) {
+            push @targets, $1;
+        } elsif ($part =~ /\A=end\h+(\S+)/) {
+            pop @targets if @targets && $targets[-1] eq $1;
+        } elsif ($part !~ /\A(?:\s|=(?:for|encoding)\b)/
+                && !grep { !/^:/ } @targets) {
+            $count += () = $part =~ /$issue_reference/g;
+            $part = link_issues($part);
+        }
+        $linked .= $part;
+    }
+
+    replace_file($delta_file_spec, $linked) if $count || $had_digest;
+    print "Linked $count issue reference" . ($count == 1 ? '' : 's')
+        . " in '$delta_file_spec'.\n";
+}
+
 # The rest of this file down to the usage text moves notes that were
 # written straight into pod/perldelta.pod, by a branch that predates the
 # fragments or by habit, into fragments.
@@ -914,6 +940,7 @@ Usage: perl Porting/makedelta [--stdout | --list | --force] [--empty]
                              [--version X.Y.Z] [--previous X.Y.Z]
                              [--earlier X.Y.Z] [--help]
        perl Porting/makedelta --port [BRANCH | REV | REV..REV] [--amend]
+       perl Porting/makedelta --link-issues
 
 Assembles pod/perldelta.pod from the fragments under pod/perldelta/.
 Requires Perl 5.36 or later. Run it directly, or with make delta.
@@ -948,16 +975,22 @@ them moved to fragments. This needs Git.
               or REV..REV for exactly those commits. The result is staged.
               Text that fits no section is reported and nothing is restored.
   --amend     With --port REV for the commit at HEAD, amend that commit.
+The remaining actions are for the release manager. See
+Porting/release_managers_guide.pod.
+
+  --link-issues  Turn the issue references in pod/perldelta.pod, such as
+              GH #12345, into links. It removes the draft digest and
+              leaves code examples alone.
 USAGE
 
 my %opt;
 GetOptions(\%opt, qw(
-    help stdout list empty force version=s previous=s earlier=s port:s amend
+    help stdout list empty force version=s previous=s earlier=s port:s amend link-issues
 )) or die $usage;
 die $usage if @ARGV;
 
 my @actions = grep { defined $opt{$_} } qw(
-    stdout list port
+    stdout list port link-issues
 );
 my $action = $actions[0] // 'assemble';
 
@@ -984,6 +1017,11 @@ while ($base =~ /^=for perldelta ([\w-]+) (?:list|pod|headed-list|headed|items)\
 
 if ($action eq 'port') {
     port_notes($opt{port}, $base, \%types, $opt{amend});
+    exit;
+}
+
+if ($opt{'link-issues'}) {
+    link_delta_issues();
     exit;
 }
 

@@ -929,7 +929,10 @@ an entry has been added by F<corelist-perldelta.pl>.
 
 You should add pod links for GitHub issue references thusly:
 
- $ perl -gpi -e 's{(?<!<)\b(?:GH|github)\s*#(\d+)}{L<GH #$1|https://github.com/Perl/perl5/issues/$1>}ig' pod/perldelta.pod
+ $ perl Porting/makedelta --link-issues
+
+This removes the draft digest and leaves code examples alone, where a
+link would show up as markup. It needs Perl 5.36 or later.
 
 Re-read the perldelta to try to find any embarrassing typos and thinkos;
 remove any C<TODO> or C<XXX> flags; update the "Known Problems" section
@@ -951,6 +954,22 @@ Check the finished document for any remaining C<XXX> markers or
 unfinished links. Fill in the missing text or remove it.
 
  $ git grep XXX -- pod/perldelta.pod
+
+=head4 Retire consumed fragments
+
+After reviewing the final POD, list the pending fragments. Check that
+the document includes the notes from every listed file. If any belong
+to a later release, leave their paths out of the list.
+
+ $ fragment_list=$(mktemp) &&
+     perl Porting/makedelta --list > "$fragment_list"
+ $ if test -s "$fragment_list"; then
+     git --literal-pathspecs rm --pathspec-from-file="$fragment_list"
+   fi
+ $ git add -- pod/perldelta.pod
+ $ git commit -m 'Finalize perldelta for 5.X.Y'
+
+Keep the list until the release branch has been merged back.
 
 =for checklist skip BLEAD-POINT MAINT
 
@@ -1496,19 +1515,28 @@ either, check that the email you are sending from is subscribed to the list.
 
 =head3 Merge release branch back to blead
 
-Merge the (local) release branch back into master now, and delete it.
+Merge the local release branch back into blead.
 
  $ git checkout blead
  $ git pull
  $ git merge release-5.X.Y
- $ git push
- $ git branch -d release-5.X.Y
 
 Note: The merge will create a merge commit if other changes have been pushed
 to blead while you've been working on your release branch. Do NOT rebase your
 branch to avoid the merge commit (as you might normally do when merging a
 small branch into blead) since doing so will invalidate the tag that you
 created earlier.
+
+Check that the fragments in the saved release list are gone after the
+merge. A note that was cherry-picked to the release branch can survive
+the merge if it was added and removed there. Compare any surviving text
+with the released note. Remove a surviving copy only if it shipped, and
+keep any later changes for the next release.
+
+Commit any cleanup before pushing and deleting the local release branch.
+
+ $ git push
+ $ git branch -d release-5.X.Y
 
 =head3 Publish the release tag
 
