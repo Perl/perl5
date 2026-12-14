@@ -59,6 +59,8 @@ sub run_tool ($tool_file_spec, @args) {
 
         local $/;
         $output = <$in_fh> // '';
+        # Compare previews byte for byte, but allow native text line endings.
+        $output =~ s/\r\n/\n/g unless grep { $_ eq '--stdout' } @args;
         $ok = close $in_fh;
     });
 

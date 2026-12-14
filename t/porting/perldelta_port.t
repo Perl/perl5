@@ -59,6 +59,7 @@ sub run_tool (@args) {
 
         local $/;
         $output = <$in_fh> // '';
+        $output =~ s/\r\n/\n/g unless grep { $_ eq '--stdout' } @args;
         $ok = close $in_fh;
     });
 
