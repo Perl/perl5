@@ -1648,6 +1648,282 @@ CODE
     }
 
     {
+        # A run-time qr// with literal code blocks evaluates its
+        # interpolated expressions inside a hidden sub. Leaving that sub
+        # with return or goto &sub would hand the regex compiler an
+        # arbitrary list in place of the pattern's parts.
+        my $err = qr/^Can't "return" out of an interpolation in a qr\/\/ with code blocks at - line 1\.$/;
+
+        {
+            local $::TODO = "GH #15841";
+
+            fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return in an interpolation of a qr// with a code block');
+                qr!@{return%0}0[(?{!;
+                print "not reached\n";
+                PROG
+
+            fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return a scalar in an interpolation of a qr// with a code block');
+                sub f { qr/0(?{})${return ""}/ } f();
+                print "not reached\n";
+                PROG
+
+            fresh_perl_like(<<~'PROG', qr/^Can't "goto &sub" out of an interpolation in a qr\/\/ with code blocks at - line 1\.$/, {}, 'GH #15841: goto &sub in an interpolation of a qr// with a code block');
+                sub g { ("a", "b") } sub f { qr/(?{})@{[ goto &g ]}x/ } f();
+                print "not reached\n";
+                PROG
+
+            # Taint checking and /o add ops around the pattern's parts.
+            # The hidden sub must still be recognised.
+            SKIP: {
+                skip "No taint support", 1
+                  if exists $Config{taint_support} && !$Config{taint_support};
+
+                fresh_perl_like(<<~'PROG', $err, { switches => ['-T'] }, 'GH #15841: return in an interpolation of a qr// under taint checks');
+                    sub f { qr/0(?{})${return ""}/ } f();
+                    print "not reached\n";
+                    PROG
+            }
+
+            fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return in an interpolation of a qr//o with a code block');
+                sub f { qr/0(?{})${return ""}/o } f();
+                print "not reached\n";
+                PROG
+
+            # A return from inside a loop must unwind the loop as well.
+            fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return from a loop in an interpolation of a qr// with a code block');
+                sub f { my $r = qr/(?{})@{[ do { for (1) { return 7 } } ]}/; 9 } f();
+                print "not reached\n";
+                PROG
+        }
+
+        fresh_perl_is(<<~'PROG', "5", {}, 'GH #15841: return in an interpolation of m// with a code block leaves the sub');
+            sub f { "a" =~ /@{[ return 5 ]}(?{})/ } print f(), "\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "5", {}, 'GH #15841: return in an interpolation of a qr// without code blocks leaves the sub');
+            sub f { my $r = qr/@{[ return 5 ]}/; 9 } print f(), "\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "ok", {}, 'GH #15841: last in an interpolation of a qr// with a code block leaves the loop');
+            for (1) { qr/@{[ last ]}(?{})/; print "not reached\n" }
+            print "ok\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "(?^:xyz(?{}))", {}, 'GH #15841: return from a nested sub or eval in an interpolation of a qr//');
+            sub f { qr/x@{[ sub { return "y" }->() ]}@{[ eval { return "z" } ]}(?{})/ }
+            print f(), "\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "ok", {}, 'GH #15841: goto LABEL in an interpolation of a qr// with a code block');
+            qr/@{[ goto OUT ]}(?{})/;
+            print "not reached\n";
+            OUT: print "ok\n";
+            PROG
+
+        # A return in a defer block is refused at compile time, with the
+        # error for defer blocks.
+        fresh_perl_like(<<~'PROG', qr/^Can't "return" out of a "defer" block/, {}, 'GH #15841: return in a defer block in an interpolation of a qr//');
+            use feature "defer"; no warnings;
+            sub f { qr/0(?{})@{[ do { defer { return 1 } 1 } ]}/ } f();
+            print "not reached\n";
+            PROG
+    }
+
+    {
+        # The same under the debugger, whose DB::sub must not be taken
+        # for the hidden sub. Each program sets up its own DB::sub on its
+        # first line, as a change to %ENV in a thread does not reach the
+        # environment of a child process.
+        my $db = 'BEGIN { package DB; sub sub { goto &$DB::sub } } ';
+        my $opts = { switches => ['-Ilib', '-d:switchd_empty'] };
+
+        fresh_perl_is($db . <<~'PROG', "(?^:a(?{}))", $opts, 'GH #15841: a qr// with a code block under a DB::sub that uses goto');
+            my $x = "a";
+            print qr/$x(?{})/, "\n";
+            PROG
+
+        local $::TODO = "GH #15841";
+
+        fresh_perl_like($db . <<~'PROG', qr/^Can't "return" out of an interpolation in a qr\/\/ with code blocks at - line 1\.$/, $opts, 'GH #15841: return in an interpolation of a qr// under DB::sub');
+            sub f { qr/0(?{})${return ""}/ } f();
+            print "not reached\n";
+            PROG
+
+        fresh_perl_like($db . <<~'PROG', qr/^Can't "goto &sub" out of an interpolation in a qr\/\/ with code blocks at - line 1\.$/, $opts, 'GH #15841: goto &sub in an interpolation of a qr// under DB::sub');
+            sub g { ("a", "b") } sub f { qr/(?{})@{[ goto &g ]}x/ } f();
+            print "not reached\n";
+            PROG
+    }
+
+    {
+        # The hidden sub is not called through DB::sub at all.
+        my $db = 'BEGIN { package DB; sub sub { $DB::calls++; &$DB::sub } } ';
+        my $opts = { switches => ['-Ilib', '-d:switchd_empty'] };
+        local $::TODO = "GH #15841";
+
+        fresh_perl_is($db . <<~'PROG', "0", $opts, 'GH #15841: DB::sub does not see the hidden sub of a qr//');
+            my $x = "a";
+            my $before = $DB::calls;
+            my @r = (qr/$x(?{})/, qr/x$x(?{})/);
+            print $DB::calls - $before, "\n";
+            PROG
+    }
+
+    {
+        # A code block that declares a lexical sub starts with the ops
+        # that introduce the sub, wherever the declaration appears, not
+        # with a nextstate.
+        local $::TODO = "GH #16867";
+
+        fresh_perl_is(<<~'PROG', "ok", {}, 'GH #16867: a code block that declares a lexical sub');
+            s((?{my sub f})())00;
+            print "ok\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "42", {}, 'GH #16867: a code block runs on after declaring a lexical sub');
+            "a" =~ /(?{ my sub f { 1 } $r = 42 })a/;
+            print "$r\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "match", {}, 'GH #16867: a lexical sub in (??{}) and in a condition');
+            print "ab" =~ /^(?(?{ my sub g; 1 })a|x)(??{ my sub f { 1 } "b" })$/
+                ? "match\n" : "no match\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "w at - line 3.", {}, 'GH #16867: a warning after a lexical sub reports its own line');
+            "a" =~ /(?{
+                my sub f { 1 }
+                warn "w";
+            })/;
+            PROG
+
+        fresh_perl_is(<<~'PROG', "ok", {}, 'GH #16867: a lexical sub declared after another statement');
+            "a" =~ /(?{ 1; my sub f { 1 } })a/ and print "ok\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "42", {}, 'GH #16867: a code block that declares two lexical subs');
+            "a" =~ /(?{ my sub f { 1 } my sub g { 2 } $r = 42 })a/;
+            print "$r\n";
+            PROG
+
+        # Calling the sub from this block is GH #25240, tested below.
+        # Here it only has to run without crashing.
+        fresh_perl_is(<<~'PROG', "ok", {}, 'GH #16867: a lexical sub in a code block compiled at run time');
+            use re "eval";
+            my $c = q{(?{ my sub f { 1 } f() })};
+            eval { "a" =~ /a$c/ };
+            print "ok\n";
+            PROG
+    }
+
+    {
+        # A code block that holds nothing but the declaration of a
+        # lexical sub is a SCOPE rather than a LEAVE, and starts with
+        # the ops that introduce the sub. A qr// code block must skip
+        # them, as find_runcv() does not return the qr//'s CV.
+        local $::TODO = "GH #16867";
+
+        fresh_perl_is(<<~'PROG', "ok", {}, 'GH #16867: a qr// code block that only declares a lexical sub');
+            my $r = qr/a(?{ my sub f { 1 } })/;
+            "a" =~ $r and print "ok\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "ok", {}, 'GH #16867: a code block compiled at run time that only declares a lexical sub');
+            use re "eval";
+            my $c = q{(?{ my sub f { 1 } })};
+            "a" =~ /a$c/ and print "ok\n";
+            PROG
+    }
+
+    {
+        # A lexical sub declared in a code block can be called from it.
+        local $::TODO = "GH #25239";
+
+        fresh_perl_is(<<~'PROG', "called", {}, 'GH #25239: call a lexical sub declared in a code block');
+            "a" =~ /a(?{ my sub f { "called" } print f(), "\n" })/;
+            PROG
+
+        fresh_perl_is(<<~'PROG', "closed z", {}, 'GH #25239: a lexical sub in a code block closes over lexicals');
+            my $y = "closed";
+            "a" =~ /a(?{ my $z = "z"; my sub f { "$y $z" } print f(), "\n" })/;
+            PROG
+    }
+
+    {
+        # The same in a qr//, whose code blocks run in the qr//'s own
+        # CV, and in a code block compiled at run time, which is
+        # compiled as a qr//.
+        local $::TODO = "GH #25239";
+
+        fresh_perl_is(<<~'PROG', "called", {}, 'GH #25239: call a lexical sub declared in a code block of a qr//');
+            my $x = "a";
+            my $r = qr/$x(?{ my sub f { "called" } print f(), "\n" })/;
+            "a" =~ $r;
+            PROG
+
+        fresh_perl_is(<<~'PROG', "called", {}, 'GH #25239: call a lexical sub declared in a code block of a literal qr//');
+            my $r = qr/a(?{ my sub f { "called" } print f(), "\n" })/;
+            "a" =~ $r;
+            PROG
+
+        fresh_perl_is(<<~'PROG', "called", {}, 'GH #25239: call a lexical sub declared in a code block compiled at run time');
+            use re "eval";
+            my $c = q{(?{ my sub f { "called" } print f(), "\n" })};
+            "a" =~ /a$c/;
+            PROG
+    }
+
+    {
+        # Code blocks borrowed from an interpolated qr// must not depend
+        # on that qr// object staying a regexp.
+        local $::TODO = "GH #16878";
+
+        fresh_perl_is(<<~'PROG', "ok", {}, 'GH #16878: (??{}) assigns a new qr// through the REGEXP of another');
+            $t = qr{(?{ })};
+            /(??{ $$t = qr{$t-} })/;
+            print "ok\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "match 1", {}, 'GH #16878: assign to a qr// whose code block another pattern uses');
+            $t = qr{(?{ $x++ })};
+            $q = qr{$t-};
+            $$t = 1;
+            print "-" =~ $q ? "match $x\n" : "no match\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "match 1", {}, 'GH #16878: undef a qr// whose code block is used by a nested pattern');
+            $t = qr{(?{ $x++ })};
+            $q = qr{$t-};
+            undef $$t;
+            $z = qr{$q=};
+            print "-=" =~ $z ? "match $x\n" : "no match\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "1 2", {}, 'GH #16878: borrowed code blocks keep their closures');
+            my @r;
+            for my $i (1, 2) {
+                my $t = qr{(?{ push @r, $i })};
+                my $q = qr{x$t};
+                $$t = 0;
+                "x" =~ $q;
+            }
+            print "@r\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "match", {}, 'GH #16878: assign to the qr// that (??{}) returned while it matches');
+            $t = qr{a};
+            print "a" =~ /(??{ $t })(?{ $$t = 2 })/ ? "match\n" : "no match\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "match", {}, 'GH #16878: assign to the qr// that a qr overload in (??{}) returned');
+            package O { use overload qr => sub { $main::t } }
+            $t = qr{a};
+            $o = bless [], "O";
+            print "a" =~ /(??{ $o })(?{ $$t = 2 })/ ? "match\n" : "no match\n";
+            PROG
+    }
+
+    {
         local $::TODO = "GH #15841";
         runs_without_crash(<<~'PROG', 'GH #15841: return in an interpolated block of a runtime qr// with a code block');
             qr!@{return%0}0[(?{!
