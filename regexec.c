@@ -7931,6 +7931,11 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             }}
             NOT_REACHED; /* NOTREACHED */
 
+        case TRIE_next:
+            /* only reached as a yes state, see has_cutgroup below */
+            sayYES;
+            NOT_REACHED; /* NOTREACHED */
+
         case TRIE_next_fail: /* we failed - try next alternative */
         {
             U8 *uc;
@@ -7951,6 +7956,19 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     CAPTURE_CLEAR(ST.before_paren+1, ST.after_paren, "TRIE_next_fail");
                 }
             }
+            /* As in BRANCH_next_fail, a (*THEN) inside the current word
+             * moves on to the next word, while a no_final from a (*THEN)
+             * after the trie, or from (*PRUNE), (*SKIP) or (*COMMIT), keeps
+             * unwinding.  The tails of the words lie between the trie and
+             * the node after it.  Clear the (*THEN) before the check for a
+             * last word, so that running out of words is an ordinary
+             * failure. */
+            if (do_cutgroup && cutgroup_node < ST.me + TRIE_NEXT(ST.me)) {
+                do_cutgroup = 0;
+                no_final = 0;
+            }
+            else if (no_final)
+                sayNO_SILENT;
           trie_next_word:
             if (!--ST.accepted) {
                 DEBUG_EXECUTE_r({
@@ -8074,8 +8092,16 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     (void)regcppush(rex, 0, maxopenparen);
                     REGCP_SET(ST.lastcp);
                 }
-                PUSH_STATE_GOTO(TRIE_next, scan, (char*)uc, loceol,
-                                script_run_begin);
+                /* As with BRANCH, a (*THEN) that fails must come back
+                 * here to try the next word, so the state must be a yes
+                 * state for the no_final unwinding to stop at. */
+                if (has_cutgroup) {
+                    PUSH_YES_STATE_GOTO(TRIE_next, scan, (char*)uc, loceol,
+                                        script_run_begin);
+                } else {
+                    PUSH_STATE_GOTO(TRIE_next, scan, (char*)uc, loceol,
+                                    script_run_begin);
+                }
                 NOT_REACHED; /* NOTREACHED */
             }
             /* only one choice left - just continue */

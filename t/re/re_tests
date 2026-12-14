@@ -2410,16 +2410,16 @@ z|(?:(?:a(*SKIP)b|ac)|a(*COMMIT)b)|x(*THEN)y|a	aab	y	$&	ab	-	extra sibling befor
 
 # GH #12737: a (*THEN) in a word of a trie must try the trie's next word,
 # as it would the next branch of the alternation the trie replaced.
-a(*THEN)bc|abd	abd	yTb	$&	abd	-	(*THEN) in the first word of a top-level trie
-^(?=a(*THEN)b|ac)	ac	yTb	$&		-	(*THEN) in a trie in a lookahead
-^(a(*THEN)b|ac)	ac	yT	$1	ac	-	(*THEN) in a trie in a capture group
-x(?:a(*THEN)b|ac)|xad	xad	yTb	$&	xad	-	(*THEN) in a nested trie falls back to the outer alternation
-(?:a(*THEN)b|ac|ad)	ad	yTb	$&	ad	-	(*THEN) in a trie with several later words
-(?:a(*THEN)(*FAIL)|ab)	ab	yTb	$&	ab	-	(*THEN) before (*FAIL) in a trie word
-(?:foo(*THEN)x|foobar|fo)	foobar	yTb	$&	foobar	-	(*THEN) in a longer trie word
-(?:a(*THEN)bc|abd)+	abdabd	yTb	$&	abdabd	-	(*THEN) in a repeated trie
-(?>a(*THEN)bc|abd)	abd	yTb	$&	abd	-	(*THEN) in a trie in an atomic group
-(?:ab|ac)(?:x(*THEN)y|xz)	acxz	yTb	$&	acxz	-	(*THEN) in a trie after another trie
+a(*THEN)bc|abd	abd	y	$&	abd	-	(*THEN) in the first word of a top-level trie
+^(?=a(*THEN)b|ac)	ac	y	$&		-	(*THEN) in a trie in a lookahead
+^(a(*THEN)b|ac)	ac	y	$1	ac	-	(*THEN) in a trie in a capture group
+x(?:a(*THEN)b|ac)|xad	xad	y	$&	xad	-	(*THEN) in a nested trie falls back to the outer alternation
+(?:a(*THEN)b|ac|ad)	ad	y	$&	ad	-	(*THEN) in a trie with several later words
+(?:a(*THEN)(*FAIL)|ab)	ab	y	$&	ab	-	(*THEN) before (*FAIL) in a trie word
+(?:foo(*THEN)x|foobar|fo)	foobar	y	$&	foobar	-	(*THEN) in a longer trie word
+(?:a(*THEN)bc|abd)+	abdabd	y	$&	abdabd	-	(*THEN) in a repeated trie
+(?>a(*THEN)bc|abd)	abd	y	$&	abd	-	(*THEN) in a trie in an atomic group
+(?:ab|ac)(?:x(*THEN)y|xz)	acxz	y	$&	acxz	-	(*THEN) in a trie after another trie
 (?:a(*THEN)bc|abd)|(?:b|(*PRUNE))+x	bzx	y	$&	x	-	(*PRUNE) in a repeat next to a trie with (*THEN)
 (?:a(*PRUNE)x|ab)(*THEN)	abx	n	-	-	-	(*PRUNE) in a trie word ends the attempt
 
