@@ -5851,6 +5851,7 @@ sub re_uninterp {
           (                       # $3
             ( \(\?\??\{$bal\}\)   # $4  (skip over (?{}) and (??{}) blocks)
             | \#[^\n]*            #     (skip over comments)
+            | \\c(?s:.)           #     (skip over \c and its operand)
             )
           | [\$\@]
             (?!\||\)|\(|$|\s)

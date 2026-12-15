@@ -57,6 +57,49 @@ Scalar C</g> matches can borrow the subject when copy-on-write is
 unavailable.  Changing or destroying the subject makes borrowed captures
 undefined.  Use C</p> to preserve them.
 
+=head2 C<\c> in a pattern takes the next character as it does in a string
+
+In a pattern, the character after C<\c> is now always the operand of
+C<\c>, as it already was in a double-quoted string.  The lexer no longer
+treats it as the start of interpolation, a case-change escape, a
+character class or an C</x> comment, and a backslash there no longer
+escapes the character after it.  Some patterns change meaning, and
+interpolation can appear where there was none before or disappear:
+
+=over 4
+
+=item *
+
+C</\c\@a/> used to match control-backslash followed by a literal C<@a>.
+It now interpolates C<@a>.  In the same way C</\c\$x/>, which could
+never match, now interpolates C<$x>.
+
+=item *
+
+C</\c\\@a/> used to interpolate C<@a> after C<\c\\>.  It now matches
+control-backslash followed by a literal C<@a>.  In the same way
+C</\c\\$x/> no longer interpolates C<$x>.
+
+=item *
+
+C</\c@a/> used to interpolate C<@a>.  It now matches NUL followed by
+C<a>, as C<"\c@a"> does.  In the same way C</\c$x/> no longer
+interpolates C<$x>, and under C<use warnings> it now gets the existing
+warning that C<"\c$"> is more clearly written simply as C<"d">.
+
+=item *
+
+Outside C<\Q>, C<\c\> followed by C<E>, C<Q>, C<L>, C<U>, C<l>, C<u> or
+C<F> is now control-backslash followed by that letter, not a case-change
+escape.  C</\c\Ufoo/> used to compile as C</\cFOO/>.  Inside C<\Q>, in
+C</\Qa.b\c\E.c/>, the C<\E> used to end C<\Q>.  It no longer does, just
+as it does not in C<"\Qa.b\c\E.c">.
+
+=back
+
+Under C<use strict>, a pattern that now interpolates an array that was
+never declared fails to compile.  [GH #14331]
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.
@@ -155,6 +198,15 @@ XXX Remove this section if F<Porting/corelist-perldelta.pl> did not add any cont
 =head2 Updated Modules and Pragmata
 
 =over 4
+
+=item *
+
+L<B::Deparse> has been upgraded from version 1.92 to 1.93.
+
+It no longer adds a backslash before a C<$>, C<@> or case-change escape
+that follows C<\c> in a pattern, so the deparsed pattern keeps its
+meaning now that the lexer reads C<\c> and its operand as one unit.
+[GH #14331]
 
 =item *
 
@@ -569,6 +621,21 @@ variable's C<STORE> method on the value being stored no longer calls C<FETCH>.
 Since Perl 5.20 such a call ran C<FETCH>, so C<STORE> saw, and usually saved,
 the value C<FETCH> returned instead of the one being assigned.  The same applied
 to XS code using C<SvRX> or C<SvRXOK>.
+
+=item *
+
+In a pattern, the lexer now reads C<\c> and the character after it as
+one unit, as it already did in a double-quoted string.  A C<[> or C<]>
+after C<\c> or C<\c\> could be misread by the lexer's tracking of
+character classes, and C<\c#> under C</x> was taken as the start of a
+comment, so patterns such as C</[\c\](?{ 1 })]/> and C</\c[(?{ 1 })/>
+died with "Eval-group not allowed at runtime".  An escaped C<#> in
+C<m''x> no longer starts a comment for the lexer either, which hid any
+code block after it, and an escaped C<(> in C<m''> no longer starts a
+code block, so C<m'^x\(?{a}\)'>
+compiles as C</^x\(?{a}\)/> does instead of dying.  See
+L</Incompatible Changes> for the patterns whose meaning changes.
+[GH #14331]
 
 =back
 

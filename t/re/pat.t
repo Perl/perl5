@@ -3336,8 +3336,7 @@ SKIP:
            'GH #21605: a loop iteration restores the outer match when it ends');
     }
 
-    # Open bug in the parsing of an interpolating pattern, marked TODO
-    # until it is fixed.
+    # Parsing of \c\ in an interpolating pattern.
 
     {
         # In a pattern, \c\ takes the backslash as its character, so a
@@ -3346,8 +3345,6 @@ SKIP:
         my $want = "\c\\@a";
         is($want, chr(utf8::unicode_to_native(28)) . '@a',
            'GH #14331: "\\c\\\\@a" in a string is the control character and a literal @a');
-
-        local $::TODO = "GH #14331";
         ok($want =~ /^\c\\@a\z/, 'GH #14331: \\c\\ followed by @a in a pattern does not interpolate @a');
     }
 
@@ -3631,10 +3628,7 @@ PROG
            'GH #14331: [\\c]] ends the class at the second bracket') or diag $@;
         like("x{a})", qr/^x\(?{a}\)\z/, 'an escaped paren in m// does not start a code block');
 
-        # In a pattern the lexer pairs the backslash after \c with the next
-        # character, so it misreads escapes and interpolation there.
-
-        local $::TODO = "GH #14331";
+        # A pattern should agree with the string for each of these.
 
         like("\c\@a", qr/^\c\@a\z/, 'GH #14331: \\c\\@a in a pattern interpolates @a');
         like("\c\\@a", qr/^\c\\@a\z/, 'GH #14331: \\c\\\\@a in a pattern has a literal @a');
@@ -3647,7 +3641,8 @@ PROG
         is($lhs, "R", 'GH #14331: s/\\c\\\\@a/.../ has a literal @a');
 
         # The lexer tracks [...] to find code blocks, so it has to see where
-        # a class starts and ends.  Before the fix these did not compile.
+        # a class starts and ends.  A wrong guess hides the code block or
+        # parses text inside a class as code.
 
         $r = 0;
         ok(eval q{ $fs =~ /^\c\(?{ $r = 1 })/ } && $r,
@@ -3661,8 +3656,8 @@ PROG
         ok(eval q! "$fs(" =~ /^\c\[(?{]\z/ !,
            'GH #14331: \\c\\[ starts a class') or diag $@;
 
-        # Escapes in m'' were not skipped as a unit either, so an escaped
-        # # under /x started a comment for the lexer.
+        # In m'' too an escape is one unit, so an escaped # under /x does
+        # not start a comment for the lexer.
 
         $r = 0;
         ok(eval q{ "#" =~ m'^\#(?{ $r = 1 })'x } && $r,
