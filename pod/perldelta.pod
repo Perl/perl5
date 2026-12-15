@@ -366,6 +366,12 @@ manager will later use a regex to expand these into links.
 
 =item *
 
+Setting C<$REGERROR> or C<$REGMARK> from the name of a verb in a pattern
+that C<(??{...})> built at run time no longer reads freed memory, which
+could panic with "attempt to copy freed scalar".
+
+=item *
+
 XXX
 
 =back
