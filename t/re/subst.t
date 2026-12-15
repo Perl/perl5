@@ -1200,6 +1200,21 @@ __EOF__
 }
 
 {
+    # The replacement code changes the encoding of the target. The
+    # substitution goes on over the string it started with.
+    my $s = "aaa";
+    $s =~ s/a/ utf8::upgrade($s); "b" /ge;
+    is($s, "bbb", "s///ge whose replacement upgrades the target");
+
+    local $::TODO = "GH #16731";
+    my $t = "a\xe9a\xe9";
+    $t =~ s/\xe9/ $t = "\x{100}"; "x" /ge;
+    # is() would die on malformed UTF-8
+    ok(utf8::valid($t) && $t eq "axax",
+       "s///ge whose replacement gives the target a wide string");
+}
+
+{
     # Note: these tests are only likely to fail on non-COW builds
     my $r = "\xe9";
     my $v = v256.97.98;
