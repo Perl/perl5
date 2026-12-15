@@ -3207,7 +3207,7 @@ Perl_sv_2pv_flags(pTHX_ SV *const sv, STRLEN *const lp, const U32 flags)
             if (!referent) {
                 len = 7;
                 retval = buffer = savepvn("NULLREF", len);
-            } else if (SvTYPE(referent) == SVt_REGEXP &&
+            } else if (isREGEXP_or_tiedelem(referent) &&
                        (!(PL_curcop->cop_hints & HINT_NO_AMAGIC) ||
                         amagic_is_enabled(string_amg))) {
                 REGEXP * const re = (REGEXP *)MUTABLE_PTR(referent);
@@ -12151,9 +12151,13 @@ Perl_sv_reftype_id(pTHX_ const SV *const sv)
         case SVt_PVOBJ:         return SVrt_OBJECT;
         case SVt_PVLV:          return (SvROK(sv) ? SVrt_REF
                                 /* tied lvalues should appear to be
-                                 * scalars for backwards compatibility */
+                                 * scalars for backwards compatibility,
+                                 * or a regexp when they hold one, as an
+                                 * untied element would */
                                 : (isALPHA_FOLD_EQ(LvTYPE(sv), 't'))
-                                    ? SVrt_SCALAR : SVrt_LVALUE);
+                                    ? (isREGEXP(sv) ? SVrt_REGEXP
+                                                    : SVrt_SCALAR)
+                                    : SVrt_LVALUE);
         case SVt_PVFM:          return SVrt_FORMAT;
         case SVt_PVIO:          return SVrt_IO;
         case SVt_INVLIST:       return SVrt_INVLIST;

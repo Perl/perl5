@@ -638,6 +638,23 @@ EOF
 }
 
 {
+    # A REGEXP fetched from a tied element is copied when it is used as
+    # a regexp [GH #13679]
+    require Tie::Hash;
+    tie my %h, 'Tie::StdHash';
+    $h{x} = ${ qr/a(?{ 1 })/ };
+
+    leak(2, 0, sub { "a" =~ $h{x} }, "matching a tied REGEXP element");
+    leak(2, 0, sub { "xa" =~ /x$h{x}/ },
+         "interpolating a tied REGEXP element");
+    leak(2, 0, sub { re::is_regexp($h{x}) }, "re::is_regexp on a tied element");
+    leak(2, 0, sub { my $p = re::regexp_pattern($h{x}) },
+         "scalar re::regexp_pattern on a tied element");
+    leak(2, 0, sub { my @p = re::regexp_pattern($h{x}) },
+         "list re::regexp_pattern on a tied element");
+}
+
+{
     sub N_leak { eval 'tr//\N{}-0/' }
     ::leak(2, 0, \&N_leak, "a bad \\N{} in a range leaks");
 }
