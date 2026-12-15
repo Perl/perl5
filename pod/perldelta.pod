@@ -570,6 +570,14 @@ Since Perl 5.20 such a call ran C<FETCH>, so C<STORE> saw, and usually saved,
 the value C<FETCH> returned instead of the one being assigned.  The same applied
 to XS code using C<SvRX> or C<SvRXOK>.
 
+=item *
+
+A named sequence written as C<\N{I<NAME>}> in a pattern that is compiled
+at run time, or in a single-quoted pattern, now matches when the pattern
+string is not UTF-8.  For example, with
+C<$p = q{\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}}>,
+C<"\x{100}\x{300}" =~ /^$p\z/> failed to match.  [GH #25251]
+
 =back
 
 =head1 Known Problems
