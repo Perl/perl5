@@ -568,7 +568,15 @@ Calling C<re::is_regexp>, C<re::regexp_pattern> or C<re::regmust> from a tied
 variable's C<STORE> method on the value being stored no longer calls C<FETCH>.
 Since Perl 5.20 such a call ran C<FETCH>, so C<STORE> saw, and usually saved,
 the value C<FETCH> returned instead of the one being assigned.  The same applied
-to XS code using C<SvRX> or C<SvRXOK>.
+
+=item *
+
+Interpolating an array such as C<@$>, C<@:> or C<@1> into a string or
+pattern again gives the "Possible unintended interpolation" warning when
+the array does not exist.  Only the scalars of these names are built in.
+The warning had been lost since Perl 5.26, so a pattern such as
+C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
+leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
 =back
 
