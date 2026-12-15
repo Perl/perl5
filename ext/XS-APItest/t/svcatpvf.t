@@ -24,8 +24,4 @@ for my $case (@cases) {
 is(test_HvNAMEf(bless {}, "Whatever::You::Like"),
     "class='Whatever::You::Like'");
 is(test_HvNAMEf_QUOTEDPREFIX(bless {}, "x" x 1000),
-    'class="xxxxxxxxxxxxxxxxxxxxxxxxxx'.
-    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.
-    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"..."xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.
-    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.
-    'xxxxxxxxxxxxxxxxxxxxx"');
+    'class="' . ("x" x 128) . '"..."' . ("x" x 128) . '"');

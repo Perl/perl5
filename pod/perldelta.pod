@@ -484,6 +484,25 @@ XXX
 
 =item *
 
+Several escaping bugs in C<pv_escape()> and C<pv_pretty()> are fixed.  A
+vertical tab is shown as a numeric escape, since Perl reads C<\v> as
+C<v>.  C<PERL_PV_ESCAPE_NON_WC> now also applies to Latin-1 word
+characters without C<PERL_PV_ESCAPE_NONASCII>, and
+C<PERL_PV_ESCAPE_NOBACKSLASH> keeps UTF-8 input as UTF-8.
+C<PERL_PV_ESCAPE_FIRSTCHAR> ignores C<max> and reports the bytes it
+escaped.  A character shown as itself counts as one towards C<max>, and
+C<PERL_PV_PRETTY_EXACTSIZE> no longer counts colours.
+
+C<PERL_PV_ESCAPE_TRUNC_MIDDLE> keeps both ends of a long class or
+package name when space permits.  If either end would be empty, only
+the start is shown.  A limit smaller than the first character's escape
+cuts that escape short.
+
+The documentation now explains how C<PERL_PV_ESCAPE_DWIM> distinguishes
+byte strings from UTF-8 strings in hex escapes.
+
+=item *
+
 The SV body allocation table now uses wider size fields.  XS code using
 the old table layout must be rebuilt against the updated headers.
 
@@ -529,6 +548,15 @@ Core callers now refresh their context pointers after cleanup.
 =item *
 
 XXX
+
+=item *
+
+Error messages such as C<Can't locate object method> could repeat
+part of a name or lose its ending.  Names whose escaped form fits in
+256 characters are now shown whole.  For longer names Perl keeps up
+to 128 characters from each end, counting escapes at their full
+length.  It shows the whole name if the extra quotes and dots would
+cancel out the saving.
 
 =item *
 

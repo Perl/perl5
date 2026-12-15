@@ -4903,8 +4903,53 @@ S	|char * |pv_display_flags					\
 				|STRLEN len				\
 				|STRLEN pvlim				\
 				|I32 pretty_flags
+S	|STRLEN |pv_escape_char |SPTR const char *pv			\
+				|EPTRgt const char * const end		\
+				|const U32 flags			\
+				|NN char *octbuf			\
+				|NN STRLEN *readsize			\
+				|NN bool *literal
+S	|STRLEN |pv_escape_cut	|NULLOK SV *dsv 			\
+				|NN const char * const str		\
+				|NN const char * const end		\
+				|const STRLEN max			\
+				|const U32 flags
+S	|U32	|pv_escape_flags|NN const char * const str		\
+				|const STRLEN count			\
+				|U32 flags
+S	|const char *|pv_escape_run					\
+				|NULLOK SV *dsv 			\
+				|NN const char *pv			\
+				|NN const char * const stop		\
+				|NN const char * const end		\
+				|const STRLEN max			\
+				|NN STRLEN *wrote			\
+				|const U32 flags
+S	|bool	|pv_escape_split|NN const char * const str		\
+				|NN const char * const end		\
+				|NN STRLEN *limit			\
+				|const U32 flags			\
+				|NN const char **head_end		\
+				|NN const char **tail
+S	|const char *|pv_escape_tail					\
+				|NN const char * const start		\
+				|NN const char * const end		\
+				|const STRLEN max			\
+				|NN STRLEN *wrote			\
+				|const U32 flags
+S	|const char *|pv_pretty_part					\
+				|NN SV *dsv				\
+				|NN const char *pv			\
+				|NN const char * const stop		\
+				|NN const char * const end		\
+				|const STRLEN max			\
+				|NN STRLEN *wrote			\
+				|NULLOK const char * const quotes	\
+				|NULLOK const char * const start_color	\
+				|NULLOK const char * const end_color	\
+				|const U32 flags
 S	|UV	|sequence_num	|NULLOK const OP *o
-#endif
+#endif /* defined(PERL_IN_DUMP_C) */
 #if defined(PERL_IN_DUMP_C)  || defined(PERL_IN_HV_C) || \
     defined(PERL_IN_SCOPE_C) || defined(PERL_IN_SV_C)
 opx	|void	|hv_kill_backrefs					\

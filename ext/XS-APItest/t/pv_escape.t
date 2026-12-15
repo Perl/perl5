@@ -133,133 +133,6 @@ sub show {
     return length $s > 40 ? substr($s, 0, 20) . '...' . substr($s, -17) : $s;
 }
 
-# TODO diagnostics include wide characters.
-binmode Test::More->builder->todo_output, ":utf8";
-
-# Tests known to fail, by name.  check() and check_ok() mark them TODO.
-my %todo;
-{
-    my @todo = (
-        [ q{EXACTSIZE miscounts punctuation or colours},
-          q{EXACTSIZE does not count colours},
-          q{EXACTSIZE includes the quotes around both parts},
-          q{EXACTSIZE uses the full prefix when two quoted parts do not fit},
-        ],
-        [ q{FIRSTCHAR obeys max and reports nothing escaped},
-          q{... and escapes its two bytes},
-          q{... and escapes one byte},
-          q{FIRSTCHAR ignores max},
-        ],
-        [ q{NOBACKSLASH mixes encodings},
-          q{... with the expected characters},
-          q{NOBACKSLASH output for UTF-8 input is UTF-8},
-        ],
-        [ q{NON_WC only applies with NONASCII},
-          q{escape of Latin-1 word, NON_WC},
-        ],
-        [ q{literal characters count their bytes},
-          q{... and four bytes were escaped},
-          q{two literal Cyrillic characters fit max 2},
-        ],
-        [ q{middle elision overlaps or misplaces the halves},
-          q{ASCII then Cyrillic, upgraded},
-          q{ASCII then euro signs, upgraded},
-          q{CJK, upgraded},
-          q{Cyrillic packages, upgraded},
-          q{Cyrillic, upgraded},
-          q{Latin-1 non-word characters, downgraded},
-          q{Latin-1 non-word characters, upgraded},
-          q{Latin-1 then ASCII, downgraded},
-          q{Latin-1 then ASCII, upgraded},
-          q{Latin-1 word characters, downgraded},
-          q{Latin-1 word characters, upgraded},
-          q{NUL before a digit in the tail, downgraded},
-          q{NUL before a digit in the tail, upgraded},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 1},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 10},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 16},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 17},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 2},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 3},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 4},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 5},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 6},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 7},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 8},
-          q{TRUNC_MIDDLE elision of 0 to 14 characters at max 9},
-          q{an escape at the split, upgraded},
-          q{ascii 1000, downgraded},
-          q{ascii 1000, upgraded},
-          q{ascii 129, downgraded},
-          q{ascii 129, upgraded},
-          q{ascii 256, downgraded},
-          q{ascii 256, upgraded},
-          q{ascii 257, downgraded},
-          q{ascii 257, upgraded},
-          q{ascii 261, downgraded},
-          q{ascii 261, upgraded},
-          q{ascii 262, downgraded},
-          q{ascii 262, upgraded},
-          q{elision of 0123 (4 characters) at max 6, downgraded},
-          q{elision of 0123 (4 characters) at max 6, upgraded},
-          q{elision of \x{2028}abc (4 characters) at max 5, upgraded},
-          q{elision of \x{2028}xyz12 (6 characters) at max 4, upgraded},
-          q{elision of \x{442}\x{442}\x{442...42}\x{442}\x{442} (10 characters) at max 10, upgraded},
-          q{elision of \x{442}\x{442}\x{442...42}\x{442}\x{442} (11 characters) at max 10, upgraded},
-          q{elision of \x{442}\x{442}\x{442...42}\x{442}\x{442} (16 characters) at max 10, upgraded},
-          q{elision of aaaaaaaaaaaaaaaaaaaa...x{e9}\x{e9}\x{e9} (40 characters) at max 16, downgraded},
-          q{elision of aaaaaaaaaaaaaaaaaaaa...x{e9}\x{e9}\x{e9} (40 characters) at max 16, upgraded},
-          q{elision of ab\x{2028} (3 characters) at max 4, upgraded},
-          q{elision of abc (3 characters) at max 1, downgraded},
-          q{elision of abc (3 characters) at max 1, upgraded},
-          q{elision of abcd\x{a}efghij (11 characters) at max 10, downgraded},
-          q{elision of abcd\x{a}efghij (11 characters) at max 10, upgraded},
-          q{elision of abcd\x{a}efghijklmn (15 characters) at max 10, downgraded},
-          q{elision of abcd\x{a}efghijklmn (15 characters) at max 10, upgraded},
-          q{elision of abcdef (6 characters) at max 2, downgraded},
-          q{elision of abcdef (6 characters) at max 2, upgraded},
-          q{elision of abcdefg (7 characters) at max 2, downgraded},
-          q{elision of abcdefg (7 characters) at max 2, upgraded},
-          q{elision of abcdefgh (8 characters) at max 2, downgraded},
-          q{elision of abcdefgh (8 characters) at max 2, upgraded},
-          q{escapes only, downgraded},
-          q{escapes only, upgraded},
-          q{newlines in the tail, downgraded},
-          q{newlines in the tail, upgraded},
-          q{packages 300, downgraded},
-          q{packages 300, upgraded},
-          q{pv_escape() avoids a longer quoted result},
-          q{pv_escape() with TRUNC_MIDDLE},
-          q{pv_escape() with TRUNC_MIDDLE at a tiny max},
-          q{pv_escape() without quotes needs only three dots},
-          q{wide escapes in a short string, upgraded},
-          q{wide escapes then ASCII, upgraded},
-        ],
-        [ q{vertical tab is shown as \v},
-          q{escape of vertical tab},
-          q{escape of vertical tab, DWIM},
-        ],
-    );
-    for my $group (@todo) {
-        my ($reason, @names) = @$group;
-        $todo{$_} = $reason for @names;
-    }
-}
-
-sub check {
-    my ($got, $want, $name) = @_;
-    local $::TODO = $todo{$name};
-    local $Test::Builder::Level = $Test::Builder::Level + 1;
-    return is($got, $want, $name);
-}
-
-sub check_ok {
-    my ($ok, $name) = @_;
-    local $::TODO = $todo{$name};
-    local $Test::Builder::Level = $Test::Builder::Level + 1;
-    return ok($ok, $name);
-}
-
 # Middle elision at small limits.  The input is every prefix of a run of
 # distinct characters, so overlapping halves show up as repeats.
 {
@@ -271,8 +144,8 @@ sub check_ok {
             push @got,  pretty($str, $max, $QP);
             push @want, qp_model($str, $max);
         }
-        check(join("\n", @got), join("\n", @want),
-              "TRUNC_MIDDLE elision of 0 to 14 characters at max $max");
+        is(join("\n", @got), join("\n", @want),
+           "TRUNC_MIDDLE elision of 0 to 14 characters at max $max");
     }
 }
 
@@ -313,9 +186,9 @@ sub check_ok {
         for my $s (@forms) {
             my $kind = utf8::is_utf8($s) ? 'upgraded' : 'downgraded';
             my @formats = qw(SVf UTF8f HEKf HEKf256);
-            check(join("\n", map { "$_: " . test_quotedprefix($_, $s) } @formats),
-                  join("\n", map { "$_: $want" } @formats),
-                  "$name, $kind");
+            is(join("\n", map { "$_: " . test_quotedprefix($_, $s) } @formats),
+               join("\n", map { "$_: $want" } @formats),
+               "$name, $kind");
         }
     }
 }
@@ -350,7 +223,7 @@ sub check_ok {
             my $kind = utf8::is_utf8($s) ? 'upgraded' : 'downgraded';
             my $name = sprintf "%s (%d characters) at max %d, %s",
                 show($str), length $str, $max, $kind;
-            check(pretty($s, $max, $QP), $want, "elision of $name");
+            is(pretty($s, $max, $QP), $want, "elision of $name");
         }
     }
 }
@@ -361,19 +234,19 @@ sub check_ok {
 {
     my $flags = flags(qw(ESCAPE_QUOTE ESCAPE_TRUNC_MIDDLE));
     my ($out, $escaped) = esc("0123456789", 6, $flags);
-    check($out, '0123456789', 'pv_escape() avoids a longer quoted result');
-    check($escaped, 10, '... reports the complete input');
-    check(scalar esc("0123456789", 6, flags("ESCAPE_TRUNC_MIDDLE")),
-          '012...789', 'pv_escape() without quotes needs only three dots');
+    is($out, '0123456789', 'pv_escape() avoids a longer quoted result');
+    is($escaped, 10, '... reports the complete input');
+    is(scalar esc("0123456789", 6, flags("ESCAPE_TRUNC_MIDDLE")),
+       '012...789', 'pv_escape() without quotes needs only three dots');
     ($out, $escaped) = esc("0123456abc789", 6, $flags);
-    check($out, '012"..."789', "pv_escape() with TRUNC_MIDDLE");
-    check($escaped, 13, "... reports every byte as escaped");
+    is($out, '012"..."789', "pv_escape() with TRUNC_MIDDLE");
+    is($escaped, 13, "... reports every byte as escaped");
 
     # Too small for either half: truncated, with the escape cut to max
     ($out, $escaped) = esc("\x{2028}ab", 3,
                            $flags | flags("ESCAPE_NONASCII"));
-    check($out, '\x{', "pv_escape() with TRUNC_MIDDLE at a tiny max");
-    check($escaped, 0, "... reports nothing escaped");
+    is($out, '\x{', "pv_escape() with TRUNC_MIDDLE at a tiny max");
+    is($escaped, 0, "... reports nothing escaped");
 }
 
 # The width of literal characters.  A literal character counts one
@@ -381,35 +254,35 @@ sub check_ok {
 {
     my $flags = flags(qw(ESCAPE_NONASCII ESCAPE_NON_WC));
     my ($out, $escaped) = esc("\x{442}\x{442}\x{442}", 2, $flags);
-    check($out, "\x{442}\x{442}", "two literal Cyrillic characters fit max 2");
-    check($escaped, 4, "... and four bytes were escaped");
+    is($out, "\x{442}\x{442}", "two literal Cyrillic characters fit max 2");
+    is($escaped, 4, "... and four bytes were escaped");
 }
 
 # Prefix truncation stops before an escape that does not fit, and
 # reports how many bytes it consumed.
 {
     my ($out, $escaped) = esc("ab\ncd", 3, 0);
-    check($out, 'ab', 'an escape that does not fit is left out');
-    check($escaped, 2, '... and is not counted as escaped');
+    is($out, 'ab', 'an escape that does not fit is left out');
+    is($escaped, 2, '... and is not counted as escaped');
     ($out, $escaped) = esc("ab\ncd", 4, 0);
-    check($out, 'ab\n', 'an escape that fits exactly is shown');
-    check($escaped, 3, '... and counted');
+    is($out, 'ab\n', 'an escape that fits exactly is shown');
+    is($escaped, 3, '... and counted');
     ($out, $escaped) = esc(up("\x{100}bc"), 9, flags("ESCAPE_NONASCII"));
-    check($out, '\x{100}bc', 'a wide escape and two literals fit max 9');
-    check($escaped, 4, '... consuming four bytes');
+    is($out, '\x{100}bc', 'a wide escape and two literals fit max 9');
+    is($escaped, 4, '... consuming four bytes');
 }
 
 # FIRSTCHAR escapes only the first character, whatever max is.
 {
     my $flags = flags("ESCAPE_FIRSTCHAR");
     my ($out, $escaped) = esc("\n123", 1, $flags);
-    check($out, '\n', 'FIRSTCHAR ignores max');
-    check($escaped, 1, '... and escapes one byte');
+    is($out, '\n', 'FIRSTCHAR ignores max');
+    is($escaped, 1, '... and escapes one byte');
 }
 {
     my ($out, $escaped) = esc(up("\x{100}x"), 0, flags("ESCAPE_FIRSTCHAR"));
-    check($out, '100', 'FIRSTCHAR shows a wide character as plain hex');
-    check($escaped, 2, '... and escapes its two bytes');
+    is($out, '100', 'FIRSTCHAR shows a wide character as plain hex');
+    is($escaped, 2, '... and escapes its two bytes');
 }
 
 # DWIM is tested separately because its hex escapes distinguish byte
@@ -433,7 +306,7 @@ sub check_ok {
         my ($name, $flags) = @$combo;
         my $down = esc(down($all), 0, $flags);
         my $up   = esc(up($all), 0, $flags);
-        check($up, $down, "$name: upgraded and downgraded input agree");
+        is($up, $down, "$name: upgraded and downgraded input agree");
     }
 }
 
@@ -465,7 +338,7 @@ sub check_ok {
     );
     for my $case (@cases) {
         my ($name, $str, $flags, $want) = @$case;
-        check(scalar esc($str, 0, $flags), $want, "escape of $name");
+        is(scalar esc($str, 0, $flags), $want, "escape of $name");
     }
 }
 
@@ -476,14 +349,14 @@ sub check_ok {
     my ($out) = test_pv_escape(up_bytes("\xe9\x{100}"), 0, $flags | $UNI);
     my $copy = $out;
     my $valid = utf8::decode($copy);
-    check_ok($valid, 'NOBACKSLASH output for UTF-8 input is UTF-8');
-    check($valid ? $copy : 'malformed', "\xe9" . '\x{100}', '... with the expected characters');
+    ok($valid, 'NOBACKSLASH output for UTF-8 input is UTF-8');
+    is($valid ? $copy : 'malformed', "\xe9" . '\x{100}', '... with the expected characters');
 }
 {
     my $flags = flags(qw(ESCAPE_NONASCII ESCAPE_NON_WC));
     my ($out) = test_pv_escape("caf\xe9", 0, $flags, up("<\x{100}>"));
-    check($out, "<\x{100}>caf\xe9",
-          'a literal Latin-1 byte is appended to a UTF-8 string as a character');
+    is($out, "<\x{100}>caf\xe9",
+       'a literal Latin-1 byte is appended to a UTF-8 string as a character');
 }
 
 sub up_bytes { my $s = shift; utf8::encode($s); $s }
@@ -492,22 +365,31 @@ sub up_bytes { my $s = shift; utf8::encode($s); $s }
 {
     my $flags = flags(qw(PRETTY_QUOTE PRETTY_EXACTSIZE));
     my $out = pretty("abc", 10, $flags, "<<", ">>");
-    check($out, '"<<abc>>"     ', 'EXACTSIZE does not count colours');
-    check(pretty("abc", 10, $flags), '"abc"     ',
-          'EXACTSIZE without colours');
+    is($out, '"<<abc>>"     ', 'EXACTSIZE does not count colours');
+    is(pretty("abc", 10, $flags), '"abc"     ',
+       'EXACTSIZE without colours');
     my $exact = $QP | flags("PRETTY_EXACTSIZE");
-    check(pretty("abcdefghij", 8, $exact), '"abc"...',
-          'EXACTSIZE uses the full prefix when two quoted parts do not fit');
-    check(pretty("abcdefghij", 9, $exact), '"a"..."j"',
-          'EXACTSIZE includes the quotes around both parts');
+    is(pretty("abcdefghij", 5, $exact), '"abc"',
+       'EXACTSIZE uses the prefix when dots would leave no room for text');
+    is(pretty("abcdefghij", 4, $exact), '"ab"',
+       'EXACTSIZE uses the prefix when dots do not fit with quotes');
+    my $unquoted = flags(qw(PRETTY_EXACTSIZE PRETTY_ELLIPSES));
+    is(pretty("abcdefghij", 2, $unquoted), 'ab',
+       'EXACTSIZE uses the unquoted prefix when dots do not fit');
+    is(pretty("abcdefghij", 4, $unquoted), 'a...',
+       'EXACTSIZE shows dots when there is room for at least one character');
+    is(pretty("abcdefghij", 8, $exact), '"abc"...',
+       'EXACTSIZE uses the full prefix when two quoted parts do not fit');
+    is(pretty("abcdefghij", 9, $exact), '"a"..."j"',
+       'EXACTSIZE includes the quotes around both parts');
 }
 
 # pv_display() appends \0 when the string is followed by a NUL.
 {
-    check(test_pv_display("abc", 4, 0), '"abc"\0', 'pv_display() shows a trailing NUL');
-    check(test_pv_display("abc", 3, 0), '"abc"', '... only when there is one');
-    check(test_pv_display("abcdef", 7, 3), '"abc"...\0',
-          'pv_display() truncates to pvlim');
+    is(test_pv_display("abc", 4, 0), '"abc"\0', 'pv_display() shows a trailing NUL');
+    is(test_pv_display("abc", 3, 0), '"abc"', '... only when there is one');
+    is(test_pv_display("abcdef", 7, 3), '"abc"...\0',
+       'pv_display() truncates to pvlim');
 }
 
 done_testing();

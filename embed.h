@@ -1395,8 +1395,15 @@
 #     define debprof(a)                         S_debprof(aTHX_ a)
 #     define pm_description(a)                  S_pm_description(aTHX_ a)
 #     define pv_display_flags(a,b,c,d,e,f)      S_pv_display_flags(aTHX_ a,b,c,d,e,f)
+#     define pv_escape_char(a,b,c,d,e,f)        S_pv_escape_char(aTHX_ a,b,c,d,e,f)
+#     define pv_escape_cut(a,b,c,d,e)           S_pv_escape_cut(aTHX_ a,b,c,d,e)
+#     define pv_escape_flags(a,b,c)             S_pv_escape_flags(aTHX_ a,b,c)
+#     define pv_escape_run(a,b,c,d,e,f,g)       S_pv_escape_run(aTHX_ a,b,c,d,e,f,g)
+#     define pv_escape_split(a,b,c,d,e,f)       S_pv_escape_split(aTHX_ a,b,c,d,e,f)
+#     define pv_escape_tail(a,b,c,d,e)          S_pv_escape_tail(aTHX_ a,b,c,d,e)
+#     define pv_pretty_part(a,b,c,d,e,f,g,h,i,j) S_pv_pretty_part(aTHX_ a,b,c,d,e,f,g,h,i,j)
 #     define sequence_num(a)                    S_sequence_num(aTHX_ a)
-#   endif
+#   endif /* defined(PERL_IN_DUMP_C) */
 #   if defined(PERL_IN_GV_C)
 #     define find_default_stash(a,b,c,d,e,f)    S_find_default_stash(aTHX_ a,b,c,d,e,f)
 #     define gv_fetchmeth_internal(a,b,c,d,e,f) S_gv_fetchmeth_internal(aTHX_ a,b,c,d,e,f)

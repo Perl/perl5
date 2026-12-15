@@ -126,12 +126,15 @@ S_append_flags(pTHX_ SV *sv, U32 flags, const struct flag_to_name *start,
 /*
 =for apidoc pv_escape
 =for apidoc_flag   PERL_PV_ESCAPE_ALL
+=for apidoc_flag   PERL_PV_ESCAPE_DWIM
+=for apidoc_flag   PERL_PV_ESCAPE_DWIM_ALL_HEX
 =for apidoc_flag   PERL_PV_ESCAPE_FIRSTCHAR
 =for apidoc_flag   PERL_PV_ESCAPE_NOBACKSLASH
 =for apidoc_flag   PERL_PV_ESCAPE_NOCLEAR
 =for apidoc_flag   PERL_PV_ESCAPE_NONASCII
 =for apidoc_flag   PERL_PV_ESCAPE_QUOTE
 =for apidoc_flag   PERL_PV_ESCAPE_RE
+=for apidoc_flag   PERL_PV_ESCAPE_TRUNC_MIDDLE
 =for apidoc_flag   PERL_PV_ESCAPE_UNI
 =for apidoc_flag   PERL_PV_ESCAPE_UNI_DETECT
 =for apidoc_flag   PERL_PV_ESCAPE_NON_WC
@@ -139,46 +142,115 @@ S_append_flags(pTHX_ SV *sv, U32 flags, const struct flag_to_name *start,
 =for apidoc_flag C|PERL_PV_PRETTY_DUMP
 =for apidoc_flag C|PERL_PV_PRETTY_NOCLEAR
 
-Escapes at most the first C<count> chars of C<pv> and puts the results into
-C<dsv> such that the size of the escaped string will not exceed C<max> chars
-and will not contain any incomplete escape sequences.  The number of bytes
-escaped will be returned in the C<STRLEN *escaped> parameter if it is not null.
-When the C<dsv> parameter is null no escaping actually occurs, but the number
-of bytes that would be escaped were it not null will be calculated.
+Escapes at most the first C<count> bytes of C<str> and puts the result
+into C<dsv>.  When C<dsv> is null nothing is written, but the number of
+bytes that would be escaped is still worked out.
 
-If flags contains C<PERL_PV_ESCAPE_QUOTE> then any double quotes in the string
-will also be escaped.
+The output is limited to C<max> characters.  An escape sequence counts as
+many characters as it is long, and a character shown as itself counts as
+one, however many bytes it takes.  A C<max> of 0 means no limit.
+Normally the output stops before the first character whose escaped form
+would take it past C<max>.  With C<PERL_PV_ESCAPE_TRUNC_MIDDLE> the
+first character's escape can be cut short (see below).  If C<escaped>
+is not null, C<*escaped> receives the number of input bytes escaped.
+If only part of the first escape is shown, C<*escaped> is zero.
 
-Normally the SV will be cleared before the escaped string is prepared,
-but when C<PERL_PV_ESCAPE_NOCLEAR> is set this will not occur.
+Normally C<dsv> is cleared first, but with C<PERL_PV_ESCAPE_NOCLEAR> the
+output is appended to it.
 
-If C<PERL_PV_ESCAPE_UNI> is set then the input string is treated as UTF-8.
-If C<PERL_PV_ESCAPE_UNI_DETECT> is set then the input string is scanned
-using C<is_utf8_string()> to determine if it is UTF-8.
+If C<PERL_PV_ESCAPE_UNI> is set the input is treated as UTF-8, which must
+be well-formed.  If C<PERL_PV_ESCAPE_UNI_DETECT> is set the input is
+scanned with C<is_utf8_string()>, and treated as UTF-8 if it is valid
+UTF-8.  C<PERL_PV_ESCAPE_DWIM> deliberately uses braced hex escapes
+for UTF-8 input even below 256, so the reader can tell how the input
+was read.  For example, U+00E9 is shown as C<\xe9> for byte input and
+C<\x{e9}> for UTF-8 input.
 
-If C<PERL_PV_ESCAPE_ALL> is set then all input chars will be output
-using C<\x01F1> style escapes, otherwise if C<PERL_PV_ESCAPE_NONASCII>
-is set, only non-ASCII chars will be escaped using this style;
-otherwise, only chars above 255 will be so escaped; other non printable
-chars will use octal or common escaped patterns like C<\n>. Otherwise,
-if C<PERL_PV_ESCAPE_NOBACKSLASH> then all chars below 255 will be
-treated as printable and will be output as literals. The
-C<PERL_PV_ESCAPE_NON_WC> modifies the previous rules to cause word
-chars, unicode or otherwise, to be output as literals, note this uses
-the *unicode* rules for deciding on word characters.
+A character shown as itself keeps the encoding of the input: it is copied
+as UTF-8 from UTF-8 input and as a single byte otherwise, except that a
+byte above 127 added to a C<dsv> that is already UTF-8 is encoded as
+UTF-8.  C<pv_escape> does not change the UTF-8 flag of C<dsv>.
 
-If C<PERL_PV_ESCAPE_FIRSTCHAR> is set then only the first char of the
-string will be escaped, regardless of max. If the output is to be in
-hex, then it will be returned as a plain hex sequence. Thus the output
-will either be a single char, an octal escape sequence, a special escape
-like C<\n> or a hex value.
+Each character is shown by the first of these rules that applies to it:
+
+=over
+
+=item *
+
+With C<PERL_PV_ESCAPE_FIRSTCHAR> only the first character is escaped,
+whatever C<max> is.  A character that the third rule would show in hex is
+shown as plain hex digits, as in C<e9>.
+
+=item *
+
+With C<PERL_PV_ESCAPE_NON_WC> word characters are shown as themselves.
+This uses the Unicode rules for deciding on word characters, for byte
+strings too.
+
+=item *
+
+Characters above 255 are shown as C<\x{...}>.  So is every character with
+C<PERL_PV_ESCAPE_ALL>, and every non-ASCII character with
+C<PERL_PV_ESCAPE_NONASCII> or C<PERL_PV_ESCAPE_DWIM>.  With
+C<PERL_PV_ESCAPE_DWIM> a character from a byte string is shown as
+C<\xHH> instead.
+
+=item *
+
+With C<PERL_PV_ESCAPE_NOBACKSLASH> the remaining characters are shown as
+themselves.
+
+=item *
+
+The escape character, and the double quote with C<PERL_PV_ESCAPE_QUOTE>,
+are shown preceded by the escape character.  Tab, newline, carriage
+return and form feed are shown as C<\t>, C<\n>, C<\r> and C<\f>.  Any
+other character that is not printable ASCII is shown in octal, as in
+C<\1>, with three digits when a digit follows it, as in C<\0001>.  With
+C<PERL_PV_ESCAPE_DWIM> these are shown in hex instead, except NUL: as
+C<\xHH> from a byte string and as C<\x{HH}> from UTF-8.
+C<PERL_PV_ESCAPE_DWIM_ALL_HEX> implies C<PERL_PV_ESCAPE_DWIM>, shows NUL
+in hex too, and uses uppercase hex digits in C<\xHH>.
+
+The output is meant to be read by people.  It is not guaranteed to be
+valid Perl source: C<$> and C<@> are not escaped, for example.
+
+=item *
+
+Any other character is shown as itself.
+
+=back
 
 If C<PERL_PV_ESCAPE_RE> is set then the escape char used will be a
 C<"%"> and not a C<"\\">. This is because regexes very often contain
 backslashed sequences, whereas C<"%"> is not a particularly common
 character in patterns.
 
-Returns a pointer to the escaped text as held by C<dsv>.
+With C<PERL_PV_ESCAPE_TRUNC_MIDDLE> a string too wide for C<max> can lose
+its middle so that the distinctive end of a long class or package name
+stays visible.  The output holds whole
+characters from the start of the string, at most C<max - max / 2> wide, and
+whole characters from its end, at most C<max / 2> wide.  The two never
+overlap, and the second always runs to the end of the string.  They are
+joined by C<"...">, by C<< >...< >> with C<PERL_PV_PRETTY_LTGT>, or by
+C<...> when neither that nor C<PERL_PV_ESCAPE_QUOTE> is set, so that the
+result reads correctly once the caller has wrapped it in quotes.
+C<*escaped> is then set to C<count>.
+
+If the separator would take up as much room as the text it replaces
+or more, the string is shown whole even though it exceeds C<max>.
+
+If either part would be empty, only the start of the string is shown,
+using the full C<max> for it.  C<*escaped> says where it stopped.
+If the first character's escape is longer than C<max>, only the first
+C<max> characters of that escape are shown and C<*escaped> is zero.
+
+The work done depends on C<max>, not on the length of the string,
+except that C<PERL_PV_ESCAPE_UNI_DETECT> scans the whole string.
+C<pv_pretty()> is the usual way to use this flag.
+
+Returns a pointer to the escaped text as held by C<dsv>, or null if
+C<dsv> is null.
 
 =cut
 */
@@ -187,251 +259,528 @@ Returns a pointer to the escaped text as held by C<dsv>.
 #define PV_BYTE_HEX_UC  "x%02" UVXf
 #define PV_BYTE_HEX_LC  "x%02" UVxf
 
+/* Work out how to show the character at pv, which ends before end.  flags
+ * must have been through S_pv_escape_flags().  Returns the number of
+ * bytes the character is shown as.  An escape is written to octbuf.  A
+ * character shown as itself sets *literal, and its bytes are the
+ * *readsize bytes of the input at pv.  Either way the character takes
+ * *readsize bytes of input. */
+
+static STRLEN
+S_pv_escape_char(pTHX_ const char *pv, const char * const end,
+                 const U32 flags, char *octbuf, STRLEN *readsize,
+                 bool *literal)
+{
+    PERL_ARGS_ASSERT_PV_ESCAPE_CHAR;
+
+    const bool isuni = cBOOL(flags & PERL_PV_ESCAPE_UNI);
+    const char esc = (flags & PERL_PV_ESCAPE_RE) ? '%' : '\\';
+    const char dq = (flags & PERL_PV_ESCAPE_QUOTE) ? '"' : esc;
+    const UV u = isuni ? valid_utf8_to_uv((const U8 *)pv, readsize)
+                       : (*readsize = 1, (U8)*pv);
+    const U8 c = (U8)u;
+
+    /* Characters to be shown in hex */
+    const bool hex = u > 255
+                  || (flags & PERL_PV_ESCAPE_ALL)
+                  || (!isASCII(u)
+                      && (flags & (PERL_PV_ESCAPE_NONASCII
+                                  |PERL_PV_ESCAPE_DWIM)));
+
+    *literal = FALSE;
+
+    if (hex && (flags & PERL_PV_ESCAPE_FIRSTCHAR))
+        return my_snprintf(octbuf, PV_ESCAPE_OCTBUFSIZE, "%" UVxf, u);
+
+    if ((flags & PERL_PV_ESCAPE_NON_WC) && isWORDCHAR_uvchr(u)) {
+        *literal = TRUE;
+        return *readsize;
+    }
+
+    if (hex) {
+        /* The two forms are deliberate: DWIM shows a byte string as \xHH
+         * and a UTF-8 string as \x{...}, even below 256, so the reader
+         * can tell whether the data was UTF-8.  The same goes for the
+         * controls below. */
+        if ((flags & PERL_PV_ESCAPE_DWIM) && !isuni)
+            return my_snprintf(octbuf, PV_ESCAPE_OCTBUFSIZE,
+                               (flags & PERL_PV_ESCAPE_DWIM_ALL_HEX)
+                               ? "%c" PV_BYTE_HEX_UC : "%c" PV_BYTE_HEX_LC,
+                               esc, u);
+        return my_snprintf(octbuf, PV_ESCAPE_OCTBUFSIZE,
+                           "%cx{%02" UVxf "}", esc, u);
+    }
+
+    /* From here on the character fits in a byte, u == c */
+
+    if ((flags & PERL_PV_ESCAPE_NOBACKSLASH)
+        || ((c != dq) && (c != esc) && isPRINT(c)))
+    {
+        *literal = TRUE;
+        return *readsize;
+    }
+
+    octbuf[0] = esc;
+    switch (c) {
+      case '\t': octbuf[1] = 't'; return 2;
+      case '\r': octbuf[1] = 'r'; return 2;
+      case '\n': octbuf[1] = 'n'; return 2;
+      case '\f': octbuf[1] = 'f'; return 2;
+      default: break;
+    }
+
+    if (c == esc || c == dq) {
+        /* the escape character itself, or a double quote with
+         * PERL_PV_ESCAPE_QUOTE */
+        octbuf[1] = c;
+        return 2;
+    }
+
+    /* Anything else that isn't printable.  \v is not a Perl string
+     * escape, so a vertical tab gets a numeric one like other controls. */
+    if ((flags & PERL_PV_ESCAPE_DWIM_ALL_HEX)
+        || ((flags & PERL_PV_ESCAPE_DWIM) && c != '\0'))
+    {
+        return my_snprintf(octbuf, PV_ESCAPE_OCTBUFSIZE,
+                           isuni ? "%cx{%02" UVxf "}"
+                           : (flags & PERL_PV_ESCAPE_DWIM_ALL_HEX)
+                           ? "%c" PV_BYTE_HEX_UC : "%c" PV_BYTE_HEX_LC,
+                           esc, u);
+    }
+
+    /* An octal escape is as short as it can be, unless a digit follows
+     * and would be read as part of it */
+    if (pv + *readsize < end && isDIGIT((U8)pv[*readsize]))
+        return my_snprintf(octbuf, PV_ESCAPE_OCTBUFSIZE, "%c%03o", esc, c);
+    return my_snprintf(octbuf, PV_ESCAPE_OCTBUFSIZE, "%c%o", esc, c);
+}
+
+/* Escape the characters of [pv, stop) into dsv, if dsv is not NULL,
+ * stopping before the first character that would take the width of the
+ * output past max.  A max of 0 means no limit.  An escape is as wide as it
+ * is long, and a literal character is one wide however many bytes it
+ * has.  The string goes on to end, which can be after stop, since the
+ * next character can change how one is escaped.  Adds the width shown to
+ * *wrote and returns where it stopped. */
+
+static const char *
+S_pv_escape_run(pTHX_ SV *dsv, const char *pv, const char * const stop,
+                const char * const end,
+                const STRLEN max, STRLEN *wrote, const U32 flags)
+{
+    PERL_ARGS_ASSERT_PV_ESCAPE_RUN;
+
+    char octbuf[PV_ESCAPE_OCTBUFSIZE];
+
+    while (pv < stop) {
+        STRLEN readsize;
+        bool literal;
+        const STRLEN size = pv_escape_char(pv, end, flags, octbuf,
+                                           &readsize, &literal);
+        const STRLEN width = literal ? 1 : size;
+
+        /* FIRSTCHAR shows the first character whatever max is */
+        if (max && *wrote + width > max
+            && !(flags & PERL_PV_ESCAPE_FIRSTCHAR))
+        {
+            break;
+        }
+
+        if (dsv) {
+            if (!literal)
+                sv_catpvn_nomg(dsv, octbuf, size);
+            else if (!(flags & PERL_PV_ESCAPE_UNI) && SvUTF8(dsv)
+                     && !UTF8_IS_INVARIANT((U8)*pv))
+            {
+                /* A byte above 127 added to a UTF-8 string has to be
+                 * encoded.  Otherwise the output keeps the encoding of
+                 * the input. */
+                U8 buf[UTF8_MAXBYTES + 1];
+                U8 *d = buf;
+                append_utf8_from_native_byte((U8)*pv, &d);
+                sv_catpvn_nomg(dsv, (const char *)buf, d - buf);
+            }
+            else
+                sv_catpvn_nomg(dsv, pv, readsize);
+        }
+
+        *wrote += width;
+        pv += readsize;
+        if (flags & PERL_PV_ESCAPE_FIRSTCHAR)
+            break;
+    }
+
+    return pv;
+}
+
+/* Find where the tail starts for middle elision: as many whole
+ * characters from the end of the string as fit in max, without going
+ * before start.  Adds their width to *wrote. */
+
+static const char *
+S_pv_escape_tail(pTHX_ const char * const start, const char * const end,
+                 const STRLEN max, STRLEN *wrote, const U32 flags)
+{
+    PERL_ARGS_ASSERT_PV_ESCAPE_TAIL;
+
+    const char *tail = end;
+    char octbuf[PV_ESCAPE_OCTBUFSIZE];
+
+    while (tail > start) {
+        const char *prev = (flags & PERL_PV_ESCAPE_UNI)
+            ? (const char *)utf8_hop_back((const U8 *)tail, -1,
+                                          (const U8 *)start)
+            : tail - 1;
+        STRLEN readsize;
+        bool literal;
+
+        /* How a character is shown can depend on the character after
+         * it (an octal escape before a digit), so it is worked out in
+         * the context of the whole string. */
+        const STRLEN size = pv_escape_char(prev, end, flags, octbuf,
+                                           &readsize, &literal);
+        const STRLEN width = literal ? 1 : size;
+
+        if (*wrote + width > max)
+            break;
+        *wrote += width;
+        tail = prev;
+    }
+
+    return tail;
+}
+
+/* Decide how to elide the middle of [str, end) to fit max characters.
+ * Sets *head_end to the end of the head, which is at most max - max/2
+ * wide, and *tail to the start of the tail, which is at most max/2 wide
+ * and ends at end.  Both hold whole characters and never meet.  Returns
+ * false for a single run, setting *limit to zero if the whole string
+ * would be no longer than the elided form. */
+
+static bool
+S_pv_escape_split(pTHX_ const char * const str, const char * const end,
+                  STRLEN *limit, const U32 flags,
+                  const char **head_end, const char **tail)
+{
+    PERL_ARGS_ASSERT_PV_ESCAPE_SPLIT;
+
+    const STRLEN max = *limit;
+    const STRLEN tail_max = max / 2;
+    STRLEN width = 0;
+    const char *prefix_end;
+
+    if (!max)
+        return FALSE;
+    prefix_end = pv_escape_run(NULL, str, end, end, max, &width, flags);
+    if (prefix_end == end)
+        return FALSE;
+
+    width = 0;
+    *head_end = pv_escape_run(NULL, str, end, end, max - tail_max, &width,
+                              flags);
+    width = 0;
+    *tail = pv_escape_tail(*head_end, end, tail_max, &width, flags);
+
+    /* The string is wider than max and the two halves are at most max
+     * wide together, so they can't cover all of it */
+    assert(*head_end < *tail);
+    const bool split = *head_end > str && *tail < end;
+
+    /* Compare only the omitted text with the punctuation replacing it.
+     * The two ends may use less than max if an escape didn't fit. */
+    if (!(flags & PERL_PV_PRETTY_EXACTSIZE)) {
+        const char *from = split ? *head_end : prefix_end;
+        const char *to = split ? *tail : end;
+        STRLEN cost = 0;
+
+        if (split)
+            cost = (flags & (PERL_PV_ESCAPE_QUOTE | PERL_PV_PRETTY_LTGT))
+                 ? 5 : 3;
+        else if (flags & PERL_PV_PRETTY_ELLIPSES) {
+            cost = 3;
+            /* A partial first escape uses all of max. */
+            if (from == str)
+                cost += max;
+        }
+        width = 0;
+        if (cost && pv_escape_run(NULL, from, to, end, cost, &width, flags) == to) {
+            *limit = 0;
+            return FALSE;
+        }
+    }
+    return split;
+}
+
+/* Truncation with PERL_PV_ESCAPE_TRUNC_MIDDLE shows something even when
+ * the first character's escape is wider than max: the start of that
+ * escape, cut to max.  Called when nothing of [str, end) fitted.  Returns
+ * the width written. */
+
+static STRLEN
+S_pv_escape_cut(pTHX_ SV *dsv, const char * const str,
+                const char * const end, const STRLEN max, const U32 flags)
+{
+    PERL_ARGS_ASSERT_PV_ESCAPE_CUT;
+
+    char octbuf[PV_ESCAPE_OCTBUFSIZE];
+    STRLEN readsize;
+    bool literal;
+    const STRLEN size = pv_escape_char(str, end, flags, octbuf, &readsize,
+                                       &literal);
+
+    /* A literal character is one wide, so it would have fitted */
+    assert(max >= 1);
+    assert(!literal && size > max);
+    PERL_UNUSED_VAR(size);
+
+    if (dsv)
+        sv_catpvn_nomg(dsv, octbuf, max);
+    return max;
+}
+
+/* Normalize the flags for the helpers above */
+
+static U32
+S_pv_escape_flags(pTHX_ const char * const str, const STRLEN count, U32 flags)
+{
+    PERL_ARGS_ASSERT_PV_ESCAPE_FLAGS;
+
+    if (flags & PERL_PV_ESCAPE_DWIM_ALL_HEX)
+        flags |= PERL_PV_ESCAPE_DWIM;
+    if ((flags & PERL_PV_ESCAPE_UNI_DETECT)
+        && is_utf8_string((const U8 *)str, count))
+    {
+        flags |= PERL_PV_ESCAPE_UNI;
+    }
+    return flags;
+}
+
 char *
-Perl_pv_escape( pTHX_ SV *dsv, char const * const str, 
+Perl_pv_escape( pTHX_ SV *dsv, char const * const str,
                 const STRLEN count, STRLEN max,
                 STRLEN * const escaped, U32 flags )
 {
     PERL_ARGS_ASSERT_PV_ESCAPE;
 
-    bool use_uc_hex = false;
-    if (flags & PERL_PV_ESCAPE_DWIM_ALL_HEX) {
-        use_uc_hex = true;
-        flags |= PERL_PV_ESCAPE_DWIM;
-    }
+    const char * const end = str + count;
+    const char *pv = str;
+    STRLEN wrote = 0;
 
-    const char esc = (flags & PERL_PV_ESCAPE_RE) ? '%' : '\\';
-    const char dq = (flags & PERL_PV_ESCAPE_QUOTE) ? '"' : esc;
-    const char *qs;
-    const char *qe;
-
-    char octbuf[PV_ESCAPE_OCTBUFSIZE] = "%123456789ABCDF";
-    STRLEN wrote = 0;    /* chars written so far */
-    STRLEN chsize = 0;   /* size of data to be written */
-    STRLEN readsize = 1; /* size of data just read */
-    bool isuni= (flags & PERL_PV_ESCAPE_UNI)
-                ? TRUE : FALSE; /* is this UTF-8 */
-    const char *pv  = str;
-    const char * const end = pv + count; /* end of string */
-    const char *restart = NULL;
-    STRLEN extra_len = 0;
-    STRLEN tail = 0;
-    if ((flags & PERL_PV_ESCAPE_TRUNC_MIDDLE) && max > 3) {
-        if (flags & PERL_PV_ESCAPE_QUOTE) {
-            qs = qe = "\"";
-            extra_len = 5;
-        } else if (flags & PERL_PV_PRETTY_LTGT) {
-            qs = "<";
-            qe = ">";
-            extra_len = 5;
-        } else {
-            qs = qe = "";
-            extra_len = 3;
-        }
-        tail = max / 2;
-        restart = isuni ? (char *)utf8_hop_back((U8*)end,-tail,(U8*)pv) : end - tail;
-        if (restart > pv) {
-            max -= tail;
-        } else {
-            tail = 0;
-            restart = NULL;
-        }
-    }
-    else {
-        qs = qe = "";
-    }
-
-    octbuf[0] = esc;
+    flags = pv_escape_flags(str, count, flags);
 
     if (dsv && !(flags & PERL_PV_ESCAPE_NOCLEAR)) {
             /* This won't alter the UTF-8 flag */
             SvPVCLEAR(dsv);
     }
-    
-    if ((flags & PERL_PV_ESCAPE_UNI_DETECT) && is_utf8_string((U8*)pv, count))
-        isuni = 1;
-    
-    for ( ; pv < end ; pv += readsize ) {
-        const UV u = (isuni)  /* Here known to be valid; checked just above */
-                     ? valid_utf8_to_uv( (U8*) pv, &readsize)
-                     : (U8) *pv;
-        const U8 c = (U8)u;
-        const char *source_buf = octbuf;
-        
-        if ( ( u > 255 )
-          || (flags & PERL_PV_ESCAPE_ALL)
-          || (( ! isASCII(u) ) && (flags & (PERL_PV_ESCAPE_NONASCII|PERL_PV_ESCAPE_DWIM))))
-        {
-            if (flags & PERL_PV_ESCAPE_FIRSTCHAR) 
-                chsize = my_snprintf( octbuf, PV_ESCAPE_OCTBUFSIZE, 
-                                      "%" UVxf, u);
-            else
-            if ((flags & PERL_PV_ESCAPE_NON_WC) && isWORDCHAR_uvchr(u)) {
-                chsize = readsize;
-                source_buf = pv;
-            }
-            else
-                chsize = my_snprintf( octbuf, PV_ESCAPE_OCTBUFSIZE, 
-                                      ((flags & PERL_PV_ESCAPE_DWIM) && !isuni)
-                                      ? ( use_uc_hex ? ("%c" PV_BYTE_HEX_UC) : ("%c" PV_BYTE_HEX_LC) )
-                                      : "%cx{%02" UVxf "}", esc, u);
 
-        } else if (flags & PERL_PV_ESCAPE_NOBACKSLASH) {
-            chsize = 1;            
-        } else {         
-            if ( (c == dq) || (c == esc) || !isPRINT(c) ) {
-                chsize = 2;
-                switch (c) {
-                
-                case '\\' : /* FALLTHROUGH */
-                case '%'  : if ( c == esc )  {
-                                octbuf[1] = esc;  
-                            } else {
-                                chsize = 1;
-                            }
-                            break;
-                case '\v' : octbuf[1] = 'v';  break;
-                case '\t' : octbuf[1] = 't';  break;
-                case '\r' : octbuf[1] = 'r';  break;
-                case '\n' : octbuf[1] = 'n';  break;
-                case '\f' : octbuf[1] = 'f';  break;
-                case '"'  : 
-                        if ( dq == '"' ) 
-                                octbuf[1] = '"';
-                        else 
-                            chsize = 1;
-                        break;
-                default:
-                    if ( (flags & PERL_PV_ESCAPE_DWIM_ALL_HEX) || ((flags & PERL_PV_ESCAPE_DWIM) && c != '\0') ) {
-                        chsize = my_snprintf( octbuf, PV_ESCAPE_OCTBUFSIZE,
-                                      isuni ? "%cx{%02" UVxf "}" : ( use_uc_hex ? ("%c" PV_BYTE_HEX_UC) : ("%c" PV_BYTE_HEX_LC) ),
-                                      esc, u);
-                    }
-                    else if ((pv+readsize < end) && isDIGIT((U8)*(pv+readsize)))
-                        chsize = my_snprintf( octbuf, PV_ESCAPE_OCTBUFSIZE,
-                                                  "%c%03o", esc, c);
-                    else
-                        chsize = my_snprintf( octbuf, PV_ESCAPE_OCTBUFSIZE,
-                                                  "%c%o", esc, c);
-                }
-            } else {
-                chsize = 1;
-            }
-        }
-        if (max && (wrote + chsize > max)) {
-            if (restart) {
-                /* this only happens with PERL_PV_ESCAPE_TRUNC_MIDDLE */
-                if (dsv)
-                    sv_catpvf( dsv,"%s...%s", qe, qs);
-                wrote += extra_len;
-                pv = restart;
-                max = tail;
-                wrote = tail = 0;
-                restart = NULL;
-            } else {
-                break;
-            }
-        } else if (chsize > 1) {
+    if ((flags & PERL_PV_ESCAPE_TRUNC_MIDDLE)
+        && !(flags & PERL_PV_ESCAPE_FIRSTCHAR))
+    {
+        const char *head_end;
+        const char *tail;
+
+        /* pv_escape() doesn't append a trailing ellipsis. */
+        if (pv_escape_split(str, end, &max, flags & ~PERL_PV_PRETTY_ELLIPSES,
+                            &head_end, &tail)) {
+            (void)pv_escape_run(dsv, str, head_end, end, 0, &wrote, flags);
+
+            /* The caller supplies the outer quotes */
             if (dsv)
-                sv_catpvn(dsv, source_buf, chsize);
-            wrote += chsize;
-        } else {
-            /* If PERL_PV_ESCAPE_NOBACKSLASH is set then non-ASCII bytes
-               can be appended raw to the dsv. If dsv happens to be
-               UTF-8 then we need catpvf to upgrade them for us.
-               Or add a new API call sv_catpvc(). Think about that name, and
-               how to keep it clear that it's unlike the s of catpvs, which is
-               really an array of octets, not a string.  */
-            if (dsv)
-                sv_catpvf( dsv, "%c", c);
-            wrote++;
+                sv_catpv_nomg(dsv,
+                    (flags & PERL_PV_ESCAPE_QUOTE) ? "\"...\""
+                    : (flags & PERL_PV_PRETTY_LTGT) ? ">...<"
+                    : "...");
+            pv = pv_escape_run(dsv, tail, end, end, 0, &wrote, flags);
         }
-        if ( flags & PERL_PV_ESCAPE_FIRSTCHAR ) 
-            break;
+        else {
+            pv = pv_escape_run(dsv, str, end, end, max, &wrote, flags);
+            if (pv == str && str < end)
+                (void)pv_escape_cut(dsv, str, end, max, flags);
+        }
     }
+    else
+        pv = pv_escape_run(dsv, str, end, end, max, &wrote, flags);
+
     if (escaped != NULL)
-        *escaped= pv - str;
+        *escaped = pv - str;
     return dsv ? SvPVX(dsv) : NULL;
 }
+
+/* Append the escaped form of [pv, stop) to dsv, within the quotes and
+ * colours, as for pv_pretty().  Adds the width shown, quotes included, to
+ * *wrote, and returns where the escaping stopped. */
+
+static const char *
+S_pv_pretty_part(pTHX_ SV *dsv, const char *pv, const char * const stop,
+                 const char * const end, const STRLEN max, STRLEN *wrote,
+                 const char * const quotes, const char * const start_color,
+                 const char * const end_color, const U32 flags)
+{
+    PERL_ARGS_ASSERT_PV_PRETTY_PART;
+
+    /* max applies to the escaped text alone */
+    STRLEN width = 0;
+
+    if (quotes)
+        sv_catpvn_nomg(dsv, quotes, 1);
+    if (start_color)
+        sv_catpv_nomg(dsv, start_color);
+
+    {
+        const char * const start = pv;
+
+        pv = pv_escape_run(dsv, pv, stop, end, max, &width, flags);
+        if ((flags & PERL_PV_ESCAPE_TRUNC_MIDDLE) && max
+            && pv == start && pv < stop)
+        {
+            width += pv_escape_cut(dsv, start, end, max, flags);
+        }
+    }
+
+    if (end_color)
+        sv_catpv_nomg(dsv, end_color);
+    if (quotes) {
+        sv_catpvn_nomg(dsv, quotes + 1, 1);
+        width += 2;
+    }
+    *wrote += width;
+
+    return pv;
+}
+
 /*
 =for apidoc      pv_pretty
 =for apidoc_flag PERL_PV_PRETTY_QUOTE
 =for apidoc_flag PERL_PV_PRETTY_LTGT
 =for apidoc_flag PERL_PV_PRETTY_ELLIPSES
+=for apidoc_flag PERL_PV_PRETTY_EXACTSIZE
+=for apidoc_flag PERL_PV_PRETTY_QUOTEDPREFIX
 
 Converts a string into something presentable, handling escaping via
 C<pv_escape()> and supporting quoting and ellipses.
 
 If the C<PERL_PV_PRETTY_QUOTE> flag is set then the result will be
 double quoted with any double quotes in the string escaped.  Otherwise
-if the C<PERL_PV_PRETTY_LTGT> flag is set then the result be wrapped in
-angle brackets. 
+if the C<PERL_PV_PRETTY_LTGT> flag is set then the result is wrapped in
+angle brackets.
 
-If the C<PERL_PV_PRETTY_ELLIPSES> flag is set and not all characters in
-string were output then an ellipsis C<...> will be appended to the
-string.  Note that this happens AFTER it has been quoted.
+With C<PERL_PV_PRETTY_ELLIPSES>, truncation at the end adds C<...>
+after the closing quote, if any.
+
+C<max> limits the escaped text as it does for C<pv_escape()>, and the
+quotes and ellipses are not counted.  With C<PERL_PV_PRETTY_EXACTSIZE>,
+C<max> is instead the width of the whole result, quotes and ellipses
+included, and the result is padded with spaces to that width.
+If there is room for at most three characters inside any quotes, a
+truncated result uses that space for the prefix.
+
+With C<PERL_PV_ESCAPE_TRUNC_MIDDLE>, C<pv_pretty()> divides the space
+available for escaped text between the start and end of a long string
+as described in C<pv_escape()>.  It joins the two parts with C<...>
+even without C<PERL_PV_PRETTY_ELLIPSES>.  If quoting is enabled, each
+part is quoted separately, as in C<"abc"..."xyz">.  Unless
+C<PERL_PV_PRETTY_EXACTSIZE> is set, the string is shown whole whenever
+this is no longer than the shortened form, counting the dots and any
+extra quotes.
+
+If either part would be empty, only the start is shown.  A very small
+limit can cut the first escape short.  For example, with
+C<PERL_PV_PRETTY_QUOTEDPREFIX>, C<PERL_PV_ESCAPE_UNI> and a C<max>
+of 4, a string starting with U+2028 gives C<"\x{2"...>.
+
+C<PERL_PV_PRETTY_QUOTEDPREFIX> combines middle elision with double
+quotes, a trailing ellipsis for truncation at the end, and escaping of
+non-ASCII characters that are not word characters.  Formats such as
+C<SVf_QUOTEDPREFIX> use it with a C<max> of C<PERL_QUOTEDPREFIX_LEN>.
 
 If C<start_color> is non-null then it will be inserted after the opening
 quote (if there is one) but before the escaped text.  If C<end_color>
 is non-null then it will be inserted after the escaped text but before
-any quotes or ellipses.
+any quotes or ellipses.  The colours do not count towards C<max>.
 
 Returns a pointer to the prettified text as held by C<dsv>.
 
-=cut           
+=cut
 */
 
 char *
-Perl_pv_pretty( pTHX_ SV *dsv, char const * const str, const STRLEN count, 
-  const STRLEN max, char const * const start_color, char const * const end_color, 
-  const U32 flags ) 
+Perl_pv_pretty( pTHX_ SV *dsv, char const * const str, const STRLEN count,
+  const STRLEN max, char const * const start_color, char const * const end_color,
+  const U32 flags )
 {
     PERL_ARGS_ASSERT_PV_PRETTY;
 
-    const U8 *quotes = (U8*)((flags & PERL_PV_PRETTY_QUOTE) ? "\"\"" :
-                             (flags & PERL_PV_PRETTY_LTGT)  ? "<>" : NULL);
-    STRLEN escaped;
-    STRLEN max_adjust= 0;
-    STRLEN orig_cur;
- 
+    const char * const quotes = (flags & PERL_PV_PRETTY_QUOTE) ? "\"\"" :
+                                (flags & PERL_PV_PRETTY_LTGT)  ? "<>" : NULL;
+    const char * const end = str + count;
+    const U32 eflags = pv_escape_flags(str, count, flags);
+    STRLEN escape_max = max;    /* the limit for the escaped text */
+    STRLEN wrote = 0;           /* displayed width of the output */
+    const char *head_end = NULL;
+    const char *tail = NULL;
+    const bool middle = (eflags & PERL_PV_ESCAPE_TRUNC_MIDDLE)
+                     && !(eflags & PERL_PV_ESCAPE_FIRSTCHAR);
+    bool split = FALSE;
+    bool trailing_ellipsis = cBOOL(flags & PERL_PV_PRETTY_ELLIPSES);
+
     if (!(flags & PERL_PV_PRETTY_NOCLEAR)) {
         /* This won't alter the UTF-8 flag */
         SvPVCLEAR(dsv);
     }
-    orig_cur= SvCUR(dsv);
 
-    if ( quotes )
-        sv_catpvf(dsv, "%c", quotes[0]);
-        
-    if ( start_color != NULL ) 
-        sv_catpv(dsv, start_color);
+    if (flags & PERL_PV_PRETTY_EXACTSIZE) {
+        /* max covers the quotes and ellipses too */
+        const STRLEN adjust = quotes ? 2 : 0;
+        STRLEN width = 0;
 
-    if ((flags & PERL_PV_PRETTY_EXACTSIZE)) {
-        if (quotes)
-            max_adjust += 2;
-        assert(max > max_adjust);
-        pv_escape( NULL, str, count, max - max_adjust, &escaped, flags );
-        if ( (flags & PERL_PV_PRETTY_ELLIPSES) && ( escaped < count ) )
-            max_adjust += 3;
-        assert(max > max_adjust);
+        assert(max > adjust);
+        escape_max = max - adjust;
+        if (pv_escape_run(NULL, str, end, end, escape_max, &width, eflags)
+            < end)
+        {
+            /* Only a middle ellipsis needs a second pair of quotes. */
+            const STRLEN separator = adjust + 3;
+            if (middle && escape_max > separator) {
+                STRLEN available = escape_max - separator;
+                split = pv_escape_split(str, end, &available,
+                                        eflags, &head_end, &tail);
+            }
+            if (!split && trailing_ellipsis) {
+                if (escape_max > 3)
+                    escape_max -= 3;
+                else
+                    trailing_ellipsis = FALSE;
+            }
+        }
+    }
+    else if (middle)
+        split = pv_escape_split(str, end, &escape_max, eflags, &head_end, &tail);
+
+    if (split) {
+        /* Show the start and the end of the string */
+        (void)pv_pretty_part(dsv, str, head_end, end, 0, &wrote, quotes,
+                             start_color, end_color, eflags);
+        sv_catpvs_nomg(dsv, "...");
+        wrote += 3;
+        (void)pv_pretty_part(dsv, tail, end, end, 0, &wrote, quotes,
+                             start_color, end_color, eflags);
+    }
+    else {
+        const char * const stop
+            = pv_pretty_part(dsv, str, end, end, escape_max, &wrote, quotes,
+                             start_color, end_color, eflags);
+
+        if (trailing_ellipsis && stop < end) {
+            sv_catpvs_nomg(dsv, "...");
+            wrote += 3;
+        }
     }
 
-    pv_escape( dsv, str, count, max - max_adjust, &escaped, flags | PERL_PV_ESCAPE_NOCLEAR );
-
-    if ( end_color != NULL ) 
-        sv_catpv(dsv, end_color);
-
-    if ( quotes )
-        sv_catpvf(dsv, "%c", quotes[1]);
-    
-    if ( (flags & PERL_PV_PRETTY_ELLIPSES) && ( escaped < count ) )
-            sv_catpvs(dsv, "...");
-
-    if ((flags & PERL_PV_PRETTY_EXACTSIZE)) {
-        while( SvCUR(dsv) - orig_cur < max )
-            sv_catpvs(dsv," ");
+    if (flags & PERL_PV_PRETTY_EXACTSIZE) {
+        while (wrote++ < max)
+            sv_catpvs_nomg(dsv, " ");
     }
- 
+
     return SvPVX(dsv);
 }
 
@@ -451,9 +800,10 @@ S_pv_display_flags(pTHX_ SV *dsv, const char *pv, STRLEN cur, STRLEN len, STRLEN
 
 Similar to
 
-  pv_escape(dsv,pv,cur,pvlim,PERL_PV_ESCAPE_QUOTE);
+  pv_pretty(dsv, pv, cur, pvlim, NULL, NULL, PERL_PV_PRETTY_DUMP);
 
-except that an additional "\0" will be appended to the string when
+which quotes the string and adds an ellipsis if it was truncated, except
+that an additional "\0" will be appended to the string when
 len > cur and pv[cur] is "\0".
 
 Note that the final string may be up to 7 chars longer than pvlim.

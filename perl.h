@@ -4385,8 +4385,8 @@ out there, Solaris being the most prominent.
 #define SVfARG(p) ((void*)(p))
 
 /* Render an SV as a quoted and escaped string suitable for an error message.
- * Only shows the first PERL_QUOTEDPREFIX_LEN characters, and adds ellipses if the
- * string is too long.
+ * Keep both ends of a long class name when space permits, as in
+ * "abc"..."xyz".  See SVf_QUOTEDPREFIX in perlguts.
  */
 #ifndef PERL_QUOTEDPREFIX_LEN
 # define PERL_QUOTEDPREFIX_LEN 256
@@ -9394,6 +9394,8 @@ so no C<x++>.
 
 /* Do not escape word characters, alters meaning of other flags */
 #define PERL_PV_ESCAPE_NON_WC       0x040000
+
+/* Elide the middle of a long string instead of its end */
 #define PERL_PV_ESCAPE_TRUNC_MIDDLE 0x080000
 
 #define PERL_PV_PRETTY_QUOTEDPREFIX (   \

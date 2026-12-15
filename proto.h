@@ -12687,6 +12687,90 @@ S_pv_display_flags(pTHX_ SV *dsv, const char *pv, STRLEN cur, STRLEN len, STRLEN
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;        \
     } STMT_END
 
+static STRLEN
+S_pv_escape_char(pTHX_ const char *pv, const char * const end, const U32 flags, char *octbuf, STRLEN *readsize, bool *literal)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2)
+        Perl_attribute_nonnull(pTHX_4)
+        Perl_attribute_nonnull(pTHX_5)
+        Perl_attribute_nonnull(pTHX_6);
+# define PERL_ARGS_ASSERT_PV_ESCAPE_CHAR        \
+     STMT_START { Perl_assert_aTHX; assert(pv); assert(end); assert(octbuf);  \
+                  assert(readsize); assert(literal); assert(pv < end);        \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                        \
+    } STMT_END
+
+static STRLEN
+S_pv_escape_cut(pTHX_ SV *dsv, const char * const str, const char * const end, const STRLEN max, const U32 flags)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_2)
+        Perl_attribute_nonnull(pTHX_3);
+# define PERL_ARGS_ASSERT_PV_ESCAPE_CUT         \
+     STMT_START { Perl_assert_aTHX; assert(str); assert(end);  \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;         \
+    } STMT_END
+
+static U32
+S_pv_escape_flags(pTHX_ const char * const str, const STRLEN count, U32 flags)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1);
+# define PERL_ARGS_ASSERT_PV_ESCAPE_FLAGS       \
+     STMT_START { Perl_assert_aTHX; assert(str);        \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
+static const char *
+S_pv_escape_run(pTHX_ SV *dsv, const char *pv, const char * const stop, const char * const end, const STRLEN max, STRLEN *wrote, const U32 flags)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_2)
+        Perl_attribute_nonnull(pTHX_3)
+        Perl_attribute_nonnull(pTHX_4)
+        Perl_attribute_nonnull(pTHX_6);
+# define PERL_ARGS_ASSERT_PV_ESCAPE_RUN         \
+     STMT_START { Perl_assert_aTHX; assert(pv); assert(stop); assert(end);  \
+                  assert(wrote); PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;       \
+    } STMT_END
+
+static bool
+S_pv_escape_split(pTHX_ const char * const str, const char * const end, STRLEN *limit, const U32 flags, const char **head_end, const char **tail)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2)
+        Perl_attribute_nonnull(pTHX_3)
+        Perl_attribute_nonnull(pTHX_5)
+        Perl_attribute_nonnull(pTHX_6);
+# define PERL_ARGS_ASSERT_PV_ESCAPE_SPLIT       \
+     STMT_START { Perl_assert_aTHX; assert(str); assert(end); assert(limit);  \
+                  assert(head_end); assert(tail);                             \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                        \
+    } STMT_END
+
+static const char *
+S_pv_escape_tail(pTHX_ const char * const start, const char * const end, const STRLEN max, STRLEN *wrote, const U32 flags)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2)
+        Perl_attribute_nonnull(pTHX_4);
+# define PERL_ARGS_ASSERT_PV_ESCAPE_TAIL        \
+     STMT_START { Perl_assert_aTHX; assert(start); assert(end);        \
+                  assert(wrote); PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
+static const char *
+S_pv_pretty_part(pTHX_ SV *dsv, const char *pv, const char * const stop, const char * const end, const STRLEN max, STRLEN *wrote, const char * const quotes, const char * const start_color, const char * const end_color, const U32 flags)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2)
+        Perl_attribute_nonnull(pTHX_3)
+        Perl_attribute_nonnull(pTHX_4)
+        Perl_attribute_nonnull(pTHX_6);
+# define PERL_ARGS_ASSERT_PV_PRETTY_PART        \
+     STMT_START { Perl_assert_aTHX; assert(dsv); assert(pv); assert(stop);  \
+                  assert(end); assert(wrote);                               \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                      \
+    } STMT_END
+
 static UV
 S_sequence_num(pTHX_ const OP *o)
         Perl_attribute_nonnull_aTHX;
