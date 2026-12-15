@@ -5768,7 +5768,8 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
     RExC_start = save_start;
     RExC_parse_set(endbrace);
     RExC_end = orig_end;
-    SET_recode_x_to_native(true);
+    /* Recoding is only for the substitute parse of \N{U+...} */
+    SET_recode_x_to_native(false);
 
     SvREFCNT_dec_NN(substitute_parse);
 
