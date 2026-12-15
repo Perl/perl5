@@ -516,6 +516,26 @@ mismatched comparison of old and new flags.
 
 =item *
 
+A C<(*PRUNE)>, C<(*SKIP)>, C<(*COMMIT)> or C<(*THEN)> that is backtracked
+into inside a negative lookaround, or inside a lookaround used as the
+condition of a conditional, now decides only that assertion, as in
+PCRE2.  It used to stop the rest of the match from backtracking
+normally, so C<< "ac" =~ /(?!a(*PRUNE)b)a(?:x+|c)/ >> did not match.  A
+variable-length lookbehind, positive or negative, also no longer
+retries its body from other start positions once one of these verbs has
+been backtracked into there.  The retries could run code blocks in the
+body.
+
+=item *
+
+A C<(*COMMIT)> in the body of an assertion, atomic group or possessive
+group that has matched no longer stops the match from being tried at
+later start positions, as in PCRE2.
+C<< "abax" =~ /(?!a(*COMMIT)b)a./ >> used to fail, and now matches
+C<"ax">.
+
+=item *
+
 Exiting a list loop with C<last> could fail an assertion when a deferred
 block ran after the loop's stack items had been discarded. The loop's saved
 stack boundary is now adjusted before cleanup.
