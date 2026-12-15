@@ -1777,6 +1777,16 @@ symbol followed by the contents of C<$twitter_id>: C<"user \@$twitter_id">.
 subscript.  But to the left of the brackets was an expression that
 didn't look like a hash or array reference, or anything else subscriptable.
 
+=item Can't use the empty pattern to run code blocks from another scope
+
+(F) An empty pattern, such as C<//> or the pattern of C<s{}{}>, reuses
+the last successfully matched pattern.  That pattern contained code
+blocks, such as C<(?{ ... })>, and was compiled in a different sub,
+string eval or file from the one that runs the empty pattern.  Literal
+code blocks use the lexical variables of the code they were compiled
+in, so they cannot run from there.  Write the pattern out again, or keep
+it in a C<qr//> object and match against that.
+
 =item Can't use \%c to mean $%c in expression
 
 (W syntax) In an ordinary expression, backslash is a unary operator that

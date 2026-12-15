@@ -1629,8 +1629,6 @@ CODE
         my $other_scope =
             qr/^Can't use the empty pattern to run code blocks from another scope at /;
 
-        local $::TODO = "GH #15906, GH #16470, GH #16866";
-
         fresh_perl_like(<<~'PROG', $other_scope, {}, 'GH #15906: m// in a sub reuses a code block from file scope');
             $_ = "";
             my $test = 1;
@@ -1760,6 +1758,24 @@ CODE
             PROG
     }
 
+    # goto &g restores the last match from before f was called, so the
+    # empty pattern in g does not see f's pattern and its code block
+    # does not run.
+    fresh_perl_is(<<~'PROG', "n=1 r=1 1=u", {}, 'empty pattern after goto &sub does not reuse the caller\'s code block');
+        our $n = 0;
+        sub f {
+            my $x = 1;
+            "ab" =~ /(b)(?{ $n++; $x })/;
+            goto &g;
+        }
+        sub g {
+            my ($p, $q) = (7, 8);
+            my $r = "zb" =~ //;
+            print "n=$n r=$r 1=", (defined $1 ? $1 : "u");
+        }
+        f();
+        PROG
+
     fresh_perl_is(<<~'PROG', "r=x", {}, 'empty pattern reuses a code block from the same sub');
         our $r;
         sub f {
@@ -1770,6 +1786,18 @@ CODE
             print "r=$r";
         }
         f();
+        PROG
+
+    fresh_perl_is(<<~'PROG', "r=T", {}, 'empty pattern reuses a code block from the same string eval');
+        our $r;
+        eval q{
+            my $t = "T";
+            "a" =~ /a(?{ $r = $t })/;
+            $r = "";
+            "a" =~ //;
+            print "r=$r";
+        };
+        print $@;
         PROG
 
     fresh_perl_is(<<~'PROG', "r=Y", {}, 'empty pattern in a sub reuses a qr// code block');
@@ -1986,10 +2014,8 @@ CODE
     # Crashes, assertion failures and panics, each run in its own perl.
 
     {
-        # The code blocks of a pattern reused through the empty pattern
-        # run with the pad of the sub or eval that reuses it.
-        local $::TODO = "GH #15906, GH #16470, GH #16866";
-
+        # The empty pattern used to run these code blocks with the pad of
+        # the sub or eval that reused them. It now dies instead.
         runs_without_crash(<<~'PROG', 'GH #15906: m// in another sub reuses a pattern with a code block');
             $_ = "";
             my $test = 1;

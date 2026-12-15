@@ -1684,8 +1684,11 @@
 #     define invoke_exception_hook(a,b)         Perl_invoke_exception_hook(aTHX_ a,b)
 #   endif
 #   if defined(PERL_IN_PP_HOT_C)
+#     define cv_shares_code                     S_cv_shares_code
 #     define do_oddball(a,b)                    S_do_oddball(aTHX_ a,b)
 #     define opmethod_stash(a)                  S_opmethod_stash(aTHX_ a)
+#     define pm_compiled_elsewhere(a,b)         S_pm_compiled_elsewhere(aTHX_ a,b)
+#     define resolve_empty_pattern(a)           S_resolve_empty_pattern(aTHX_ a)
 #     define should_we_output_Debug_r(a)        S_should_we_output_Debug_r(aTHX_ a)
 #   endif
 #   if defined(PERL_IN_PP_PACK_C)

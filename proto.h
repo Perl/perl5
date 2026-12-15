@@ -14670,6 +14670,7 @@ Perl_invoke_exception_hook(pTHX_ SV *ex, bool warn)
 
 #endif
 #if defined(PERL_IN_PP_HOT_C)
+
 static void
 S_do_oddball(pTHX_ SV **oddkey, SV **firstkey)
         Perl_attribute_nonnull_aTHX
@@ -14680,7 +14681,32 @@ S_do_oddball(pTHX_ SV **oddkey, SV **firstkey)
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                 \
     } STMT_END
 
+static bool
+S_pm_compiled_elsewhere(pTHX_ const PMOP *pm, bool under)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1);
+# define PERL_ARGS_ASSERT_PM_COMPILED_ELSEWHERE \
+     STMT_START { Perl_assert_aTHX; assert(pm);         \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
+static PMOP *
+S_resolve_empty_pattern(pTHX_ PMOP *pm)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1);
+# define PERL_ARGS_ASSERT_RESOLVE_EMPTY_PATTERN \
+     STMT_START { Perl_assert_aTHX; assert(pm);         \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
 # if !defined(PERL_NO_INLINE_FUNCTIONS)
+PERL_STATIC_INLINE bool
+S_cv_shares_code(const CV *a, const CV *b)
+        Perl_attribute_nonnull(1)
+        Perl_attribute_nonnull(2);
+#   define PERL_ARGS_ASSERT_CV_SHARES_CODE      \
+     STMT_START { assert(a); assert(b); } STMT_END
+
 PERL_STATIC_INLINE HV *
 S_opmethod_stash(pTHX_ SV *meth)
         Perl_attribute_nonnull_aTHX
