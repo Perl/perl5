@@ -136,7 +136,6 @@ is($val->[0], 'hello', 'and return the correct value');
         SKIP: {
             skip "deparsed code does not compile", 2 unless $copy;
 
-            local $::TODO = "GH #17942";
             is($copy->("ab"), $orig->("ab"),
                "deparsed s'''x with replacement '$name' matches the anchor");
             is($copy->('ab$'), $orig->('ab$'),
@@ -157,7 +156,6 @@ is($val->[0], 'hello', 'and return the correct value');
     SKIP: {
         skip "deparsed code does not compile", 1 unless $copy;
 
-        local $::TODO = "GH #17942";
         is($copy->("ab"), $orig->("ab"),
            "deparsed s'''x with a wide replacement matches the anchor");
     }
@@ -201,7 +199,6 @@ is($val->[0], 'hello', 'and return the correct value');
             skip "deparsed code does not compile", scalar @inputs
                 unless $copy;
 
-            local $::TODO = "GH #17942";
             for my $input (@inputs) {
                 (my $in = $input) =~
                     s/([^\x20-\x7e])/sprintf "\\x{%x}", ord $1/ge;
@@ -221,20 +218,6 @@ is($val->[0], 'hello', 'and return the correct value');
     # (?x), to be no class. A \c takes the next character as its operand,
     # even a bracket, a $ or an @, and extended classes hold ordinary
     # classes.
-    my %todo = map { $_ => 1 } (
-        q%$s =~ s'a$?b'q!a\'b[(<{/"#!'ge; $s a$b%,
-        q%no warnings 'regexp'; $s =~ s'a\Ub$\nc'q!a\'b[(<{/"#!'gme; $s aUb\x{a}c%,
-        q%$s =~ s'a #[\n$\nb'q!a\'b[(<{/"#!'gmxe; $s a\x{a}b%,
-        q%$s =~ s'a #[\n$\nb'q!a\'b[(<{/"#!'gmxe; $s a$\x{a}b%,
-        q%$s =~ s'(?x)a #[\n$\nb'q!a\'b[(<{/"#!'gme; $s a\x{a}b%,
-        q%$s =~ s'(?x)a #[\n$\nb'q!a\'b[(<{/"#!'gme; $s a$\x{a}b%,
-        q%$s =~ s'(?:\c[|y$b)'q!a\'b[(<{/"#!'ge; $s y$b%,
-        q%$s =~ s'[\c\]$b]'q!a\'b[(<{/"#!'ge; $s \x{1c}$b]%,
-        q%$s =~ s'(?[ [a] + []$] ])$b'q!a\'b[(<{/"#!'ge; $s ]$b%,
-        q%no warnings 'syntax'; $s =~ s'\c$b'q!a\'b[(<{/"#!'ge; $s db%,
-        q%no warnings 'syntax'; $s =~ s'\c@b'q!a\'b[(<{/"#!'ge; $s \x{0}b%,
-        q%no warnings 'syntax'; $s =~ s'\c@b'q!a\'b[(<{/"#!'ge; $s \x{1c}@b%,
-    );
     my @cases = (
         [ q%$s =~ s'a$?b'q!a\'b[(<{/"#!'ge; $s%, 'ab', "a\nb", 'a$b' ],
         [ q%no warnings 'regexp'; $s =~ s'a\Ub$\nc'q!a\'b[(<{/"#!'gme; $s%,
@@ -277,7 +260,6 @@ $\nb'q!a\'b[(<{/"#!'gme; $s%, "a\nb", "a\$\nb" ],
             for my $input (@inputs) {
                 (my $in = $input) =~
                     s/([^\x20-\x7e])/sprintf "\\x{%x}", ord $1/ge;
-                local $::TODO = "GH #17942" if $todo{"$name $in"};
                 is($copy->($input), $orig->($input),
                    "deparsed $name gives the same result for '$in'");
             }
@@ -846,10 +828,10 @@ EOF
 
 {
     # In s'x$#c'R'x the $ is an end-of-line anchor followed by a /x
-    # comment, since single quotes suppress interpolation. Deparse
-    # escapes a $ that looks like the start of a variable, here $#c, which
-    # turns the anchor into a literal dollar sign. The deparsed code must
-    # still change "ax" and leave the literal 'ax$' alone.
+    # comment, since single quotes suppress interpolation. Deparse used
+    # to escape a $ that looks like the start of a variable, here $#c,
+    # which turned the anchor into a literal dollar sign. The deparsed
+    # code must still change "ax" and leave the literal 'ax$' alone.
     my $orig = sub { my $s = shift; $s =~ s'x$#c'R'x; $s };
     my $code = $deparse->coderef2text($orig);
     my $copy = eval "sub $code";
@@ -859,7 +841,6 @@ EOF
     SKIP: {
         skip "deparsed code does not compile", 2 unless $copy;
 
-        local $::TODO = "GH #17942";
         is($copy->("ax"), $orig->("ax"),
            "GH #17942: deparsed s'x\$#c'R'x still matches at the end of the line");
         is($copy->('ax$'), $orig->('ax$'),
@@ -2111,7 +2092,6 @@ my @x;
 /${(}${|}${)}/;
 /@{+}@{-}/;
 ####
-# TODO GH #17942
 # [GH #17942] m'' keeps a $ anchor uninterpolated
 my $x;
 $x =~ m'$text';
@@ -2119,27 +2099,22 @@ $x =~ m'a$b'gi;
 $x =~ m'[$x]';
 $x =~ m'a\'$b';
 ####
-# TODO GH #17942
 # [GH #17942] qr'' keeps a $ anchor uninterpolated
 my $r = qr'a$b'i;
 ####
-# TODO GH #17942
 # [GH #17942] split m'' keeps a $ anchor uninterpolated
 my $x;
 my @a = split(m'a$b', $x, 0);
 ####
-# TODO GH #17942
 # [GH #17942] s''' keeps a $ anchor uninterpolated
 my $x;
 $x =~ s'$text'$replacement';
 $x =~ s'a$b'c'gr;
 ####
-# TODO GH #17942
 # [GH #17942] s''' with quotes and backslashes in the replacement
 my $x;
 $x =~ s'a$b'x\\y\'z$w@v';
 ####
-# TODO GH #17942
 # [GH #17942] s'''x with a $ anchor before a comment
 my $x;
 $x =~ s'x$#c'R'x;
@@ -2148,7 +2123,6 @@ my $x;
 $x =~ s'x$#c
 'R'x;
 ####
-# TODO GH #17942
 # [GH #17942] s'''e quotes the code
 my($x, $y);
 $x =~ s'$b'$y . \'z\''e;
@@ -2163,13 +2137,11 @@ $x =~ s'a$'$x@y\\z';
 my $x;
 $x =~ s/a$/\$x\@y\\z/;
 ####
-# TODO GH #17942
 # [GH #17942] s''' with a newline in the replacement
 my $x;
 $x =~ s'a$b'x
 y';
 ####
-# TODO GH #17942
 # [GH #17942] s'''e with an even number of backslashes before a quote
 my $x;
 $x =~ s'a$b'q(a\\)'e;
@@ -2177,7 +2149,6 @@ $x =~ s'a$b'q(a\\)'e;
 my $x;
 $x =~ s'a$b'\'a\\\';'e;
 ####
-# TODO GH #17942
 # [GH #17942] s'''e code that deparses with \' falls back to (?:$)
 my $x;
 $x =~ s'a$b'q!a\'b[(<{/"#!'e;
@@ -2189,7 +2160,6 @@ $x =~ s[a(?:$)b]/'a\'b[(<{\/"#';/e;
 $x =~ s[a(?:$)?b]/'a\'b[(<{\/"#';/e;
 $x =~ s[a(?:$){0,1}b]/'a\'b[(<{\/"#';/e;
 ####
-# TODO GH #17942
 # [GH #17942] the s'''e fallback writes a case modifier as its letter
 # CONTEXT no warnings 'regexp';
 my $x;
@@ -2198,7 +2168,6 @@ $x =~ s'a\Ub$c'q!a\'b[(<{/"#!'e;
 my $x;
 $x =~ s[aUb(?:$)c]/'a\'b[(<{\/"#';/e;
 ####
-# TODO GH #17942
 # [GH #17942] the s'''e fallback skips a [ in a comment under /x or (?x)
 my $x;
 $x =~ s'a #[
@@ -2223,7 +2192,6 @@ $x =~ s[[[:alpha:]\$b]]/'a\'b[(<{\/"#';/e;
 $x =~ s([]\$b])/'a\'b[(<{\/"#';/e;
 $x =~ s([^]\$b])/'a\'b[(<{\/"#';/e;
 ####
-# TODO GH #17942
 # [GH #17942] the s'''e fallback reads \c with its operand
 my $x;
 $x =~ s'(?:\c[|y$b)'q!a\'b[(<{/"#!'e;
@@ -2246,7 +2214,6 @@ $x =~ s(\c\[\$b])/'a\'b[(<{\/"#';/e;
 $x =~ s([\c]\$b])/'a\'b[(<{\/"#';/e;
 $x =~ s((?[[]\$]]))/'a\'b[(<{\/"#';/e;
 ####
-# TODO GH #17942
 # [GH #17942] a \c with a $ or @ operand is written as a hex escape
 # CONTEXT no warnings 'syntax';
 my $x;
@@ -2263,7 +2230,6 @@ $x =~ /\x00+/;
 $x =~ s[\x64b]/'a\'b[(<{\/"#';/e;
 $x =~ s[\x00b]/'a\'b[(<{\/"#';/e;
 ####
-# TODO GH #17942
 # [GH #17942] m'' with case modifiers, which the lexer would apply
 # CONTEXT no warnings 'regexp';
 my $x;
@@ -2271,7 +2237,6 @@ $x =~ m'a\Ub';
 $x =~ m'a\Qb';
 $x =~ m'a\Fb';
 ####
-# TODO GH #17942
 # [GH #17942] a constant string pattern with $ and \' needs m''
 my $x;
 $x =~ "a\$b\\'";
@@ -2279,14 +2244,12 @@ $x =~ "a\$b\\'";
 my $x;
 $x =~ m'a$b\'';
 ####
-# TODO GH #17942
 # [GH #17942] m'' and s''' with # before a $ but no /x
 my $x;
 $x =~ m'a#$b';
 $x =~ m'(?#a)#$b';
 $x =~ s'a#$b'c';
 ####
-# TODO GH #17942
 # [GH #17942] an @ after a # without /x is escaped
 my $x;
 $x =~ m'a#@b';
@@ -2294,7 +2257,6 @@ $x =~ m'a#@b';
 my $x;
 $x =~ /a#\@b/;
 ####
-# TODO GH #17942
 # [GH #17942] m''x with # before a $ in a character class
 my $x;
 $x =~ m'[#$b]'x;
