@@ -7,8 +7,6 @@ BEGIN {
     require './charset_tools.pl';
 }
 
-plan tests => 220;
-
 $FS = ':';
 our $IS_ASCII;
 
@@ -776,3 +774,5 @@ SKIP: {
             "$prog matches expected under `use re qw(/$modifiers)`");
     }
 }
+
+done_testing();
