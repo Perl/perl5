@@ -615,6 +615,103 @@ EOF
 }
 
 
+# \p{Name=...} looks the name up through charnames when the pattern is
+# compiled
+
+{
+    local $::TODO = 'the \p{Name=...} lookup leaks';
+    my $i = 0;
+    for my $name ('LATIN SMALL LETTER E WITH ACUTE',
+                  'LATIN CAPITAL LETTER A WITH MACRON',
+                  'LATIN CAPITAL LETTER A WITH MACRON AND GRAVE')
+    {
+        ::leak(5, 0, sub { my $x = $i++; my $r = qr/x$x\p{Name=$name}/ },
+               "\\p{Name=$name}");
+    }
+}
+
+# A named sequence in a bracketed class is matched as an alternation
+
+{
+    local $::TODO = 'a sequence in a class leaks';
+    my $i = 0;
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        my $r = qr/x${x}[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]/;
+    }, '\N{} of a sequence in a class');
+}
+
+# Inverting such a class uses only the first character of the sequence.  A
+# character that folds to several, as \x{DF} does under /i, is matched as
+# an alternation too.
+
+{
+    my $i = 0;
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        my $r = qr/x${x}[^\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]/;
+    }, 'inverting a class with a \N{} sequence');
+    ::leak(5, 0, sub { my $x = $i++; my $r = qr/x${x}[\x{DF}]/i },
+           'a multi-character fold in a class');
+}
+
+# A \p{name=/.../} wildcard matches against every name charnames knows
+
+{
+    local $::TODO = 'a \p{name=/.../} wildcard leaks';
+    no warnings 'experimental::uniprop_wildcards';
+    my $i = 0;
+    my $wild = '\p{name=/^LATIN SMALL LETTER [AE] WITH MACRON\z/}';
+    ::leak(5, 0, sub { my $x = $i++; my $r = qr/x$x$wild/ },
+           '\p{name=/.../}');
+}
+
+# A wildcard on another property matches against that property's values
+
+{
+    local $::TODO = 'a property value wildcard leaks';
+    no warnings 'experimental::uniprop_wildcards';
+    my $i = 0;
+    ::leak(5, 0, sub { my $x = $i++; my $r = qr/x$x\p{gc=\/^L\/}/ },
+           '\p{gc=/.../}');
+}
+
+# Compiling a pattern can die after such a lookup, or after a sequence or
+# a multi-character fold is added to a class
+
+{
+    my $i = 0;
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval { qr/x$x(?[ \N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE} ])/ };
+    }, 'a \N{} sequence in (?[ ])');
+
+    local $::TODO = 'a pattern that dies after one of these leaks';
+    my $seq = 'LATIN CAPITAL LETTER A WITH MACRON AND GRAVE';
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval { qr/x$x\p{Name=NO SUCH CHARACTER NAME}/ };
+    }, 'an unknown \p{Name=...}');
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval { qr/x${x}[^\p{Name=$seq}]/ };
+    }, 'inverting a class with a \p{Name=...} sequence');
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval { qr/x$x(?[ \p{Name=$seq} ])/ };
+    }, '... or a \p{Name=...} sequence in (?[ ])');
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval {
+            qr/x${x}[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}\p{NoSuchProperty}]/;
+        };
+    }, 'a class that dies after a sequence');
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval { qr/x${x}[\x{DF}\p{NoSuchProperty}]/i };
+    }, '... or after a multi-character fold');
+}
+
 # dying while compiling a regex with codeblocks imported from an embedded
 # qr// could leak
 
