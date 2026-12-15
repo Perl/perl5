@@ -5369,11 +5369,15 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
   *
   * When there is some problem with the current context and this \N instance,
   * the function returns false, without advancing RExC_parse, nor setting
-  * *node_p, nor *code_point_p, nor *flagp.
+  * *node_p, nor *code_point_p, nor *flagp, except as described below when
+  * <cp_count> is not NULL.
   *
   * If <cp_count> is not NULL, the caller wants to know the length (in code
   * points) that this \N sequence matches.  This is set, and the input is
   * parsed for errors, even if the function returns false, as detailed below.
+  * When it returns false for a sequence given in the \N{U+...} form,
+  * RExC_parse is advanced past the '}', and *code_point_p is set to the
+  * first of its code points, for a caller that can use only one character.
   *
   * There are 6 possibilities here, as detailed in the next 6 paragraphs.
   *
@@ -5662,6 +5666,12 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
                 vFAIL(form_cp_too_large_msg(16, start_digit, len, 0));
             }
 
+            /* A caller that wants the count of a sequence also gets its first
+             * code point */
+            if (cp_count && count == 0) {
+                *code_point_p = UNI_TO_NATIVE(cp);
+            }
+
             if (RExC_parse >= e) { /* Got to the closing '}' */
                 if (count) {
                     goto do_concat;
@@ -5734,6 +5744,8 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
         if (! node_p) { /* Doesn't want the node */
             assert (cp_count);
 
+            /* With blanks before the '}', the loop stops among them */
+            RExC_parse_set(endbrace + 1);
             *cp_count = count;
             return false;
         }
@@ -10205,6 +10217,9 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                                         vFAIL("\\N{} here is restricted to one character");
                                     }
                                     ckWARNreg(RExC_parse, "Using just the first character returned by \\N{} in character class");
+                                    /* \N{} values are Unicode, as for a
+                                     * single code point below */
+                                    unicode_range = true;
                                     break; /* <value> contains the first code
                                               point. Drop out of the switch to
                                               process it */
