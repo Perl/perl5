@@ -193,6 +193,25 @@ sub show {
     }
 }
 
+# PVf takes a NUL-terminated byte string with no encoding information.
+{
+    is(test_quotedprefix('PVf', "a\nb"), '"a\nb"', 'PVf quotes ASCII');
+    is(test_quotedprefix('SVf', "caf\xe9"), qq{"caf\xe9"},
+       'SVf keeps a Latin-1 word character');
+    is(test_quotedprefix('UTF8f', up("\xa0")), '"\x{a0}"',
+       'UTF8f uses braces for a UTF-8 character');
+    local $TODO = 'PVf does not use DWIM byte escapes';
+    is(test_quotedprefix('PVf', "caf\xc3\xa9"), '"caf\xc3\xa9"',
+       'PVf shows both bytes of a UTF-8 sequence');
+    is(test_quotedprefix('PVf', "caf\xe9"), '"caf\xe9"',
+       'PVf escapes a single high byte');
+    is(test_quotedprefix('PVf', "\1"), '"\x01"',
+       'PVf uses hex for an unnamed control byte');
+    is(test_quotedprefix('PVf', "\xe9" x 70),
+       join('...', ('"' . ('\xe9' x 32) . '"') x 2),
+       'PVf counts the full width of each byte escape');
+}
+
 # Corner cases of the elision.
 {
     my @cases = (
