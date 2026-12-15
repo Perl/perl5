@@ -10895,6 +10895,7 @@ NULL
 
         case SUSPEND:	/* (?>A) */
             ST.wanted = 1;
+            ST.prev_cutpoint = reginfo->cutpoint;
             ST.start = locinput;
             ST.end = loceol;
             ST.count = 1;
@@ -10908,6 +10909,7 @@ NULL
             ST.wanted = 1;
           ifmatch_trivial_fail_test:
             ST.prev_match_end= match_end;
+            ST.prev_cutpoint = reginfo->cutpoint;
             ST.count = LOOKBEHIND_EXTRA_STARTS(scan) + 1; /* next_off repurposed to be
                                               lookbehind count, requires
                                               non-zero flags */
@@ -10986,10 +10988,15 @@ NULL
                 regcppop(rex, &maxopenparen);
             }
 
-            if (!matched && ! ST.logical && ST.count > 1) {
+            if (!matched && ! ST.logical && ST.count > 1
+                && ! no_final)
+            {
 
                 /* It isn't a real failure until we've tried all starting
-                 * positions.  Move to the next starting position and retry */
+                 * positions.  Move to the next starting position and retry.
+                 * But a verb backtracked into in the body, which sets
+                 * no_final, decides the whole assertion, as in PCRE2.
+                 * Retrying would also run code blocks in the body again. */
                 ST.count--;
                 ST.start = HOPc(ST.start, 1);
                 scan = ST.me;
@@ -10999,8 +11006,32 @@ NULL
 
             sw = matched == ST.wanted;
             match_end = ST.prev_match_end;
+
+            /* A (*COMMIT) sets the cutpoint as soon as it is reached. Once
+             * the body has matched, its states are gone and the verb can
+             * no longer be backtracked into, so as in PCRE2 it must not
+             * stop the scan at later start positions. */
+            if (matched)
+                reginfo->cutpoint = ST.prev_cutpoint;
+
             if (! ST.logical && !sw) {
                 sayNO;
+            }
+
+            if (!matched) {
+                /* A (*SKIP:NAME) whose (*MARK:NAME) lies outside the
+                 * assertion is still unwinding to that mark. PCRE2 lets
+                 * such a skip leave the assertion, so keep unwinding. */
+                if (no_final && popmark)
+                    sayNO;
+
+                /* The body failed, yet matching goes on, because this is a
+                 * negative assertion or a condition.  A verb backtracked
+                 * into in the body decided only the assertion, as in PCRE2,
+                 * so drop what it left for the rest of the match. */
+                no_final = 0;
+                do_cutgroup = 0;
+                reginfo->cutpoint = ST.prev_cutpoint;
             }
 
             if (OP(ST.me) != SUSPEND) {

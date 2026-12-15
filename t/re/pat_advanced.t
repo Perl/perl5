@@ -1375,11 +1375,8 @@ sub run_tests {
                     or die $@;
                 is("xay" =~ $re ? $& : "no match", $neg ? "xay" : "no match",
                    "(*$verb) in a variable-length $kind lookbehind");
-                {
-                    local $::TODO = "a verb does not stop lookbehind retries";
-                    is($runs, 0,
-                       "(*$verb) ends a variable-length $kind lookbehind");
-                }
+                is($runs, 0,
+                   "(*$verb) ends a variable-length $kind lookbehind");
             }
         }
     }
