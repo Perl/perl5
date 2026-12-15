@@ -295,3 +295,71 @@ test_HvNAMEf_QUOTEDPREFIX(sv)
         RETVAL = newSVpvf("class=%" HvNAMEf_QUOTEDPREFIX, pkg);
     OUTPUT:
         RETVAL
+
+const char *
+special_pformat(const char *name)
+    CODE:
+        if      (strEQ(name, "SVf"))                  RETVAL = SVf;
+        else if (strEQ(name, "SVf_1"))                RETVAL = SVf_(1);
+        else if (strEQ(name, "SVf_3"))                RETVAL = SVf_(3);
+        else if (strEQ(name, "SVf32"))                RETVAL = SVf32;
+        else if (strEQ(name, "SVf256"))               RETVAL = SVf256;
+        else if (strEQ(name, "HEKf"))                 RETVAL = HEKf;
+        else if (strEQ(name, "HEKf256"))              RETVAL = HEKf256;
+        else if (strEQ(name, "UTF8f"))                RETVAL = UTF8f;
+        else if (strEQ(name, "PNf"))                  RETVAL = PNf;
+        else if (strEQ(name, "HvNAMEf"))              RETVAL = HvNAMEf;
+        else croak("Unknown special format '%s'", name);
+    OUTPUT:
+        RETVAL
+
+SV *
+test_sv_catpvf_arg(SV *target, SV *fmtsv, const char *kind, SV *arg)
+    PREINIT:
+        const char *fmt;
+        const char *pv;
+        STRLEN len;
+    CODE:
+        /* Append one formatted argument of the given kind to a copy of
+         * target, so that tests can run the special %p formats against
+         * both UTF-8 and non-UTF-8 targets. */
+        fmt = SvPV_nolen(fmtsv);
+        RETVAL = newSVsv(target);
+        if (strEQ(kind, "sv")) {
+            sv_catpvf(RETVAL, fmt, SVfARG(arg));
+        }
+        else if (strEQ(kind, "hek")) {
+            /* Build the HEK by hand: share_hek() would downgrade a UTF-8
+             * key that fits in Latin-1 and drop HVhek_UTF8. */
+            HEK *hek;
+            char *buf;
+            pv = SvPV(arg, len);
+            Newxz(buf, STRUCT_OFFSET(HEK, hek_key) + len + 2, char);
+            SAVEFREEPV(buf);
+            hek = (HEK *)buf;
+            HEK_LEN(hek) = (I32)len;
+            Copy(pv, HEK_KEY(hek), len, char);
+            HEK_FLAGS(hek) = SvUTF8(arg) ? HVhek_UTF8 : 0;
+            sv_catpvf(RETVAL, fmt, HEKfARG(hek));
+        }
+        else if (strEQ(kind, "utf8f")) {
+            pv = SvPV(arg, len);
+            sv_catpvf(RETVAL, fmt, UTF8fARG(SvUTF8(arg), len, pv));
+        }
+        else if (strEQ(kind, "padname")) {
+            /* A pad name is always UTF-8, and PNfARG() says so */
+            PADNAME *pn;
+            pv = SvPVutf8(sv_mortalcopy(arg), len);
+            pn = newPADNAMEpvn(pv, len);
+            sv_catpvf(RETVAL, fmt, PNfARG(pn));
+            PadnameREFCNT_dec(pn);
+        }
+        else if (strEQ(kind, "hv")) {
+            if (!sv_isobject(arg))
+                croak("test_sv_catpvf_arg: hv needs an object");
+            sv_catpvf(RETVAL, fmt, HvNAMEfARG(SvSTASH(SvRV(arg))));
+        }
+        else
+            croak("Unknown argument kind '%s'", kind);
+    OUTPUT:
+        RETVAL
