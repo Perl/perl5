@@ -7735,6 +7735,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     sayNO;
                 }
 
+                ST.prev_yes_mark = sv_yes_mark;
                 ST.before_paren = trie->before_paren;
                 ST.after_paren = trie->after_paren;
                 assert(ST.before_paren <= rex->nparens);
@@ -7946,6 +7947,11 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
         case TRIE_next_fail: /* we failed - try next alternative */
         {
             U8 *uc;
+            /* Restore the name the alternation started with, as
+             * BRANCH_next_fail does. An (*ACCEPT:NAME) in a recursion from
+             * the tail of a word leaves no state to restore it. A (*THEN)
+             * cut does not stop here, as the trie is not a yes state. */
+            sv_yes_mark = ST.prev_yes_mark;
             if (RE_PESSIMISTIC_PARENS) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex,&maxopenparen);
@@ -10061,6 +10067,7 @@ NULL
             ST.lastparen = RXp_LASTPAREN(rex);
             ST.lastcloseparen = RXp_LASTCLOSEPAREN(rex);
             ST.next_branch = next;
+            ST.prev_yes_mark = sv_yes_mark;
             REGCP_SET(ST.cp);
             if (RE_PESSIMISTIC_PARENS) {
                 regcppush(rex, 0, maxopenparen);
@@ -10078,9 +10085,12 @@ NULL
             NOT_REACHED; /* NOTREACHED */
 
         case CUTGROUP:  /*  /(*THEN)/  */
-            sv_yes_mark = st->u.mark.mark_name = VERB_HAS_ARG(scan)
+            st->u.mark.prev_yes_mark = sv_yes_mark;
+            st->u.mark.mark_name = VERB_HAS_ARG(scan)
                 ? MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ])
                 : NULL;
+            if (st->u.mark.mark_name)
+                sv_yes_mark = st->u.mark.mark_name;
             PUSH_STATE_GOTO(CUTGROUP_next, next, locinput, loceol,
                             script_run_begin);
             NOT_REACHED; /* NOTREACHED */
@@ -10088,6 +10098,7 @@ NULL
         case CUTGROUP_next_fail:
             do_cutgroup = 1;
             no_final = 1;
+            sv_yes_mark = st->u.mark.prev_yes_mark;
             if (st->u.mark.mark_name)
                 sv_commit = st->u.mark.mark_name;
             sayNO;
@@ -10102,6 +10113,10 @@ NULL
                 do_cutgroup = 0;
                 no_final = 0;
             }
+            /* A (*THEN) cut skips the states of earlier verbs in the failed
+             * branch, such as (*PRUNE:NAME) or (*THEN:NAME), so nothing
+             * there restores the name. */
+            sv_yes_mark = ST.prev_yes_mark;
             if (RE_PESSIMISTIC_PARENS) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex,&maxopenparen);
@@ -10808,6 +10823,7 @@ NULL
           do_ifmatch:
             ST.me = scan;
             ST.logical = logical;
+            ST.prev_yes_mark = sv_yes_mark;
             logical = 0; /* XXX: reset state of logical once it has been saved into ST */
 
             /* A negative assertion never contributes captures to the match.
@@ -10833,6 +10849,12 @@ NULL
         case IFMATCH_A: /* body of (?...A) succeeded */
             matched = true;
           ifmatch_done:
+            /* A mark in the body of a failed or negative assertion is not
+             * on the successful path. Restore the name before the unwind
+             * below, which may free the (??{...}) pattern that owns it. */
+            if (!matched || !ST.wanted)
+                sv_yes_mark = ST.prev_yes_mark;
+
             if (!ST.wanted && rex->nparens) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex, &maxopenparen);
@@ -10864,8 +10886,28 @@ NULL
             scan = ST.me + SUBPATTERN_CONTINUE_OFFSET(ST.me);
             if (scan == ST.me)
                 scan = NULL;
+
+            /* The body left a new mark name, but its states are gone from
+             * the stack, so nothing would restore the old name if B
+             * backtracks past this point. Push a state to do that. */
+            if (sv_yes_mark != ST.prev_yes_mark) {
+                PUSH_YES_STATE_GOTO(IFMATCH_B, scan, locinput, loceol,
+                                    script_run_begin);
+                NOT_REACHED; /* NOTREACHED */
+            }
             continue; /* execute B */
         }
+
+        case IFMATCH_B: /* B succeeded */
+            sayYES;
+            NOT_REACHED; /* NOTREACHED */
+
+        case IFMATCH_B_fail: /* B failed; drop the names set in the body */
+            /* A cut also stops here, as this is a yes state. no_final
+             * is still set then, so the sayNO carries the cut on. */
+            sv_yes_mark = ST.prev_yes_mark;
+            sayNO;
+            NOT_REACHED; /* NOTREACHED */
 
 #undef ST
 
@@ -10910,6 +10952,7 @@ NULL
 #define ST st->u.mark
         case MARKPOINT: /*  (*MARK:foo)  */
             ST.prev_mark = mark_state;
+            ST.prev_yes_mark = sv_yes_mark;
             ST.mark_name = sv_commit = sv_yes_mark
                 = MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ]);
             mark_state = st;
@@ -10938,8 +10981,10 @@ NULL
                 });
             }
             mark_state = ST.prev_mark;
-            sv_yes_mark = mark_state ?
-                mark_state->u.mark.mark_name : NULL;
+            /* Restore the name from before this mark rather than the one
+             * on the previous mark state: a mark that ran in an atomic
+             * group or lookaround has no state left on the stack. */
+            sv_yes_mark = ST.prev_yes_mark;
             sayNO;
             NOT_REACHED; /* NOTREACHED */
 
@@ -12397,10 +12442,13 @@ S_setup_eval_state(pTHX_ regmatch_info *const reginfo)
  * name still held into storage of its own. Do this even when the
  * pattern survives the release, as a variable that caches it can be
  * assigned to by a later code block, which frees it while the name is
- * still held. The regmatch states that also record names, for
- * (*MARK:NAME) and (*SKIP:NAME), are popped off the regmatch stack
- * before the savestack unwinds to the pattern's entry, so the pointers
- * here are the only ones left and each needs a single copy. */
+ * still held. Each name has a single copy. States save sv_yes_mark to
+ * restore it later, but S_regmatch() restores it before unwinding past
+ * the pattern that set it, so they do not save a copy. The exception is
+ * the name of (*ACCEPT:NAME), which is not always restored. Only states
+ * entered after the pattern started can have saved that name, and
+ * backtracking pops them before it releases the pattern, so the name
+ * is copied here like any other: it can be stale, but never freed. */
 
 static void
 S_release_eval_rx(pTHX_ void *arg)

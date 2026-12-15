@@ -2954,10 +2954,15 @@ none. When the match is tried at several start positions, the name comes from
 the last one at which a name was recorded. Also, the C<$REGMARK> variable will
 be set to FALSE.
 
-On a successful match, the C<$REGERROR> variable will be set to FALSE, and
-the C<$REGMARK> variable will be set to the name of the last
-C<(*MARK:I<NAME>)> pattern executed.  See the explanation for the
-C<(*MARK:I<NAME>)> verb below for more details.
+On a successful match, the C<$REGERROR> variable will be set to FALSE, and the
+C<$REGMARK> variable will be set to the name of the last C<(*MARK:I<NAME>)>
+pattern executed on the path that matched, or of the last named C<(*PRUNE)>,
+C<(*COMMIT)>, C<(*THEN)> or C<(*ACCEPT)> if that came later.  Names in parts
+of the pattern that were backtracked out of, and in negative or failed
+assertions, do not count.  An C<(*ACCEPT:I<NAME>)> in a recursion does not
+follow this yet: its name can remain after backtracking out of the
+recursion (GH #25280).
+See the explanation for the C<(*MARK:I<NAME>)> verb below for more details.
 
 B<NOTE:> C<$REGERROR> and C<$REGMARK> are not magic variables like C<$1>
 and most other regex-related variables. They are not local to a scope, nor
