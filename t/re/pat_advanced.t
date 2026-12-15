@@ -2374,6 +2374,15 @@ EOF
      qr/(.*)\/(.*)\/(.*)\.(?<=(?=(?:\.(?!\d+\b)\w{1,4}$)$)\.)(.*)$()/,
      "[perl #133948]";
 
+    {   # On EBCDIC platforms the \x{} escapes that a \N{} sequence becomes
+        # are converted from Unicode, but a later \x{} in the pattern is
+        # native.  On ASCII platforms the two are the same.
+        ok("AB\x{C1}" =~ /^\N{U+41.42}\x{C1}\z/,
+           '\x{} after a \N{U+...} sequence is a native code point');
+        ok("AB\x{C1}" =~ /^[\N{U+41.42}]\x{C1}\z/,
+           '... and after one in a bracketed class');
+    }
+
 
     # !!! NOTE!  Keep the following tests last -- they may crash perl
 
@@ -2755,6 +2764,16 @@ EOF_DEBUG_OUT
                     }',
                    { stderr => 'devnull' });
         is($?, 0, "No segfault; [GH 16627]");
+    }
+
+    {   # A named sequence in a pattern built at run time, after another
+        # sequence.  The pattern is UTF-8, as the sequence is above 0xFF.
+        fresh_perl_is(<<~'PROG', "ok", {},
+            my $pat = '^\N{U+41.42}\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}\z';
+            utf8::upgrade($pat);
+            print "AB\x{100}\x{300}" =~ /$pat/ ? "ok" : "not ok";
+            PROG
+            'a run-time \N{NAME} sequence after a \N{U+...} sequence');
     }
 
     { # GH #23388
