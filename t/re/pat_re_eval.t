@@ -1601,6 +1601,110 @@ CODE
         }
     }
 
+    # Slices interpolated into patterns.
+
+    {
+        # An interpolated slice in a pattern is joined with $", as in a
+        # string. Without the join, a pattern used only the last element
+        # of a slice, or with code blocks pushed every element, which the
+        # regex compiler cannot match up with the ops of the pattern.
+        local $::TODO = "GH #15051";
+
+        fresh_perl_is(<<~'PROG', "(?^:<x y>(?{}))", {}, 'GH #15051: an array slice before a code block');
+            my @a = qw(x y z);
+            my ($i, $j) = (0, 1);
+            print qr/<@a[$i,$j]>(?{})/, "\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "match", {}, 'GH #15051: a slice in a pattern with a code block uses $"');
+            my %h = (a => 1, b => 2);
+            my @k = qw(a b);
+            local $" = "-";
+            print "<1-2>" =~ /^<@h{@k}>(?{ $ok = 1 })$/ && $ok
+                ? "match\n" : "no match\n";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "(?^:<x y>(?{})) (?^:<1 2>(?{}))", {}, 'GH #15051: slices through references before a code block');
+            my $r = [qw(x y z)];
+            my $h = { a => 1, b => 2 };
+            my ($i, $j, @k) = (0, 1, qw(a b));
+            print qr/<@$r[$i,$j]>(?{})/, " ", qr/<@{$h}{@k}>(?{})/, "\n";
+            PROG
+
+        # A slice is handed to the regex engine as an array, as /@a/ is,
+        # so qr// objects in it keep their code blocks and need no
+        # use re 'eval', which these tests must not have in effect.
+
+        fresh_perl_is(<<~'PROG', "match 1", {}, 'GH #15051: a slice of qr// with code blocks runs them');
+            our $n = 0;
+            my %g = (x => qr/a(?{ $n++ })/, y => qr/b/);
+            print "a b" =~ /^@g{qw(x y)}$/ ? "match $n\n" : "no match\n";
+            PROG
+    }
+
+    {
+        # Without code blocks, a pattern used only the last element.
+        local $::TODO = "GH #15051";
+
+        my %h = (a => 1, b => 2);
+        my @k = qw(a b);
+        is(qr/<@h{@k}>/, "(?^:<1 2>)", 'GH #15051: a hash slice in a pattern is joined with $"');
+        is(qr/@h{@k}/, "(?^:1 2)", 'GH #15051: a hash slice as the whole pattern');
+
+        my @a = qw(x y z);
+        my ($i, $j) = (0, 1);
+        is(qr/@a[$i,$j]/, "(?^:x y)", 'GH #15051: an array slice as the whole pattern');
+
+        (my $t = "a1 2b") =~ s/@h{@k}/-/;
+        is($t, "a-b", 'GH #15051: s/// on a slice uses $"');
+
+        my $hr = \%h;
+        is(qr/@$hr{@k} @{$hr}{qw(a b)}/, "(?^:1 2 1 2)", 'GH #15051: slices through references');
+
+        my %g = (x => qr/a/, y => qr/b/);
+        ok("a b" =~ /^@g{qw(x y)}$/, 'GH #15051: a slice of qr// objects matches all of them');
+
+        {
+            local $" = "|";
+            is(join(",", split /@a[$i,$j]/, "axbyc"), "a,b,c", 'GH #15051: split on a slice uses $"');
+        }
+    }
+
+    {
+        # A one-element slice always worked, and must keep the code
+        # blocks of a qr// in it.
+
+        fresh_perl_is(<<~'PROG', "match 1", {}, 'GH #15051: a one-element slice of a qr// with code blocks runs them');
+            our $n = 0;
+            my %g = (x => qr/a(?{ $n++ })/);
+            print "a" =~ /^@g{x}$/ ? "match $n\n" : "no match\n";
+            PROG
+    }
+
+    {
+        # Inside \Q...\E the lexer joins a slice itself, as it does a
+        # postfix slice anywhere, so pmruntime() must leave it alone.
+
+        my @a = qw(x y z);
+        my ($i, $j) = (0, 1);
+        {
+            local $" = "-";
+            is(qr/<\Q@a[$i,$j]\E>/, '(?^:<x\-y>)', 'GH #15051: a slice inside \Q...\E is joined once');
+        }
+
+        use feature 'postderef_qq';
+        my $r = \@a;
+        is(qr/<$r->@[0,1]>/ . " " . qr/$r->@[0,1]/, "(?^:<x y>) (?^:x y)", 'GH #15051: a postfix slice is joined once');
+    }
+
+    {
+        # A constant subscript after @a is still read as a character
+        # class, not a slice, so this is unchanged.
+        my @a = qw(x y z);
+        is(qr/^@a[0,1]$/, '(?^:^x y z[0,1]$)',
+            'GH #15051: @a[0,1] is an array and a class, not a slice');
+    }
+
     # Open bugs in code blocks. Each is marked TODO until it is fixed.
 
     {
