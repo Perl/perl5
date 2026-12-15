@@ -3857,6 +3857,17 @@ S_resolve_empty_pattern(pTHX_ PMOP *pm)
             croak("Infinite recursion via empty pattern");
         last = PL_curpm_under;
         under = TRUE;
+
+        /* PL_reg_curpm holds the pattern whose code block is running.
+         * Once s///g or list m//g has matched, its own op is the last
+         * match while it looks for the next one. The same happens when
+         * the pattern was the last to match on an earlier pass of a loop
+         * and is reached again from its own code block. Running that
+         * pattern again from its code block would overwrite the offsets
+         * of the match in progress and run this code block again. */
+        if (PM_GETRE(last) == PM_GETRE(PL_reg_curpm))
+            croak("Can't use the empty pattern to rerun a pattern"
+                  " that is still running");
     }
 
     const regexp *prog = ReANY(PM_GETRE(last));

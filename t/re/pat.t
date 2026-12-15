@@ -2840,7 +2840,8 @@ EOF_CODE
             is($got[2],"xxb","empty pattern in regex codeblock: second subst worked right");
             is($got[3],"xxx","empty pattern in regex codeblock: third subst worked right");
             is($got[4],"died","empty pattern in regex codeblock: died as expected");
-            like($got[5],qr/Error: Infinite recursion via empty pattern/,
+            like($got[5],
+                qr/Error: Can't use the empty pattern to rerun a pattern that is still running/,
            "empty pattern in regex codeblock: produced the right exception message" );
         }
 
