@@ -1361,6 +1361,30 @@ sub run_tests {
     }
 
     {
+        # A verb backtracked into in a variable-length lookbehind stops
+        # the body from being tried again from the next start position,
+        # which would run the code block in the other alternative.  PCRE2
+        # does not reach it either.  The match result does not show this,
+        # so count the runs.
+        for my $verb (qw(PRUNE SKIP COMMIT)) {
+            for my $neg (1, 0) {
+                my $kind = $neg ? "negative" : "positive";
+                my $runs = 0;
+                my $re = eval "qr/xay(?<" . ($neg ? "!" : "=")
+                              . "x(*$verb)qy|a(?{ \$runs++ })y)/"
+                    or die $@;
+                is("xay" =~ $re ? $& : "no match", $neg ? "xay" : "no match",
+                   "(*$verb) in a variable-length $kind lookbehind");
+                {
+                    local $::TODO = "a verb does not stop lookbehind retries";
+                    is($runs, 0,
+                       "(*$verb) ends a variable-length $kind lookbehind");
+                }
+            }
+        }
+    }
+
+    {
         my $message = "Relative Recursion";
         my $parens = qr/(\((?:[^()]++|(?-1))*+\))/;
         local $_ = 'foo((2*3)+4-3) + bar(2*(3+4)-1*(2-3))';
