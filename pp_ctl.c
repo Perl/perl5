@@ -4130,6 +4130,8 @@ S_docatch(pTHX_ Perl_ppaddr_t firstpp)
 =for apidoc find_runcv
 
 Locate the CV corresponding to the currently executing sub or eval.
+While a code block of a C<qr//> runs, this is the C<qr//>'s own CV,
+whose pad the code block uses.
 If C<db_seqp> is non_null, skip CVs that are in the DB package and populate
 C<*db_seqp> with the cop sequence number at the point that the DB:: code was
 entered.  (This allows debuggers to eval in the scope of the breakpoint
@@ -4173,13 +4175,24 @@ Perl_find_runcv_where(pTHX_ U8 cond, IV arg, U32 *db_seqp)
                     *db_seqp = cx->blk_oldcop->cop_seq;
                     continue;
                 }
-                if (cx->cx_type & CXp_SUB_RE)
+                /* A fake frame for a literal code block repeats the
+                 * sub below it, so hide it, as dopoptosub_at() does.
+                 * The frame of a qr// code block holds the CV whose pad
+                 * the block uses, so pad lookups and closures need it.
+                 * Callers that pass FIND_RUNCV_skip_re hide it too;
+                 * currently only pp_runcv does, for __SUB__, as that CV
+                 * can't be called directly. */
+                if (   (cx->cx_type & CXp_SUB_RE_FAKE)
+                    || (   (cx->cx_type & CXp_SUB_RE)
+                        && (cond & FIND_RUNCV_skip_re)))
+                {
                     continue;
+                }
             }
             else if (CxTYPE(cx) == CXt_EVAL && !CxEVALBLOCK(cx))
                 cv = cx->blk_eval.cv;
             if (cv) {
-                switch (cond) {
+                switch (cond & ~FIND_RUNCV_skip_re) {
                 case FIND_RUNCV_padid_eq:
                     if (!CvPADLIST(cv)
                      || CvPADLIST(cv)->xpadl_id != (U32)arg)
@@ -4194,7 +4207,8 @@ Perl_find_runcv_where(pTHX_ U8 cond, IV arg, U32 *db_seqp)
             }
         }
     }
-    return cond == FIND_RUNCV_padid_eq ? NULL : PL_main_cv;
+    return (cond & ~FIND_RUNCV_skip_re) == FIND_RUNCV_padid_eq
+               ? NULL : PL_main_cv;
 }
 
 

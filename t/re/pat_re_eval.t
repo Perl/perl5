@@ -1609,8 +1609,6 @@ CODE
     # in its own process, as the wrong pad can hold any type of value.
 
     {
-        local $::TODO = 'GH #25235: nested code block uses the wrong pad';
-
         fresh_perl_is(<<'CODE', "y=Y", {},
 my $y = "OUTER";
 my $qr = do { my $y = "Y"; qr/(?{ "z" =~ m{(?{ print "y=$y" })} })/ };
@@ -1627,8 +1625,6 @@ CODE
     }
 
     {
-        local $::TODO = 'GH #25240: closure in a qr// code block';
-
         fresh_perl_is(<<'CODE', "42", {},
 my $qr = qr/a(?{ my $x = 42; my $c = sub { $x }; print $c->() })/;
 "a" =~ $qr;
@@ -1643,8 +1639,6 @@ CODE
     }
 
     {
-        local $::TODO = 'GH #25240: string eval in a qr// code block';
-
         fresh_perl_is(<<'CODE', "r=Y", {},
 my $y = "OUTER";
 my $qr = do { my $y = "Y"; qr/a(?{ my $z = $y; print "r=", eval q{$y} })/ };
@@ -1659,8 +1653,6 @@ CODE
     # scope, as a plain shift compiled in the code block does.
 
     {
-        local $::TODO = 'warnings name variables from the wrong pad';
-
         fresh_perl_is(<<'CODE', 'Use of uninitialized value $u in string at - line 2.', {},
 use warnings;
 my $qr = qr/a(?{ my $u; my $z = "$u" })/;
@@ -1670,8 +1662,6 @@ CODE
     }
 
     {
-        local $::TODO = '&CORE::shift() looks at the wrong CV';
-
         fresh_perl_is(<<'CODE', "core=undef plain=undef", {},
 @ARGV = ("argv1", "argv2");
 my $qr = qr/a(?{ my $c = &CORE::shift(); my $s = shift;
@@ -1704,8 +1694,6 @@ CODE
     }
 
     {
-        local $::TODO = 'literal and qr// blocks of one CV use the wrong pad';
-
         fresh_perl_is(<<'CODE', "lit x=d0\nx=d1\nx=d0", {},
 our $d = 0; our $qr;
 $qr = qr/a(?{ my $x = "d$d"; $d++;
@@ -1729,8 +1717,6 @@ CODE
     }
 
     {
-        local $::TODO = 'debugger eval compiled in the wrong scope';
-
         # An eval from package DB is compiled in the scope of the
         # first caller outside DB, here the qr// code block.
         fresh_perl_is(<<'CODE', "v=V", {},
@@ -1746,8 +1732,6 @@ CODE
     # Ops that look up their own pad names through the running CV
 
     {
-        local $::TODO = 'refaliasing foreach reads the wrong pad names';
-
         fresh_perl_is(<<'CODE', "1 2=x;3=y;", {},
 use experimental qw(refaliasing declared_refs for_list);
 sub f { my @pad1 = (9); my %pad2; "a" =~ $_[0] }
@@ -1762,8 +1746,6 @@ CODE
     # in the scope of the code block that returned it.
 
     {
-        local $::TODO = 'runtime code block compiled in the wrong scope';
-
         fresh_perl_is(<<'CODE', "v=V\nv=V", {},
 use re 'eval';
 my $v = "OUTER";

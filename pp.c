@@ -7949,10 +7949,14 @@ PP(pp_avhvswitch)
 PP(pp_runcv)
 {
     CV *cv;
+
+    /* Within a code block of a qr//, __SUB__ returns the sub that ran
+     * the match. The qr//'s own CV isn't meant to be called directly. */
     if (PL_op->op_private & OPpOFFBYONE) {
-        cv = find_runcv_where(FIND_RUNCV_level_eq, 1, NULL);
+        cv = find_runcv_where(FIND_RUNCV_level_eq | FIND_RUNCV_skip_re,
+                              1, NULL);
     }
-    else cv = find_runcv(NULL);
+    else cv = find_runcv_where(FIND_RUNCV_skip_re, 0, NULL);
 
     rpp_extend(1);
     if (CvEVAL(cv))
