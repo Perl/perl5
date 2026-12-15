@@ -455,6 +455,11 @@ build files behind, and F<miniperl.exe> could be left behind as well.
 C<gmake test-reonly> and C<nmake test-reonly> in F<win32> now run the regex
 engine tests in F<t/re> and F<ext/re/t>.
 
+C<system(1, ...)> and C<fork> refuse to start more than 63 children (fail
+with C<$!> set to C<EAGAIN>), because with more than 63 children running,
+C<wait> and C<waitpid(-1, ...)> return an error instead of waiting.
+[GH #25230]
+
 =back
 
 =head1 Internal Changes
