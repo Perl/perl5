@@ -2439,12 +2439,10 @@ EOF
         };
 
         # Only patterns with an atomic group or possessive quantifier
-        # inside a lookbehind are affected.
+        # inside a lookbehind were affected.
         my @lookbehind = ('(?<=b{1}+)b', '(?<=a(?>b))b{1}+');
-        my %affected = map { $_ => 1 } @lookbehind;
         my $check = sub {
             my ($loop, $re, $prev) = @_;
-            local $::TODO = $affected{$re} ? 'GH #21787' : undef;
             is($gmatch->($re), $expect{$re},
                "GH #21787 $loop: /$re/g on '$target' after /$prev/g");
         };
@@ -2488,11 +2486,8 @@ EOF
         # end where the lookbehind does, and it cannot backtrack into
         # a longer alternative to get there.  The same lost end
         # position let this one match.
-        {
-            local $::TODO = 'GH #21787';
-            ok("abc" !~ /(?<=(?>a|ab))c/,
-               "Atomic group in a lookbehind must end at the lookbehind end");
-        }
+        ok("abc" !~ /(?<=(?>a|ab))c/,
+           "Atomic group in a lookbehind must end at the lookbehind end");
         ok("abc" =~ /(?<=(?>ab|a))c/,
            "Atomic group in a lookbehind matching up to its end");
         ok("bac" =~ /(?<=(?>ab|a))c/,
