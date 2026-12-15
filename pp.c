@@ -7554,8 +7554,9 @@ PP_wrapped(pp_split,
         {
             I32 rex_return;
             PUTBACK;
+            /* A separator can't start before the end of the previous one */
             rex_return = CALLREGEXEC(rx, (char*)s, (char*)strend, (char*)orig, 1,
-                                     sv, NULL, 0);
+                                     sv, NULL, REXEC_FAIL_ON_UNDERFLOW);
             SPAGAIN;
             if (rex_return == 0)
                 break;

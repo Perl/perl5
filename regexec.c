@@ -4212,6 +4212,12 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
          * /ab|c\G/: gofs = 1
          * or if the minimum offset isn't known, then we have to go back
          * to the start of the string, e.g. /w+\G/
+         *
+         * A caller that passes REXEC_FAIL_ON_UNDERFLOW rejects any match
+         * that starts before stringarg, so when \G is not anchored we
+         * don't start earlier for it. Otherwise the first match found
+         * could start too early, say via a branch of /aa|x\G/ that has
+         * no \G, and the rejection would hide a valid later match.
          */
 
         if (prog->intflags & PREGf_ANCH_GPOS) {
@@ -4228,13 +4234,15 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
             else
                 startpos = reginfo->ganch;
         }
-        else if (prog->gofs) {
-            startpos = HOPBACKc(startpos, prog->gofs);
-            if (!startpos)
+        else if (!(flags & REXEC_FAIL_ON_UNDERFLOW)) {
+            if (prog->gofs) {
+                startpos = HOPBACKc(startpos, prog->gofs);
+                if (!startpos)
+                    startpos = strbeg;
+            }
+            else if (prog->intflags & PREGf_GPOS_FLOAT)
                 startpos = strbeg;
         }
-        else if (prog->intflags & PREGf_GPOS_FLOAT)
-            startpos = strbeg;
     }
 
     minlen = prog->minlen;

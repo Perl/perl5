@@ -570,6 +570,16 @@ Since Perl 5.20 such a call ran C<FETCH>, so C<STORE> saw, and usually saved,
 the value C<FETCH> returned instead of the one being assigned.  The same applied
 to XS code using C<SvRX> or C<SvRXOK>.
 
+=item *
+
+C<split> no longer panics with "sv_setpvn_fresh called with negative
+strlen" on some patterns with C<\G> in one branch of an alternation, such
+as C<split /00|0\G/, "000">.  A separator could be found starting before
+the end of the previous one.  In the same way, C<s///g> could stop too
+early, so that C<s/aa|x\G/X/g> changed C<"aaaab"> to C<"Xaab"> rather
+than C<"XXb">.
+[GH #16971]
+
 =back
 
 =head1 Known Problems
