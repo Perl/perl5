@@ -3664,6 +3664,12 @@ ample room for both ends of a long class name in an error message.
 C<HEKf_QUOTEDPREFIX>, C<HvNAMEf_QUOTEDPREFIX> and C<UTF8f_QUOTEDPREFIX>
 do the same for their arguments.
 
+C<PVf_QUOTEDPREFIX> takes a NUL-terminated C<char *> and escapes each
+non-ASCII byte separately.  For example, the bytes C<0xc3 0xa9> are
+shown as C<"\xc3\xa9">.  Control bytes without a named escape are also
+shown as C<\xHH>.  Use C<UTF8f_QUOTEDPREFIX> if you have the
+length and know whether the string is UTF-8.
+
 =for apidoc Amnh||HvNAMEf
 =for apidoc Amnh||HvNAMEf_QUOTEDPREFIX
 =for apidoc Amh||HvNAMEfARG|HV *hv
