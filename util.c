@@ -5999,9 +5999,35 @@ Perl_get_re_arg(pTHX_ SV *sv)
             sv = MUTABLE_SV(SvRV(sv));
         if (SvTYPE(sv) == SVt_REGEXP)
             return (REGEXP*) sv;
+
+        /* A tied element holding a regexp is a PVLV.  Callers expect a
+         * real SVt_REGEXP, and the PVLV's value can be replaced by the
+         * next assignment to it, so return a temporary copy.  The copy
+         * shares the compiled program with the original. */
+        if (isREGEXP_or_tiedelem(sv))
+            return (REGEXP*) sv_2mortal(
+                                (SV *) reg_temp_copy(NULL, (REGEXP*) sv));
     }
 
     return NULL;
+}
+
+/* The test behind SvRXOK.  It accepts what get_re_arg() does, but only
+ * answers yes or no, so it needs no copy of a tied element's regexp. */
+
+bool
+Perl_get_re_arg_ok(pTHX_ SV *sv)
+{
+    PERL_ARGS_ASSERT_GET_RE_ARG_OK;
+
+    if (!sv)
+        return FALSE;
+
+    SvGETMAGIC(sv);
+    if (SvROK(sv))
+        sv = MUTABLE_SV(SvRV(sv));
+
+    return cBOOL(isREGEXP_or_tiedelem(sv));
 }
 
 /*

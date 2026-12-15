@@ -2252,6 +2252,13 @@ Perl_get_re_arg(pTHX_ SV *sv)
     STMT_START { Perl_assert_aTHX; PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
     } STMT_END
 
+PERL_CALLCONV bool
+Perl_get_re_arg_ok(pTHX_ SV *sv)
+        Perl_attribute_nonnull_aTHX;
+#define PERL_ARGS_ASSERT_GET_RE_ARG_OK          \
+    STMT_START { Perl_assert_aTHX; PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
 PERL_CALLCONV SV *
 Perl_get_sv(pTHX_ const char *name, I32 flags)
         Perl_attribute_nonnull_aTHX

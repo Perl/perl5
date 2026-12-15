@@ -379,12 +379,22 @@ equivalent to the following snippet:
     if (SvTYPE(sv) == SVt_REGEXP)
         return (REGEXP*) sv;
 
+A tied hash or array element holding a regexp is also accepted.  An
+element passed directly is fetched by the get-magic call above.  For one
+reached through a reference, C<SvRX> uses the value last fetched into
+the element and does not call C<FETCH>.  For a tied element a new mortal
+copy of the regexp is returned, so the result is always an
+C<SVt_REGEXP>.  The copy is freed at the next C<FREETMPS>, so a caller
+that keeps the result must C<SvREFCNT_inc> it, and a loop that calls
+C<SvRX> on such elements should free its temporaries.
+
 C<NULL> will be returned if a REGEXP* is not found.
 
 =for apidoc Am|bool|SvRXOK|SV* sv
 
 Returns a boolean indicating whether the SV (or the one it references)
-is a REGEXP.
+is a REGEXP, or a tied element holding one, as C<SvRX> would accept.
+It makes no copy.
 
 If you want to do something with the REGEXP* later use SvRX instead
 and check for NULL.
@@ -393,7 +403,19 @@ and check for NULL.
 */
 
 #  define SvRX(sv)   (Perl_get_re_arg(aTHX_ sv))
-#  define SvRXOK(sv) cBOOL(Perl_get_re_arg(aTHX_ sv))
+#  define SvRXOK(sv) (Perl_get_re_arg_ok(aTHX_ sv))
+
+#  if defined(PERL_CORE) || defined(PERL_EXT)
+/* A REGEXP, or a tied hash or array element holding one.  A tied element
+ * is a PVLV with an LvTYPE of 't' (array) or 'T' (hash), which carries
+ * the regexp body of a value assigned to it or fetched into it.  Other
+ * PVLVs can hold a regexp body too, such as a substr() lvalue a regexp was
+ * assigned through, but those are treated as plain lvalues, as ref()
+ * reports them. */
+#    define isREGEXP_or_tiedelem(sv)                                   \
+        (SvTYPE(sv) == SVt_REGEXP                                     \
+         || (isREGEXP(sv) && isALPHA_FOLD_EQ(LvTYPE(sv), 't')))
+#  endif
 
 
 /* Flags stored in regexp->extflags

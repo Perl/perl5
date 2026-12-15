@@ -1577,6 +1577,7 @@ ERTXp	|const char * const *|get_prop_values				\
 				|const int table_index
 : Used by SvRX and SvRXOK
 Xopx	|REGEXP *|get_re_arg	|NULLOK SV *sv
+Xopx	|bool	|get_re_arg_ok	|NULLOK SV *sv
 AOdp	|SV *	|get_sv 	|NN const char *name			\
 				|I32 flags
 CRipx	|MGVTBL *|get_vtbl	|int vtbl_id

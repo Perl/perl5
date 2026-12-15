@@ -7192,7 +7192,9 @@ S_run_code_block(pTHX_ regexp *rex, regmatch_info *reginfo,
             if (SvROK(sv))
                 sv = SvRV(sv);
 
-            if (SvTYPE(sv) == SVt_REGEXP)
+            /* The caller copies the regexp before using it, including
+             * when the tied element supplies its body. */
+            if (isREGEXP_or_tiedelem(sv))
                 ret = sv;
             else if (   SvSMAGICAL(ret)
                      && ((mg = mg_find(ret, PERL_MAGIC_qr))))
@@ -9318,7 +9320,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
 
                 /* extract RE object from returned value; compiling if
                  * necessary */
-                if (SvTYPE(re_sv) == SVt_REGEXP) {
+                if (isREGEXP_or_tiedelem(re_sv)) {
                     re_sv = reg_temp_copy(NULL, re_sv);
                 }
                 else {

@@ -784,7 +784,7 @@ S_concat_pat(pTHX_ RExC_state_t * const pRExC_state,
                 msv = sv;
                 SvGETMAGIC(msv);
             }
-            if (SvROK(msv) && SvTYPE(SvRV(msv)) == SVt_REGEXP)
+            if (SvROK(msv) && isREGEXP_or_tiedelem(SvRV(msv)))
                 msv = SvRV(msv);
 
             if (pat) {
@@ -826,7 +826,7 @@ S_concat_pat(pTHX_ RExC_state_t * const pRExC_state,
         }
 
         /* extract any code blocks within any embedded qr//'s */
-        if (rx && SvTYPE(rx) == SVt_REGEXP
+        if (rx && isREGEXP_or_tiedelem(rx)
             && RX_ENGINE((REGEXP*)rx)->op_comp)
         {
 
@@ -838,6 +838,14 @@ S_concat_pat(pTHX_ RExC_state_t * const pRExC_state,
                  * qr// may not have changed, but it may be a
                  * different closure than last time */
                 *recompile_p = 1;
+
+                /* The code blocks keep a reference to the regexp they
+                 * came from.  A PVLV holding a regexp, such as a tied
+                 * element, can be assigned a new value later, so
+                 * refer to a copy of it instead */
+                if (SvTYPE(rx) == SVt_PVLV)
+                    rx = sv_2mortal(
+                            (SV *) reg_temp_copy(NULL, (REGEXP *) rx));
 
                 if (pRExC_state->code_blocks)
                     S_grow_code_blocks(aTHX_ pRExC_state->code_blocks,
@@ -1589,10 +1597,18 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
         SV *re = pat;
         if (SvROK(re))
             re = SvRV(re);
-        if (SvTYPE(re) == SVt_REGEXP) {
+        if (isREGEXP_or_tiedelem(re)) {
             if (is_bare_re)
                 *is_bare_re = true;
-            SvREFCNT_inc(re);
+            /* A tied element holding a regexp is a PVLV, and can be
+             * assigned a new value at any time, so use a copy of it.
+             * pp_regcomp() copies a bare regexp again, but only after
+             * calling get-magic on the string being matched, and that
+             * magic, such as a FETCH, can assign to this same element. */
+            if (SvTYPE(re) == SVt_PVLV)
+                re = (SV *) reg_temp_copy(NULL, (REGEXP *) re);
+            else
+                SvREFCNT_inc(re);
             DEBUG_PARSE_r(re_printf(
                 "Precompiled pattern%s\n",
                     orig_rx_flags & RXf_SPLIT ? " for split" : ""));

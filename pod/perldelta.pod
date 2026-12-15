@@ -51,6 +51,22 @@ XXX For a release on a stable branch, this section aspires to be:
 
 [ List each incompatible change as a =head2 entry ]
 
+=head2 C<ref> of a reference to a tied element holding a regexp
+
+For a reference to a tied hash or array element that holds a regexp,
+C<ref> and C<Scalar::Util::reftype> now return C<REGEXP> instead of
+C<SCALAR>, and the reference stringifies as the regexp instead of
+C<SCALAR(0x...)>, as one to an untied element does.
+
+This applies once the element has been read through that reference.
+Taking a reference to a tied element does not call C<FETCH>, and each
+evaluation of C<$h{x}> gives a new proxy scalar, so C<ref \$h{x}> itself
+still returns C<SCALAR>.  As for a reference to an untied variable, the
+string follows the value the element holds, so code that uses such a
+reference as a hash key can see the key change when the element is
+read.  The same already happened for an element holding a reference,
+which reports C<REF> once read.  [GH #13679]
+
 =head2 Capture values after scalar C</g> matches
 
 Scalar C</g> matches can borrow the subject when copy-on-write is
@@ -494,6 +510,16 @@ compile time based on whether Perl was built with C<DEBUGGING>.  The old
 names, C<PERL_DEB()> and C<PERL_DEB2()>, remain available to XS code for
 compatibility.
 
+=item *
+
+C<SvRX> and C<SvRXOK> now accept a tied hash or array element holding a regexp.
+For one of those C<SvRX> returns a new mortal C<SVt_REGEXP> that shares the
+compiled pattern, rather than the element itself, because the element can be
+assigned a new value at any time.  A caller that keeps the result must
+C<SvREFCNT_inc> it, and XS code that calls C<SvRX> in a loop on such elements
+should use C<FREETMPS> to release the copies.  C<SvRXOK> makes no copy.  For any
+other argument the results are unchanged.
+
 =back
 
 =head1 Selected Bug Fixes
@@ -569,6 +595,18 @@ variable's C<STORE> method on the value being stored no longer calls C<FETCH>.
 Since Perl 5.20 such a call ran C<FETCH>, so C<STORE> saw, and usually saved,
 the value C<FETCH> returned instead of the one being assigned.  The same applied
 to XS code using C<SvRX> or C<SvRXOK>.
+
+=item *
+
+A regular expression held in a tied hash or array element is now recognised as
+one.  C<re::is_regexp> and C<re::regexp_pattern> accept the element, as do
+C<SvRX> and C<SvRXOK>.  Matching against the element, or interpolating it into a
+larger pattern, uses the compiled regexp rather than its stringified form, so
+code blocks in it run without C<use re 'eval'>, as they do for an untied
+element.  A reference to the element, once the element has been read through it,
+now reports C<REGEXP> to C<ref>, and interpolates into a pattern, stringifies
+and can be returned from C<(??{ })>, as the regexp, as one to an untied element
+can.  Before, it gave C<SCALAR(0x...)>.  [GH #13679]
 
 =back
 
