@@ -15,8 +15,6 @@ use XS::APItest;
 binmode Test::More->builder->$_, ":utf8"
     for qw(output failure_output todo_output);
 
-our $TODO;
-
 sub upgraded {
     my $s = shift;
     utf8::upgrade($s);
@@ -38,8 +36,8 @@ sub check {
     is($got, $target . $want, "$name: $desc");
 }
 
-# The formats with a precision. A UTF-8 string that is longer in bytes
-# than the precision is truncated in bytes, which can split a character.
+# The formats with a precision, which counts characters and so never
+# splits a UTF-8 character.
 
 my @precision = (
     [ SVf_1   => sv  => 1   ],
@@ -67,9 +65,6 @@ for my $case (@precision) {
     for my $s (@strings) {
         my ($desc, $str) = @$s;
         my $want = substr($str, 0, $n);
-        my $bytes = do { use bytes; length $str };
-        local $TODO = utf8::is_utf8($str) && $bytes > $n
-            ? "precision counts bytes on UTF-8 strings" : undef;
         check($name, $kind, "", $str, $want, $desc);
         check($name, $kind, "\x{100}:", $str, $want, "$desc, UTF-8 target");
     }
