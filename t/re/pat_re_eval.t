@@ -1536,6 +1536,240 @@ CODE
         is("@caret_n", "x y z", 'GH #17052: $^N after a nested match');
     }
 
+    # A code block can assign to the string being matched, or get-magic
+    # can replace its buffer. The match must keep reading the string it
+    # started with.
+
+    # The reproducer from the ticket. It reads freed memory without
+    # crashing, so only valgrind or ASan show the problem; the tests
+    # after it check the match results.
+    fresh_perl_is(<<~'PROG', "done", {}, 'GH #16731: smoke test for valgrind and ASan, code block matches against $^');
+        $_ = "";
+        m{(?{ m{.?}x; s{}{}; })}x;
+        $^ =~ s{}{};
+        print "done";
+        PROG
+
+    # The subject has an offset from the substr() and cannot be laid out
+    # again while the outer match runs, so the scalar //g match runs on
+    # a private copy and must not borrow it for the captures.
+    fresh_perl_is(<<~'PROG', "bc-b-c", {}, 'GH #16731: scalar //g inside a code block on a subject its own code block replaces');
+        my $s = "xabcd";
+        substr($s, 0, 1, "");
+        my $r;
+        my $t = "x";
+        $t .= "yz";
+        $t =~ /y(?{ $r = $s =~ m{(b)(?{ $s = "z" x 100 })(c)}g ? "$&-$1-$2" : "no" })/;
+        print $r;
+        PROG
+
+    fresh_perl_is(<<~'PROG', "aX", {}, 'GH #16731: s/// with a constant replacement after a code block replaces the subject');
+        my $u = "abc";
+        $u =~ s/(b)(?{ $u = "z" x 100 })c/X/;
+        print $u;
+        PROG
+
+    # Under 'use bytes' the engine matches the octets of a UTF-8 subject,
+    # and the recorded encoding must not change that.
+    fresh_perl_is(<<~'PROG', "100.62.100.62", {}, 's///ge under use bytes on a UTF-8 subject with a code block');
+        my $s = "\x{100}a\x{100}a";
+        {
+            use bytes;
+            $s =~ s/a(?{ 1 })/ "b" /ge;
+        }
+        printf "%vX", $s;
+        PROG
+
+    fresh_perl_is(<<~'PROG', "C4,80,61,C4,80,61", {}, 'list m//g under use bytes on a UTF-8 subject with a code block');
+        my $s = "\x{100}a\x{100}a";
+        my @m;
+        {
+            use bytes;
+            @m = $s =~ /(.)(?{ 1 })/g;
+        }
+        print join ",", map { sprintf "%vX", $_ } @m;
+        PROG
+
+    fresh_perl_is(<<~'PROG', "C4.80,C4.80", {}, 'split under use bytes on a UTF-8 subject with a code block');
+        my $s = "\x{100}a\x{100}a";
+        my @p;
+        {
+            use bytes;
+            @p = split /(?{ 1 })a/, $s;
+        }
+        print join ",", map { sprintf "%vX", $_ } @p;
+        PROG
+
+    # Overloading supplies the string, so the match runs on a private
+    # copy of it.
+    fresh_perl_is(<<~'PROG', "bc-b-c", {}, 'GH #16731: overloaded subject whose code block changes the string');
+        package O { use overload q("") => sub { $::str } }
+        $::str = "a";
+        $::str .= "bcd";
+        my $o = bless [], "O";
+        print $o =~ /(b)(?{ $::str = "z" x 100 })(c)/ ? "$&-$1-$2" : "no";
+        PROG
+
+    # The replacement code of s///ger can change the target, but the
+    # result is built from the string the match started with.
+    fresh_perl_is(<<~'PROG', "a[b]ca[b]c|XYZXYZXYZ", {}, 's///ger with a code block whose replacement replaces the subject');
+        my $s = "abcabc";
+        my $r = $s =~ s/b(?{ 1 })/ $s = "XYZXYZXYZ"; "[b]" /ger;
+        print "$r|$s";
+        PROG
+
+    fresh_perl_is(<<~'PROG', "61.5B.E9.5D.5B.62.5D.5B.E9.5D.63|100", {}, 's///ger with a code block whose replacement changes the encoding of the subject');
+        my $s = "a[\xe9]b[\xe9]c";
+        my $r = $s =~ s/b(?{ 1 })/ $s = "\x{100}"; "[b]" /ger;
+        printf "%vX|%vX", $r, $s;
+        PROG
+
+    fresh_perl_is(<<~'PROG', "61.5B.E9.5D.5B.62.5D.5B.E9.5D.63|100", {}, 's///ger whose replacement changes the encoding of the subject');
+        my $s = "a[\xe9]b[\xe9]c";
+        my $r = $s =~ s/b/ $s = "\x{100}"; "[b]" /ger;
+        printf "%vX|%vX", $r, $s;
+        PROG
+
+    {
+        local $::TODO = "GH #16731";
+
+        fresh_perl_is(<<~'PROG', "bc-b-c", {}, 'GH #16731: captures after a code block replaces the subject');
+            my $s = "a";
+            $s .= "bcd";
+            $s =~ /(b)(?{ $s = "z" x 100 })(c)/;
+            print "$&-$1-$2";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "a[bc]d", {}, 'GH #16731: s/// after a code block replaces the subject');
+            my $s = "a";
+            $s .= "bcd";
+            $s =~ s/(b)(?{ $s = "z" x 100 })(c)/[$1$2]/;
+            print $s;
+            PROG
+
+        # The replacement code runs after pp_subst has returned, so the
+        # string has to stay valid until the substitution ends.
+        fresh_perl_is(<<~'PROG', "ab[cd][cd][cd]ef", {}, 'GH #16731: s///ge after a code block replaces the subject');
+            my $s = "a";
+            $s .= "bcdcdcdef";
+            $s =~ s/(c)(?{ $s = "z" x 100 })(d)/"[$1$2]"/ge;
+            print $s;
+            PROG
+
+        # s///r builds the result in a new scalar and leaves the target
+        # alone, but still matches the target's string.
+        fresh_perl_is(<<~'PROG', "a[b]ca[b]c|XYZXYZXYZ", {}, 'GH #16731: s///gr after a code block replaces the subject');
+            my $n = 0;
+            my $s = "abcabc";
+            my $r = $s =~ s/b(?{ $s = "XYZXYZXYZ" if !$n++ })/[$&]/gr;
+            print "$r|$s";
+            PROG
+
+        fresh_perl_is(<<~'PROG', "61.5B.E9.5D.5B.62.5D.5B.E9.5D.63|100", {}, 'GH #16731: s///gr after a code block changes the encoding of the subject');
+            my $n = 0;
+            my $s = "a[\xe9]b[\xe9]c";
+            my $r = $s =~ s/b(?{ $s = "\x{100}" if !$n++ })/[$&]/gr;
+            printf "%vX|%vX", $r, $s;
+            PROG
+
+        fresh_perl_is(<<~'PROG', "c d e|be", {}, 'GH #16731: list m//g after a code block replaces the subject');
+            my $s = "a";
+            $s .= "bcbdbe";
+            my @m = $s =~ /b(?{ $s = "z" x 100 })(.)/g;
+            print "@m|$&";
+            PROG
+
+        # A code block can assign a string of the other encoding to the
+        # subject. Matching must go on over the old string in its own
+        # encoding, and the results must come from it.
+        fresh_perl_is(<<~'PROG', "E9/1,E9/1,100/1,100/1", {}, 'GH #16731: list m//g after a code block changes the encoding of the subject');
+            my $s = "a\xe9b\xe9c";
+            my @m = $s =~ /(\xe9)(?{ $s = "\x{100}" })/g;
+            my $w = "a\x{100}b\x{100}c";
+            my @n = $w =~ /(\x{100})(?{ $w = "xyz" })/g;
+            print join ",", map { sprintf "%vX/%d", $_, utf8::valid($_) } @m, @n;
+            PROG
+
+        fresh_perl_is(<<~'PROG', "61.5B.5D.62.5B.5D.63|61.5B.5D.62.5B.5D.63", {}, 'GH #16731: s///g after a code block changes the encoding of the subject');
+            my $s = "a\xe9b\xe9c";
+            $s =~ s/(\xe9)(?{ $s = "\x{100}" })/[]/g;
+            my $w = "a\x{100}b\x{100}c";
+            $w =~ s/(\x{100})(?{ $w = "xyz" })/[]/g;
+            printf "%vX|%vX", $s, $w;
+            PROG
+
+        fresh_perl_is(<<~'PROG', "61.5B.E9.5D.62.5B.E9.5D.63|61.5B.100.5D.62.5B.100.5D.63", {}, 'GH #16731: s///ge after a code block changes the encoding of the subject');
+            my $s = "a\xe9b\xe9c";
+            $s =~ s/(\xe9)(?{ $s = "\x{100}" })/"[$1]"/ge;
+            my $w = "a\x{100}b\x{100}c";
+            $w =~ s/(\x{100})(?{ $w = "xyz" })/"[$1]"/ge;
+            printf "%vX|%vX", $s, $w;
+            PROG
+
+        fresh_perl_is(<<~'PROG', "61,E9,62,E9,63|61,100,62,100,63", {}, 'GH #16731: split after a code block changes the encoding of the subject');
+            my $s = "a\xe9b\xe9c";
+            my @r = split /(\xe9)(?{ $s = "\x{100}" })/, $s;
+            my $w = "a\x{100}b\x{100}c";
+            my @q = split /(\x{100})(?{ $w = "xy" })/, $w;
+            print join(",", map { sprintf "%vX", $_ } @r), "|",
+                  join(",", map { sprintf "%vX", $_ } @q);
+            PROG
+
+        fresh_perl_is(<<~'PROG', "ab x y", {}, 'GH #16731: split after a code block replaces the subject');
+            my $s = "a";
+            $s .= "bcdxcdy";
+            # reuse the freed buffer so that a stale read shows
+            my @r = split /c(?{ $s = "y" x 1000; $::j = "QQQQQQQQ" . "QQ" })d/, $s;
+            print "@r";
+            PROG
+
+        # The buffer has an offset from the substr() and cannot be laid
+        # out again while the outer match runs, so the inner match runs
+        # on a private copy of the string.
+        fresh_perl_is(<<~'PROG', "bc-b-c", {}, 'GH #16731: match inside a code block whose own code block replaces the subject');
+            my $s = "xabcd";
+            substr($s, 0, 1, "");
+            my $r;
+            my $t = "x";
+            $t .= "yz";
+            $t =~ /y(?{ $r = $s =~ m{(b)(?{ $s = "z" x 100 })(c)} ? "$&-$1-$2" : "no" })/;
+            print $r;
+            PROG
+
+        # This only faults where the allocator returns a freed buffer
+        # this large to the system, as glibc does for blocks above its
+        # mmap threshold. That threshold rises after large blocks are
+        # freed, which is why the subject is several megabytes; at 1MB
+        # the fault did not show. Elsewhere the test passes whether or
+        # not the old buffer is kept. Without copy-on-write the match
+        # copies the string, which doubles the memory the test needs for
+        # no extra coverage.
+        SKIP: {
+            skip "only detects the problem on Linux", 2
+                if $^O ne 'linux';
+            skip "needs copy-on-write", 2
+                if $Config{ccflags} =~ /PERL_NO_COW/;
+
+            fresh_perl_is(<<~'PROG', "match", {}, 'GH #16731: m// whose code block frees a large subject');
+                my $s = "a";
+                $s .= "a" x 4_000_000;
+                $s .= "b";
+                print $s =~ /a(?{ undef $s })a*b/ ? "match" : "no match";
+                PROG
+
+            # s!!! modifies $_, the subject of the running match. Running
+            # it at every position would take quadratic time, and twice
+            # is enough to fault.
+            fresh_perl_is(<<~'PROG', "done", {}, 'GH #15811: s!!! in a code block of a match on a large $_');
+                my $n = 0;
+                $_ = "x";
+                $_ .= "x" x 4_000_000;
+                /0|$}(?{ s!!! if $n++ < 2 })(0@{s!!{s!})/;
+                print "done";
+                PROG
+        }
+    }
+
     # GH #16197
     # A subpattern, i.e. (??{...}) or (?&...), when combined with
     # a cut, (?>...), caused the savestack to be prematurely unwound,
