@@ -9825,6 +9825,26 @@ S_skip_bracketed_white_space(pTHX_ RExC_state_t *pRExC_state,
     }
 }
 
+/* Returns whether 's', just past the '=' of a property and any space after
+ * it, starts a wildcard subpattern, like the '/' of \p{foo=/bar/}.  Most
+ * ASCII punctuation can be its delimiter. */
+
+static bool
+S_is_uniprop_wildcard_start(const char * s, const char * const e)
+{
+    PERL_ARGS_ASSERT_IS_UNIPROP_WILDCARD_START;
+
+    return     s < e
+           &&  isPUNCT_A(*s)
+           &&  *s != '-'
+           &&  *s != '+'
+           &&  *s != '_'
+           &&  *s != '{'
+               /* A backslash means the real delimiter is the next
+                * character, but it must be punctuation */
+           && (*s != '\\' || (s + 1 < e && isPUNCT_A(s[1])));
+}
+
 static regnode_offset
 S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                  const bool stop_at_1,  /* Just parse the next thing, don't
@@ -15374,17 +15394,7 @@ S_parse_uniprop_string(pTHX_
             }
         }
 
-        /* Most punctuation after the equals indicates a subpattern, like
-         * \p{foo=/bar/} */
-        if (   isPUNCT_A(name[i])
-            &&  name[i] != '-'
-            &&  name[i] != '+'
-            &&  name[i] != '_'
-            &&  name[i] != '{'
-                /* A backslash means the real delimiter is the next character,
-                 * but it must be punctuation */
-            && (name[i] != '\\' || (i < name_len && isPUNCT_A(name[i+1]))))
-        {
+        if (is_uniprop_wildcard_start(name + i, name + name_len)) {
             bool special_property = memEQs(lookup_name, j - 1, "name")
                                  || memEQs(lookup_name, j - 1, "na");
             if (! special_property) {
@@ -15574,7 +15584,7 @@ S_parse_uniprop_string(pTHX_
              * to charnames, and there are different criteria for what are
              * legal characters in the name, just parse it here.  A character
              * name must begin with an ASCII alphabetic */
-            if (! isALPHA(name[i])) {
+            if (i >= name_len || ! isALPHA(name[i])) {
                 goto failed;
             }
             lookup_name[j++] = name[i];
@@ -16226,6 +16236,13 @@ S_parse_uniprop_string(pTHX_
      * if it is a Unicode property */
 
     lookup_len = j;     /* This is a more mnemonic name than 'j' */
+
+    /* An empty value, as in \p{gc=}, names no property.  The table has
+     * entries for "gc=" and the like, but they are for the wildcard code
+     * above, and are not the index of any property's code points. */
+    if (lookup_len > 0 && lookup_name[lookup_len - 1] == '=') {
+        goto failed;
+    }
 
     /* Get the index into our pointer table of the inversion list corresponding
      * to the property */

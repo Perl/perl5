@@ -5918,6 +5918,9 @@ ES	|bool	|has_runtime_code					\
 				|STRLEN plen
 EST	|bool	|is_ssc_worth_it|NN const RExC_state_t *pRExC_state	\
 				|NN const regnode_ssc *ssc
+ERST	|bool	|is_uniprop_wildcard_start				\
+				|SPTR const char *s			\
+				|EPTRge const char * const e
 ES	|void	|nextchar	|NN RExC_state_t *pRExC_state
 ES	|U8	|optimize_regclass						\
 				|NN RExC_state_t *pRExC_state			\
