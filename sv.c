@@ -14416,8 +14416,9 @@ Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN p
              *                  (This was previously %_).
              *
              * %-<num>p         Ditto but like %.<num>s (i.e. num is max
-             *                  width), there is no escaped and quoted version
-             *                  of this.
+             *                  number of characters, even in a UTF-8
+             *                  string), there is no escaped and quoted
+             *                  version of this.
              *
              * %1p       (PVf_QUOTEDPREFIX). Like raw %s, but it is escaped
              *                  and quoted.
@@ -14472,6 +14473,12 @@ Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN p
                     eptr = SvPV_const(argsv, elen);
                     if (DO_UTF8(argsv))
                         is_utf8 = TRUE;
+                    /* As with %.Ns, a precision counts characters */
+                    if (is_utf8 && has_precis && precis < elen)
+                        precis = (const U8 *)utf8_hop_forward(
+                                        (const U8 *)eptr, precis,
+                                        (const U8 *)eptr + elen)
+                               - (const U8 *)eptr;
                     width = 0;
                     goto string;
                 }
@@ -14487,6 +14494,12 @@ Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN p
                     if (width == 3) {
                         precis = 256;
                         has_precis = TRUE;
+                        /* in characters, as for SVf_(n) */
+                        if (is_utf8 && precis < elen)
+                            precis = (const U8 *)utf8_hop_forward(
+                                            (const U8 *)eptr, precis,
+                                            (const U8 *)eptr + elen)
+                                   - (const U8 *)eptr;
                     }
                     if (width > 5)
                         escape_it = TRUE;

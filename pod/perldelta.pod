@@ -348,6 +348,13 @@ well.
 
 =item *
 
+The C<SVf_(n)>, C<SVf32>, C<SVf256> and C<HEKf256> formats now count their
+precision in characters for a UTF-8 string, as Perl's C<sprintf "%.32s">
+does.  They counted bytes, which could split a character and produce
+malformed UTF-8.
+
+=item *
+
 XXX
 
 =back
@@ -363,6 +370,14 @@ manager will later use a regex to expand these into links.
 [ List each fix as an =item entry ]
 
 =over 4
+
+=item *
+
+The L<perldiag/"Can't use string ("%s") as %s ref while "strict refs" in use">
+error shows the first 32 characters of the string.  For a UTF-8 string it
+counted bytes instead, so it showed fewer characters and could cut the last
+one in half, leaving malformed UTF-8 in the message.  It now counts
+characters, and adds "..." only when characters are left out.
 
 =item *
 

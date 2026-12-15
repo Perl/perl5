@@ -161,7 +161,7 @@ S_rv2gv(pTHX_ SV *sv, const bool vivify_sv, const bool strict,
                     die(
                              PL_no_symref_sv,
                              sv,
-                             (SvPOKp(sv) && SvCUR(sv)>32 ? "..." : ""),
+                             SYMREF_ELLIPSIS(sv),
                              "a symbol"
                              );
                 }
@@ -224,7 +224,7 @@ Perl_softref2xv(pTHX_ SV *const sv, const char *const what,
     if (PL_op->op_private & HINT_STRICT_REFS) {
         if (SvOK(sv))
             die(PL_no_symref_sv, sv,
-                     (SvPOKp(sv) && SvCUR(sv)>32 ? "..." : ""), what);
+                     SYMREF_ELLIPSIS(sv), what);
         else
             die(PL_no_usym, what);
     }

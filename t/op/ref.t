@@ -1074,9 +1074,6 @@ EOF
         my ($desc, $str) = @$case;
         my $shown = q{"} . substr($str, 0, 32) . q{"}
                   . (length $str > 32 ? "..." : "");
-        my $bytes = do { use bytes; length $str };
-        local $::TODO = utf8::is_utf8($str) && $bytes > 32
-            ? "the limit counts bytes on UTF-8 strings" : undef;
 
         for my $deref (@derefs) {
             my ($what, $code) = @$deref;
