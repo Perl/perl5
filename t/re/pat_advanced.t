@@ -2442,7 +2442,6 @@ EOF
 
     {   # Where a class can use only one character of a named sequence, it
         # uses the first one, as the warning says
-        local $::TODO = 'first character of a named sequence in a class';
         no warnings 'regexp';
 
         my $inverted = eval
