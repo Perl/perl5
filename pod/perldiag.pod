@@ -8047,6 +8047,18 @@ than 32-bit ones.
 The use of out of range code points was deprecated in Perl 5.24, and
 became a fatal error in Perl 5.28.
 
+=item Use of code point 0x%X out of range under "use bytes" in regex; marked by <-- HERE in m/%s/
+
+(F) A bracketed or extended (C<(?[ ])>) character class in a pattern
+compiled in the scope of C<use bytes> contains a code point above 0xFF.
+Under the pragma the string is matched as its octets and a class matches
+a single octet, so such a code point has no meaning in the class,
+whether the class is negated or not, and neither does a range that
+reaches above 0xFF.  C<\p{Name=...}> naming a character or sequence
+above 0xFF counts as that code point, there and as C<\P{Name=...}>
+anywhere.  Write the octets of the encoded character outside the class
+instead, or compile the pattern outside the scope of C<use bytes>.
+
 =item Use of each() on hash after insertion without resetting hash iterator results in undefined behavior
 
 (S internal) The behavior of C<each()> after insertion is undefined;

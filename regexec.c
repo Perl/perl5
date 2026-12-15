@@ -971,7 +971,10 @@ Perl_pregexec(pTHX_ REGEXP * const prog, char* stringarg, char *strend,
  * string where the regex could match.
  *
  *   rx:     the regex to match against
- *   sv:     the SV being matched: only used for utf8 flag; the string
+ *   sv:     the SV being matched: only used to decide whether the string
+ *           is UTF-8, which it is not under 'use bytes'.  That is taken
+ *           from the hints of PL_curcop, as DO_UTF8() does, so for an XS
+ *           caller it is the scope of the Perl code running it.  The string
  *           itself is accessed via the pointers below. Note that on
  *           something like an overloaded SV, SvPOK(sv) may be false
  *           and the string pointers may point to something unrelated to
@@ -1041,6 +1044,24 @@ Perl_re_intuit_start(pTHX_
                     re_scream_pos_data *data)
 {
     PERL_ARGS_ASSERT_RE_INTUIT_START;
+    PERL_UNUSED_ARG(flags);
+    PERL_UNUSED_ARG(data);
+
+    /* Decide here, as regexec_flags() does, whether the target is UTF-8
+     * or octets.  Under 'use bytes' it is octets even if SvUTF8 is on.
+     * With no sv we have to assume bytes. */
+    return intuit_start(rx, sv && DO_UTF8(sv), strbeg, strpos, strend);
+}
+
+/* The body of re_intuit_start().  regexec_flags() calls this directly so
+ * that the optimizer and the matcher use the same view of the target,
+ * decided once per match. */
+
+static char *
+S_intuit_start(pTHX_ REGEXP * const rx, const bool utf8_target,
+               const char * const strbeg, char *strpos, char *strend)
+{
+    PERL_ARGS_ASSERT_INTUIT_START;
 
     struct regexp *const prog = ReANY(rx);
     SSize_t start_shift = prog->check_offset_min;
@@ -1049,7 +1070,6 @@ Perl_re_intuit_start(pTHX_
     /* current lowest pos in string where the regex can start matching */
     char *rx_origin = strpos;
     SV *check;
-    const bool utf8_target = (sv && SvUTF8(sv)) ? 1 : 0; /* if no sv we have to assume bytes */
     U8   other_ix = 1 - prog->substrs->check_ix;
     bool ml_anch = 0;
     char *other_last = strpos;/* latest pos 'other' substr already checked to */
@@ -1061,8 +1081,6 @@ Perl_re_intuit_start(pTHX_
     regmatch_info *const reginfo = &reginfo_buf;
     DECLARE_AND_GET_RE_DEBUG_FLAGS;
 
-    PERL_UNUSED_ARG(flags);
-    PERL_UNUSED_ARG(data);
     DEBUG_EXECUTE_r(re_printf(
                 "Intuit: trying to determine minimum start position...\n"));
 
@@ -4256,8 +4274,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     if ((prog->extflags & RXf_USE_INTUIT)
         && !(flags & REXEC_CHECKED))
     {
-        s = re_intuit_start(rx, sv, strbeg, startpos, strend,
-                                    flags, NULL);
+        s = intuit_start(rx, utf8_target, strbeg, startpos, strend);
         if (!s)
             return 0;
         intuit_success = TRUE;
@@ -4510,7 +4527,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
              * or return the start position, so it's of limited utility.
              * Nevertheless, I made the decision that the potential for
              * quick fail was still worth it - DAPM */
-                s = re_intuit_start(rx, sv, strbeg, s, strend, flags, NULL);
+                s = intuit_start(rx, utf8_target, strbeg, s, strend);
                 if (!s)
                     goto phooey;
             }

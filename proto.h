@@ -15296,6 +15296,12 @@ Perl_invlist_clone(pTHX_ SV * const invlist, SV *newlist)
                   assert(multi_string); PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;              \
     } STMT_END
 
+# define PERL_ARGS_ASSERT_BYTES_NAME_ESCAPES    \
+     STMT_START { Perl_assert_aTHX;                                      \
+                  assert(!strings || SvTYPE(strings) == SVt_PVAV);       \
+                  assert(wide_cp); PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
 # define PERL_ARGS_ASSERT_CHANGE_ENGINE_SIZE    \
      STMT_START { Perl_assert_aTHX; assert(pRExC_state);  \
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;    \
@@ -15530,6 +15536,10 @@ static AV *
 S_add_multi_match(pTHX_ AV *multi_char_matches, SV *multi_string, const STRLEN cp_count)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_2);
+static SV *
+S_bytes_name_escapes(pTHX_ SV *prop_definition, AV *strings, UV *wide_cp)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_3);
 static void
 S_change_engine_size(pTHX_ RExC_state_t *pRExC_state, const ptrdiff_t size)
         Perl_attribute_nonnull_aTHX
@@ -15626,11 +15636,11 @@ S_parse_lparen_question_flags(pTHX_ RExC_state_t *pRExC_state)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1);
 static SV *
-S_parse_uniprop_string(pTHX_ const char * const name, Size_t name_len, const bool is_utf8, const bool to_fold, const bool runtime, const bool deferrable, AV **strings, bool *user_defined_ptr, SV *msg, const STRLEN level)
+S_parse_uniprop_string(pTHX_ const char * const name, Size_t name_len, const bool is_utf8, const bool to_fold, const bool runtime, const bool deferrable, AV **strings, bool *user_defined_ptr, bool *is_name_ptr, const bool only_is_name, SV *msg, const STRLEN level)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1)
         Perl_attribute_nonnull(pTHX_8)
-        Perl_attribute_nonnull(pTHX_9);
+        Perl_attribute_nonnull(pTHX_11);
 static regnode_offset
 S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
         Perl_attribute_nonnull_aTHX
@@ -16158,6 +16168,13 @@ S_study_add_repeat(const SSize_t base, const SSize_t width, const SSize_t count)
 # define PERL_ARGS_ASSERT_FIND_SPAN_END_MASK    \
      STMT_START { assert(s); assert(send); assert(s <= send); } STMT_END
 
+# define PERL_ARGS_ASSERT_INTUIT_START          \
+     STMT_START { Perl_assert_aTHX; assert(rx); assert(strbeg);              \
+                  assert(strpos); assert(strend); assert(strbeg <= strpos);  \
+                  assert(strpos <= strend);                                  \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                       \
+    } STMT_END
+
 # define PERL_ARGS_ASSERT_ISFOO_LC              \
      STMT_START { Perl_assert_aTHX; PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
     } STMT_END
@@ -16336,6 +16353,13 @@ S_find_span_end_mask(U8 *s, const U8 *send, const U8 span_byte, const U8 mask)
         Perl_attribute_nonnull(1)
         Perl_attribute_nonnull(2)
         __attribute__warn_unused_result__;
+static char *
+S_intuit_start(pTHX_ REGEXP * const rx, const bool utf8_target, const char * const strbeg, char *strpos, char *strend)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_3)
+        Perl_attribute_nonnull(pTHX_4)
+        Perl_attribute_nonnull(pTHX_5);
 static bool
 S_isFOO_lc(pTHX_ const U8 classnum, const U8 character)
         Perl_attribute_nonnull_aTHX

@@ -14,9 +14,6 @@ BEGIN {
 use strict;
 use warnings;
 
-my $TODO_INTUIT = 'the optimizer sees characters under use bytes';
-my $TODO_WIDE = 'escapes above 0xFF are not octets';
-
 # The UTF-8 octets of a character string, as a byte string.
 sub enc {
     my $s = shift;
@@ -62,7 +59,6 @@ my $W    = hexpat(enc($wide));          # \xC4\x80 on ASCII platforms
     ok(!run_src(q{ use bytes; /^.{3}$/s }, $s),
        '... so the character count does not match');
 
-    local $::TODO = $TODO_INTUIT;
     ok(run_src(qq{ use bytes; /$W/ }, $s), 'fixed octets of a character');
     ok(run_src(qq{ use bytes; /^a$W/ }, $s),
        'octets anchored to the start of the string');
@@ -88,8 +84,12 @@ my $W    = hexpat(enc($wide));          # \xC4\x80 on ASCII platforms
 
     ok(do { use bytes; $grave =~ /^$seq\z/ },
        'a named sequence looked up at run time is its octets');
+    ok(do { use bytes; $s =~ /\x{100}/ },
+       '\x{100} matches its octets');
+    is(do { use bytes; $s =~ /\x{100}/ ? 1 : 0 },
+       do { use bytes; $s =~ /$p/ ? 1 : 0 },
+       '... as the same character interpolated does');
 
-    local $::TODO = $TODO_WIDE;
     ok(do { use bytes; $oct =~ /a\x{100}b/ }, '... also in a byte string');
     ok(do { use bytes; $oct =~ /\N{U+100}/ }, '... and so does \N{U+100}');
     ok(do { use bytes; $oct =~ /\o{400}/ }, '... and \o{400}');
@@ -143,7 +143,6 @@ SKIP: {
     ok(do { use bytes; $vert =~ /^$vname\z/ },
        'the named sequence is the octets of all of it');
 
-    local $::TODO = $TODO_WIDE;
     ok(do { use bytes; $vert =~ /^\N{U+E9.329}\z/ },
        'a mixed \N{U+...} sequence is the octets of all of it');
     ok(do { use bytes; $ogonek =~ /^\N{U+105.301}\z/x },
@@ -197,7 +196,6 @@ SKIP: {
     ok(!do { use bytes; $e480 =~ /$name/i },
        '... and a name looked up at run time does not fold its octets');
 
-    local $::TODO = $TODO_WIDE;
     ok(do { use bytes; $c480 =~ /\x{100}/i }, '/i matches the octets');
     my $pname = '\p{Name=LATIN CAPITAL LETTER A WITH MACRON}';
     ok(do { use bytes;
@@ -267,7 +265,6 @@ sub wide_error {
     is(bytes_error($_, 'iu'), '', "/$_/iu compiles, though it folds above 0xFF")
         for '[k]', '[\xB5]';
 
-    local $::TODO = $TODO_WIDE;
     is(bytes_error('[\x{100}]'), wide_error('100', '[\x{100} <-- HERE ]'),
        'a code point above 0xFF in a class is an error');
     is(bytes_error('[^\x{2028}]'),
@@ -358,7 +355,6 @@ sub wide_error {
     my $mix_oct = enc("\x{E9}\x{329}");
     my $ogo_oct = enc("\x{105}\x{301}");
 
-    local $::TODO = $TODO_WIDE;
     for my $p ("\\p{Name=$a_name}", "\\p{na=$a_name}",
                "\\p{ name : \L$a_name\E }", "\\p{utf8::Na=$a_name}")
     {
@@ -436,6 +432,16 @@ sub wide_error {
     ok(do { use bytes; $e9 =~ /^[$both]\z/ }, '... also in a class');
     ok(do { use bytes; $a_mac !~ /$seqs/ && $a_grv !~ /$seqs/ },
        'a wildcard does not match the octets of a sequence');
+
+    # Most ASCII punctuation can delimit a wildcard, not just '/'
+    my $bang  = '\p{name=!^LATIN SMALL LETTER E WITH (?:ACUTE|MACRON)$!}';
+    my $colon = '\p{name=:^LATIN CAPITAL LETTER A WITH (?:MACRON|BREVE)$:}';
+    ok(do { use bytes; $e9 =~ /^$bang\z/ && $e_mac !~ /$bang/ },
+       'a wildcard delimited by "!"');
+    ok(do { use bytes; $e9 =~ /^[$bang]\z/ && $e_mac !~ /[$bang]/ },
+       '... also in a class');
+    ok(do { use bytes; $a_mac !~ /$colon/ && $a_mac !~ /[$colon]/ },
+       'a wildcard delimited by ":" with members above 0xFF only');
 }
 
 # A property is looked up once, also when switching to Unicode rules
@@ -462,7 +468,6 @@ sub IsWideOnly { "0100\n" }
 
 {
     no warnings 'experimental::uniprop_wildcards';
-    local $::TODO = $TODO_WIDE;
     my $wild = '\p{name=/^LATIN CAPITAL LETTER A WITH MACRON\z/}';
     my $s    = "ba" . enc($wide);
 
@@ -482,6 +487,8 @@ sub IsWideOnly { "0100\n" }
 
     # Joined with other text, the qr// is rebuilt from its text, so its
     # escape means the octets again
+    ok(do { use bytes; $s =~ /a$e/ },
+       'an escape rebuilt inside is octets');
 
     # The other way round, a qr// compiled under the pragma and joined
     # with other text outside it is compiled again there, so its escape
@@ -489,7 +496,6 @@ sub IsWideOnly { "0100\n" }
     my $in = do { use bytes; qr/\x{100}/ };
     ok("a$wide" =~ /^a$in\z/, 'an escape rebuilt outside is the character');
 
-    local $::TODO = $TODO_INTUIT;
     ok(!do { use bytes; $s =~ $e },
        'an escape from outside keeps its code point');
 }
@@ -502,7 +508,6 @@ sub IsWideOnly { "0100\n" }
     my $c0 = hexpat($o[0]);
     my $c1 = hexpat($o[1]);
 
-    local $::TODO = $TODO_INTUIT;
     ok(run_src(qq{ use bytes; /a[$c0][$c1]b/ }, $s),
        'classes of single octets');
     ok(run_src(qq{ use bytes; /[$c0\\x00]$c1/ }, $s),
@@ -529,7 +534,6 @@ sub IsWideOnly { "0100\n" }
     ok($s =~ bytes_qr("^$alt\{2}\$"), 'repeated group, {2}');
     ok($s =~ bytes_qr("^$alt*\$"), 'repeated group, *');
 
-    local $::TODO = $TODO_INTUIT;
     ok($s =~ bytes_qr("^$alt+\$"), 'repeated group, +');
 }
 
@@ -545,7 +549,6 @@ SKIP: {
                    |\xE8(?:[\x80-\xBF][\x80-\xBF])
                    |\xE9(?:[\x80-\xBD][\x80-\xBF]|\xBE[\x80-\xA5]))+$/x;
 
-    local $::TODO = $TODO_INTUIT;
     ok(do { use bytes; $s =~ $re }, 'GH #25178 alternation with a start class');
     ok(do { use bytes; $s =~ /^$re$/ }, '... interpolated in a bytes pattern');
 }
@@ -569,7 +572,6 @@ SKIP: {
     my $oct     = run_src(qq{ qr/$W/ });
     my $p       = $wide;
 
-    local $::TODO = $TODO_INTUIT;
     ok(!do { use bytes; $s =~ $char_qr },
        'a character pattern does not match the octets');
     ok(!do { use bytes; $s =~ /$char_qr/ },
@@ -634,7 +636,6 @@ SKIP: {
     ok(do { use bytes; join('', reverse @o) =~ /^[$p]+\z/ },
        'a class of the octets of an interpolated character');
 
-    local $::TODO = $TODO_INTUIT;
     ok(do { use bytes; local $" = $wide; $s =~ /^@a$/ },
        'an array joined with a UTF-8 $"');
 
@@ -662,7 +663,6 @@ SKIP: {
     is($m[2], $o[1], 'third capture is the second octet');
     ok(!utf8::is_utf8($m[1]), 'captures are byte strings');
 
-    local $::TODO = $TODO_INTUIT;
     ok($t =~ $re, 'match a single continuation octet');
     is($-[0], 2, '@- counts octets');
     is($+[0] - $-[0], 1, q{@+ counts octets});
@@ -699,7 +699,6 @@ SKIP: {
     my @all = do { use bytes; split //, $s };
     is(scalar @all, 4, 'split // returns octets');
 
-    local $::TODO = $TODO_INTUIT;
     my $t = $s;
     my $n = run_src(qq{ use bytes; s/$W/X/ }, $t);
     is($n, 1, 's/// matches the octets');
@@ -721,6 +720,7 @@ my @subjects = (
     "caf\xE9\x{263A}", "\xDF\x{100}", "ss\x{100}", "\x{85}\x{100}",
     "\xA0\x{2028}", "a\x{10000}b", "\r\n\x{100}", "abc\x{100}def",
     "\x{1E9E}",
+    "\xC4\x80\x{100}",
 );
 utf8::upgrade($_) for @subjects;
 
@@ -791,7 +791,6 @@ sub differences {
     $check->('bracketed classes');
     $check->('escapes and properties');
 
-    local $::TODO = $TODO_INTUIT;
     $check->('characters');
     $check->('dots and anchors');
 }
@@ -814,7 +813,6 @@ sub differences {
         push @diff, differences(do { use bytes; qr/$u/ }, qr/$e/);
     }
 
-    local $::TODO = $TODO_INTUIT;
     is(join("\n", @diff), '',
        'patterns compiled inside read their text as octets');
 }
