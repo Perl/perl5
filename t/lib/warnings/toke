@@ -1277,6 +1277,87 @@ $_ = "@DB::args";
 EXPECT
 ########
 # toke.c
+# TODO GH #19286 lost warnings for punctuation and digit arrays
+# GH #19286: $$, $: and $1 are built in, but @$, @: and @1 are not
+use warnings 'ambiguous';
+$_ = "@$";
+$_ = "@:";
+$_ = "@1";
+$_ = "@{12}";
+$_ = "@main::2";
+no warnings 'ambiguous';
+$_ = "@3";
+$_ = "@{4}";
+EXPECT
+Possible unintended interpolation of @$ in string at - line 4.
+Possible unintended interpolation of @: in string at - line 5.
+Possible unintended interpolation of @1 in string at - line 6.
+Possible unintended interpolation of @12 in string at - line 7.
+Possible unintended interpolation of @main::2 in string at - line 8.
+########
+# toke.c
+# TODO GH #19286 lost warnings for punctuation and digit arrays
+# GH #19286: the same arrays interpolated into patterns
+use warnings 'ambiguous';
+$_ = 'test' =~ /@$/;
+$_ = 'a' =~ /a@:/;
+$_ = 'x' =~ /@1/;
+EXPECT
+Possible unintended interpolation of @$ in string at - line 4.
+Possible unintended interpolation of @: in string at - line 5.
+Possible unintended interpolation of @1 in string at - line 6.
+########
+# toke.c
+# TODO GH #19286 lost warnings for punctuation and digit arrays
+# GH #19286: the final @$ interpolates an empty array, so this pattern
+# is /^@@.*@/
+use warnings 'ambiguous';
+$_ = '@@ -1 +1 @@' =~ /^@@.*@@$/;
+EXPECT
+Possible unintended interpolation of @$ in string at - line 5.
+########
+# toke.c
+# TODO GH #19286 lost warnings for punctuation and digit arrays
+# GH #19286: ${^MATCH} is built in, but @{^MATCH} is not
+use warnings 'ambiguous';
+$_ = "@{^MATCH}";
+EXPECT
+OPTION regex
+Possible unintended interpolation of @.+ in string at - line 4\.
+########
+# toke.c
+# GH #19286: these GVs exist before the interpolation, for $$, $1 and
+# $0, but the arrays do not
+use warnings 'ambiguous';
+$_ = $$;
+$_ = "@$";
+"x" =~ /(x)/;
+$_ = $1;
+$_ = 'x' =~ /@1/;
+$_ = "@0";
+EXPECT
+Possible unintended interpolation of @$ in string at - line 6.
+Possible unintended interpolation of @1 in string at - line 9.
+Possible unintended interpolation of @0 in string at - line 10.
+########
+# toke.c
+# GH #19286: built-in and declared arrays must not warn.  @- and @+
+# are not interpolated into patterns at all.
+use warnings 'ambiguous';
+our @x;
+$_ = "@- @+ @{^CAPTURE} @ISA @ARGV @INC @x";
+$_ = "a" =~ /@{^CAPTURE}/;
+$_ = "a" =~ /@ISA/;
+$_ = "a" =~ /@x/;
+sub f { $_ = "@_"; $_ = "x" =~ /@_/ }
+@$ = @: = @1 = ();
+$_ = "@$ @: @1";
+$_ = "x" =~ /@$/;
+$_ = "x" =~ /a@:/;
+$_ = "x" =~ /@1/;
+EXPECT
+########
+# toke.c
 # 20020328 mjd-perl-patch+@plover.com at behest of jfriedl@yahoo.com
 use warnings 'regexp';
 "foo" =~ /foo/c;
