@@ -3644,13 +3644,25 @@ You can use this to concatenate two scalars:
 
 =for apidoc Amnh||SVf_QUOTEDPREFIX
 
-C<SVf_QUOTEDPREFIX> is similar to C<SVf> except that it restricts the
-number of the characters printed, showing at most the first
-C<PERL_QUOTEDPREFIX_LEN> characters of the argument, and rendering it with
-double quotes and with the contents escaped using double quoted string
-escaping rules. If the string is longer than this then ellipses "..."
-will be appended after the trailing quote. This is intended for error
-messages where the string is assumed to be a class name.
+C<SVf_QUOTEDPREFIX> is similar to C<SVf> except that it renders the
+argument in double quotes, with the contents escaped using double quoted
+string escaping rules, and limits its length. Word characters, including
+non-ASCII ones, are shown as they are, and other non-ASCII characters as
+C<\x{...}> escapes. A string whose escaped form is at most
+C<PERL_QUOTEDPREFIX_LEN> characters wide is shown whole. For a longer
+string, the available space is divided equally between the start and
+end, with any odd character going to the start, as in C<"abc"..."xyz">.
+Each escape counts towards the limit at its full length. The quotes
+and the C<...> do not count towards that limit, but if the extra quotes
+and dots take up as much room as the omitted text or more, the string
+is shown whole.
+
+If either part would be empty, the full limit is used for the start
+alone, as in C<"ab"...>. If even the first character's escape exceeds
+the limit, the escape is cut short. The default limit of 256 leaves
+ample room for both ends of a long class name in an error message.
+C<HEKf_QUOTEDPREFIX>, C<HvNAMEf_QUOTEDPREFIX> and C<UTF8f_QUOTEDPREFIX>
+do the same for their arguments.
 
 =for apidoc Amnh||HvNAMEf
 =for apidoc Amnh||HvNAMEf_QUOTEDPREFIX
