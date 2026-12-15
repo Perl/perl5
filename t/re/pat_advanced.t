@@ -2509,7 +2509,6 @@ EOF
 
     {   # GH #25262: a named sequence in a bracketed character class, in a
         # pattern compiled at run time or written with m''.
-        local $::TODO = 'GH #25262';
         my $seq = "\x{100}\x{300}";
         my $name = '\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}';
 
