@@ -2950,7 +2950,9 @@ On failure, the C<$REGERROR> variable will be set to the I<arg> value of the
 verb pattern, if the verb was involved in the failure of the match. If the
 I<arg> part of the pattern was omitted, then C<$REGERROR> will be set to the
 name of the last C<(*MARK:I<NAME>)> pattern executed, or to TRUE if there was
-none. Also, the C<$REGMARK> variable will be set to FALSE.
+none. When the match is tried at several start positions, the name comes from
+the last one at which a name was recorded. Also, the C<$REGMARK> variable will
+be set to FALSE.
 
 On a successful match, the C<$REGERROR> variable will be set to FALSE, and
 the C<$REGMARK> variable will be set to the name of the last
