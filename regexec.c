@@ -9462,6 +9462,20 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             }
 
             {
+                /* Inside a pattern returned by (??{...}), PL_reg_curpm
+                 * holds that pattern, so the empty pattern cannot see
+                 * that the last match is the outer pattern, which is
+                 * still running. Mark it as running for this code
+                 * block. */
+                PMOP * const last_under = PL_curpm_under;
+                if (   rex_sv != reginfo->prog
+                    && PL_curpm_under
+                    && PL_curpm_under != PL_reg_curpm
+                    && PM_GETRE(PL_curpm_under) == reginfo->prog)
+                {
+                    PL_curpm_under = PL_reg_curpm;
+                }
+
                 /* execute the (?{...}) code block and do some basic
                  * processing of the return value */
                 REGEXP *re_sv = S_run_code_block(aTHX_ rex, reginfo,
@@ -9469,7 +9483,12 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
 
                 /* restore paren state */
                 regcp_restore(rex, ST.lastcp, &maxopenparen);
-                PL_curpm_under = PL_curpm;
+
+                /* A successful match in the code block becomes the last
+                 * match for the empty pattern in later code blocks. If
+                 * there was none, PL_curpm is still PL_reg_curpm and
+                 * the last match is still the one from before. */
+                PL_curpm_under = PL_curpm != PL_reg_curpm ? PL_curpm : last_under;
                 PL_curpm = PL_reg_curpm;
 
                 if (logical != 2) {
@@ -12476,6 +12495,9 @@ S_setup_eval_state(pTHX_ regmatch_info *const reginfo)
     SvREFCNT_inc(eval_state->old_regcurpm_val);
     S_set_reg_curpm(aTHX_ reginfo->prog, reginfo);
     eval_state->curpm = PL_curpm;
+    /* Nested matches may change PL_curpm_under while the block runs.
+     * Restore the caller's value when this eval state unwinds. */
+    reginfo->info_aux->old_curpm_under = PL_curpm_under;
     PL_curpm_under = PL_curpm;
     PL_curpm = PL_reg_curpm;
     /* Inside a regex code block, $1 refers to the match in progress.  Save
@@ -12582,6 +12604,7 @@ S_cleanup_regmatch_info_aux(pTHX_ void *arg)
         }
 
         PL_curpm = eval_state->curpm;
+        PL_curpm_under = aux->old_curpm_under;
         SvREFCNT_dec(eval_state->sv);
         SvREFCNT_dec(eval_state->rx);
 

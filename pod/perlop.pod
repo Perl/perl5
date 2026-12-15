@@ -2335,6 +2335,17 @@ undefined warnings (if warnings are enabled). You can check
 C<defined(${^LAST_SUCCESSFUL_PATTERN})> to test if there is a "last
 successful match" in the current scope.
 
+The empty pattern cannot reuse every pattern that contains code blocks
+(see L<perlre>).  A literal code block runs with the lexical variables
+of the code it was written in, so if the last successful pattern has one
+and was matched in another sub, string C<eval> or file, the empty
+pattern dies rather than run the block there.  Code blocks that came
+from a C<qr//> object carry their own variables, so to share such a
+pattern, store it with C<qr//> and match against the object.  The empty
+pattern also dies inside a code block when it would rerun the pattern
+whose code block is running, as in a C<s///g> that has already made one
+substitution.
+
 Note that it's possible to confuse Perl into thinking C<//> (the empty
 regex) is really C<//> (the defined-or operator).  Perl is usually pretty
 good about this, but some pathological cases might trigger this, such as

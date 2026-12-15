@@ -1884,11 +1884,19 @@ CODE
         print "survived\n";
         PROG
 
+    # The code block of a pattern run by (??{}) is entered after the
+    # (??{}) block has run, so its last match is the stand-in for the
+    # running pattern rather than the outer s///g op.
+    fresh_perl_like(<<~'PROG', qr/^Infinite recursion via empty pattern at /, {}, 's{}{} in a code block of a pattern run by (??{}) inside s///g');
+        $_ = "aa";
+        my $q = qr/(?{ s{}{x} })/;
+        s{ x | (??{ $q }) }{}gx;
+        print "survived\n";
+        PROG
+
     {
         my $running =
             qr/^Can't use the empty pattern to rerun a pattern that is still running at /;
-
-        local $::TODO = "GH #16876";
 
         # A number would also do, but the inner s{}{x} then frees the
         # string the outer match is reading (GH #15811).
@@ -1901,6 +1909,12 @@ CODE
         fresh_perl_like(<<~'PROG', $running, {}, 'GH #16876: s{}{} in a code block of s///g on $_');
             $_ = "a";
             s{ x | (?{ s{}{x} }) }{}gx;
+            print "survived\n";
+            PROG
+
+        fresh_perl_like(<<~'PROG', $running, {}, 'm{} in a code block of list m//g after its first match');
+            $_ = "ab";
+            my @m = /(?{ m{} if pos() == 1 })(.)/g;
             print "survived\n";
             PROG
 
@@ -1930,7 +1944,6 @@ CODE
     # "1,", since "z" does not match it.
 
     {
-        local $::TODO = "an earlier code block hides the last match";
         our $er;
 
         "q" =~ /q/;
@@ -2061,7 +2074,12 @@ CODE
         skip "assertion failures need a DEBUGGING perl", 3
             unless $Config{ccflags} =~ /(?<!\S)-DDEBUGGING(?!\S)/;
 
-        local $::TODO = "GH #15051, GH #16867, GH #16876";
+        runs_without_crash(<<~'PROG', 'GH #16876: empty-pattern s/// in a code block of s///g on a number');
+            $x = 0;
+            $x =~ s{ x | (?{ s{}{x} }) }{}gx;
+            PROG
+
+        local $::TODO = "GH #15051, GH #16867";
 
         runs_without_crash(<<~'PROG', 'GH #15051: qr// with a code block and a slice of @0');
             qr/(?{})@0{()}@0/;
@@ -2069,11 +2087,6 @@ CODE
 
         runs_without_crash(<<~'PROG', 'GH #16867: a code block that declares a lexical sub');
             s((?{my sub f})())00;
-            PROG
-
-        runs_without_crash(<<~'PROG', 'GH #16876: empty-pattern s/// in a code block of s///g on a number');
-            $x = 0;
-            $x =~ s{ x | (?{ s{}{x} }) }{}gx;
             PROG
     }
 

@@ -1777,6 +1777,17 @@ symbol followed by the contents of C<$twitter_id>: C<"user \@$twitter_id">.
 subscript.  But to the left of the brackets was an expression that
 didn't look like a hash or array reference, or anything else subscriptable.
 
+=item Can't use the empty pattern to rerun a pattern that is still running
+
+(F) You used the empty pattern, such as C<//> or the pattern of
+C<s{}{}>, inside a regex code block, and the last successfully matched
+pattern it would reuse is the pattern whose code block is running.
+That happens when an C<s///g> or C<m//g> has matched once and is
+looking for its next match, or when the same pattern matched last
+before this match started, for instance on an earlier pass of a loop.
+Running the pattern again from inside itself would overwrite the state
+of the match in progress.  Write out the pattern to match instead.
+
 =item Can't use the empty pattern to run code blocks from another scope
 
 (F) An empty pattern, such as C<//> or the pattern of C<s{}{}>, reuses
@@ -3259,10 +3270,17 @@ Restructure your property definitions to avoid this.
 
 =item Infinite recursion via empty pattern
 
-(F) You tried to use the empty pattern inside of a regex code block,
-for instance C</(?{ s!!! })/>, which resulted in re-executing
-the same pattern, which is an infinite loop which is broken by
-throwing an exception.
+(F) You used the empty pattern, such as C<//> or the pattern of
+C<s{}{}>, inside the regex code block of a match that was itself
+started from inside another code block, for instance
+C<"x" =~ /x(?{ "y" =~ m{y(?{ "z" =~ m@@ })} })/>, or inside a code
+block of a pattern returned by C<(??{ ... })> when the pattern
+containing the C<(??{ ... })> is the last successful pattern, as in an
+C<s///g> that has already made one substitution.  The empty pattern
+would rerun a match that is still running, which is an infinite loop
+which is broken by throwing an exception.  Other cases of reusing a
+running pattern give
+L</"Can't use the empty pattern to rerun a pattern that is still running">.
 
 =item Initialization of state variables in list currently forbidden
 
