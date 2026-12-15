@@ -37,6 +37,120 @@ use re qw(is_regexp regexp_pattern
     is +()=regexp_pattern(''), 0, 'regexp_pattern("") in list cx';
 }
 
+# Inside STORE, $_[2] is the tied element itself, with its get-magic
+# switched off for the call.  Inspecting it must not run FETCH, which
+# would replace the value being stored.
+{
+    package StoreInspects {
+        our ($fetches, $check);
+
+        sub TIEHASH { bless {}, $_[0] }
+        sub FETCH   { $fetches++; $_[0]{$_[1]} }
+
+        sub STORE {
+            $check->($_[2]);
+            $_[0]{$_[1]} = $_[2];
+        }
+    }
+
+    my @checks = (
+        [ is_regexp               => sub { my $r = is_regexp($_[0]) } ],
+        [ 'scalar regexp_pattern' => sub { my $r = regexp_pattern($_[0]) } ],
+        [ 'list regexp_pattern'   => sub { my @r = regexp_pattern($_[0]) } ],
+        [ regmust                 => sub { my @r = re::regmust($_[0]) } ],
+    );
+
+    for my $check (@checks) {
+        my ($name, $code) = @$check;
+
+        tie my %h, 'StoreInspects';
+        local $StoreInspects::fetches = 0;
+        local $StoreInspects::check   = $code;
+        $h{x} = "hello";
+
+        local $::TODO = "re functions run get-magic inside STORE";
+        is($StoreInspects::fetches, 0, "$name in STORE does not FETCH");
+        is(tied(%h)->{x}, "hello", "$name in STORE keeps the stored value");
+    }
+
+    package ScalarStoreInspects {
+        our $fetches;
+
+        sub TIESCALAR { bless [], $_[0] }
+        sub FETCH     { $fetches++; $_[0][0] }
+
+        sub STORE {
+            my $r = re::is_regexp($_[1]);
+            $_[0][0] = $_[1];
+        }
+    }
+
+    tie my $s, 'ScalarStoreInspects';
+    local $ScalarStoreInspects::fetches = 0;
+    $s = "hello";
+
+    local $::TODO = "re functions run get-magic inside STORE";
+    is($ScalarStoreInspects::fetches, 0,
+       "is_regexp in a tied scalar's STORE does not FETCH");
+    is(tied($s)->[0], "hello",
+       "is_regexp in a tied scalar's STORE keeps the stored value");
+
+    package ArrayStoreInspects {
+        our $fetches;
+
+        sub TIEARRAY  { bless [], $_[0] }
+        sub FETCHSIZE { scalar @{$_[0]} }
+        sub FETCH     { $fetches++; $_[0][$_[1]] }
+
+        sub STORE {
+            my $r = re::is_regexp($_[2]);
+            $_[0][$_[1]] = $_[2];
+        }
+    }
+
+    tie my @a, 'ArrayStoreInspects';
+    local $ArrayStoreInspects::fetches = 0;
+    $a[0] = "hello";
+
+    local $::TODO = "re functions run get-magic inside STORE";
+    is($ArrayStoreInspects::fetches, 0,
+       "is_regexp in a tied array's STORE does not FETCH");
+    is(tied(@a)->[0], "hello",
+       "is_regexp in a tied array's STORE keeps the stored value");
+
+    # A qr// being stored is still seen as a regexp inside STORE.
+    {
+        my @seen;
+        local $StoreInspects::check = sub {
+            @seen = (is_regexp($_[0]) ? "yes" : "no",
+                     join "/", regexp_pattern($_[0]));
+        };
+
+        tie my %h, 'StoreInspects';
+        $h{x} = qr/foo/i;
+
+        local $::TODO = "re functions run get-magic inside STORE";
+        is("@seen", "yes foo/i", "STORE sees the qr// as a regexp");
+        is(ref tied(%h)->{x}, "Regexp", "STORE saves the qr//");
+    }
+}
+
+# Outside STORE, the re functions still fetch a tied element.
+{
+    tie my %h, 'StoreInspects';
+    local $StoreInspects::check = sub {};
+    $h{x} = qr/foo/;
+
+    local $StoreInspects::fetches = 0;
+    ok(is_regexp($h{x}), "is_regexp sees a qr// in a tied element");
+    is($StoreInspects::fetches, 1, "is_regexp fetches the element once");
+
+    $StoreInspects::fetches = 0;
+    is(join("/", regexp_pattern($h{x})), "foo/",
+       "regexp_pattern sees a qr// in a tied element");
+    is($StoreInspects::fetches, 1, "regexp_pattern fetches the element once");
+}
+
 if ('1234'=~/(?:(?<A>\d)|(?<C>!))(?<B>\d)(?<A>\d)(?<B>\d)/){
     my @names = sort +regnames();
     is("@names","A B","regnames");
