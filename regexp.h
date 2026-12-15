@@ -373,8 +373,7 @@ typedef struct regexp_engine {
 Convenience macro to get the REGEXP from a SV.  This is approximately
 equivalent to the following snippet:
 
-    if (SvMAGICAL(sv))
-        mg_get(sv);
+    SvGETMAGIC(sv);
     if (SvROK(sv))
         sv = MUTABLE_SV(SvRV(sv));
     if (SvTYPE(sv) == SVt_REGEXP)

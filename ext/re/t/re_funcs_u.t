@@ -68,7 +68,6 @@ use re qw(is_regexp regexp_pattern
         local $StoreInspects::check   = $code;
         $h{x} = "hello";
 
-        local $::TODO = "re functions run get-magic inside STORE";
         is($StoreInspects::fetches, 0, "$name in STORE does not FETCH");
         is(tied(%h)->{x}, "hello", "$name in STORE keeps the stored value");
     }
@@ -89,7 +88,6 @@ use re qw(is_regexp regexp_pattern
     local $ScalarStoreInspects::fetches = 0;
     $s = "hello";
 
-    local $::TODO = "re functions run get-magic inside STORE";
     is($ScalarStoreInspects::fetches, 0,
        "is_regexp in a tied scalar's STORE does not FETCH");
     is(tied($s)->[0], "hello",
@@ -112,7 +110,6 @@ use re qw(is_regexp regexp_pattern
     local $ArrayStoreInspects::fetches = 0;
     $a[0] = "hello";
 
-    local $::TODO = "re functions run get-magic inside STORE";
     is($ArrayStoreInspects::fetches, 0,
        "is_regexp in a tied array's STORE does not FETCH");
     is(tied(@a)->[0], "hello",
@@ -129,7 +126,6 @@ use re qw(is_regexp regexp_pattern
         tie my %h, 'StoreInspects';
         $h{x} = qr/foo/i;
 
-        local $::TODO = "re functions run get-magic inside STORE";
         is("@seen", "yes foo/i", "STORE sees the qr// as a regexp");
         is(ref tied(%h)->{x}, "Regexp", "STORE saves the qr//");
     }
