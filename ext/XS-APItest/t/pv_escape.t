@@ -200,7 +200,6 @@ sub show {
        'SVf keeps a Latin-1 word character');
     is(test_quotedprefix('UTF8f', up("\xa0")), '"\x{a0}"',
        'UTF8f uses braces for a UTF-8 character');
-    local $TODO = 'PVf does not use DWIM byte escapes';
     is(test_quotedprefix('PVf', "caf\xc3\xa9"), '"caf\xc3\xa9"',
        'PVf shows both bytes of a UTF-8 sequence');
     is(test_quotedprefix('PVf', "caf\xe9"), '"caf\xe9"',
