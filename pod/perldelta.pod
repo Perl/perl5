@@ -41,6 +41,15 @@ the result's length; e.g. C<$long .= "$long$long$long$long....";>.
 
 CVE-2026-144431.
 
+=head2 C<(*ACCEPT)> in a script run could pass mixed scripts
+
+C<(*ACCEPT)> inside a script run such as C<(*sr:...)> ended the match
+without checking the script run, so a string mixing scripts could pass.
+For example C<"a\x{3b1}" =~ /(*sr:\w\w(*ACCEPT))/> matched, although Latin
+and Greek are different scripts.  What the script run has matched up to the
+C<(*ACCEPT)> must now be a script run, or the match backtracks.  The
+workaround L<perlre> gave for this, adding parentheses, did not work.
+
 =head2 A script run that calls another could pass mixed scripts
 
 A script run such as C<(*sr:...)> that called a subpattern with a script
