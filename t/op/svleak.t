@@ -15,8 +15,6 @@ BEGIN {
 
 use Config;
 
-plan tests => 161;
-
 # run some code N times. If the number of SVs at the end of loop N is
 # greater than (N-1)*delta at the end of loop 1, we've got a leak
 #
@@ -770,3 +768,5 @@ package GH16197 {
          "no leak in \$^R copy during stack unwind",
     );
 }
+
+done_testing();
