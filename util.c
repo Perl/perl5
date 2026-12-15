@@ -5994,8 +5994,7 @@ Perl_get_re_arg(pTHX_ SV *sv)
     PERL_ARGS_ASSERT_GET_RE_ARG;
 
     if (sv) {
-        if (SvMAGICAL(sv))
-            mg_get(sv);
+        SvGETMAGIC(sv);
         if (SvROK(sv))
             sv = MUTABLE_SV(SvRV(sv));
         if (SvTYPE(sv) == SVt_REGEXP)
