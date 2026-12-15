@@ -295,3 +295,111 @@ test_HvNAMEf_QUOTEDPREFIX(sv)
         RETVAL = newSVpvf("class=%" HvNAMEf_QUOTEDPREFIX, pkg);
     OUTPUT:
         RETVAL
+
+void
+test_pv_escape(sv, max, flags, init = NULL)
+    SV *sv
+    UV max
+    UV flags
+    SV *init
+    PPCODE:
+        /* The input bytes are used as they are: the caller passes
+         * PERL_PV_ESCAPE_UNI for UTF-8 input.  When init is given the
+         * output is appended to a copy of it. */
+        STRLEN len;
+        STRLEN escaped = 0;
+        const char *pv = SvPV_const(sv, len);
+        SV *out = init ? newSVsv(init) : newSVpvs("");
+        if (init)
+            flags |= PERL_PV_ESCAPE_NOCLEAR;
+        pv_escape(out, pv, len, (STRLEN)max, &escaped, (U32)flags);
+        mXPUSHs(out);
+        mXPUSHu(escaped);
+
+SV *
+test_pv_pretty(sv, max, flags, start_color = NULL, end_color = NULL)
+    SV *sv
+    UV max
+    UV flags
+    const char *start_color
+    const char *end_color
+    CODE:
+        STRLEN len;
+        const char *pv = SvPV_const(sv, len);
+        RETVAL = newSVpvs("");
+        pv_pretty(RETVAL, pv, len, (STRLEN)max, start_color, end_color,
+                  (U32)flags);
+    OUTPUT:
+        RETVAL
+
+SV *
+test_pv_display(sv, len, pvlim)
+    SV *sv
+    STRLEN len
+    STRLEN pvlim
+    CODE:
+        STRLEN cur;
+        const char *pv = SvPV_const(sv, cur);
+        RETVAL = newSVpvs("");
+        pv_display(RETVAL, pv, cur, len, pvlim);
+    OUTPUT:
+        RETVAL
+
+HV *
+pv_escape_flags()
+    CODE:
+        RETVAL = newHV();
+        sv_2mortal((SV *)RETVAL);
+#define PV_ESCAPE_FLAG(f) (void)hv_stores(RETVAL, #f, newSVuv(f))
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_QUOTE);
+        PV_ESCAPE_FLAG(PERL_PV_PRETTY_QUOTE);
+        PV_ESCAPE_FLAG(PERL_PV_PRETTY_ELLIPSES);
+        PV_ESCAPE_FLAG(PERL_PV_PRETTY_LTGT);
+        PV_ESCAPE_FLAG(PERL_PV_PRETTY_EXACTSIZE);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_UNI);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_UNI_DETECT);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_NONASCII);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_FIRSTCHAR);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_ALL);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_NOBACKSLASH);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_NOCLEAR);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_RE);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_DWIM);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_DWIM_ALL_HEX);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_NON_WC);
+        PV_ESCAPE_FLAG(PERL_PV_ESCAPE_TRUNC_MIDDLE);
+        PV_ESCAPE_FLAG(PERL_PV_PRETTY_QUOTEDPREFIX);
+        PV_ESCAPE_FLAG(PERL_PV_PRETTY_DUMP);
+        PV_ESCAPE_FLAG(PERL_PV_PRETTY_REGPROP);
+        PV_ESCAPE_FLAG(PERL_QUOTEDPREFIX_LEN);
+#undef PV_ESCAPE_FLAG
+    OUTPUT:
+        RETVAL
+
+SV *
+test_quotedprefix(which, sv)
+    const char *which
+    SV *sv
+    CODE:
+        /* Format sv with one of the quoting %p formats.  PVf gets the
+         * bytes of sv as a char *, so it must not contain NUL. */
+        STRLEN len;
+        const char *pv = SvPV_const(sv, len);
+        if (strEQ(which, "SVf"))
+            RETVAL = newSVpvf("%" SVf_QUOTEDPREFIX, SVfARG(sv));
+        else if (strEQ(which, "PVf"))
+            RETVAL = newSVpvf("%" PVf_QUOTEDPREFIX, pv);
+        else if (strEQ(which, "UTF8f"))
+            RETVAL = newSVpvf("%" UTF8f_QUOTEDPREFIX,
+                              UTF8fARG(SvUTF8(sv), len, pv));
+        else if (strEQ(which, "HEKf") || strEQ(which, "HEKf256")) {
+            HEK *hek = share_hek(pv, SvUTF8(sv) ? -(I32)len : (I32)len, 0);
+            RETVAL = strEQ(which, "HEKf")
+                ? newSVpvf("%" HEKf_QUOTEDPREFIX, HEKfARG(hek))
+                : newSVpvf("%" HEKf256_QUOTEDPREFIX, HEKfARG(hek));
+            unshare_hek(hek);
+        }
+        else
+            croak("test_quotedprefix: unknown format %s", which);
+    OUTPUT:
+        RETVAL
