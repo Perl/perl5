@@ -1430,35 +1430,35 @@ sub run_tests {
         # the names of the verbs it ran. Each case runs in its own perl
         # because reading a freed name panics.
         my @tests = (
-            # code, expected output, TODO
+            # code, expected output, TODO reason
             [ '"a" =~ /\A(?:(??{"a(*PRUNE:$n)bc"})|q(*:Q)q)/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
             [ '"a" =~ /(??{"a(*COMMIT:$n)x"})|q(*:Q)q/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
             [ '"a" =~ /\A(?:(??{"a(*:$n)x"})|q(*:Q)q)/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
             [ '"ab" =~ /\A(?:(??{"a(*THEN:$n)x"})|q(*:Q)q)/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
             [ '"ab" =~ /\A(??{"a(*:$n)"})b|(*:Q)q/; print $REGMARK',
               'X' ],
 
             # (*COMMIT) fails the body of the negative lookahead, so the
             # assertion holds and its name is not on the successful path
             [ '"ab" =~ /\A(?:(?!(??{"a(*COMMIT:$n)x"}))a|(*:Q)z)/; print $REGMARK',
-              '1', 1 ],
+              '1', "GH #16634" ],
 
             # the (??{}) body matches, then an atomic group or lookaround
             # around it finishes and later backtracking frees it
             [ '"axy" =~ /\A(?:(?>(??{"a(*:$n)"}))bc|q(*:Q)q)/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
             [ '"axy" =~ /\A(?:(?=(??{"a(*:$n)"}))ab|q(*:Q)q)/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
             [ '"ab" =~ /\A(?:(?!(??{"a(*:$n)"}))|q(*:Q)q)/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
             [ '"ab" =~ /\A(?!(??{"a(*:$n)"}))|ab|(*:Q)z/; print $REGMARK',
-              '1', 1 ],
+              '1', "GH #16634" ],
             [ '"axy" =~ /\A(?:(?>(??{"a(?<=(*:$n)a)"}))bc|q(*:Q)q)/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
 
             # a qr// built at run time, and a (*SKIP:NAME) from (??{})
             # that finds an outer mark
@@ -1471,19 +1471,19 @@ sub run_tests {
 
             # the pattern is cached on $p until the code block assigns to it
             [ 'my $p = "a(*:$n)"; "axy" =~ /\A(?:(?>(??{$p}))(?{$p=""})bc|q(*:Q)q)/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
 
             # ... or assigns to it only after matching has backtracked
             # out of the pattern, which then frees it
             [ 'my $p = "a(*:$n)"; "axy" =~ /\A(?:(?>(??{$p}))bc|(?{$p=""})q(*:Q)q)/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
 
             # a code block sets $REGMARK before it runs, here from a
             # pattern that has been freed
             [ 'my $p = "a(*:$n)"; "axy" =~ /\A(?:(?>(??{$p}))bc|(?{$p=""})(?{print "ok"})q)/',
-              'ok', 1 ],
+              'ok' ],
             [ '"axy" =~ /\A(?:(?>(??{"a(*:$n)"}))bc|(?{1})(?{print "ok"})q)/',
-              'ok', 1 ],
+              'ok' ],
 
             # $REGMARK is copied when the match ends, so freeing the
             # pattern afterwards does not matter
@@ -1492,21 +1492,21 @@ sub run_tests {
 
             # (*FAIL:NAME) sets $REGERROR too
             [ '"a" =~ /\A(?:(??{"a(*FAIL:$n)"})|q(*:Q)q)/; print $REGERROR',
-              'X', 1 ],
+              'X' ],
 
             # a code block dies, either after matching has backtracked out
             # of the pattern and freed it, or while the pattern is still on
             # the savestack, which then frees it while unwinding the die
             [ 'eval { "axy" =~ /\A(?:(?>(??{"a(*:$n)"}))bc|(?{die "died\n"})q)/ };'
               . ' print $@ eq "died\n" ? "ok" : $@',
-              'ok', 1 ],
+              'ok' ],
             [ 'eval { "axy" =~ /\A(??{"a(*:$n)"})(?{die "died\n"})/ };'
               . ' print $@ eq "died\n" ? "ok" : $@',
               'ok' ],
         );
         for my $test (@tests) {
             my ($code, $want, $todo) = @$test;
-            local $::TODO = $todo ? "verb names freed with a (??{}) pattern" : undef;
+            local $::TODO = $todo;
             fresh_perl_is('our ($REGMARK, $REGERROR); my $n = "X"; ' . $code,
                           $want, {}, "verb name from (??{}): $code");
         }
