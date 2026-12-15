@@ -15756,6 +15756,13 @@ S_parse_uniprop_string(pTHX_
                 goto failed;
             }
 
+            /* Under 'use bytes' charnames returns a value within Latin-1
+             * as a byte string, which the code below would read as UTF-8 */
+            if (! SvUTF8(character)) {
+                character = sv_mortalcopy(character);
+                sv_utf8_upgrade(character);
+            }
+
             cp = valid_utf8_to_uv((U8 *) SvPVX(character), &character_len);
             if (character_len == SvCUR(character)) {
                 /* Mortal, as the callers only copy from it */

@@ -16,7 +16,6 @@ use warnings;
 
 my $TODO_INTUIT = 'the optimizer sees characters under use bytes';
 my $TODO_WIDE = 'escapes above 0xFF are not octets';
-my $TODO_NAME = 'a Latin-1 \p{Name=...} is read as UTF-8';
 
 # The UTF-8 octets of a character string, as a byte string.
 sub enc {
@@ -398,7 +397,6 @@ sub wide_error {
 # value under the pragma as a byte string.
 
 {
-    local $::TODO = $TODO_NAME;
     my $e_name = 'LATIN SMALL LETTER E WITH ACUTE';
     my $e9     = chr utf8::unicode_to_native(0xE9);
     my $ep     = "\\p{Name=$e_name}";
