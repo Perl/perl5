@@ -689,29 +689,25 @@ fresh_perl_is( '$_="abcdefg123456"; s/(?<=...\G)?(\d)/($1)/; print' => 'abcdefg(
     is($count, 1, 's/00|0\G/X/g count');
     is($s, "X0", 's/00|0\G/X/g result');
 
-    TODO: {
-        local $::TODO = "GH #16971";
+    $s = "aaaab";
+    $count = $s =~ s/aa|x\G/X/g;
+    is($count, 2, 's/aa|x\G/X/g count');
+    is($s, "XXb", 's/aa|x\G/X/g result');
 
-        $s = "aaaab";
-        $count = $s =~ s/aa|x\G/X/g;
-        is($count, 2, 's/aa|x\G/X/g count');
-        is($s, "XXb", 's/aa|x\G/X/g result');
+    $s = "aaaab";
+    $count = $s =~ s/aa|x\G/"X"/ge;
+    is($count, 2, 's/aa|x\G/"X"/ge count');
+    is($s, "XXb", 's/aa|x\G/"X"/ge result');
 
-        $s = "aaaab";
-        $count = $s =~ s/aa|x\G/"X"/ge;
-        is($count, 2, 's/aa|x\G/"X"/ge count');
-        is($s, "XXb", 's/aa|x\G/"X"/ge result');
+    $s = "ab x x";
+    $count = $s =~ s/x|\w+\G/X/g;
+    is($count, 2, 's/x|\w+\G/X/g count');
+    is($s, "ab X X", 's/x|\w+\G/X/g result');
 
-        $s = "ab x x";
-        $count = $s =~ s/x|\w+\G/X/g;
-        is($count, 2, 's/x|\w+\G/X/g count');
-        is($s, "ab X X", 's/x|\w+\G/X/g result');
-
-        $s = "\x{100}" x 5;
-        $count = $s =~ s/\x{100}\x{100}|x\G/X/g;
-        is($count, 2, 's/\x{100}\x{100}|x\G/X/g count');
-        is($s, "XX\x{100}", 's/\x{100}\x{100}|x\G/X/g result');
-    }
+    $s = "\x{100}" x 5;
+    $count = $s =~ s/\x{100}\x{100}|x\G/X/g;
+    is($count, 2, 's/\x{100}\x{100}|x\G/X/g count');
+    is($s, "XX\x{100}", 's/\x{100}\x{100}|x\G/X/g result');
 }
 
 # s/..\G//g should stop after the first iteration, rather than working its

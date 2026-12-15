@@ -317,13 +317,6 @@ TODO: {
 }
 
 TODO: {
-    local $::TODO = 'GH 16971';
-    fresh_perl('split(/00|0\G/, "000")',
-               { stderr => 'devnull' });
-    is($?, 0, "No panic; GH 16971");
-}
-
-TODO: {
     local $::TODO = 'GH 19378';
     fresh_perl_like(
         <<~'HERE',

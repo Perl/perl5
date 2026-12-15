@@ -708,13 +708,10 @@ fresh_perl_is('our @ary; @ary = split(/\w(?{ *ary = 0 })/, "abc");',
 fresh_perl_is('my $ary = []; @$ary = split(/\w(?{ $ary = [] })/, "abc");',
         '',{},'(@ary = split ...) survives @ary destruction via reassignment');
 
-# A split pattern with a \G alternative currently panics with a negative
-# field length. Run it in its own perl so the panic cannot end this file.
-{
-    local $::TODO = "GH #16971";
-    fresh_perl_is('my @f = split(/00|0\G/, "000"); print "ok\n";',
-        'ok', {}, 'GH #16971: split with a \G alternative does not panic');
-}
+# A split pattern with a \G alternative used to panic with a negative
+# field length. Run it in its own perl so a panic cannot end this file.
+fresh_perl_is('my @f = split(/00|0\G/, "000"); print "ok\n";',
+    'ok', {}, 'GH #16971: split with a \G alternative does not panic');
 
 # \G in a split pattern matches at pos() of the subject, or at its start
 # when pos() is unset. A separator must not start before the end of the
@@ -748,36 +745,32 @@ fresh_perl_is('my $ary = []; @$ary = split(/\w(?{ $ary = [] })/, "abc");',
     $got = split /\x{100}\x{100}|\x{100}\G/, $str;
     is($got, 2, 'split /\x{100}\x{100}|\x{100}\G/ in scalar context');
 
-    TODO: {
-        local $::TODO = "GH #16971";
+    @got = eval { split /00|0\G/, "000" };
+    is($show->(@got), "[]|[0]", 'split /00|0\G/; GH #16971');
 
-        @got = eval { split /00|0\G/, "000" };
-        is($show->(@got), "[]|[0]", 'split /00|0\G/; GH #16971');
+    @got = eval { split /(0)0|0\G/, "000" };
+    is($@, "", 'split /(0)0|0\G/ does not panic');
+    is($show->(@got), "[]|[0]|[0]", 'split /(0)0|0\G/');
 
-        @got = eval { split /(0)0|0\G/, "000" };
-        is($@, "", 'split /(0)0|0\G/ does not panic');
-        is($show->(@got), "[]|[0]|[0]", 'split /(0)0|0\G/');
+    @got = eval { split /aa|x\G/, "aaaab" };
+    is($@, "", 'split /aa|x\G/ does not panic');
+    is($show->(@got), "[]|[]|[b]", 'split /aa|x\G/');
 
-        @got = eval { split /aa|x\G/, "aaaab" };
-        is($@, "", 'split /aa|x\G/ does not panic');
-        is($show->(@got), "[]|[]|[b]", 'split /aa|x\G/');
+    $got = split /aa|x\G/, "aaaab";
+    is($got, 3, 'split /aa|x\G/ in scalar context');
 
-        $got = split /aa|x\G/, "aaaab";
-        is($got, 3, 'split /aa|x\G/ in scalar context');
+    # \G anchored, with pos() set
+    $str = "00000";
+    pos($str) = 2;
+    @got = eval { split /0\G(?:0|000)/, $str };
+    is($@, "", 'split /0\G(?:0|000)/ does not panic');
+    is($show->(@got), "[0]|[00]", 'split /0\G(?:0|000)/');
 
-        # \G anchored, with pos() set
-        $str = "00000";
-        pos($str) = 2;
-        @got = eval { split /0\G(?:0|000)/, $str };
-        is($@, "", 'split /0\G(?:0|000)/ does not panic');
-        is($show->(@got), "[0]|[00]", 'split /0\G(?:0|000)/');
-
-        # UTF-8 subject
-        $str = "\x{100}" x 3;
-        @got = eval { split /\x{100}\x{100}|\x{100}\G/, $str };
-        is($@, "", 'split /\x{100}\x{100}|\x{100}\G/ does not panic');
-        is($show->(@got), "[]|[\x{100}]", 'split /\x{100}\x{100}|\x{100}\G/');
-    }
+    # UTF-8 subject
+    $str = "\x{100}" x 3;
+    @got = eval { split /\x{100}\x{100}|\x{100}\G/, $str };
+    is($@, "", 'split /\x{100}\x{100}|\x{100}\G/ does not panic');
+    is($show->(@got), "[]|[\x{100}]", 'split /\x{100}\x{100}|\x{100}\G/');
 }
 
 # gh18515: check that we spot and flag specific regexps for special treatment
