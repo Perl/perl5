@@ -379,10 +379,16 @@ sequence, as in an inverted class or a range, it now uses the first
 character of the sequence, as the "Using just the first character"
 warning says.  Previously it used the letter C<N>, so
 C<[a-\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]> died with
-"Invalid [] range".  This covers a sequence named in the source of a
-pattern that is not single-quoted, and one written as C<\N{U+...}>, but
-not a name in a single-quoted pattern or in pattern text built at run
-time, which is GH #25262.
+"Invalid [] range".
+
+=item *
+
+A named sequence written as C<\N{I<NAME>}> inside a bracketed character
+class, in a pattern that is compiled at run time or in a single-quoted
+pattern, no longer dies with a bogus "Unknown charname" error.  In an
+inverted class or a range, such a sequence now gives its first
+character, as it does in other patterns, and a name that a translator
+maps to nothing is skipped with the usual warning.  [GH #25262]
 
 =item *
 

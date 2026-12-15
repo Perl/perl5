@@ -5460,9 +5460,10 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
   * If <cp_count> is not NULL, the caller wants to know the length (in code
   * points) that this \N sequence matches.  This is set, and the input is
   * parsed for errors, even if the function returns false, as detailed below.
-  * When it returns false for a sequence given in the \N{U+...} form,
-  * RExC_parse is advanced past the '}', and *code_point_p is set to the
-  * first of its code points, for a caller that can use only one character.
+  * In that case, when it returns false for a \N{...} that is not one code
+  * point, RExC_parse is advanced past the '}'.  For a sequence of more than
+  * one code point, *code_point_p is also set to the first of them, for a
+  * caller that can use only one character.
   *
   * There are 6 possibilities here, as detailed in the next 6 paragraphs.
   *
@@ -5692,13 +5693,22 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
         }
 
         /* Fail if caller doesn't want to handle a multi-code-point sequence.
-         * But don't back the pointer up if the caller wants to know how many
-         * code points there are (they need to handle it themselves in this
-         * case).  */
+         * A caller that wants to know how many code points there are handles
+         * the sequence itself, so give it the first code point and move past
+         * the '}', as the \N{U+...} form below does. */
         if (! node_p) {
             if (! cp_count) {
                 RExC_parse_set(p);
+                return false;
             }
+
+            if (value_len) {
+                *code_point_p = (SvUTF8(value_sv))
+                                ? valid_utf8_to_uv(value, NULL)
+                                : *value;
+            }
+
+            RExC_parse_set(endbrace + 1);
             return false;
         }
 
