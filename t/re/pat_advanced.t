@@ -2440,6 +2440,74 @@ EOF
            'non-UTF-8 sequence from a translator, pattern UTF-8');
     }
 
+    {   # Where a class can use only one character of a named sequence, it
+        # uses the first one, as the warning says
+        local $::TODO = 'first character of a named sequence in a class';
+        no warnings 'regexp';
+
+        my $inverted = eval
+            q{qr/^[^\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z/};
+        ok($inverted && "N" =~ $inverted && "\x{100}" !~ $inverted,
+           'inverted class uses the first character of a sequence')
+            or diag($@);
+
+        my $from = eval
+            q{qr/^[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}-\x{200}]\z/};
+        ok($from && "\x{100}" =~ $from && "\x{150}" =~ $from && "N" !~ $from,
+           'range from a sequence starts at its first character')
+            or diag($@);
+
+        my $to_a = eval
+            q{qr/^[a-\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z/};
+        ok($to_a && "a" =~ $to_a && "\x{100}" =~ $to_a && "\x{150}" !~ $to_a,
+           'range from "a" to a sequence ends at its first character')
+            or diag($@);
+
+        my $to_A = eval
+            q{qr/^[A-\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z/};
+        ok($to_A && "O" =~ $to_A && "\x{100}" =~ $to_A,
+           'range from "A" to a sequence ends at its first character')
+            or diag($@);
+
+        # The same written as \N{U+...}, with and without a blank before
+        # the '}', which the class must not read as a member
+        my $u_inverted = eval q{qr/^[^\N{U+100.300}]\z/};
+        ok($u_inverted && "N" =~ $u_inverted && "\x{100}" !~ $u_inverted,
+           'inverted class uses the first character of \N{U+...}')
+            or diag($@);
+
+        my $u_from = eval q{qr/^[\N{U+100.300}-\x{200}]\z/};
+        ok($u_from && "\x{100}" =~ $u_from && "\x{150}" =~ $u_from
+               && "N" !~ $u_from,
+           'range from \N{U+...} starts at its first character')
+            or diag($@);
+
+        my $u_to = eval q{qr/^[a-\N{U+100.300}]\z/};
+        ok($u_to && "\x{100}" =~ $u_to && "\x{150}" !~ $u_to,
+           'range to \N{U+...} ends at its first character')
+            or diag($@);
+
+        my $blank = eval q{qr/^[^\N{U+100.300 }]\z/};
+        ok($blank && "}" =~ $blank && "\x{100}" !~ $blank,
+           'inverted class with a blank before the } of \N{U+...}')
+            or diag($@);
+
+        ok(eval q{"\x{100}\x{300}" =~ /^[\N{U+100.300 }]\z/},
+           'class holding \N{U+...} with a blank before the }')
+            or diag($@);
+    }
+
+    {   # Such a class warns that it uses only the first character
+        use warnings 'regexp';
+        my @warnings = capture_warnings(sub {
+            eval q{qr/[^\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]/};
+        });
+        ok(@warnings == 1 && $warnings[0] =~
+               /^Using just the first character returned by \\N\{\} in character class/,
+           'inverted class warns that it uses the first character of a sequence')
+            or diag("Got: @warnings");
+    }
+
     is (scalar split(/\b{sb}/, "Don't think twice.  It's all right."),
         2, '\b{wb} splits sentences correctly');
 
