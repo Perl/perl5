@@ -2418,8 +2418,6 @@ EOF
         ok(eval q{use Cname; $l1 =~ m'^\N{LATIN1-SEQ-UTF8}\x{100}?\z'},
            'UTF-8 sequence from a translator, pattern UTF-8');
 
-        local $::TODO = "GH #25251";
-
         ok($seq =~ /^$p\z/, 'run-time named sequence, pattern not UTF-8');
         ok("\x{101}\x{300}" =~ /^$p\z/i, 'run-time named sequence under /i');
         ok("a${seq}b" =~ /^a${p}b\z/,
