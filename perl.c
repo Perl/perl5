@@ -1019,8 +1019,13 @@ perl_destruct(pTHXx)
         SV **ary = AvARRAY(PL_regex_padav);
 
         for (; i; i--) {
-            SvREFCNT_dec(ary[i]);
+            /* Empty the slot before freeing the regexp. Freeing it can
+             * free the op that owns the slot, as when a qr// code block
+             * matches against that same qr//, and op_clear() then frees
+             * whatever the slot still holds. */
+            SV * const re = ary[i];
             ary[i] = &PL_sv_undef;
+            SvREFCNT_dec(re);
         }
     }
 #endif

@@ -1126,6 +1126,24 @@ for ($good, $bad) {
 CODE
     }
 
+    {
+        # The match op inside the code block holds a copy of the qr//,
+        # which in turn holds the CV that contains the op, so freeing
+        # the qr// at global destruction frees the op too. This can fail
+        # only on threaded builds, where the op's regexp lives in a
+        # PL_regex_padav slot, and perl_destruct() frees those slots
+        # only at a nonzero destruct level. Set the level here rather
+        # than rely on the test driver: t/TEST sets it, t/harness does
+        # not.
+        local $ENV{PERL_DESTRUCT_LEVEL} = 2;
+        fresh_perl_is(<<'CODE', "ran", {},
+our $qr;
+$qr = qr/a(?{ "b" =~ $qr; print "ran" })/;
+"a" =~ $qr;
+CODE
+            'qr// matched against in its own code block frees cleanly');
+    }
+
     # check that the optimiser is applied to code blocks: see if aelem has
     # been converted to aelemfast
 
