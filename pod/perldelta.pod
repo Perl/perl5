@@ -372,6 +372,14 @@ ran.  [GH #16867]
 
 =item *
 
+A lexical sub declared in a regex code block can now be called from that
+block, as in C<< /a(?{ my sub f { ... } f() })/ >>.  It used to die with
+"Undefined subroutine".  This does not yet work in the code blocks of a
+C<qr//>, or in code blocks compiled at run time under C<use re 'eval'>.
+[GH #25239]
+
+=item *
+
 XXX
 
 =back
