@@ -10,8 +10,6 @@ BEGIN {
 use Config;
 use constant constcow => *Config::{NAME};
 
-plan(tests => 285);
-
 $_ = 'david';
 $a = s/david/rules/r;
 ok( $_ eq 'david' && $a eq 'rules', 'non-destructive substitute' );
@@ -996,7 +994,7 @@ SKIP:{
 	/e;
     };
     is $locker{key}, '3', 'locking target in $hash{key} =~ s//.../e';
-    like $@, qr/^Modification of a read-only value/, 'err msg' . ($@ ? ": $@" : "");
+    like $@, qr/^Modification of a read-only value/, 'err msg';
 }
 delete $::{does_not_exist}; # just in case
 eval { no warnings; $::{does_not_exist}=~s/(?:)/*{"does_not_exist"}; 4/e };
@@ -1214,3 +1212,5 @@ __EOF__
     is($g, "*m\xe9in::\x{100}a", "byte replacement, UTF-8 glob copy target");
     ok(utf8::valid($g), "... result is valid UTF-8");
 }
+
+done_testing();
