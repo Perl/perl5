@@ -21,8 +21,6 @@ use 5.010;
 use utf8;
 use Config;
 
-plan tests => 2515;  # Update this when adding/deleting tests.
-
 run_tests() unless caller;
 
 #
@@ -1174,6 +1172,8 @@ EOP
         $_ = qr/$_[$éx]/ if 0;
         ok(1, "GH #24229 - non-ascii variable in brackets doesn't crash S_intuit_more()");
     }
+
+    done_testing();
 } # End of sub run_tests
 
 1;
