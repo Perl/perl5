@@ -97,6 +97,38 @@ foreach my $type ('script_run', 'sr', 'atomic_script_run', 'asr') {
     unlike("abc", qr/(*asr:a(*asr:[bc]*)c)/,
            "Nested asr works to exclude some things");
 
+    # Run each test as [ subject, pattern, expected $& or undef for no
+    # match, description, TODO reason ]
+    sub script_run_match_tests {
+        use re 'eval';
+
+        for my $test (@_) {
+            my ($subject, $pattern, $want, $desc, $todo) = @$test;
+            local $::TODO = $todo;
+            my $got = $subject =~ qr/$pattern/ ? $& : undef;
+            is($got, $want, "$desc: /$pattern/");
+        }
+    }
+
+    # A subpattern call with a script run of its own, made from inside
+    # another script run, must not cut short the check of the outer run.
+    {
+        my $call_todo = "a call with a script run loses the caller's run";
+
+        script_run_match_tests(
+            [ "\x{3b1}ab", '^(*sr:\w(?&g)\w)(?(DEFINE)(?<g>(*sr:\w)))', undef,
+              "Script run in a called group in a script run", $call_todo ],
+            [ "abc", '^(*sr:\w(?&g)\w)(?(DEFINE)(?<g>(*sr:\w)))', "abc",
+              "... one script" ],
+            [ "\x{3b1}ab", '^(*sr:\w(??{"(*sr:\\\\w)"})\w)', undef,
+              "Script run in (??{}) in a script run", $call_todo ],
+            [ "\x{3b1}ab",
+              '^(*sr:\w(?&g)\w)(?(DEFINE)(?<g>(*sr:\w(*ACCEPT))))', undef,
+              "(*ACCEPT) in a script run in a call in a script run",
+              $call_todo ],
+        );
+    }
+
     like("\x{0980}12\x{0993}", qr/^(*sr:.{4})/,
          "Script with own zero works with ASCII digits"); # perl #133547
     like("\x{3041}12\x{3041}", qr/^(*sr:.{4})/,
