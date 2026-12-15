@@ -1610,7 +1610,6 @@ CODE
         # string. Without the join, a pattern used only the last element
         # of a slice, or with code blocks pushed every element, which the
         # regex compiler cannot match up with the ops of the pattern.
-        local $::TODO = "GH #15051";
 
         fresh_perl_is(<<~'PROG', "(?^:<x y>(?{}))", {}, 'GH #15051: an array slice before a code block');
             my @a = qw(x y z);
@@ -1646,7 +1645,6 @@ CODE
 
     {
         # Without code blocks, a pattern used only the last element.
-        local $::TODO = "GH #15051";
 
         my %h = (a => 1, b => 2);
         my @k = qw(a b);
@@ -1775,11 +1773,11 @@ CODE
         skip "assertion failures need a DEBUGGING perl", 3
             unless $Config{ccflags} =~ /(?<!\S)-DDEBUGGING(?!\S)/;
 
-        local $::TODO = "GH #15051, GH #16867, GH #16876";
-
         runs_without_crash(<<~'PROG', 'GH #15051: qr// with a code block and a slice of @0');
             qr/(?{})@0{()}@0/;
             PROG
+
+        local $::TODO = "GH #16867, GH #16876";
 
         runs_without_crash(<<~'PROG', 'GH #16867: a code block that declares a lexical sub');
             s((?{my sub f})())00;
