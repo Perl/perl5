@@ -126,6 +126,64 @@ foreach my $type ('script_run', 'sr', 'atomic_script_run', 'asr') {
         );
     }
 
+    # (*ACCEPT) can end the match inside a script run, before the end where
+    # the run is checked.  What the run has matched up to the (*ACCEPT) must
+    # still be a script run.  In a lookaround, an atomic group or a
+    # subpattern call, (*ACCEPT) ends only that, and leaves the check of any
+    # run outside it to the end of that run.
+    {
+        my $accept_todo = "(*ACCEPT) skips the script run check";
+
+        script_run_match_tests(
+            [ "a\x{3b1}", '^(*sr:\w\w(*ACCEPT))', undef,
+              "(*ACCEPT) in a script run", $accept_todo ],
+            [ "ab", '^(*sr:\w\w(*ACCEPT))', "ab",
+              "(*ACCEPT) in a script run, one script" ],
+            [ "\x{3b1}\x{3b2}", '^(*sr:\w\w(*ACCEPT))', "\x{3b1}\x{3b2}",
+              "(*ACCEPT) in a script run, one script above Latin-1" ],
+            [ "a\x{3b1}", '^(*sr:\w\w(*ACCEPT:mark))', undef,
+              "(*ACCEPT:arg) in a script run", $accept_todo ],
+            [ "a\x{3b1}", '^(*sr:\w\w?(*ACCEPT))', "a",
+              "(*ACCEPT) in a script run backtracks to a shorter run",
+              $accept_todo ],
+            [ "a\x{3b1}", '^(*sr:(\w\w(*ACCEPT)))', undef,
+              "(*ACCEPT) in a capture group in a script run", $accept_todo ],
+            [ "a\x{3b1}", '^(*sr:\w(*sr:\w(*ACCEPT)))', undef,
+              "(*ACCEPT) in a nested script run", $accept_todo ],
+            [ "a\x{3b1}", '^(*sr:(?:\w\w(*ACCEPT)){2})', undef,
+              "(*ACCEPT) in a repeat in a script run", $accept_todo ],
+            [ "a\x{3b1}", '^(*asr:\w\w(*ACCEPT))', undef,
+              "(*ACCEPT) in an atomic script run" ],
+            [ "a\x{3b1}", '^(*sr:\w)(*ACCEPT)', "a",
+              "(*ACCEPT) after a script run" ],
+            [ "a\x{3b1}", '^(*sr:\w(*ACCEPT)\w)', "a",
+              "(*ACCEPT) ends a script run before another script" ],
+
+            # Lookarounds
+            [ "a\x{3b1}", '^(*sr:(?=\w\w(*ACCEPT))\w)', "a",
+              "(*ACCEPT) in a lookahead in a script run ends only that" ],
+            [ "a\x{3b1}", '^(?=(*sr:\w\w(*ACCEPT)))', undef,
+              "(*ACCEPT) in a script run in a lookahead", $accept_todo ],
+            [ "ab", '^(?=(*sr:\w\w(*ACCEPT)))', "",
+              "(*ACCEPT) in a script run in a lookahead, one script" ],
+
+            # Subpattern calls
+            [ "a\x{3b1}", '^(?&g)(?(DEFINE)(?<g>(*sr:\w\w(*ACCEPT))))', undef,
+              "(*ACCEPT) in a script run in a called group", $accept_todo ],
+            [ "ab\x{3b1}", '^(*sr:\w(?&g))\x{3b1}(?(DEFINE)(?<g>\w(*ACCEPT)))',
+              "ab\x{3b1}",
+              "(*ACCEPT) in a call in a script run ends only the call" ],
+            [ "a\x{3b1}", '^(*sr:\w(?&g))(?(DEFINE)(?<g>\w(*ACCEPT)))', undef,
+              "... and the script run is still checked" ],
+            [ "a\x{3b1}", '^(??{"(*sr:\\\\w\\\\w(*ACCEPT))"})', undef,
+              "(*ACCEPT) in a script run in (??{})", $accept_todo ],
+            [ "ab", '^(??{"(*sr:\\\\w\\\\w(*ACCEPT))"})', "ab",
+              "(*ACCEPT) in a script run in (??{}), one script" ],
+            [ "a\x{3b1}", '^(*sr:\w(??{"\\\\w(*ACCEPT)"}))', undef,
+              "(*ACCEPT) in (??{}) in a script run" ],
+        );
+    }
+
     like("\x{0980}12\x{0993}", qr/^(*sr:.{4})/,
          "Script with own zero works with ASCII digits"); # perl #133547
     like("\x{3041}12\x{3041}", qr/^(*sr:.{4})/,
