@@ -5622,6 +5622,17 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
         sv_catsv(substitute_parse, value_sv);
         sv_catpv(substitute_parse, ")");
 
+        /* The substitute is parsed with the pattern's encoding, which need
+         * not be the value's.  If the value can't be represented without
+         * UTF-8, the whole pattern has to be reparsed as UTF-8. */
+        if (UTF) {
+            sv_utf8_upgrade(substitute_parse);
+        }
+        else if (! sv_utf8_downgrade(substitute_parse, true /* fail ok */)) {
+            SvREFCNT_dec_NN(substitute_parse);
+            REQUIRE_UTF8(flagp);
+        }
+
         /* The value should already be native, so no need to convert on EBCDIC
          * platforms.*/
         assert(! RExC_recode_x_to_native);
