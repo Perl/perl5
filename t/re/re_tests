@@ -2388,6 +2388,27 @@ ABCF|BCD[Ee]|C[Gg]	ABCDE	y	$&	BCDE	-	# GH 22892 - AHO-CORASICK bug
 (?:zz|(?:a(*THEN)b|c)|d)	a	n	$&	a	-	(*THEN) stays nested (no match)
 (?:zz|(?:a(*THEN)b|c)|d)	d	y	$&	d	-	(*THEN) stays nested (match)
 
+# (*THEN) moves to the next alternative of the innermost alternation,
+# including one compiled into a trie.  The expected results are those of
+# PCRE2.
+^(a(*THEN)b|ac)	ac	Ty	$1	ac	-	GH \#12737: (*THEN) in a capturing trie alternation
+^(?=a(*THEN)b|ac)	ac	Ty	$-[0]-$+[0]	0-0	-	GH \#12737: (*THEN) in a trie inside a lookahead
+(?:ab(*THEN)c|abd)	abd	Ty	$-[0]-$+[0]	0-3	-	(*THEN) in a trie alternative
+(?:ab(*THEN)c|abd|abe)	abe	Ty	$-[0]-$+[0]	0-3	-	(*THEN) in a trie alternative, last word
+(?:a(*THEN)b|ac)	ac	Ty	$-[0]-$+[0]	0-2	-	(*THEN) after a one-character trie prefix
+(?:a(*COMMIT)b(*THEN)c|abd)	abd	Ty	$-[0]-$+[0]	0-3	-	(*THEN) after (*COMMIT) in a trie alternative
+(?=a(*THEN)b|ac)ac	ac	Ty	$-[0]-$+[0]	0-2	-	(*THEN) in a trie inside a lookahead followed by the match
+(?!a(*THEN)b|ac)a	ac	Tn	-	-	-	(*THEN) in a trie inside a negative lookahead
+(?>a(*THEN)b|ac)	ac	Ty	$-[0]-$+[0]	0-2	-	(*THEN) in a trie inside an atomic group
+(?:a(*PRUNE)b|ac)	ac	n	-	-	-	(*PRUNE) in a trie alternative
+(?:a(*SKIP)b|ac)	aac	n	-	-	-	(*SKIP) in a trie alternative
+^(?:a(x)?(*THEN)b|a(c))	ac	Ty	$&:$1-$2	ac:-c	-	(*THEN) in a trie word undoes its captures
+^(?:a(x)(*THEN)b|a(x)c)	axc	Ty	$1-$2	-x	-	(*THEN) in a trie word, captures in both words
+(?i:ab(*THEN)c|abd)	ABD	Ty	$-[0]-$+[0]	0-3	-	(*THEN) in a case-insensitive trie
+(?:\x{100}b(*THEN)c|\x{100}bd)	\x{100}bd	Ty	$-[0]-$+[0]	0-3	-	(*THEN) in a UTF-8 trie
+^(?:a(x(*THEN)y)|a)(?1)	axyxz	Ty	$&	axy	-	(*THEN) in a trie word reached by a recursion after the trie
+(?!a(*THEN)b)(?:a|ac)$	ac	y	$&	ac	-	(*THEN) left over from a negative lookahead does not reach a later trie
+
 # Nested branch flattening and NOTHING nodes are studied correctly
 ^(?:|(?:)a+)$	aa	y	$&	aa	-	NOTHING branch followed by valid nodes
 ^(?:|(?:(?:a+|b)|))$	aa	y	$&	aa	-	NOTHING branch followed by valid nodes
