@@ -1045,6 +1045,7 @@ typedef struct regmatch_state {
             struct regmatch_state *prev_mark;
             SV      *mark_name;
             char    *mark_loc;
+            regnode *then_node; /* the (*THEN) node, for CUTGROUP */
         } mark;
 
         struct {

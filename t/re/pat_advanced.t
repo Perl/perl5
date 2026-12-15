@@ -1419,10 +1419,32 @@ sub run_tests {
 
             # ... and here it is a trie as well
             my $outer = eval 'qr/(?:a(?:b|bb)(*THEN)c|abb)/' or die $@;
-            {
-                local $::TODO = $::TODO // "GH #12737";
-                is("abbc" =~ $outer ? $& : "no match", "abb",
-                   "(*THEN) after an inner trie reaches the outer trie, $how");
+            is("abbc" =~ $outer ? $& : "no match", "abb",
+               "(*THEN) after an inner trie reaches the outer trie, $how");
+        }
+    }
+
+    {
+        # With a (*THEN) in the pattern the trie is a yes state.  A
+        # (*PRUNE), (*SKIP) or (*COMMIT) in one of its words must still end
+        # the attempt without running the tail of the next word.  The match
+        # fails either way, so count the runs of the code block in that
+        # tail.  PCRE2 does not reach the tail either.  With tries
+        # disabled the alternation is an ordinary one, which gives the
+        # same result but still runs the tail.
+        for my $no_trie (0, 1) {
+            local ${^RE_TRIE_MAXBUF} = $no_trie ? -1 : ${^RE_TRIE_MAXBUF};
+            my $how = $no_trie ? "without tries" : "with tries";
+            for my $verb (qw(PRUNE SKIP COMMIT)) {
+                my $tail_runs = 0;
+                my $re = eval "qr/(?:a(*$verb)b|ac(?{ \$tail_runs++ }))(*THEN)/"
+                    or die $@;
+                is("ac" =~ $re ? $& : "no match", "no match",
+                   "(*$verb) in a trie word ends the attempt, $how");
+                local $::TODO = $no_trie
+                    ? "an ordinary alternation tries the next branch" : undef;
+                is($tail_runs, 0,
+                   "(*$verb) in a trie word does not try the next word, $how");
             }
         }
     }
