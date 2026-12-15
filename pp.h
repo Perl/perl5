@@ -746,6 +746,10 @@ True if this op will be the return value of an lvalue subroutine
 #  define FIND_RUNCV_padid_eq	1
 #  define FIND_RUNCV_level_eq	2
 
+/* A flag for the cond argument of find_runcv_where(): also skip the CV
+ * of a qr// whose code block is running. */
+#  define FIND_RUNCV_skip_re	0x80
+
 #endif
 
 /*
