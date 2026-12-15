@@ -1277,7 +1277,6 @@ $_ = "@DB::args";
 EXPECT
 ########
 # toke.c
-# TODO GH #19286 lost warnings for punctuation and digit arrays
 # GH #19286: $$, $: and $1 are built in, but @$, @: and @1 are not
 use warnings 'ambiguous';
 $_ = "@$";
@@ -1296,7 +1295,6 @@ Possible unintended interpolation of @12 in string at - line 7.
 Possible unintended interpolation of @main::2 in string at - line 8.
 ########
 # toke.c
-# TODO GH #19286 lost warnings for punctuation and digit arrays
 # GH #19286: the same arrays interpolated into patterns
 use warnings 'ambiguous';
 $_ = 'test' =~ /@$/;
@@ -1308,7 +1306,6 @@ Possible unintended interpolation of @: in string at - line 5.
 Possible unintended interpolation of @1 in string at - line 6.
 ########
 # toke.c
-# TODO GH #19286 lost warnings for punctuation and digit arrays
 # GH #19286: the final @$ interpolates an empty array, so this pattern
 # is /^@@.*@/
 use warnings 'ambiguous';
@@ -1317,7 +1314,6 @@ EXPECT
 Possible unintended interpolation of @$ in string at - line 5.
 ########
 # toke.c
-# TODO GH #19286 lost warnings for punctuation and digit arrays
 # GH #19286: ${^MATCH} is built in, but @{^MATCH} is not
 use warnings 'ambiguous';
 $_ = "@{^MATCH}";
