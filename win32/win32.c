@@ -4568,7 +4568,7 @@ do_spawnvp_handles(int mode, const char *cmdname, const char *const *argv,
 
     switch(mode) {
     case P_NOWAIT:	/* asynch + remember result */
-        if (w32_num_children >= MAXIMUM_WAIT_OBJECTS) {
+        if (w32_num_children >= WIN32_MAX_CHILDREN) {
             errno = EAGAIN;
             ret = -1;
             goto RETVAL;

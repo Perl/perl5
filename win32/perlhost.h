@@ -2002,7 +2002,7 @@ PerlProcFork(const struct IPerlProc** piPerl)
     HANDLE handle;
     CPerlHost *h;
 
-    if (w32_num_pseudo_children >= MAXIMUM_WAIT_OBJECTS) {
+    if (w32_num_pseudo_children >= WIN32_MAX_CHILDREN) {
         errno = EAGAIN;
         return -1;
     }

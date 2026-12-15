@@ -18,21 +18,15 @@ watchdog(30);
 
 my %spawn = run_wait_children("spawn");
 is($spawn{error}, "EAGAIN", "system(1, ...) fails with EAGAIN at the limit");
-{
-    local $::TODO = "wait() fails with more than 63 children";
-    is($spawn{started}, 63, "system(1, ...) starts 63 children");
-    is($spawn{wait}, "child", "wait() at the system(1, ...) child limit");
-}
+is($spawn{started}, 63, "system(1, ...) starts 63 children");
+is($spawn{wait}, "child", "wait() at the system(1, ...) child limit");
 
 SKIP: {
     skip("no fork emulation", 3) unless $Config{d_pseudofork};
     my %fork = run_wait_children("fork");
     is($fork{error}, "EAGAIN", "fork() fails with EAGAIN at the limit");
-    {
-        local $::TODO = "wait() fails with more than 63 children";
-        is($fork{started}, 63, "fork() starts 63 children");
-        is($fork{wait}, "child", "wait() at the fork() child limit");
-    }
+    is($fork{started}, 63, "fork() starts 63 children");
+    is($fork{wait}, "child", "wait() at the fork() child limit");
 }
 
 sub run_wait_children {
