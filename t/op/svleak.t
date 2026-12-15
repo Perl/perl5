@@ -619,7 +619,6 @@ EOF
 # compiled
 
 {
-    local $::TODO = 'the \p{Name=...} lookup leaks';
     my $i = 0;
     for my $name ('LATIN SMALL LETTER E WITH ACUTE',
                   'LATIN CAPITAL LETTER A WITH MACRON',
@@ -633,7 +632,6 @@ EOF
 # A named sequence in a bracketed class is matched as an alternation
 
 {
-    local $::TODO = 'a sequence in a class leaks';
     my $i = 0;
     ::leak(5, 0, sub {
         my $x = $i++;
@@ -658,7 +656,6 @@ EOF
 # A \p{name=/.../} wildcard matches against every name charnames knows
 
 {
-    local $::TODO = 'a \p{name=/.../} wildcard leaks';
     no warnings 'experimental::uniprop_wildcards';
     my $i = 0;
     my $wild = '\p{name=/^LATIN SMALL LETTER [AE] WITH MACRON\z/}';
@@ -669,7 +666,6 @@ EOF
 # A wildcard on another property matches against that property's values
 
 {
-    local $::TODO = 'a property value wildcard leaks';
     no warnings 'experimental::uniprop_wildcards';
     my $i = 0;
     ::leak(5, 0, sub { my $x = $i++; my $r = qr/x$x\p{gc=\/^L\/}/ },
@@ -686,7 +682,6 @@ EOF
         eval { qr/x$x(?[ \N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE} ])/ };
     }, 'a \N{} sequence in (?[ ])');
 
-    local $::TODO = 'a pattern that dies after one of these leaks';
     my $seq = 'LATIN CAPITAL LETTER A WITH MACRON AND GRAVE';
     ::leak(5, 0, sub {
         my $x = $i++;
