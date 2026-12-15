@@ -1060,6 +1060,7 @@ typedef struct regmatch_state {
             SV      *mark_name;
             char    *mark_loc;
             SV      *prev_yes_mark; /* $REGMARK name to restore on failure */
+            regnode *then_node; /* the (*THEN) node, for CUTGROUP */
         } mark;
 
         struct {
