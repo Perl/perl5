@@ -3695,21 +3695,15 @@ S_scan_const(pTHX_ char *start)
                 continue;
             } /* End of is a range */
         } /* End of transliteration.  Joins main code after these else's */
+            /* A bracket seen here is never escaped.  The m'' branch and
+             * the backslash branch below copy each escape in a pattern
+             * whole, so an escaped bracket is consumed on an earlier pass
+             * through the loop and never reaches this test. */
         else if (*s == '[' && PL_lex_inpat && !in_charclass) {
-            char *s1 = s-1;
-            int esc = 0;
-            while (s1 >= start && *s1-- == '\\')
-                esc = !esc;
-            if (!esc)
-                in_charclass = TRUE;
+            in_charclass = TRUE;
         }
         else if (*s == ']' && PL_lex_inpat && in_charclass) {
-            char *s1 = s-1;
-            int esc = 0;
-            while (s1 >= start && *s1-- == '\\')
-                esc = !esc;
-            if (!esc)
-                in_charclass = FALSE;
+            in_charclass = FALSE;
         }
             /* skip for regexp comments /(?#comment)/, except for the last
              * char, which will be done separately.  Stop on (?{..}) and
@@ -3749,9 +3743,16 @@ S_scan_const(pTHX_ char *start)
             while (s < send && *s != '\n')
                 *d++ = *s++;
         }
-            /* no further processing of single-quoted regex */
-        else if (PL_lex_inpat && SvIVX(PL_linestr) == '\'')
+            /* no further processing of single-quoted regex, beyond copying
+             * each escape as a unit, as is done for other patterns below */
+        else if (PL_lex_inpat && SvIVX(PL_linestr) == '\'') {
+            if (*s == '\\' && s + 1 < send) {
+                *d++ = *s++;
+                if (*s == 'c' && s + 1 < send)
+                    *d++ = *s++;
+            }
             goto default_action;
+        }
 
             /* check for embedded arrays
              * (@foo, @::foo, @'foo, @{foo}, @$foo, @+, @-)
@@ -3834,6 +3835,13 @@ S_scan_const(pTHX_ char *start)
                         || regcurly(s + 1, send, NULL)))
             {
                 *d++ = '\\';
+
+                /* \c takes the next character as its operand, whatever it
+                 * is, so copy that character too.  Otherwise it could be
+                 * taken as the start of an escape, a variable, a bracket
+                 * or a comment, unlike in a double-quoted string. */
+                if (*s == 'c' && s + 1 < send)
+                    *d++ = *s++;
                 goto default_action;
             }
 

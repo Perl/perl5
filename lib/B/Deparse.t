@@ -3772,3 +3772,10 @@ our(@a, $x);
 /\c\$x/;
 /\c\\$x/;
 /a\c#b/x;
+####
+# \c\ followed by Q or E is not a quote or case-change escape
+/a\c\Q.b/;
+/\Qa.b\c\E.c/;
+>>>>
+/a\c\Q.b/;
+/a\.b\\c\\E\.c/;
