@@ -3760,6 +3760,134 @@ S_should_we_output_Debug_r(pTHX_ regexp *prog)
     return S_are_we_in_Debug_EXECUTE_r(aTHX);
 }
 
+/* True if 'a' and 'b' run the same code, so that their pads have the same
+ * layout: the same CV, or closures cloned from the same prototype. */
+
+PERL_STATIC_INLINE bool
+S_cv_shares_code(const CV *a, const CV *b)
+{
+    PERL_ARGS_ASSERT_CV_SHARES_CODE;
+
+    return a == b || (CvROOT(a) && CvROOT(a) == CvROOT(b));
+}
+
+/* A literal code block runs in the pad of the CV that find_runcv()
+ * returns, so it can only run when 'pm' was compiled in the code of that
+ * CV. Return true if it was compiled somewhere else.
+ *
+ * Nothing records which CV an op belongs to, but every sub, format and
+ * string eval saves PL_curpm in blk_oldpm when it is entered, and leaving
+ * it restores the value. Walking out through those frames the way
+ * find_runcv() does, the first frame whose saved value is not 'pm' is the
+ * one that was running when 'pm' last matched, so 'pm' is one of its
+ * ops. If every frame saved 'pm', the main program matched it. A
+ * goto &sub reuses the frame, but cx_topblock() restores its saved
+ * PL_curpm first, so a match made in the sub being left is never the
+ * last match in the sub it goes to.
+ *
+ * When 'under' is true, 'pm' came from PL_curpm_under: it matched before
+ * the pattern whose code block is running started. Frames entered since
+ * then saved PL_reg_curpm instead, so the search for the owner skips
+ * them. They are the frames of the innermost running code block and
+ * the subs it called, or of Perl code that the engine calls before any
+ * code block has run, such as a user-defined property. */
+
+static bool
+S_pm_compiled_elsewhere(pTHX_ const PMOP *pm, bool under)
+{
+    PERL_ARGS_ASSERT_PM_COMPILED_ELSEWHERE;
+
+    const CV *runcv = NULL;
+    const PERL_SI *si;
+
+    for (si = PL_curstackinfo; si; si = si->si_prev) {
+        I32 ix;
+
+        for (ix = si->si_cxix; ix >= 0; ix--) {
+            const PERL_CONTEXT *cx = &si->si_cxstack[ix];
+            const CV *cv;
+
+            if (CxTYPE(cx) == CXt_SUB || CxTYPE(cx) == CXt_FORMAT) {
+                if (cx->cx_type & CXp_SUB_RE) {
+                    under = FALSE;
+                    continue;
+                }
+                cv = cx->blk_sub.cv;
+            }
+            else if (CxTYPE(cx) == CXt_EVAL && !CxEVALBLOCK(cx))
+                cv = cx->blk_eval.cv;
+            else
+                continue;
+
+            if (!runcv)
+                runcv = cv;
+
+            if (under) {
+                if (cx->blk_oldpm == PL_reg_curpm)
+                    continue;
+                under = FALSE;
+            }
+
+            if (cx->blk_oldpm != pm)
+                return !cv_shares_code(cv, runcv);
+        }
+    }
+
+    /* inside the main program everything was compiled there */
+    return runcv && !cv_shares_code(PL_main_cv, runcv);
+}
+
+/* Find the pattern that the empty pattern in 'pm' stands for: the last
+ * successfully matched pattern, or 'pm' itself if there is none. Inside
+ * a code block PL_curpm is PL_reg_curpm, and the last match before the
+ * running one is in PL_curpm_under. */
+
+static PMOP *
+S_resolve_empty_pattern(pTHX_ PMOP *pm)
+{
+    PERL_ARGS_ASSERT_RESOLVE_EMPTY_PATTERN;
+
+    PMOP *last = PL_curpm;
+    bool under = FALSE;
+
+    if (PL_curpm == PL_reg_curpm) {
+        if (!PL_curpm_under)
+            return pm;
+        if (PL_curpm_under == PL_reg_curpm)
+            croak("Infinite recursion via empty pattern");
+        last = PL_curpm_under;
+        under = TRUE;
+    }
+
+    const regexp *prog = ReANY(PM_GETRE(last));
+
+    /* Engines without op_comp have no code blocks */
+    if (prog->engine->op_comp && (prog->extflags & RXf_EVAL_SEEN)) {
+        const struct reg_data *data = RXi_GET(prog)->data;
+
+        /* A literal code block ('l') runs in the pad of the CV that runs
+         * the match, which has to be the CV it was compiled in. Code
+         * from a qr// has its own CV and can run anywhere. A block from
+         * an interpolated qr// takes an 'r' slot for the qr// followed
+         * by an 'l' slot for its op, and runs in the qr//'s CV, so skip
+         * the pair. */
+        for (U32 n = 0; data && n < data->count; n++) {
+            if (data->what[n] == 'r') {
+                n++;
+                continue;
+            }
+            if (data->what[n] == 'l') {
+                if (pm_compiled_elsewhere(last, under))
+                    croak("Can't use the empty pattern to run code blocks"
+                          " from another scope");
+                break;
+            }
+        }
+    }
+
+    return last;
+}
+
 
 PP(pp_match)
 {
@@ -3848,17 +3976,7 @@ PP(pp_match)
 
     /* handle the empty pattern */
     if (!RX_PRELEN(rx) && PL_curpm && !prog->mother_re) {
-        if (PL_curpm == PL_reg_curpm) {
-            if (PL_curpm_under) {
-                if (PL_curpm_under == PL_reg_curpm) {
-                    croak("Infinite recursion via empty pattern");
-                } else {
-                    pm = PL_curpm_under;
-                }
-            }
-        } else {
-            pm = PL_curpm;
-        }
+        pm = resolve_empty_pattern(pm);
         rx = PM_GETRE(pm);
         prog = ReANY(rx);
     }
@@ -5577,17 +5695,7 @@ PP(pp_subst)
 
     /* handle the empty pattern */
     if (!RX_PRELEN(rx) && PL_curpm && !prog->mother_re) {
-        if (PL_curpm == PL_reg_curpm) {
-            if (PL_curpm_under) {
-                if (PL_curpm_under == PL_reg_curpm) {
-                    croak("Infinite recursion via empty pattern");
-                } else {
-                    pm = PL_curpm_under;
-                }
-            }
-        } else {
-            pm = PL_curpm;
-        }
+        pm = resolve_empty_pattern(pm);
         rx = PM_GETRE(pm);
         prog = ReANY(rx);
     }

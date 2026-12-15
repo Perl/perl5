@@ -45,6 +45,24 @@ XXX For a release on a stable branch, this section aspires to be:
 
 [ List each incompatible change as a =head2 entry ]
 
+=head2 The empty pattern can no longer run code blocks from another scope
+
+An empty pattern, such as C<//>, that would reuse a pattern containing
+literal code blocks compiled in another sub, string eval or file now
+dies with
+L<Can't use the empty pattern to run code blocks from another scope|perldiag/"Can't use the empty pattern to run code blocks from another scope">.
+The code blocks used to run with the lexical variables of the wrong
+scope, which could crash perl or fail an assertion.  Some code of this
+kind ran anyway, for instance when the code block used no variables:
+
+    /(?{ 1 })/;
+    sub f { // }
+    f();
+
+Code like this now dies.  Write out the pattern to match instead of
+using the empty pattern, or keep it in a C<qr//> object, whose code
+blocks can run from anywhere.
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.
@@ -193,6 +211,15 @@ and L</New Warnings>
 =head3 New Errors
 
 =over 4
+
+=item *
+
+L<Can't use the empty pattern to run code blocks from another scope|perldiag/"Can't use the empty pattern to run code blocks from another scope">
+
+(F) The empty pattern would have reused a pattern whose code blocks were
+compiled in another sub, string eval or file.  This used to run the code
+blocks with the wrong lexical variables and could crash.
+[GH #15906] [GH #16470] [GH #16866]
 
 =item *
 
@@ -363,6 +390,14 @@ manager will later use a regex to expand these into links.
 [ List each fix as an =item entry ]
 
 =over 4
+
+=item *
+
+An empty pattern that reused code blocks from another sub, string eval
+or file ran them with the wrong lexical variables and could crash perl.
+It now dies instead; see
+L</The empty pattern can no longer run code blocks from another scope>.
+[GH #15906] [GH #16470] [GH #16866]
 
 =item *
 
