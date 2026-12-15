@@ -3335,7 +3335,10 @@ Perl_magic_getpos(pTHX_ SV *sv, MAGIC *mg)
     SV* const lsv = LvTARG(sv);
 
     STRLEN pos;
-    if (sv_regex_global_pos_get(lsv, &pos, 0)) {
+    /* pos() counts bytes if it was called in the scope of 'use bytes' */
+    if (sv_regex_global_pos_get(lsv, &pos, (LvFLAGS(sv) & LVf_POSBYTES)
+                                           ? SV_POSBYTES : 0))
+    {
         sv_setuv(sv, pos);
         return 0;
     }
@@ -3352,7 +3355,8 @@ Perl_magic_setpos(pTHX_ SV *sv, MAGIC *mg)
     SV* const lsv = LvTARG(sv);
 
     if(SvOK(sv))
-        sv_regex_global_pos_set(lsv, SvIV(sv), 0);
+        sv_regex_global_pos_set(lsv, SvIV(sv), (LvFLAGS(sv) & LVf_POSBYTES)
+                                               ? SV_POSBYTES : 0);
     else
         sv_regex_global_pos_clear(lsv);
 
