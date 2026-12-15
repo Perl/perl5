@@ -8708,7 +8708,15 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
                     MUTABLE_SV(newATTRSUB(floor, 0, NULL, NULL, expr)));
             cv_targ = expr->op_targ;
 
-            expr = list(op_force_list(newUNOP(OP_ENTERSUB, 0, scalar(expr))));
+            /* S_cx_is_qr_parts_sub() in pp_ctl.c recognises this sub by
+             * its context's retop being the OP_REGCOMP built below, so
+             * the call must return there directly. Don't route it
+             * through DB::sub, whose own frame would return there
+             * instead; the sub is an implementation detail anyway. */
+            expr = newUNOP(OP_ENTERSUB, 0, scalar(expr));
+            expr->op_private &= ~OPpENTERSUB_DB;
+
+            expr = list(op_force_list(expr));
         }
 
         rcop = alloc_LOGOP(OP_REGCOMP, scalar(expr), o);
