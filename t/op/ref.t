@@ -8,8 +8,6 @@ BEGIN {
 
 use strict qw(refs subs);
 
-plan(481);
-
 # Test this first before we extend the stack with other operations.
 # This caused an asan failure due to a bad write past the end of the stack.
 eval { die  1..127, $_=\() };
@@ -1060,7 +1058,7 @@ my $test2 = $test + 2;
 package FINALE;
 
 {
-    $ref3 = bless ["ok $test2\n"];	# package destruction
+    $ref3 = bless ["ok $test2\n", 1];	# package destruction
     my $ref2 = bless ["ok $test1\n"];	# lexical destruction
     local $ref1 = bless ["ok $test\n"];	# dynamic destruction
     1;					# flush any temp values on stack
@@ -1068,4 +1066,6 @@ package FINALE;
 
 DESTROY {
     print $_[0][0];
+    # The global destruction test runs last, so it prints the plan.
+    main::done_testing() if $_[0][1];
 }
