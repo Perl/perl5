@@ -386,6 +386,13 @@ C<"ax">.
 
 =item *
 
+A C<(*THEN)> in an alternation that the regex compiler turns into a trie
+now moves on to the next alternative, as it does in an ordinary
+alternation.  It used to fail the alternation instead, so
+C<< "ac" =~ /^(a(*THEN)b|ac)/ >> did not match.  [GH #12737]
+
+=item *
+
 XXX
 
 =back
