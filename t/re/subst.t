@@ -1206,7 +1206,6 @@ __EOF__
     $s =~ s/a/ utf8::upgrade($s); "b" /ge;
     is($s, "bbb", "s///ge whose replacement upgrades the target");
 
-    local $::TODO = "GH #16731";
     my $t = "a\xe9a\xe9";
     $t =~ s/\xe9/ $t = "\x{100}"; "x" /ge;
     # is() would die on malformed UTF-8

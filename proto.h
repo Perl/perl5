@@ -14420,6 +14420,17 @@ S_refto(pTHX_ SV *sv)
 #endif /* defined(PERL_IN_PP_C) */
 #if defined(PERL_IN_PP_C) || defined(PERL_IN_PP_HOT_C)
 
+PERL_CALLCONV const char *
+Perl_pin_match_subject(pTHX_ SV *targ, const char *s, STRLEN len)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2)
+        __attribute__visibility__("hidden");
+# define PERL_ARGS_ASSERT_PIN_MATCH_SUBJECT     \
+     STMT_START { Perl_assert_aTHX; assert(targ); assert(s);  \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;        \
+    } STMT_END
+
 PERL_CALLCONV GV *
 Perl_softref2xv(pTHX_ SV * const sv, const char * const what, const svtype type)
         Perl_attribute_nonnull_aTHX
@@ -14678,6 +14689,15 @@ S_do_oddball(pTHX_ SV **oddkey, SV **firstkey)
 # define PERL_ARGS_ASSERT_DO_ODDBALL            \
      STMT_START { Perl_assert_aTHX; assert(oddkey); assert(firstkey);  \
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                 \
+    } STMT_END
+
+static bool
+S_make_subject_cowable(pTHX_ SV *sv)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1);
+# define PERL_ARGS_ASSERT_MAKE_SUBJECT_COWABLE  \
+     STMT_START { Perl_assert_aTHX; assert(sv);         \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
     } STMT_END
 
 # if !defined(PERL_NO_INLINE_FUNCTIONS)

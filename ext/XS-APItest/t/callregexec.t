@@ -10,7 +10,7 @@ use strict;
 use XS::APItest;
 *callregexec = *XS::APItest::callregexec;
 
-use Test::More tests => 75;
+use Test::More tests => 85;
 
 # Test that the regex engine can handle strings without terminating \0
 # XXX This is by no means comprehensive; it doesn't test all ops, nor all
@@ -65,4 +65,42 @@ sub try {
     try "abx",         qr/^.+\H/,         1, 'NHORIZWS';
     try "abx",         qr/a.*x/,          0, 'CURLY';
     try "",            qr/x?/,            1, 'empty';
+}
+
+# With REXEC_UTF8_KNOWN the flags give the encoding of the string, and
+# the UTF-8 flag of the scalar is ignored.
+{
+    my $re = qr/^\x{100}\z/;
+
+    my $bytes = "\xC4\x80";     # U+0100 in UTF-8, without the UTF-8 flag
+    my $len = length $bytes;
+    ok !callregexec($re, 0, $len, 0, $bytes, 0),
+        'UTF-8 bytes without the UTF-8 flag are not U+0100';
+    ok callregexec($re, 0, $len, 0, $bytes, REXEC_UTF8_KNOWN | REXEC_UTF8),
+        'REXEC_UTF8 matches them as UTF-8';
+    {
+        use bytes;
+        ok !callregexec($re, 0, $len, 0, $bytes, REXEC_UTF8_KNOWN | REXEC_UTF8),
+            'under use bytes REXEC_UTF8 still matches them as bytes';
+    }
+
+    my $chars = "\x{100}";
+    $len = do { use bytes; length $chars };
+    ok callregexec($re, 0, $len, 0, $chars, 0),
+        'a string with the UTF-8 flag is U+0100';
+    ok !callregexec($re, 0, $len, 0, $chars, REXEC_UTF8_KNOWN),
+        'REXEC_UTF8_KNOWN without REXEC_UTF8 does not match it as UTF-8';
+    ok callregexec(qr/^\xC4\x80\z/, 0, $len, 0, $chars, REXEC_UTF8_KNOWN),
+        'REXEC_UTF8_KNOWN without REXEC_UTF8 matches its bytes';
+}
+
+# A strend short of the end of the scalar's string: the captures are
+# taken from the string from strbeg to strend.
+{
+    my $re = qr/b(.*)/;
+    my $s = "abcdef";
+    ok callpregexec($re, 0, 4, 0, $s, 0), 'match with a short strend';
+    is regcapture($re, 0), "bcd", '$& with a short strend';
+    is regcapture($re, 1), "cd",  '$1 with a short strend';
+    is regcapture($re, -1), "",   q{$' with a short strend};
 }

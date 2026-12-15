@@ -289,7 +289,11 @@ The regular expression to execute.
 
 This is the SV to be matched against.  Note that the
 actual char array to be matched against is supplied by the arguments
-described below; the SV is just used to determine UTF8ness, C<pos()> etc.
+described below; the SV is used to determine C<pos()> etc., and the
+UTF8ness of the string unless C<flags> includes C<REXEC_UTF8_KNOWN>.
+C<m//> and C<s///> pass that flag on every call, and C<split> passes it
+for patterns with code blocks, since code run during the match can
+give the SV a new value, so other engines should honour it.
 
 =item strbeg
 
@@ -317,7 +321,14 @@ Optimisation data; subject to change.
 
 =item flags
 
-Optimisation flags; subject to change.
+Optimisation flags; subject to change.  If C<REXEC_UTF8_KNOWN> is set,
+the string is UTF-8 if and only if C<REXEC_UTF8> is also set, whatever
+the UTF-8 flag of C<sv> says.  As with that flag, under C<use bytes>
+the core engine matches the string as bytes even when C<REXEC_UTF8> is
+set.
+
+=for apidoc Amnh ||REXEC_UTF8
+=for apidoc_item ||REXEC_UTF8_KNOWN
 
 =back
 
