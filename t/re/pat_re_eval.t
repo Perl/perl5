@@ -25,8 +25,6 @@ BEGIN {
 our @global;
 
 
-plan tests => 568;  # Update this when adding/deleting tests.
-
 run_tests() unless caller;
 
 # test that runtime code without 'use re eval' is trapped
@@ -1669,6 +1667,7 @@ CODE
             PROG
     }
 
+    done_testing();
 } # End of sub run_tests
 
 1;
