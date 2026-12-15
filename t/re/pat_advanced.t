@@ -1348,7 +1348,6 @@ sub run_tests {
         "axy" =~ /(??{""})a(*PRUNE:X)bc|qq/;
         my $unoptimized = $REGERROR;
 
-        local $::TODO = "GH #16630";
         is($optimized, $unoptimized,
            'GH #16630: $REGERROR after a failed match does not depend on optimization');
     }
@@ -1433,17 +1432,17 @@ sub run_tests {
         local $REGMARK;
         local $REGERROR;
         my @tests = (
-            # pattern, expected $REGERROR, TODO
+            # pattern, expected $REGERROR
             [ 'a(*PRUNE:X)bc|qq',           'X' ],
-            [ '(??{""})a(*PRUNE:X)bc|qq',   'X', 1 ],
+            [ '(??{""})a(*PRUNE:X)bc|qq',   'X' ],
             [ 'a(*THEN:X)bc|qq',            'X' ],
-            [ '(??{""})a(*THEN:X)bc|qq',    'X', 1 ],
+            [ '(??{""})a(*THEN:X)bc|qq',    'X' ],
             [ 'a(*:M)bc|qq',                'M' ],
-            [ '(??{""})a(*:M)bc|qq',        'M', 1 ],
+            [ '(??{""})a(*:M)bc|qq',        'M' ],
             [ 'a(*:M)(*SKIP)bc|qq',         'M' ],
-            [ '(??{""})a(*:M)(*SKIP)bc|qq', 'M', 1 ],
+            [ '(??{""})a(*:M)(*SKIP)bc|qq', 'M' ],
             [ 'a(*FAIL:F)|qq',              'F' ],
-            [ '(??{""})a(*FAIL:F)|qq',      'F', 1 ],
+            [ '(??{""})a(*FAIL:F)|qq',      'F' ],
             [ '(??{""})a(*COMMIT:C)bc|qq',  'C' ],
 
             # the last verb executed wins
@@ -1451,14 +1450,11 @@ sub run_tests {
             [ '(??{""})(?:a(*PRUNE:X)bc|y(*PRUNE:Y)z)', 'Y' ],
         );
         for my $test (@tests) {
-            my ($pat, $want, $todo) = @$test;
+            my ($pat, $want) = @$test;
             $REGERROR = "unset";
             ok(!("axy" =~ /$pat/), "/$pat/ does not match 'axy'");
-            my $err = $REGERROR;
+            is($REGERROR, $want, "\$REGERROR after /$pat/ fails");
             is($REGMARK, '', "\$REGMARK after /$pat/ fails");
-
-            local $::TODO = $todo ? "GH #16630" : undef;
-            is($err, $want, "\$REGERROR after /$pat/ fails");
         }
 
         # Nothing carries over from an earlier match, and a later
@@ -1492,6 +1488,16 @@ sub run_tests {
             [ '"ab" =~ /\A(?:(??{"a(*THEN:$n)x"})|q(*:Q)q)/; print $REGERROR',
               'X' ],
             [ '"ab" =~ /\A(??{"a(*:$n)"})b|(*:Q)q/; print $REGMARK',
+              'X' ],
+
+            # the name from the first start position outlives its pattern
+            [ '"axy" =~ /(??{"a(*PRUNE:$n)bc"})|q(*:Q)q/; print $REGERROR',
+              'X' ],
+            [ '"axy" =~ /(??{"a(*:$n)bc"})|q(*:Q)q/; print $REGERROR',
+              'X' ],
+            [ '"axy" =~ /(?>(??{"a(*:$n)"}))bc|q(*:Q)q/; print $REGERROR',
+              'X' ],
+            [ '"axy" =~ /(?=(??{"a(*:$n)"}))ab|q(*:Q)q/; print $REGERROR',
               'X' ],
 
             # (*COMMIT) fails the body of the negative lookahead, so the

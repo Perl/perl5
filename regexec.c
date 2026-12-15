@@ -4384,6 +4384,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
         reginfo->info_aux->name_copy[1] = NULL;
         reginfo->info_aux->name_copy[2] = NULL;
         reginfo->info_aux->eval_rx = NULL;
+        reginfo->info_aux->last_commit = NULL;
 
         SAVEDESTRUCTOR_X(S_cleanup_regmatch_info_aux, reginfo->info_aux);
 
@@ -11194,7 +11195,24 @@ NULL
             if (!sv_yes_mark)
                 sv_yes_mark = &PL_sv_yes;
         } else {
-            if (!sv_commit)
+            /* Each failed start position ends here, but $REGERROR
+             * describes the match as a whole. An attempt that executed
+             * no verb leaves the name from an earlier attempt in place,
+             * so the result doesn't depend on which start positions the
+             * optimizer skipped. */
+            if (sv_commit) {
+                /* Copy the name: it may belong to a pattern from (??{...})
+                 * or be a copy that S_release_eval_rx() reuses, so a
+                 * later attempt may free or overwrite it */
+                regmatch_info_aux * const aux = reginfo->info_aux;
+                if (aux->last_commit)
+                    sv_setsv(aux->last_commit, sv_commit);
+                else
+                    aux->last_commit = newSVsv(sv_commit);
+            }
+            else if (reginfo->info_aux->last_commit)
+                sv_commit = reginfo->info_aux->last_commit;
+            else
                 sv_commit = &PL_sv_yes;
             sv_yes_mark = &PL_sv_no;
         }
@@ -12433,6 +12451,7 @@ S_cleanup_regmatch_info_aux(pTHX_ void *arg)
     SvREFCNT_dec(aux->name_copy[1]);
     SvREFCNT_dec(aux->name_copy[2]);
     SvREFCNT_dec(aux->eval_rx);
+    SvREFCNT_dec(aux->last_commit);
 
     /* the offs_spare allocation is available for reuse */
     if (aux->offs_spare_prog)

@@ -576,6 +576,13 @@ Setting C<$REGERROR> or C<$REGMARK> from the name of a verb in a pattern
 that C<(??{...})> built at run time no longer reads freed memory, which
 could panic with "attempt to copy freed scalar".
 
+=item *
+
+After a failed match, C<$REGERROR> could be set to 1 instead of the name
+of the verb that caused the failure, depending on which start positions
+the optimizer let the engine skip.  It now holds the name from the last
+attempt that recorded one.  [GH #16630]
+
 =back
 
 =head1 Known Problems

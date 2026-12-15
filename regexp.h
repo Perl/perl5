@@ -837,6 +837,8 @@ typedef struct {
     SV *popmark;     /* mark that (*SKIP:NAME) is looking for */
     SV *name_copy[3]; /* each of the above, once its pattern is freed */
     AV *eval_rx;     /* (??{}) patterns with verb arguments, innermost last */
+    SV *last_commit; /* $REGERROR name from an earlier failed start
+                        position, for verbs in a later one to replace */
 } regmatch_info_aux;
 
 
