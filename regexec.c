@@ -9581,9 +9581,12 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                 re_exec_indentf("EVAL/GOSUB: set cur_eval = %p; was %p\n",
                     depth, cur_eval, ST.prev_eval);
             });
-            /* now continue from first node in postoned RE */
+            /* now continue from first node in postoned RE.  It starts
+             * outside any script run: an (*ACCEPT) in it ends only the call,
+             * so must not check the caller's run, which is restored when
+             * the call returns. */
             PUSH_YES_STATE_GOTO(EVAL_postponed_A, scan, locinput,
-                                loceol, script_run_begin);
+                                loceol, NULL);
             NOT_REACHED; /* NOTREACHED */
 
         case EVAL_postponed_A: /* cleanup the A part after a
@@ -9693,16 +9696,31 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             break;
 
         case SRCLOSE:  /*  (*SCRIPT_RUN: ... )   */
-
+            assert(script_run_begin);
             if (! isSCRIPT_RUN(script_run_begin, (U8 *) locinput, utf8_target))
             {
                 sayNO;
             }
 
+            /* The run is over, so an (*ACCEPT) after it has none to check */
+            script_run_begin = NULL;
             break;
 
 
         case ACCEPT:  /*  (*ACCEPT)  */
+            /* This ends the match, or the lookaround, atomic group or
+             * subpattern call it is in, without reaching the end of any
+             * script run started inside that.  What the run has matched so
+             * far must still pass its check.  Each of those constructs sets
+             * script_run_begin to NULL on entry, so a run outside it is
+             * left for its own SRCLOSE. */
+            if (   script_run_begin
+                && ! isSCRIPT_RUN(script_run_begin, (U8 *) locinput,
+                                  utf8_target))
+            {
+                sayNO;
+            }
+
             is_accepted = true;
             if (VERB_HAS_ARG(scan))
                 sv_yes_mark = MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ]);
@@ -10969,9 +10987,11 @@ NULL
                 REGCP_SET(ST.lastcp);
             }
 
-            /* execute body of (?...A) */
+            /* execute body of (?...A).  As with a subpattern call, it
+             * starts outside any script run, and the caller's run is
+             * restored after it. */
             PUSH_YES_STATE_GOTO(IFMATCH_A, REGNODE_AFTER(scan), ST.start,
-                                ST.end, script_run_begin);
+                                ST.end, NULL);
             NOT_REACHED; /* NOTREACHED */
 
         {
@@ -11010,8 +11030,8 @@ NULL
                 /* restore old position except for (?>...) */
                 locinput = st->locinput;
                 loceol = st->loceol;
-                script_run_begin = st->sr0;
             }
+            script_run_begin = st->sr0;
             scan = ST.me + SUBPATTERN_CONTINUE_OFFSET(ST.me);
             if (scan == ST.me)
                 scan = NULL;
