@@ -3597,6 +3597,111 @@ PROG
         PROG
     }
 
+    {   # GH #14331: \c\ is a single unit, control-backslash, so the
+        # character after it starts something new.  Each pattern below
+        # should match the string written the same way.
+        my $fs = chr utf8::unicode_to_native(28);
+        my @a = ("A");
+        my $x = "X";
+        my $r;
+
+        # In a string the lexer already treats \c\ as one unit.
+
+        is("\c\@a", "${fs}A", 'GH #14331: "\\c\\@a" interpolates @a');
+        is("\c\$x", "${fs}X", 'GH #14331: "\\c\\$x" interpolates $x');
+        is("\c\\$x", "$fs\$x", 'GH #14331: "\\c\\\\$x" has a literal $x');
+        is("\c\Ufoo", "${fs}Ufoo", 'GH #14331: "\\c\\Ufoo" has no case change');
+        is("\c\\", "$fs\\", 'GH #14331: "\\c\\\\" ends in a backslash');
+        is("\c\\\\", "$fs\\\\", 'GH #14331: "\\c\\\\\\\\" ends in two backslashes');
+
+        (my $tr = "$fs\@") =~ tr/\c\@/xy/;
+        is($tr, "xy", 'GH #14331: tr/\\c\\@/xy/ has a literal @');
+
+        (my $rhs = "z") =~ s/z/\c\@a/;
+        is($rhs, "${fs}A", 'GH #14331: \\c\\@a in a replacement interpolates @a');
+        ($rhs = "z") =~ s/z/\c\\@a/;
+        is($rhs, "$fs\@a", 'GH #14331: \\c\\\\@a in a replacement has a literal @a');
+
+        # Pattern cases that come out the same either way.
+
+        like($fs, qr/^\c\$/, 'GH #14331: \\c\\ then $ at the end is an anchor');
+        like("$fs]", qr/^[\c\]]\z/, 'GH #14331: [\\c\\] is a class');
+        $r = 0;
+        ok(eval q{ "\c]]" =~ /^[\c]](?{ $r = 1 })]\z/ } && $r,
+           'GH #14331: [\\c]] ends the class at the second bracket') or diag $@;
+        like("x{a})", qr/^x\(?{a}\)\z/, 'an escaped paren in m// does not start a code block');
+
+        # In a pattern the lexer pairs the backslash after \c with the next
+        # character, so it misreads escapes and interpolation there.
+
+        local $::TODO = "GH #14331";
+
+        like("\c\@a", qr/^\c\@a\z/, 'GH #14331: \\c\\@a in a pattern interpolates @a');
+        like("\c\\@a", qr/^\c\\@a\z/, 'GH #14331: \\c\\\\@a in a pattern has a literal @a');
+        like("\c\$x", qr/^\c\$x\z/, 'GH #14331: \\c\\$x in a pattern interpolates $x');
+        like("\c\\$x", qr/^\c\\$x\z/, 'GH #14331: \\c\\\\$x in a pattern has a literal $x');
+        like("\c\@a", qr/^\c\@a\z/x, 'GH #14331: \\c\\@a under /x interpolates @a');
+        like("\c\Ufoo", qr/^\c\Ufoo\z/, 'GH #14331: \\c\\Ufoo in a pattern has no case change');
+
+        (my $lhs = "\c\\@a") =~ s/^\c\\@a\z/R/;
+        is($lhs, "R", 'GH #14331: s/\\c\\\\@a/.../ has a literal @a');
+
+        # The lexer tracks [...] to find code blocks, so it has to see where
+        # a class starts and ends.  Before the fix these did not compile.
+
+        $r = 0;
+        ok(eval q{ $fs =~ /^\c\(?{ $r = 1 })/ } && $r,
+           'GH #14331: \\c\\ then a code block runs the code block') or diag $@;
+        $r = 0;
+        ok(eval q{ "$fs]" =~ /^[\c\](?{ $r = 1 })]\z/ } && $r,
+           'GH #14331: [\\c\\] ends the class before a code block') or diag $@;
+        $r = 0;
+        ok(eval q{ "$fs]" =~ m'^[\c\](?{ $r = 1 })]\z' } && $r,
+           "GH #14331: m'[\\c\\]' ends the class before a code block") or diag $@;
+        ok(eval q! "$fs(" =~ /^\c\[(?{]\z/ !,
+           'GH #14331: \\c\\[ starts a class') or diag $@;
+
+        # Escapes in m'' were not skipped as a unit either, so an escaped
+        # # under /x started a comment for the lexer.
+
+        $r = 0;
+        ok(eval q{ "#" =~ m'^\#(?{ $r = 1 })'x } && $r,
+           "an escaped hash in m'' under /x does not hide a code block") or diag $@;
+
+        # Likewise an escaped ( in m'' does not start a code block, so
+        # \(?{a}\) is an optional ( followed by literal text, as in m//.
+
+        ok(eval q{ "x({a})" =~ m'^x\(?{a}\)\z' },
+           "an escaped paren in m'' does not start a code block") or diag $@;
+
+        # The character after any \c is its operand, never interpolation,
+        # case-change, bracket or comment syntax, as in a string.
+        # \c$ and \c# warn that a plain letter is clearer.
+
+        no warnings 'syntax';
+
+        like("\c@a", qr/^\c@a\z/, 'GH #14331: \\c@a in a pattern is NUL then "a"');
+        like("\c$x", qr/^\c$x\z/, 'GH #14331: \\c$x in a pattern does not interpolate');
+
+        $r = 0;
+        ok(eval q{ "\c[" =~ /^\c[(?{ $r = 1 })/ } && $r,
+           'GH #14331: \\c[ does not start a class') or diag $@;
+        $r = 0;
+        ok(eval q{ "\c#" =~ /^\c#(?{ $r = 1 })/x } && $r,
+           'GH #14331: \\c# under /x does not start a comment') or diag $@;
+        $r = 0;
+        ok(eval q{ "\c#" =~ m'^\c#(?{ $r = 1 })'x } && $r,
+           "GH #14331: \\c# in m'' under /x does not start a comment") or diag $@;
+
+        # A case-change escape after \c is its operand too.  Inside \Q the
+        # pattern text is quoted as written, so \c\E there is literal and
+        # does not end \Q, as in "\Qa.b\c\E.c".
+
+        like("a\c\Qxb", qr/^a\c\Q.b/, 'GH #14331: \\c\\Q in a pattern is not a quote escape');
+        like('a.b\c\E.c', qr/^\Qa.b\c\E.c/, 'GH #14331: \\c\\E inside \\Q does not end it');
+        unlike('a.b\cXc', qr/^\Qa.b\c\E.c/, 'GH #14331: text after \\c\\E inside \\Q stays quoted');
+    }
+
     {
         fresh_perl_is(<<~'PROG', "ok", {}, "flattened branches don't overflow U16_MAX offset");
         my $b = "b" x 150000;
