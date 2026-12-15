@@ -379,6 +379,17 @@ attempt that recorded one.  [GH #16630]
 
 =item *
 
+After a successful match, C<$REGMARK> could be set to 1, or to the name
+of a mark that was not on the successful path.  It now names the last
+mark on the path that matched.  A mark inside an atomic group or a
+lookaround was lost when a later mark failed, and a mark remained after
+backtracking left the group that set it.  A mark in the body of a
+negative lookahead was kept when the lookahead failed, as was the name
+of a C<(*THEN:NAME)> whose branch failed, and an unnamed C<(*THEN)>
+cleared the name.  [GH #16634]
+
+=item *
+
 XXX
 
 =back

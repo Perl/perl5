@@ -2102,8 +2102,8 @@ foo(*ACCEPT:foo)	foo	y	$::REGMARK	foo
 (foo(*ACCEPT:foo))	foo	y	$::REGMARK	foo
 A(*FAIL:foo)[BC]	A	n	$::REGERROR	foo
 
-# Open bugs: $REGMARK after a successful match
-\A(?>(*:A)a)((*:B)x|)	ab	Ty	$::REGMARK	A	-	GH \#16634: a mark in an atomic group on the successful path sets $REGMARK
+# $REGMARK after a successful match
+\A(?>(*:A)a)((*:B)x|)	ab	y	$::REGMARK	A	-	GH \#16634: a mark in an atomic group on the successful path sets $REGMARK
 \A(?>(*:A)a)((*:B)x|)	ax	y	$::REGMARK	B	-	GH \#16634: control where the later mark is on the successful path
 
 \N(?#comment){SPACE}	A	c	-	Missing braces on \\N{}
@@ -2644,51 +2644,52 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 # $REGMARK names the last mark on the successful path, GH #16634
 (?:x(*:X)|a(*:A))b	ab	y	$::REGMARK	A	-	mark in the matching alternative
 \A(?:(*:A)a)((*:B)x|)	ab	y	$::REGMARK	A	-	failed later mark leaves the earlier one
-\A(?>(?>(*:A)a))((*:B)x|)	ab	Ty	$::REGMARK	A	-	mark in nested atomic groups
-\A(?>(*:A)a(*:C))((*:B)x|)	ab	Ty	$::REGMARK	C	-	last of two marks in an atomic group
-\A(?:(*:A)a)++((*:B)x|)	ab	Ty	$::REGMARK	A	-	mark in a possessive group
-\A(?=(*:A)a)((*:B)x|)	ab	Ty	$::REGMARK	A	-	mark in a true lookahead
-a(?<=(*:A)a)((*:B)x|)	ab	Ty	$::REGMARK	A	-	mark in a true lookbehind
-\A(?(?=(*:A)a)a|b)((*:B)x|)	ab	Ty	$::REGMARK	A	-	mark in a true condition
+\A(?>(?>(*:A)a))((*:B)x|)	ab	y	$::REGMARK	A	-	mark in nested atomic groups
+\A(?>(*:A)a(*:C))((*:B)x|)	ab	y	$::REGMARK	C	-	last of two marks in an atomic group
+\A(?:(*:A)a)++((*:B)x|)	ab	y	$::REGMARK	A	-	mark in a possessive group
+\A(?=(*:A)a)((*:B)x|)	ab	y	$::REGMARK	A	-	mark in a true lookahead
+a(?<=(*:A)a)((*:B)x|)	ab	y	$::REGMARK	A	-	mark in a true lookbehind
+\A(?(?=(*:A)a)a|b)((*:B)x|)	ab	y	$::REGMARK	A	-	mark in a true condition
 \A(?!(*:A)x)((*:B)x|)	ab	y	$::REGMARK	1	-	mark in a negative lookahead is not on the path
 \A(?:(*:A)a){1}((*:B)x|)	ab	y	$::REGMARK	A	-	mark in a counted group
-\Aa(*PRUNE:P)((*:B)x|)	ab	Ty	$::REGMARK	P	-	(*PRUNE:NAME) before a failed mark
-\Aa(*COMMIT:C)((*:B)x|)	ab	Ty	$::REGMARK	C	-	(*COMMIT:NAME) before a failed mark
-\Aa(*THEN:T)((*:B)x|)	ab	Ty	$::REGMARK	T	-	(*THEN:NAME) before a failed mark
-\A(*:A)a(*THEN)b	ab	Ty	$::REGMARK	A	-	unnamed (*THEN) keeps the mark
+\Aa(*PRUNE:P)((*:B)x|)	ab	y	$::REGMARK	P	-	(*PRUNE:NAME) before a failed mark
+\Aa(*COMMIT:C)((*:B)x|)	ab	y	$::REGMARK	C	-	(*COMMIT:NAME) before a failed mark
+\Aa(*THEN:T)((*:B)x|)	ab	y	$::REGMARK	T	-	(*THEN:NAME) before a failed mark
+\A(*:A)a(*THEN)b	ab	y	$::REGMARK	A	-	unnamed (*THEN) keeps the mark
 \A(*:A)a(*PRUNE)b	ab	y	$::REGMARK	A	-	unnamed (*PRUNE) keeps the mark
 \A(*:A)a(*SKIP)b	ab	y	$::REGMARK	A	-	unnamed (*SKIP) keeps the mark
-\A(*:A)(?:a(*THEN:T)x|.b)	ab	Ty	$::REGMARK	A	-	(*THEN:NAME) in a failed alternative
-\A(*:A)(?:a(*THEN)x|.b)	ab	Ty	$::REGMARK	A	-	unnamed (*THEN) in a failed alternative
+\A(*:A)(?:a(*THEN:T)x|.b)	ab	y	$::REGMARK	A	-	(*THEN:NAME) in a failed alternative
+\A(*:A)(?:a(*THEN)x|.b)	ab	y	$::REGMARK	A	-	unnamed (*THEN) in a failed alternative
 \A(*:A)(?:(*:Z)a(*THEN:T)x|ab)	ab	y	$::REGMARK	A	-	mark before (*THEN:NAME) in a failed alternative
-\A(*:A)(?:a(?>(*:B)b)c|ab)	abd	Ty	$::REGMARK	A	-	backtracking past an atomic group drops its mark
-\A(*:A)(?:a(?=(*:B)b)bc|ab)	abd	Ty	$::REGMARK	A	-	backtracking past a lookahead drops its mark
-\A(*:A)(?:(?(?=(*:B)a)ab)c|ab)	ab	Ty	$::REGMARK	A	-	backtracking past a true condition drops its mark
-\A(*:A)(?:a(?!(*:B)b)|ab)	ab	Ty	$::REGMARK	A	-	failed negative lookahead drops its mark
-\A(*:A)(?>(*:B)b)?b	b	Ty	$::REGMARK	A	-	backtracking an optional atomic group drops its mark
+\A(*:A)(?:a(?>(*:B)b)c|ab)	abd	y	$::REGMARK	A	-	backtracking past an atomic group drops its mark
+\A(*:A)(?:a(?=(*:B)b)bc|ab)	abd	y	$::REGMARK	A	-	backtracking past a lookahead drops its mark
+\A(*:A)(?:(?(?=(*:B)a)ab)c|ab)	ab	y	$::REGMARK	A	-	backtracking past a true condition drops its mark
+\A(*:A)(?:a(?!(*:B)b)|ab)	ab	y	$::REGMARK	A	-	failed negative lookahead drops its mark
+\A(*:A)(?>(*:B)b)?b	b	y	$::REGMARK	A	-	backtracking an optional atomic group drops its mark
 \A(*:A)(?:a(*:B)bc|ab)	abd	y	$::REGMARK	A	-	backtracking past a mark drops it
-\A(*:A)(?:a(*THEN:T1)b(*THEN)x|.b)	ab	Ty	$::REGMARK	A	-	(*THEN) cut past an earlier (*THEN:NAME)
-\A(*:A)(?:a(*THEN:T1)b(*THEN:T2)x|.b)	ab	Ty	$::REGMARK	A	-	(*THEN:NAME) cut past an earlier (*THEN:NAME)
-\A(*:A)(?:a(*PRUNE:P1)b(*THEN)x|.b)	ab	Ty	$::REGMARK	A	-	(*THEN) cut past an earlier (*PRUNE:NAME)
-\A(*:A)(?:(?:ab(*PRUNE:P)(*THEN)x|ac)|.b)	ab	Ty	$::REGMARK	A	-	(*THEN) cut in a jump trie past an earlier (*PRUNE:NAME)
-\A(*:A)(?:(?:ab(*PRUNE:P)(*THEN)x|ac)|.)b	ab	Ty	$::REGMARK	A	-	(*THEN) cut in a jump trie, then the next branch
-\A(*:A)(?:a(?1)x|ab)(?(DEFINE)((*ACCEPT:N)))	ab	Ty	$::REGMARK	A	-	(*ACCEPT:NAME) in a recursion that is backtracked past
+\A(*:A)(?:a(*THEN:T1)b(*THEN)x|.b)	ab	y	$::REGMARK	A	-	(*THEN) cut past an earlier (*THEN:NAME)
+\A(*:A)(?:a(*THEN:T1)b(*THEN:T2)x|.b)	ab	y	$::REGMARK	A	-	(*THEN:NAME) cut past an earlier (*THEN:NAME)
+\A(*:A)(?:a(*PRUNE:P1)b(*THEN)x|.b)	ab	y	$::REGMARK	A	-	(*THEN) cut past an earlier (*PRUNE:NAME)
+\A(*:A)(?:(?:ab(*PRUNE:P)(*THEN)x|ac)|.b)	ab	y	$::REGMARK	A	-	(*THEN) cut in a jump trie past an earlier (*PRUNE:NAME)
+\A(*:A)(?:(?:ab(*PRUNE:P)(*THEN)x|ac)|.)b	ab	y	$::REGMARK	A	-	(*THEN) cut in a jump trie, then the next branch
+\A(*:A)(?:a(?1)x|ab)(?(DEFINE)((*ACCEPT:N)))	ab	y	$::REGMARK	A	-	(*ACCEPT:NAME) in a recursion that is backtracked past
+\A(*:A)(?:a(?1)x)?ab(?(DEFINE)((*ACCEPT:N)))	ab	Ty	$::REGMARK	A	-	(*ACCEPT:NAME) in a recursion that a quantifier backtracks past, GH \#25280
 \A(*:A)xa(?<=x(*:M)a|a)b	xab	y	$::REGMARK	M	-	mark in a lookbehind with several start positions
 \A(*:A)xa(?<=(?:(*:M)q|xa|a))b	xab	y	$::REGMARK	A	-	failed mark in a lookbehind with several start positions
-\A(*:A)(?:xa(?<=x(*:M)a|a)c|xab)	xab	Ty	$::REGMARK	A	-	backtracking past a lookbehind drops its mark
+\A(*:A)(?:xa(?<=x(*:M)a|a)c|xab)	xab	y	$::REGMARK	A	-	backtracking past a lookbehind drops its mark
 \A(?:(?>(*:B)a)b(*THEN)x|ab)	ab	y	$&-$::REGMARK	ab-1	-	(*THEN) cut back past an atomic group that set a mark
-\A(*:A)(?:(?>(*:B)a)b(*THEN)x|ab)	ab	Ty	$&-$::REGMARK	ab-A	-	(*THEN) cut back past an atomic group restores the mark
-\A(*:A)(?:(?=(*:B)a)ab(*THEN:T)x|ab)	ab	Ty	$&-$::REGMARK	ab-A	-	(*THEN:NAME) cut back past a lookahead restores the mark
-(?:(?=(*:B)a)ab(*THEN)x|ac)	abaabx	Ty	$&-$::REGMARK	abx-B	-	lookahead mark kept after a (*THEN) cut at an earlier position
-\A(?:(?=(?=(*:B)a)a(*THEN:T)x)|ab)	ab	Ty	$&-$::REGMARK	ab-1	-	(*THEN:NAME) cut in a lookahead past a nested lookahead
-(?:(?>(*:B)a)(*SKIP:B)b)*ab	abab	Ty	$&-$::REGMARK	abab-B	-	(*SKIP:NAME) after an atomic group in a quantifier
+\A(*:A)(?:(?>(*:B)a)b(*THEN)x|ab)	ab	y	$&-$::REGMARK	ab-A	-	(*THEN) cut back past an atomic group restores the mark
+\A(*:A)(?:(?=(*:B)a)ab(*THEN:T)x|ab)	ab	y	$&-$::REGMARK	ab-A	-	(*THEN:NAME) cut back past a lookahead restores the mark
+(?:(?=(*:B)a)ab(*THEN)x|ac)	abaabx	y	$&-$::REGMARK	abx-B	-	lookahead mark kept after a (*THEN) cut at an earlier position
+\A(?:(?=(?=(*:B)a)a(*THEN:T)x)|ab)	ab	y	$&-$::REGMARK	ab-1	-	(*THEN:NAME) cut in a lookahead past a nested lookahead
+(?:(?>(*:B)a)(*SKIP:B)b)*ab	abab	y	$&-$::REGMARK	abab-B	-	(*SKIP:NAME) after an atomic group in a quantifier
 \A(*:A)(?:(?=(*:B)a)ab(*PRUNE)x|ab)	ab	n	$::REGERROR	B	-	(*PRUNE) cut back past a lookahead keeps its mark as the error
 \A(*:A)(?:a(?<=(*:B)a)b(*PRUNE:P)x|ab)	ab	n	$::REGERROR	P	-	(*PRUNE:NAME) cut back past a lookbehind
 \A(*:A)(?:(?>(*:B)a)b(*COMMIT:C)x|ab)	ab	n	$::REGERROR	C	-	(*COMMIT:NAME) cut back past an atomic group
 \A(*:A)(?:(?:(?>(*:B)a)(?=(*:C)b)b)*c|ababx)	ababx	y	$&-$::REGMARK	ababx-A	-	backtracking past repeated atomic groups and lookaheads
-\A(*:A)(?:(?:(?>(*:B)a)(?=(*:C)b)b)*(*THEN)c|ababx)	ababx	Ty	$&-$::REGMARK	ababx-A	-	(*THEN) cut back past repeated atomic groups and lookaheads
-\A(*:A)(?:(?>(*:B)a)(?=(*:C)b)b)*x	ababx	Ty	$&-$::REGMARK	ababx-C	-	marks in repeated atomic groups and lookaheads
-\A(*:A)(?:(?>(*:B)a)(?=(*:C)b)b)*+(*PRUNE)x	ababx	Ty	$&-$::REGMARK	ababx-C	-	marks in a possessive group before (*PRUNE)
+\A(*:A)(?:(?:(?>(*:B)a)(?=(*:C)b)b)*(*THEN)c|ababx)	ababx	y	$&-$::REGMARK	ababx-A	-	(*THEN) cut back past repeated atomic groups and lookaheads
+\A(*:A)(?:(?>(*:B)a)(?=(*:C)b)b)*x	ababx	y	$&-$::REGMARK	ababx-C	-	marks in repeated atomic groups and lookaheads
+\A(*:A)(?:(?>(*:B)a)(?=(*:C)b)b)*+(*PRUNE)x	ababx	y	$&-$::REGMARK	ababx-C	-	marks in a possessive group before (*PRUNE)
 
 
 # GH #17427: retry a floating substring search at successive line starts

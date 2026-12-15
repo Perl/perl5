@@ -1478,7 +1478,6 @@ sub run_tests {
         # the names of the verbs it ran. Each case runs in its own perl
         # because reading a freed name panics.
         my @tests = (
-            # code, expected output, TODO reason
             [ '"a" =~ /\A(?:(??{"a(*PRUNE:$n)bc"})|q(*:Q)q)/; print $REGERROR',
               'X' ],
             [ '"a" =~ /(??{"a(*COMMIT:$n)x"})|q(*:Q)q/; print $REGERROR',
@@ -1503,7 +1502,7 @@ sub run_tests {
             # (*COMMIT) fails the body of the negative lookahead, so the
             # assertion holds and its name is not on the successful path
             [ '"ab" =~ /\A(?:(?!(??{"a(*COMMIT:$n)x"}))a|(*:Q)z)/; print $REGMARK',
-              '1', "GH #16634" ],
+              '1' ],
 
             # the (??{}) body matches, then an atomic group or lookaround
             # around it finishes and later backtracking frees it
@@ -1514,7 +1513,7 @@ sub run_tests {
             [ '"ab" =~ /\A(?:(?!(??{"a(*:$n)"}))|q(*:Q)q)/; print $REGERROR',
               'X' ],
             [ '"ab" =~ /\A(?!(??{"a(*:$n)"}))|ab|(*:Q)z/; print $REGMARK',
-              '1', "GH #16634" ],
+              '1' ],
             [ '"axy" =~ /\A(?:(?>(??{"a(?<=(*:$n)a)"}))bc|q(*:Q)q)/; print $REGERROR',
               'X' ],
 
@@ -1564,13 +1563,12 @@ sub run_tests {
 
             # an (*ACCEPT:NAME) in the pattern is backtracked past
             [ '"ab" =~ /\A(*:A)(?:(??{"a(*ACCEPT:$n)"})c|ab)/; print $REGMARK',
-              'A', "GH #16634" ],
+              'A' ],
             [ '"abd" =~ /\A(*:A)(?:(??{"a(*ACCEPT:$n)"})c|(??{"a(*ACCEPT:$n$n)"})x|abd)/; print $REGMARK',
-              'A', "GH #16634" ],
+              'A' ],
         );
         for my $test (@tests) {
-            my ($code, $want, $todo) = @$test;
-            local $::TODO = $todo;
+            my ($code, $want) = @$test;
             fresh_perl_is('our ($REGMARK, $REGERROR); my $n = "X"; ' . $code,
                           $want, {}, "verb name from (??{}): $code");
         }
