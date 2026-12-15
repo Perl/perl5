@@ -368,6 +368,11 @@ SKIP: {
     sub f3 { "AB" =~ /A${r}B/ }
     f3();
     is ($s, \&f3, '__SUB__ qr multi');
+
+    my $r4 = qr/(?{ $s = &CORE::__SUB__(); })/;
+    sub f4 { "" =~ $r4 }
+    f4();
+    is ($s, \&f4, '&CORE::__SUB__ qr');
 }
 
 # RT #133879

@@ -1603,6 +1603,180 @@ CODE
         }
     }
 
+    # GH #25235, GH #25240
+    # The code blocks of a qr// run with the qr//'s own CV and pad.
+    # Lexical lookups that go through the running CV, such as a literal
+    # code block in a nested match, a closure or a string eval, used
+    # the CV of the sub that called the match instead. Each case runs
+    # in its own process, as the wrong pad can hold any type of value.
+
+    {
+        local $::TODO = 'GH #25235: nested code block uses the wrong pad';
+
+        fresh_perl_is(<<'CODE', "y=Y", {},
+my $y = "OUTER";
+my $qr = do { my $y = "Y"; qr/(?{ "z" =~ m{(?{ print "y=$y" })} })/ };
+"a" =~ $qr;
+CODE
+            'GH #25235: nested code block sees the qr// lexicals');
+
+        fresh_perl_is(<<'CODE', "y=Y", {},
+my $y = "OUTER";
+my $qr = do { my $y = "Y"; qr/(?{ "z" =~ m{(?{ print "y=$y" })} })/ };
+"xa" =~ /x$qr/;
+CODE
+            'GH #25235: nested code block of an interpolated qr//');
+    }
+
+    {
+        local $::TODO = 'GH #25240: closure in a qr// code block';
+
+        fresh_perl_is(<<'CODE', "42", {},
+my $qr = qr/a(?{ my $x = 42; my $c = sub { $x }; print $c->() })/;
+"a" =~ $qr;
+CODE
+            'GH #25240: closure in a qr// code block');
+
+        fresh_perl_is(<<'CODE', "1 2 3", {},
+sub f { my $qr = shift; "a" =~ $qr }
+f(qr/a(?{ my @a = (1, 2, 3); my $c = sub { "@a" }; print $c->() })/);
+CODE
+            'GH #25240: closure over an array in a qr// called from a sub');
+    }
+
+    {
+        local $::TODO = 'GH #25240: string eval in a qr// code block';
+
+        fresh_perl_is(<<'CODE', "r=Y", {},
+my $y = "OUTER";
+my $qr = do { my $y = "Y"; qr/a(?{ my $z = $y; print "r=", eval q{$y} })/ };
+"a" =~ $qr;
+CODE
+            'string eval in a qr// code block sees the qr// lexicals');
+    }
+
+    # Other lookups through the running CV. A warning about an
+    # undefined value names the variable from the qr//'s pad, and
+    # &CORE::shift() picks @_ rather than @ARGV in a qr// at file
+    # scope, as a plain shift compiled in the code block does.
+
+    {
+        local $::TODO = 'warnings name variables from the wrong pad';
+
+        fresh_perl_is(<<'CODE', 'Use of uninitialized value $u in string at - line 2.', {},
+use warnings;
+my $qr = qr/a(?{ my $u; my $z = "$u" })/;
+"a" =~ $qr;
+CODE
+            'uninitialized warning in a qr// code block names its variable');
+    }
+
+    {
+        local $::TODO = '&CORE::shift() looks at the wrong CV';
+
+        fresh_perl_is(<<'CODE', "core=undef plain=undef", {},
+@ARGV = ("argv1", "argv2");
+my $qr = qr/a(?{ my $c = &CORE::shift(); my $s = shift;
+    print "core=", defined $c ? $c : "undef",
+        " plain=", defined $s ? $s : "undef" })/;
+"a" =~ $qr;
+CODE
+            '&CORE::shift() in a file-scope qr// code block shifts @_');
+    }
+
+    # A match on a qr// inside one of its own code blocks enters the
+    # qr//'s CV again, so each level needs its own pad. A literal code
+    # block in such a match still runs in the pad of the level that
+    # started the match.
+
+    {
+        fresh_perl_is(<<'CODE', "x=d1\nx=d0", {},
+our $d = 0; our $qr;
+$qr = qr/a(?{ my $x = "d$d"; $d++; "a" =~ $qr if $d < 2; print "x=$x\n" })/;
+"a" =~ $qr;
+CODE
+            'qr// matched inside its own code block keeps each pad');
+
+        fresh_perl_is(<<'CODE', "x=d2\nx=d1\nx=d0", {},
+our $d = 0; our $qr;
+$qr = qr/a(?{ my $x = "d$d"; $d++; "a" =~ m{$qr} if $d < 3; print "x=$x\n" })/;
+"a" =~ $qr;
+CODE
+            'qr// interpolated inside its own code block, three levels');
+    }
+
+    {
+        local $::TODO = 'literal and qr// blocks of one CV use the wrong pad';
+
+        fresh_perl_is(<<'CODE', "lit x=d0\nx=d1\nx=d0", {},
+our $d = 0; our $qr;
+$qr = qr/a(?{ my $x = "d$d"; $d++;
+    "aa" =~ m{a(?{ print "lit x=$x\n" })$qr} if $d < 2;
+    print "x=$x\n" })/;
+"a" =~ $qr;
+CODE
+            'literal block and qr// block of the same CV in one match');
+
+        # The qr// block runs first, and backtracking runs the literal
+        # block again after it.
+        fresh_perl_is(<<'CODE', "x=d1,x=d2,lit x=d0,lit x=d0,x=d0", {},
+our $d = 0; our $qr; our @log;
+$qr = qr/a(?{ my $x = "d$d"; $d++;
+    "aab" =~ m{(?:$qr)+(?{ push @log, "lit x=$x" })ab} if $d == 1;
+    push @log, "x=$x" })/;
+"a" =~ $qr;
+print join(",", @log);
+CODE
+            'qr// block then literal block of the same CV, with backtracking');
+    }
+
+    {
+        local $::TODO = 'debugger eval compiled in the wrong scope';
+
+        # An eval from package DB is compiled in the scope of the
+        # first caller outside DB, here the qr// code block.
+        fresh_perl_is(<<'CODE', "v=V", {},
+package DB; sub ev { eval $_[0] }
+package main;
+my $v = "OUTER";
+my $qr = do { my $v = "V"; qr/a(?{ my $z = $v; print "v=", DB::ev('$v') })/ };
+"a" =~ $qr;
+CODE
+            'eval from package DB in a qr// code block sees the qr// lexicals');
+    }
+
+    # Ops that look up their own pad names through the running CV
+
+    {
+        local $::TODO = 'refaliasing foreach reads the wrong pad names';
+
+        fresh_perl_is(<<'CODE', "1 2=x;3=y;", {},
+use experimental qw(refaliasing declared_refs for_list);
+sub f { my @pad1 = (9); my %pad2; "a" =~ $_[0] }
+f(qr/a(?{ my $out = "";
+    foreach my (\@a, \$s) ([1, 2], \"x", [3], \"y") { $out .= "@a=$s;" }
+    print $out })/);
+CODE
+            'refaliasing foreach over several variables in a qr// code block');
+    }
+
+    # A pattern returned by (??{ }) is compiled through a string eval,
+    # in the scope of the code block that returned it.
+
+    {
+        local $::TODO = 'runtime code block compiled in the wrong scope';
+
+        fresh_perl_is(<<'CODE', "v=V\nv=V", {},
+use re 'eval';
+my $v = "OUTER";
+my $qr = do { my $v = "V"; qr/a(??{ my $z = $v; '(?{ print "v=$v\n" })' })/ };
+"a" =~ $qr;
+sub f { my $v = "SUB"; "a" =~ $qr }
+f();
+CODE
+            'code block returned by (??{ }) in a qr// sees the qr// lexicals');
+    }
+
     # Open bugs in code blocks. Each is marked TODO until it is fixed.
 
     {
