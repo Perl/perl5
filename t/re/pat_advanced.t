@@ -1425,6 +1425,58 @@ sub run_tests {
     }
 
     {
+        # GH #16630: a failed match sets $REGERROR from the last verb
+        # executed in any attempt. A leading (??{""}) stops the optimizer
+        # from skipping start positions, so later attempts run no verb at
+        # all and must not reset $REGERROR to 1.
+        use re 'eval';
+        local $REGMARK;
+        local $REGERROR;
+        my @tests = (
+            # pattern, expected $REGERROR, TODO
+            [ 'a(*PRUNE:X)bc|qq',           'X' ],
+            [ '(??{""})a(*PRUNE:X)bc|qq',   'X', 1 ],
+            [ 'a(*THEN:X)bc|qq',            'X' ],
+            [ '(??{""})a(*THEN:X)bc|qq',    'X', 1 ],
+            [ 'a(*:M)bc|qq',                'M' ],
+            [ '(??{""})a(*:M)bc|qq',        'M', 1 ],
+            [ 'a(*:M)(*SKIP)bc|qq',         'M' ],
+            [ '(??{""})a(*:M)(*SKIP)bc|qq', 'M', 1 ],
+            [ 'a(*FAIL:F)|qq',              'F' ],
+            [ '(??{""})a(*FAIL:F)|qq',      'F', 1 ],
+            [ '(??{""})a(*COMMIT:C)bc|qq',  'C' ],
+
+            # the last verb executed wins
+            [ '(?:a(*PRUNE:X)bc|y(*PRUNE:Y)z)',         'Y' ],
+            [ '(??{""})(?:a(*PRUNE:X)bc|y(*PRUNE:Y)z)', 'Y' ],
+        );
+        for my $test (@tests) {
+            my ($pat, $want, $todo) = @$test;
+            $REGERROR = "unset";
+            ok(!("axy" =~ /$pat/), "/$pat/ does not match 'axy'");
+            my $err = $REGERROR;
+            is($REGMARK, '', "\$REGMARK after /$pat/ fails");
+
+            local $::TODO = $todo ? "GH #16630" : undef;
+            is($err, $want, "\$REGERROR after /$pat/ fails");
+        }
+
+        # Nothing carries over from an earlier match, and a later
+        # successful attempt clears $REGERROR.
+        ok(!("zzz" =~ /(??{""})a(*PRUNE:X)bc|qq/),
+           "no verb runs against 'zzz'");
+        is($REGERROR, 1, '$REGERROR is true when no verb ran');
+        ok("axy" =~ /(??{""})a(*PRUNE:X)bc|y/,
+           "match after a pruned attempt");
+        is($REGERROR, '', '$REGERROR is false after a match');
+        is($REGMARK, 1, '$REGMARK is true when no mark is on the path');
+
+        # A mark in a (??{}) pattern stays on the successful path.
+        ok("ab" =~ /\A(??{"(*:A)a"})((*:B)x|)/, "mark in (??{})");
+        is($REGMARK, 'A', '$REGMARK from a mark in (??{})');
+    }
+
+    {
         # A pattern built at run time by (??{}) is freed when matching
         # backtracks out of it, but $REGERROR and $REGMARK may still need
         # the names of the verbs it ran. Each case runs in its own perl
@@ -1503,6 +1555,12 @@ sub run_tests {
             [ 'eval { "axy" =~ /\A(??{"a(*:$n)"})(?{die "died\n"})/ };'
               . ' print $@ eq "died\n" ? "ok" : $@',
               'ok' ],
+
+            # an (*ACCEPT:NAME) in the pattern is backtracked past
+            [ '"ab" =~ /\A(*:A)(?:(??{"a(*ACCEPT:$n)"})c|ab)/; print $REGMARK',
+              'A', "GH #16634" ],
+            [ '"abd" =~ /\A(*:A)(?:(??{"a(*ACCEPT:$n)"})c|(??{"a(*ACCEPT:$n$n)"})x|abd)/; print $REGMARK',
+              'A', "GH #16634" ],
         );
         for my $test (@tests) {
             my ($code, $want, $todo) = @$test;
