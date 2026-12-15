@@ -58,6 +58,66 @@ use XS::APItest;
     is($1, " ", 'regexp match after pos_set in bytes');
 }
 
+# A character offset stored by pos() can be read back in bytes
+{
+    use utf8;
+    my $sv = "café here";
+
+    pos($sv) = 5;
+    is(sv_regex_global_pos_get($sv), 5, 'pos_get after pos() assignment counts chars');
+    is(sv_regex_global_pos_get($sv, SV_POSBYTES), 6,
+        'pos_get with SV_POSBYTES converts a stored character offset');
+}
+
+# The caller's use bytes does not change the unit: flags of zero always
+# mean characters
+{
+    use utf8;
+    my $sv = "café here";
+
+    $sv =~ m/ /gc;
+    {
+        use bytes;
+        is(sv_regex_global_pos_get($sv, SV_POSBYTES), 6,
+            'pos_get with SV_POSBYTES called under use bytes counts bytes');
+        is(sv_regex_global_pos_get($sv), 5,
+            '... and without flags still counts chars');
+        sv_regex_global_pos_set($sv, 4);
+    }
+    is(pos($sv), 4, 'pos_set called under use bytes takes a char offset');
+
+    {
+        use bytes;
+        pos($sv) = 6;
+    }
+    is(sv_regex_global_pos_get($sv), 5,
+        'pos() under use bytes stores bytes, which pos_get converts');
+
+    # Clipped to the length in characters, and counted back from it
+    {
+        use bytes;
+        sv_regex_global_pos_set($sv, 100);
+    }
+    is(pos($sv), 9, 'pos_set under use bytes clips to the length in chars');
+    {
+        use bytes;
+        sv_regex_global_pos_set($sv, -1);
+    }
+    is(pos($sv), 8, '... and counts a negative value back from it');
+}
+
+# A byte offset inside a character has no position in characters
+{
+    use utf8;
+    my $sv = "café here";
+
+    sv_regex_global_pos_set($sv, 4, SV_POSBYTES);
+    is(sv_regex_global_pos_get($sv, SV_POSBYTES), 4,
+        'pos_get in bytes gives a byte offset inside a character');
+    is(sv_regex_global_pos_get($sv), undef,
+        '... but fails in chars, where it has no position');
+}
+
 # These setters deliberately omit SvSETMAGIC.  The pre-write THINKFIRST
 # path must invalidate borrowed captures before a setter replaces the PV.
 # Read-only subjects prevent matching from making their buffers shareable.

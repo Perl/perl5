@@ -90,6 +90,24 @@ a Latin-1 character: it folds ASCII letters only, unless something else
 in the pattern requires Unicode rules, such as a property like C<\p{L}>,
 or C<\N{}> or C<\p{Name=...}> for a character below 0x100.  [GH #25178]
 
+=head2 C<pos()> of a UTF-8 string under C<use bytes>
+
+C<pos()> on a UTF-8 string now counts bytes in the scope of C<use bytes>
+and characters outside it, whichever scope set it.  A position assigned
+in one scope used to be read in the other with the wrong unit, so a
+C<\G> match under C<use bytes> could start in the middle of a character.
+A byte position set under the pragma can fall inside a character, and
+then it has no position in characters: outside the pragma C<pos()>
+returns C<undef> for it, and a C</g> match starts at the beginning of
+the string.  So a C<while (/.../g)> loop outside the pragma, whose
+position was left inside a character by a match or assignment under it,
+starts again from the beginning of the string.  Downgrading the string
+unsets such a position, where it used to be converted with "Malformed
+UTF-8" warnings.  To tell whether such a position falls inside a
+character, C<pos()> in boolean context, as in C<if (pos($obj))>, now
+calls the string overloading of an object whose position was set in
+bytes and is read outside the pragma.
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.
@@ -418,6 +436,19 @@ under C<use bytes>.  [GH #25178]
 
 =item *
 
+C<sv_regex_global_pos_get()> asked for characters now returns false for
+a position stored in bytes that falls inside a character, as C<pos()> in
+the scope of C<use bytes> or C<sv_regex_global_pos_set()> with the
+C<SV_POSBYTES> flag can store.  With the C<SV_POSBYTES> flag it now
+converts a position stored in characters to bytes, as documented, where
+it used to return the character offset unchanged.
+C<sv_regex_global_pos_set()> with flags of zero, called from the scope
+of C<use bytes>, now clips the position to the length of the string in
+characters, which is the unit it stores.  It used to clip it to the
+length in bytes.
+
+=item *
+
 XXX
 
 =back
@@ -467,6 +498,19 @@ with a malformed UTF-8 error.  It now matches the character.
 
 =item *
 
+C<pos()> on a UTF-8 string no longer mixes up bytes and characters
+between the scope of C<use bytes> and outside it.  See
+L</C<pos()> of a UTF-8 string under C<use bytes>>.
+
+=item *
+
+A failed C<utf8::downgrade($s, 1)> no longer changes C<pos($s)>.  It
+used to convert a position left by a C</g> match as if the downgrade had
+succeeded, so the string kept a wrong position, and could warn about
+malformed UTF-8.
+
+=item *
+
 XXX
 
 =back
@@ -486,14 +530,6 @@ platform specific bugs also go here.
 In a pattern compiled under C<use bytes>, a UTF-8 string interpolated
 before an object with overloaded concatenation is still encoded a second
 time, since the overload runs outside the pragma.
-
-=item *
-
-C<pos()> on a UTF-8 string does not keep its unit across the scope of
-C<use bytes>.  A position set outside the pragma is used as a byte
-offset inside it, so a C<\G> match there can start in the middle of a
-character, and a position set inside is read outside as if it counted
-characters.
 
 =item *
 

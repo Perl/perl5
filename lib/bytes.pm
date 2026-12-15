@@ -97,12 +97,9 @@ debugging.  In the scope of the pragma, a match, substitution or
 C<split> takes the bytes of a string as the characters to match, and
 gives the same result as matching the encoded string outside the pragma.
 C<@-> and C<@+> count bytes, and C<$&>, C<$1> and the other captures are
-byte strings.  Two cases still differ.  A UTF-8 string interpolated into
+byte strings.  One case still differs: a UTF-8 string interpolated into
 a pattern before an object with overloaded concatenation is encoded a
-second time, because the overload runs outside the pragma.  And
-C<pos()> does not keep its unit across the scope of the pragma: a
-position set outside it is used as a byte offset inside it, so a C<\G>
-match there can start in the middle of a character.
+second time, because the overload runs outside the pragma.
 
 Where a pattern was compiled decides how its text is read.  A pattern
 compiled in the scope, including one built by interpolating variables,
@@ -151,6 +148,13 @@ Unicode rules, such as a property like C<\p{L}>, or C<\N{}> or
 C<\p{Name=...}> for a character below 0x100; above 0xFF those two are
 octets and do not.  With Unicode rules, as with C</u> and C</a>, each
 byte folds as a Latin-1 character.  C</l> folds it as the locale says.
+
+C<pos()> counts bytes in the scope of the pragma and characters outside it,
+whichever scope set it.  An lvalue C<pos()>, such as one passed to a sub
+or aliased by C<for>, keeps the unit of the scope where C<pos()> was
+written, wherever it is read or assigned.  Under the pragma C<pos()> can
+record a byte offset inside a character.  That offset has no position in
+characters, so outside the pragma C<pos()> returns C<undef> for it.
 
 For more on the implications, see L<perluniintro> and L<perlunicode>.
 

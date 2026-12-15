@@ -3877,8 +3877,11 @@ PP(pp_match)
         mg = mg_find_mglob(TARG);
         if (mg && mg->mg_len >= 0) {
             curpos = MgBYTEPOS(mg, TARG, truebase, len);
+            if (curpos < 0)
+                /* inside a character: start as if pos() were not set */
+                curpos = 0;
             /* last time pos() was set, it was zero-length match */
-            if (mg->mg_flags & MGf_MINMATCH)
+            else if (mg->mg_flags & MGf_MINMATCH)
                 had_zerolen = 1;
         }
     }

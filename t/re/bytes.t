@@ -14,8 +14,6 @@ BEGIN {
 use strict;
 use warnings;
 
-my $TODO_POS = 'pos() mixes up byte and character offsets';
-
 # The UTF-8 octets of a character string, as a byte string.
 sub enc {
     my $s = shift;
@@ -729,7 +727,6 @@ SKIP: {
     do { use bytes; pos($t) = $len };
     is(do { use bytes; pos($t) }, $len, 'pos set and read under bytes');
 
-    local $::TODO = $TODO_POS;
     is(pos($t), 1, '... read outside counts characters');
 
     $t = $s;
@@ -782,7 +779,6 @@ SKIP: {
     is(do { use bytes; pos($u) }, 1, 'pos after an octet match under bytes');
     ok(do { use bytes; pos($t) ? 1 : 0 }, '... and is true there');
 
-    local $::TODO = $TODO_POS;
     is(pos($t), undef, '... reads as undef outside');
     ok(!pos($t), '... and is false');
     ok($t =~ /\G(.)/g && $1 eq "\x{100}",
@@ -833,7 +829,6 @@ SKIP: {
     is(do { use bytes; pos($f) }, 2, '... and keeps a byte position');
     is(do { use bytes; pos($m) }, 1, '... also one inside a character');
 
-    local $::TODO = $TODO_POS;
     is(pos($f), 1, '... which still reads as characters outside');
     is(pos($m), undef, '... or as undef');
     is(pos($g), 1, '... and keeps the position of a //g match');
@@ -860,7 +855,6 @@ SKIP: {
     is($true, 1, '... which is true');
     is($bytes, $len, '... and the byte offset');
 
-    local $::TODO = $TODO_POS;
     is(pos($tied), 1, '... read outside counts characters');
 }
 
@@ -875,7 +869,6 @@ SKIP: {
     is(do { use bytes; pos($mid) }, 1,
        'a byte offset inside a character of a tied value reads as is in bytes');
 
-    local $::TODO = $TODO_POS;
     is($mid_true, 0, 'pos() inside a character of a tied value is false');
     is(pos($mid), undef, '... and reads as undef');
 }
@@ -906,7 +899,6 @@ SKIP: {
     $chars =~ /./g;
     pos($chars) = 1;
 
-    local $::TODO = $TODO_POS;
     is(do { use bytes; pos($chars) }, $len,
        'a character offset in a tied value read under bytes');
 }
@@ -923,7 +915,6 @@ SKIP: {
     do { use bytes; pos($short_bytes) = 4 };
     ${ tied $short_bytes } = "ab";
 
-    local $::TODO = $TODO_POS;
     is(eval { pos($short) }, 1,
        'a byte position past the end of a shorter tied value is clipped');
     is(pos($short_bytes), 2, '... also when it is now a byte string');
@@ -947,7 +938,6 @@ SKIP: {
     };
     is("@bytes", '1 1 2', 'pos() in code blocks on a tied target under bytes');
     is("@warnings", '', '... with no warnings');
-    local $::TODO = $TODO_POS;
     is(scalar(grep defined, @chars), 0, '... and reads as undef outside');
 }
 
@@ -961,7 +951,6 @@ SKIP: {
     do { use bytes; pos($o) = 2 };
 
     {
-        local $::TODO = $TODO_POS;
         $OverPos::calls = 0;
         is(pos($o), 1, 'pos of an overloaded object set in bytes');
         is($OverPos::calls, 1, '... stringifies it once');
@@ -976,7 +965,6 @@ SKIP: {
     do { use bytes; $m =~ /./g };
     $OverPos::calls = 0;
     my $true = pos($m) ? 1 : 0;
-    local $::TODO = $TODO_POS;
     is($OverPos::calls, 1, 'pos() in boolean context stringifies it once');
     is($true, 0, '... and is false inside a character');
 
@@ -1011,7 +999,6 @@ SKIP: {
     sub pos_arg     { return $_[0] }
     sub pos_arg_set { $_[0] = $_[1] }
 
-    local $::TODO = $TODO_POS;
     $v = do { use bytes; pos_arg(pos $s) };
     is($v, 2, 'pos() passed to a sub under bytes is read in bytes');
     do { use bytes; pos_arg_set(pos $s, 4) };
@@ -1041,7 +1028,6 @@ SKIP: {
     my $s = "\x{100}\x{101}";
     do { use bytes; $s =~ $qr };
 
-    local $::TODO = $TODO_POS;
     is($p, undef,
        'a code block compiled outside reads a position inside a character as undef');
 
