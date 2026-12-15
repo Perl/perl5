@@ -965,7 +965,7 @@ Perl_pregexec(pTHX_ REGEXP * const prog, char* stringarg, char *strend,
 
 
 
-static char *S_intuit_start(pTHX_ REGEXP * const rx, SV *sv,
+static char *S_intuit_start(pTHX_ REGEXP * const rx, const bool utf8_target,
                             const char * const strbeg, char *strpos,
                             char *strend, char **last_float);
 
@@ -975,7 +975,10 @@ static char *S_intuit_start(pTHX_ REGEXP * const rx, SV *sv,
  * string where the regex could match.
  *
  *   rx:     the regex to match against
- *   sv:     the SV being matched: only used for utf8 flag; the string
+ *   sv:     the SV being matched: only used to decide whether the string
+ *           is UTF-8, which it is not under 'use bytes'.  That is taken
+ *           from the hints of PL_curcop, as DO_UTF8() does, so for an XS
+ *           caller it is the scope of the Perl code running it.  The string
  *           itself is accessed via the pointers below. Note that on
  *           something like an overloaded SV, SvPOK(sv) may be false
  *           and the string pointers may point to something unrelated to
@@ -1044,17 +1047,22 @@ Perl_re_intuit_start(pTHX_
                     const U32 flags,
                     re_scream_pos_data *data)
 {
+    PERL_ARGS_ASSERT_RE_INTUIT_START;
     PERL_UNUSED_ARG(flags);
     PERL_UNUSED_ARG(data);
-    return S_intuit_start(aTHX_ rx, sv, strbeg, strpos, strend, NULL);
+    return S_intuit_start(aTHX_ rx, sv && DO_UTF8(sv), strbeg, strpos,
+                          strend, NULL);
 }
 
-static char *
-S_intuit_start(pTHX_ REGEXP * const rx, SV *sv, const char * const strbeg,
-               char *strpos, char *strend, char **last_float)
-{
-    PERL_ARGS_ASSERT_RE_INTUIT_START;
+/* The body of re_intuit_start().  regexec_flags() calls this directly so
+ * that the optimizer and the matcher use the same view of the target,
+ * decided once per match. */
 
+static char *
+S_intuit_start(pTHX_ REGEXP * const rx, const bool utf8_target,
+               const char * const strbeg, char *strpos, char *strend,
+               char **last_float)
+{
     struct regexp *const prog = ReANY(rx);
     SSize_t start_shift = prog->check_offset_min;
     /* Should be nonnegative! */
@@ -1062,7 +1070,6 @@ S_intuit_start(pTHX_ REGEXP * const rx, SV *sv, const char * const strbeg,
     /* current lowest pos in string where the regex can start matching */
     char *rx_origin = strpos;
     SV *check;
-    const bool utf8_target = (sv && SvUTF8(sv)) ? 1 : 0; /* if no sv we have to assume bytes */
     U8   other_ix = 1 - prog->substrs->check_ix;
     bool ml_anch = 0;
     char *other_last = strpos;/* latest pos 'other' substr already checked to */
@@ -4428,7 +4435,8 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     if ((prog->extflags & RXf_USE_INTUIT)
         && !(flags & REXEC_CHECKED))
     {
-        s = S_intuit_start(aTHX_ rx, sv, strbeg, startpos, strend, &last_float);
+        s = S_intuit_start(aTHX_ rx, utf8_target, strbeg, startpos, strend,
+                           &last_float);
         if (!s)
             return 0;
         intuit_success = TRUE;
@@ -4681,7 +4689,8 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
              * or return the start position, so it's of limited utility.
              * Nevertheless, I made the decision that the potential for
              * quick fail was still worth it - DAPM */
-                s = S_intuit_start(aTHX_ rx, sv, strbeg, s, strend, &last_float);
+                s = S_intuit_start(aTHX_ rx, utf8_target, strbeg, s, strend,
+                                   &last_float);
                 if (!s)
                     goto phooey;
             }

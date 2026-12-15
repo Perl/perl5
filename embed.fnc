@@ -5843,6 +5843,10 @@ EXp	|SV *	|invlist_clone	|NN SV * const invlist			\
 ES	|AV *	|add_multi_match|NULLOK AV *multi_char_matches		\
 				|NN SV *multi_string			\
 				|const STRLEN cp_count
+ES	|SV *	|bytes_name_escapes					\
+				|NULLOK SV *prop_definition		\
+				|NULLOK AV *strings			\
+				|NN UV *wide_cp
 ES	|void	|change_engine_size					\
 				|NN RExC_state_t *pRExC_state		\
 				|const ptrdiff_t size
@@ -5944,6 +5948,8 @@ ES	|SV *	|parse_uniprop_string					\
 				|const bool deferrable			\
 				|NULLOK AV **strings			\
 				|NN bool *user_defined_ptr		\
+				|NULLOK bool *is_name_ptr		\
+				|const bool only_is_name		\
 				|NN SV *msg				\
 				|const STRLEN level
 Sfr	|void	|re_croak	|bool utf8				\

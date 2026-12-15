@@ -2098,6 +2098,7 @@
 #   endif
 #   if defined(PERL_IN_REGCOMP_C)
 #     define add_multi_match(a,b,c)             S_add_multi_match(aTHX_ a,b,c)
+#     define bytes_name_escapes(a,b,c)          S_bytes_name_escapes(aTHX_ a,b,c)
 #     define change_engine_size(a,b)            S_change_engine_size(aTHX_ a,b)
 #     define compile_wildcard(a,b,c)            S_compile_wildcard(aTHX_ a,b,c)
 #     define compute_EXACTish                   S_compute_EXACTish
@@ -2117,7 +2118,7 @@
 #     define optimize_regclass(a,b,c,d,e,f,g,h,i,j) S_optimize_regclass(aTHX_ a,b,c,d,e,f,g,h,i,j)
 #     define output_posix_warnings(a,b)         S_output_posix_warnings(aTHX_ a,b)
 #     define parse_lparen_question_flags(a)     S_parse_lparen_question_flags(aTHX_ a)
-#     define parse_uniprop_string(a,b,c,d,e,f,g,h,i,j) S_parse_uniprop_string(aTHX_ a,b,c,d,e,f,g,h,i,j)
+#     define parse_uniprop_string(a,b,c,d,e,f,g,h,i,j,k,l) S_parse_uniprop_string(aTHX_ a,b,c,d,e,f,g,h,i,j,k,l)
 #     define reg(a,b,c,d)                       S_reg(aTHX_ a,b,c,d)
 #     define reg1node(a,b,c)                    S_reg1node(aTHX_ a,b,c)
 #     define reg2node(a,b,c,d)                  S_reg2node(aTHX_ a,b,c,d)

@@ -45,6 +45,51 @@ XXX For a release on a stable branch, this section aspires to be:
 
 [ List each incompatible change as a =head2 entry ]
 
+=head2 Pattern matching under C<use bytes>
+
+In the scope of C<use bytes> a UTF-8 string is matched as its bytes, and
+the match gives the same result as matching the encoded string outside the
+pragma.  Where the pattern was compiled decides how its text is read: as
+characters if it was compiled outside C<use bytes>, and as bytes if it was
+compiled inside.  Some matches used to succeed by accident, when the
+optimizer, which looked at the string as characters, decided the match by
+itself.  For example, with C<$re = qr/\x{100}/> compiled outside
+C<use bytes>, C<"\x{100}" =~ $re> inside it used to be true.  It is now
+false, as matching the encoded string against C<$re> is outside.  Match
+against the encoded bytes instead, or do the match outside the scope of
+C<use bytes>.  [GH #25178]
+
+In a pattern compiled under C<use bytes>, any escape for a code point
+above 0xFF, such as C<\x{100}>, C<\o{400}>, C<\N{U+100}> or the octal
+C<\777>, now means the octets of its UTF-8 encoding, as it does in a
+string literal there, and a C<\N{U+...}> or named sequence that contains
+one means the octets of all of it.  A C<\N{NAME}> above 0xFF written in
+the source is still an error, as it is in a string literal; a name in
+pattern text built at run time becomes its octets.  C</\x{100}/> used to
+keep the character, which a string of octets cannot hold, and now
+matches what C</\xC4\x80/> matches on ASCII platforms.  Such a code
+point in a bracketed character class is now an error, since a class
+matches a single octet.  A C<qr//> object interpolated with other text
+into a pattern under the pragma is compiled again there, so this applies
+to its text too: a C<qr/[\x{100}]/> compiled outside the pragma now dies
+at run time when it is joined with other text in its scope.  Write the
+octets outside a class instead, as in C<(?:\xC4\x80)>, or compile and
+match such a pattern outside C<use bytes>.  The same holds the other way
+round: a C<qr//> compiled under the pragma and interpolated with other
+text outside it is compiled again outside, where C<\x{100}> means the
+character.  A character above 0xFF interpolated into a class, as in
+C<[$c]>, is the octets of its encoding, so the class holds each of them.
+C<\p{Name=...}> names a character or sequence as C<\N{}> does and means
+the same: above 0xFF it is the octets outside a bracketed class and an
+error inside one or as C<\P{Name=...}>.  [GH #25178]
+
+An escape, C<\N{}> or C<\p{Name=...}> above 0xFF in a pattern compiled
+under C<use bytes>, being octets now, no longer makes the pattern use
+Unicode rules.  So C</\xE9\N{U+100}/i> there no longer folds C<\xE9> as
+a Latin-1 character: it folds ASCII letters only, unless something else
+in the pattern requires Unicode rules, such as a property like C<\p{L}>,
+or C<\N{}> or C<\p{Name=...}> for a character below 0x100.  [GH #25178]
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.
@@ -125,6 +170,13 @@ XXX Remove this section if F<Porting/corelist-perldelta.pl> did not add any cont
 
 =item *
 
+L<bytes> has been upgraded from version 1.09 to 1.10.
+
+Its documentation now describes how pattern matching behaves in the scope of
+the pragma.
+
+=item *
+
 L<XXX> has been upgraded from version A.xx to B.yy.
 
 XXX If there was something important to note about this change, include that here.
@@ -193,6 +245,16 @@ and L</New Warnings>
 =head3 New Errors
 
 =over 4
+
+=item *
+
+L<Use of code point 0x%X out of range under "use bytes" in regex; marked by <-- HERE in mE<sol>%sE<sol>|perldiag/"Use of code point 0x%X out of range under "use bytes" in regex; marked by <-- HERE in m/%s/">
+
+A bracketed or extended (C<(?[ ])>) character class in a pattern
+compiled under C<use bytes> can no longer contain a code point above
+0xFF.  The same error is raised outside a class for C<\P{Name=...}> or
+C<\p{^Name=...}> naming a character or sequence above 0xFF, which would
+stand for everything but its octets.  [GH #25178]
 
 =item *
 
@@ -348,6 +410,14 @@ well.
 
 =item *
 
+C<re_intuit_start()> now treats a UTF-8 target as octets in the scope of
+C<use bytes>, as C<regexec_flags()> always has.  It takes the scope from
+C<PL_curcop>, as C<DO_UTF8()> does, so when it is called from XS, the
+result depends on whether the Perl code calling the XS was compiled
+under C<use bytes>.  [GH #25178]
+
+=item *
+
 XXX
 
 =back
@@ -375,12 +445,18 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
-XXX
+A UTF-8 string interpolated with other text into a pattern compiled
+under C<use bytes> is no longer encoded a second time.  [GH #25178]
 
 =item *
 
-A UTF-8 string interpolated with other text into a pattern compiled
-under C<use bytes> is no longer encoded a second time.  [GH #25178]
+Pattern matching under C<use bytes> now treats a UTF-8 string as bytes in
+every part of the regex engine.  The optimizer used to measure such a string
+in characters while the matcher read its bytes, so some matches failed.  For
+example, on ASCII platforms C<"\x{100}" =~ /\xC4\x80/> was false under
+C<use bytes>, and so was the check that XML::DOM makes of names written in
+Japanese.  Some other matches that used to succeed by accident now fail;
+see L</Pattern matching under C<use bytes>>.  [GH #25178]
 
 =item *
 
@@ -388,6 +464,10 @@ Under C<use bytes>, C<\p{Name=...}> for a character below 0x100 read the
 name's value from charnames, which comes back as a byte string there, as
 if it were UTF-8.  The pattern then did not match the character, or died
 with a malformed UTF-8 error.  It now matches the character.
+
+=item *
+
+XXX
 
 =back
 
@@ -406,6 +486,14 @@ platform specific bugs also go here.
 In a pattern compiled under C<use bytes>, a UTF-8 string interpolated
 before an object with overloaded concatenation is still encoded a second
 time, since the overload runs outside the pragma.
+
+=item *
+
+C<pos()> on a UTF-8 string does not keep its unit across the scope of
+C<use bytes>.  A position set outside the pragma is used as a byte
+offset inside it, so a C<\G> match there can start in the middle of a
+character, and a position set inside is read outside as if it counted
+characters.
 
 =item *
 

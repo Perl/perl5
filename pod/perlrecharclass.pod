@@ -451,6 +451,10 @@ instance, C<[aeiou]+> matches one or more lowercase English vowels.
 Repeating a character in a character class has no
 effect; it's considered to be in the set only once.
 
+In a pattern compiled in the scope of C<use bytes>, a bracketed class
+matches a single byte, and a code point above 0xFF in it is an error;
+see L<bytes>.
+
 Examples:
 
  "e"  =~  /[aeiou]/        # Match, as "e" is listed in the class.
