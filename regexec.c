@@ -1062,7 +1062,9 @@ S_intuit_start(pTHX_ REGEXP * const rx, SV *sv, const char * const strbeg,
     /* current lowest pos in string where the regex can start matching */
     char *rx_origin = strpos;
     SV *check;
-    const bool utf8_target = (sv && SvUTF8(sv)) ? 1 : 0; /* if no sv we have to assume bytes */
+    const bool utf8_target = (flags & REXEC_UTF8_KNOWN)
+                             ? cBOOL(flags & REXEC_UTF8)
+                             : (sv && SvUTF8(sv)) ? 1 : 0; /* if no sv we have to assume bytes */
     U8   other_ix = 1 - prog->substrs->check_ix;
     bool ml_anch = 0;
     char *other_last = strpos;/* latest pos 'other' substr already checked to */
@@ -4004,7 +4006,15 @@ S_reg_set_capture_string(pTHX_ REGEXP * const rx,
 
     if (flags & REXEC_COPY_STR) {
 #ifdef PERL_ANY_COW
-        if (borrow_source_valid && SvCANCOW(sv)) {
+        /* The captures index the string the match ran on. A code block
+         * can give sv a new buffer or change its length, and the caller
+         * can match a private copy, so share sv's buffer only when it
+         * still is that string. Otherwise copy from strbeg. */
+        if (   borrow_source_valid
+            && SvCANCOW(sv)
+            && SvPVX_const(sv) == strbeg
+            && SvCUR(sv) == (STRLEN)(strend - strbeg))
+        {
             DEBUG_C(re_printf(
                               "Copy on write: regexp capture, type %d\n",
                                     (int) SvTYPE(sv)));
@@ -4333,7 +4343,9 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     char *startpos;
     SSize_t minlen;		/* must match at least this many chars */
     SSize_t dontbother = 0;	/* how many characters not to try at end */
-    const bool utf8_target = cBOOL(DO_UTF8(sv));
+    const bool utf8_target = (flags & REXEC_UTF8_KNOWN)
+                             ? cBOOL(flags & REXEC_UTF8) && !IN_BYTES
+                             : cBOOL(DO_UTF8(sv));
     I32 multiline;
     RXi_GET_DECL(prog,progi);
     /* create some info to pass to regtry etc */

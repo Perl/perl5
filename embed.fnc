@@ -5580,6 +5580,10 @@ RS	|SV *	|refto		|NN SV *sv
 RTi	|bool	|lossless_NV_to_IV					\
 				|const NV nv				\
 				|NN IV *ivp
+p	|const char *|pin_match_subject 				\
+				|NN SV *targ				\
+				|NN const char *s			\
+				|STRLEN len
 : Used in pp_hot.c
 Reop	|GV *	|softref2xv	|NN SV * const sv			\
 				|NN const char * const what		\
@@ -5655,6 +5659,8 @@ p	|bool	|invoke_exception_hook					\
 #if defined(PERL_IN_PP_HOT_C)
 S	|void	|do_oddball	|NN SV **oddkey 			\
 				|NN SV **firstkey
+S	|bool	|make_subject_cowable					\
+				|NN SV *sv
 i	|HV *	|opmethod_stash |NN SV *meth
 IR	|bool	|should_we_output_Debug_r				\
 				|NN regexp *prog

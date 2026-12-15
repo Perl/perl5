@@ -1651,8 +1651,6 @@ CODE
         PROG
 
     {
-        local $::TODO = "GH #16731";
-
         fresh_perl_is(<<~'PROG', "bc-b-c", {}, 'GH #16731: captures after a code block replaces the subject');
             my $s = "a";
             $s .= "bcd";
