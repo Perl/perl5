@@ -1217,7 +1217,6 @@ __EOF__
     # GH #19907: when the replacement had to be evaluated, s/// with an
     # empty pattern kept using the pattern it found on its first run,
     # instead of the last successful match of each run.
-    local $::TODO = "GH #19907";
 
     # Match 'abab' against each subst op twice, after /a/ and then after
     # the pattern in $second.

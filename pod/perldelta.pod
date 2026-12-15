@@ -516,6 +516,22 @@ mismatched comparison of old and new flags.
 
 =item *
 
+A substitution with an empty pattern, such as C<s//[$&]/>, uses the last
+successfully matched pattern.  When the replacement was not a constant
+string, it went on using the pattern it found on its first run, whatever
+had matched since.  It now uses the last successful match on every run.
+[GH #19907]
+
+=item *
+
+When code in the replacement of C<s///e> compiled a new pattern for the
+op the substitution was using, for example by calling the enclosing sub
+recursively with a different pattern, the substitution put its own
+pattern back but leaked one reference to it, so that pattern was never
+freed.
+
+=item *
+
 Exiting a list loop with C<last> could fail an assertion when a deferred
 block ran after the loop's stack items had been discarded. The loop's saved
 stack boundary is now adjusted before cleanup.

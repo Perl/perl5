@@ -1110,6 +1110,8 @@ struct subst {
     char *	sbu_strend;
     void *	sbu_rxres;
     REGEXP *	sbu_rx;
+    PMOP *	sbu_rxpm;	/* the op whose pattern sbu_rx is; may differ
+                                   from the s/// op for an empty pattern */
 };
 
 #ifdef PERL_CORE
@@ -1126,6 +1128,7 @@ struct subst {
 #define sb_strend	cx_u.cx_subst.sbu_strend
 #define sb_rxres	cx_u.cx_subst.sbu_rxres
 #define sb_rx		cx_u.cx_subst.sbu_rx
+#define sb_rxpm		cx_u.cx_subst.sbu_rxpm
 
 #  define CX_PUSHSUBST(cx) CXINC, cx = CX_CUR(),		        \
         cx->blk_oldsaveix = oldsave,				        \
@@ -1141,6 +1144,7 @@ struct subst {
         cx->sb_strend		= strend,				\
         cx->sb_rxres		= NULL,					\
         cx->sb_rx		= rx,					\
+        cx->sb_rxpm		= pm,					\
         cx->cx_type		= CXt_SUBST | (once ? CXp_ONCE : 0);	\
         rxres_save(&cx->sb_rxres, rx);					\
         (void)ReREFCNT_inc(rx);						\

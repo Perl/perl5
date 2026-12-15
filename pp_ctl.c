@@ -220,15 +220,28 @@ PP(pp_substcont)
     char *m = cx->sb_m;
     char *orig = cx->sb_orig;
     REGEXP * const rx = cx->sb_rx;
+    /* The op rx came from. For an empty pattern this may be the op of
+     * the last successful match rather than this s/// op, which has to
+     * keep its own empty pattern for its next run. pp_subst never
+     * resolves it to PL_reg_curpm, so it is never the regex engine's
+     * stand-in op. Either way the op stays alive while we run: leaving
+     * a scope restores PL_curpm, so the op of the last match belongs to
+     * code that is still running. */
+    PMOP * const rxpm = cx->sb_rxpm;
     SV *nsv = NULL;
-    REGEXP *old = PM_GETRE(pm);
+    REGEXP *old = PM_GETRE(rxpm);
 
     PERL_ASYNC_CHECK();
 
+    /* $1, $& and the rest read the pattern of PL_curpm, which is set to
+     * rxpm below. The replacement code may have compiled a new pattern
+     * for that op, as a recursive call can, so put ours back. The op
+     * takes a reference of its own, apart from the one the context
+     * holds. */
     if(old != rx) {
         if(old)
             ReREFCNT_dec(old);
-        PM_SETRE(pm,ReREFCNT_inc(rx));
+        PM_SETRE(rxpm,ReREFCNT_inc(rx));
     }
 
     rxres_restore(&cx->sb_rxres, rx);
@@ -389,8 +402,6 @@ PP(pp_substcont)
         }
         MgBYTEPOS_set(mg, sv, SvPVX(sv), m - orig);
     }
-    if (old != rx)
-        (void)ReREFCNT_inc(rx);
     /* update the taint state of various variables in preparation
      * for calling the code block.
      * See "how taint works": pp_subst() in pp_hot.c */
@@ -411,7 +422,7 @@ PP(pp_substcont)
         TAINT_NOT;
     }
     rxres_save(&cx->sb_rxres, rx);
-    PL_curpm = pm;
+    PL_curpm = rxpm;
     return pm->op_pmstashstartu.op_pmreplstart;
 }
 

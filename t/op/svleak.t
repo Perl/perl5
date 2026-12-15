@@ -793,11 +793,8 @@ package GH16197 {
     }
 
     my $i = 0;
-    {
-        local $::TODO = "s///e kept an extra reference to the pattern it put back";
-        leak(5, 0, sub { subst_put_back("a1b2", '(\d)(?#' . $i++ . ')', 0) },
-             "s/\$pat/EXPR/ge doesn't leak a pattern it puts back");
-    }
+    leak(5, 0, sub { subst_put_back("a1b2", '(\d)(?#' . $i++ . ')', 0) },
+         "s/\$pat/EXPR/ge doesn't leak a pattern it puts back");
     leak(5, 0, sub { subst_put_back_empty("a1b2", '(\d)(?#' . $i++ . ')', 0) },
          "s//EXPR/ge doesn't leak a pattern it puts back");
 }
