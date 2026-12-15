@@ -2507,6 +2507,106 @@ EOF
             or diag("Got: @warnings");
     }
 
+    {   # GH #25262: a named sequence in a bracketed character class, in a
+        # pattern compiled at run time or written with m''.
+        local $::TODO = 'GH #25262';
+        my $seq = "\x{100}\x{300}";
+        my $name = '\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}';
+
+        for my $upgrade (0, 1) {
+            my $how = $upgrade ? 'UTF-8 pattern' : 'non-UTF-8 pattern';
+            my $class = "[$name]";
+            my $with_x = "[x$name]";
+            my $inverted = "[^$name]";
+            if ($upgrade) {
+                utf8::upgrade($_) for $class, $with_x, $inverted;
+            }
+
+            ok(eval { $seq =~ /^$class\z/ },
+               "run-time class with a named sequence, $how")
+                or diag($@);
+            ok(eval { "x" =~ /^$with_x\z/ && $seq =~ /^$with_x\z/
+                      && "\x{100}" !~ /^$with_x\z/ },
+               "run-time class with a named sequence and a character, $how")
+                or diag($@);
+            ok(eval { "X" =~ /^$with_x\z/i && "\x{101}\x{300}" =~ /^$with_x\z/i },
+               "run-time class with a named sequence under /i, $how")
+                or diag($@);
+
+            ok(eval { my $qr = qr/$class/; "a$seq" =~ /^a$qr\z/ },
+               "run-time class with a named sequence in a qr//, $how")
+                or diag($@);
+
+            # As in the literal form, an inverted class uses only the first
+            # character of the sequence, and warns once after the '}'
+            my $inv_qr;
+            my @warnings = capture_warnings(sub {
+                $inv_qr = eval { qr/^$inverted\z/ };
+            });
+            ok($inv_qr && "x" =~ $inv_qr && "\x{100}" !~ $inv_qr,
+               "run-time inverted class uses the first character, $how");
+            ok(@warnings == 1 && $warnings[0] =~
+                   /^Using just the first character returned by \\N\{\} in character class.* GRAVE\} <-- HERE \]/,
+               "inverted class warns once after the sequence, $how")
+                or diag("Got: @warnings");
+
+            eval {
+                no warnings 'experimental::re_strict';
+                use re 'strict';
+                qr/$inverted/;
+            };
+            like($@, qr/^\\N\{\} here is restricted to one character.* GRAVE <-- HERE \}\]/,
+                 "inverted class dies under use re 'strict', $how");
+        }
+
+        ok(eval q{$seq =~ m'^[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z'},
+           'named sequence in a class in a single-quoted pattern')
+            or diag($@);
+        ok(eval q{"x" =~ m'^[x\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z'
+              && $seq =~ m'^[x\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z'},
+           'named sequence and a character in a class in a single-quoted pattern')
+            or diag($@);
+
+        # In an inverted class or a range, the sequence gives its first
+        # character, as in other patterns
+        {
+            no warnings 'regexp';
+
+            my $inverted = eval
+                q{qr'^[^\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z'};
+            ok($inverted && "N" =~ $inverted && "\x{100}" !~ $inverted,
+               'inverted class in a single-quoted pattern uses the first character')
+                or diag($@);
+
+            my $from = eval
+                q{qr'^[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}-\x{200}]\z'};
+            ok($from && "\x{150}" =~ $from && "N" !~ $from,
+               'range from a sequence in a single-quoted pattern')
+                or diag($@);
+
+            my $to = eval
+                q{qr'^[a-\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z'};
+            ok($to && "a" =~ $to && "\x{100}" =~ $to && "\x{150}" !~ $to,
+               'range to a sequence in a single-quoted pattern')
+                or diag($@);
+        }
+
+        # A name that a translator maps to nothing is skipped as a whole
+        {
+            my $empty;
+            my @warnings = capture_warnings(sub {
+                $empty = eval q{use Cname; qr'^[\N{EMPTY-STR}b]\z'};
+            });
+            ok($empty && "b" =~ $empty && "E" !~ $empty,
+               'zero-length name in a class in a single-quoted pattern')
+                or diag($@);
+            ok(@warnings == 1 && $warnings[0] =~
+                   /^Ignoring zero length \\N\{\} in character class.*\{EMPTY-STR\} <-- HERE b/,
+               '... warns once after the name')
+                or diag("Got: @warnings");
+        }
+    }
+
     is (scalar split(/\b{sb}/, "Don't think twice.  It's all right."),
         2, '\b{wb} splits sentences correctly');
 
