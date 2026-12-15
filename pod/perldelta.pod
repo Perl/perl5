@@ -374,6 +374,25 @@ C<"\x{100}\x{300}" =~ /^$p\z/> failed to match.  [GH #25251]
 
 =item *
 
+Where a bracketed character class can use only one character of a named
+sequence, as in an inverted class or a range, it now uses the first
+character of the sequence, as the "Using just the first character"
+warning says.  Previously it used the letter C<N>, so
+C<[a-\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]> died with
+"Invalid [] range".  This covers a sequence named in the source of a
+pattern that is not single-quoted, and one written as C<\N{U+...}>, but
+not a name in a single-quoted pattern or in pattern text built at run
+time, which is GH #25262.
+
+=item *
+
+In a bracketed character class, a sequence written as C<\N{U+...}> with a
+blank before its closing brace, as in C<[\N{U+41.42 }]>, died with
+"Invalid hexadecimal number".  In an inverted class the brace was taken
+as a member of the class.
+
+=item *
+
 XXX
 
 =back
