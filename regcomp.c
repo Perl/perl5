@@ -12608,10 +12608,11 @@ S_optimize_regclass(pTHX_
              * exact leading bytes.  We signal these with different regnodes
              * */
             if (low_utf8[0] == high_utf8[0]) {
-                Size_t len = find_first_differing_byte_pos(low_utf8,
-                                                           high_utf8,
-                                                   MIN(low_len, high_len));
-                if (len == 1) {
+                Size_t initial_same_count =
+                        find_first_differing_byte_pos(low_utf8,
+                                                      high_utf8,
+                                                      MIN(low_len, high_len));
+                if (initial_same_count == 1) {
 
                     /* No need to convert to I8 for EBCDIC as this is an exact
                      * match */
@@ -12657,13 +12658,14 @@ S_optimize_regclass(pTHX_
                 else {
                     op = ANYOFHs;
                     *ret = REGNODE_GUTS(pRExC_state, op,
-                                       REGNODE_ARG_LEN(op) + STR_SZ(len));
+                                          REGNODE_ARG_LEN(op)
+                                        + STR_SZ(initial_same_count));
                     FILL_NODE(*ret, op);
                     STR_LEN_U8((struct regnode_anyofhs *) REGNODE_p(*ret))
-                                                                    = len;
+                                                        = initial_same_count;
                     Copy(low_utf8,  /* Add the common bytes */
                     ((struct regnode_anyofhs *) REGNODE_p(*ret))->string,
-                       len, U8);
+                       initial_same_count, U8);
                     RExC_emit = REGNODE_OFFSET(REGNODE_AFTER_varies(REGNODE_p(*ret)));
                     set_ANYOF_arg(pRExC_state, REGNODE_p(*ret), cp_list,
                                               NULL, only_utf8_locale_list);
