@@ -1654,47 +1654,43 @@ CODE
         # arbitrary list in place of the pattern's parts.
         my $err = qr/^Can't "return" out of an interpolation in a qr\/\/ with code blocks at - line 1\.$/;
 
-        {
-            local $::TODO = "GH #15841";
+        fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return in an interpolation of a qr// with a code block');
+            qr!@{return%0}0[(?{!;
+            print "not reached\n";
+            PROG
 
-            fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return in an interpolation of a qr// with a code block');
-                qr!@{return%0}0[(?{!;
-                print "not reached\n";
-                PROG
+        fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return a scalar in an interpolation of a qr// with a code block');
+            sub f { qr/0(?{})${return ""}/ } f();
+            print "not reached\n";
+            PROG
 
-            fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return a scalar in an interpolation of a qr// with a code block');
+        fresh_perl_like(<<~'PROG', qr/^Can't "goto &sub" out of an interpolation in a qr\/\/ with code blocks at - line 1\.$/, {}, 'GH #15841: goto &sub in an interpolation of a qr// with a code block');
+            sub g { ("a", "b") } sub f { qr/(?{})@{[ goto &g ]}x/ } f();
+            print "not reached\n";
+            PROG
+
+        # Taint checking and /o add ops around the pattern's parts.
+        # The hidden sub must still be recognised.
+        SKIP: {
+            skip "No taint support", 1
+              if exists $Config{taint_support} && !$Config{taint_support};
+
+            fresh_perl_like(<<~'PROG', $err, { switches => ['-T'] }, 'GH #15841: return in an interpolation of a qr// under taint checks');
                 sub f { qr/0(?{})${return ""}/ } f();
                 print "not reached\n";
                 PROG
-
-            fresh_perl_like(<<~'PROG', qr/^Can't "goto &sub" out of an interpolation in a qr\/\/ with code blocks at - line 1\.$/, {}, 'GH #15841: goto &sub in an interpolation of a qr// with a code block');
-                sub g { ("a", "b") } sub f { qr/(?{})@{[ goto &g ]}x/ } f();
-                print "not reached\n";
-                PROG
-
-            # Taint checking and /o add ops around the pattern's parts.
-            # The hidden sub must still be recognised.
-            SKIP: {
-                skip "No taint support", 1
-                  if exists $Config{taint_support} && !$Config{taint_support};
-
-                fresh_perl_like(<<~'PROG', $err, { switches => ['-T'] }, 'GH #15841: return in an interpolation of a qr// under taint checks');
-                    sub f { qr/0(?{})${return ""}/ } f();
-                    print "not reached\n";
-                    PROG
-            }
-
-            fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return in an interpolation of a qr//o with a code block');
-                sub f { qr/0(?{})${return ""}/o } f();
-                print "not reached\n";
-                PROG
-
-            # A return from inside a loop must unwind the loop as well.
-            fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return from a loop in an interpolation of a qr// with a code block');
-                sub f { my $r = qr/(?{})@{[ do { for (1) { return 7 } } ]}/; 9 } f();
-                print "not reached\n";
-                PROG
         }
+
+        fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return in an interpolation of a qr//o with a code block');
+            sub f { qr/0(?{})${return ""}/o } f();
+            print "not reached\n";
+            PROG
+
+        # A return from inside a loop must unwind the loop as well.
+        fresh_perl_like(<<~'PROG', $err, {}, 'GH #15841: return from a loop in an interpolation of a qr// with a code block');
+            sub f { my $r = qr/(?{})@{[ do { for (1) { return 7 } } ]}/; 9 } f();
+            print "not reached\n";
+            PROG
 
         fresh_perl_is(<<~'PROG', "5", {}, 'GH #15841: return in an interpolation of m// with a code block leaves the sub');
             sub f { "a" =~ /@{[ return 5 ]}(?{})/ } print f(), "\n";
@@ -1742,8 +1738,6 @@ CODE
             print qr/$x(?{})/, "\n";
             PROG
 
-        local $::TODO = "GH #15841";
-
         fresh_perl_like($db . <<~'PROG', qr/^Can't "return" out of an interpolation in a qr\/\/ with code blocks at - line 1\.$/, $opts, 'GH #15841: return in an interpolation of a qr// under DB::sub');
             sub f { qr/0(?{})${return ""}/ } f();
             print "not reached\n";
@@ -1759,7 +1753,6 @@ CODE
         # The hidden sub is not called through DB::sub at all.
         my $db = 'BEGIN { package DB; sub sub { $DB::calls++; &$DB::sub } } ';
         my $opts = { switches => ['-Ilib', '-d:switchd_empty'] };
-        local $::TODO = "GH #15841";
 
         fresh_perl_is($db . <<~'PROG', "0", $opts, 'GH #15841: DB::sub does not see the hidden sub of a qr//');
             my $x = "a";
@@ -1917,13 +1910,6 @@ CODE
             $t = qr{a};
             $o = bless [], "O";
             print "a" =~ /(??{ $o })(?{ $$t = 2 })/ ? "match\n" : "no match\n";
-            PROG
-    }
-
-    {
-        local $::TODO = "GH #15841";
-        runs_without_crash(<<~'PROG', 'GH #15841: return in an interpolated block of a runtime qr// with a code block');
-            qr!@{return%0}0[(?{!
             PROG
     }
 
