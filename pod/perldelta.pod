@@ -576,6 +576,14 @@ A regex code block that declares a lexical sub, as in
 C<(?{ my sub f { ... } ... })>, could fail an assertion or crash when it
 ran.  [GH #16867]
 
+=item *
+
+A lexical sub declared in a regex code block can now be called from that
+block, as in C<< /a(?{ my sub f { ... } f() })/ >>.  It used to die with
+"Undefined subroutine".  This does not yet work in the code blocks of a
+C<qr//>, or in code blocks compiled at run time under C<use re 'eval'>.
+[GH #25239]
+
 =back
 
 =head1 Known Problems
