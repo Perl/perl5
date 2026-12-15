@@ -113,19 +113,16 @@ foreach my $type ('script_run', 'sr', 'atomic_script_run', 'asr') {
     # A subpattern call with a script run of its own, made from inside
     # another script run, must not cut short the check of the outer run.
     {
-        my $call_todo = "a call with a script run loses the caller's run";
-
         script_run_match_tests(
             [ "\x{3b1}ab", '^(*sr:\w(?&g)\w)(?(DEFINE)(?<g>(*sr:\w)))', undef,
-              "Script run in a called group in a script run", $call_todo ],
+              "Script run in a called group in a script run" ],
             [ "abc", '^(*sr:\w(?&g)\w)(?(DEFINE)(?<g>(*sr:\w)))', "abc",
               "... one script" ],
             [ "\x{3b1}ab", '^(*sr:\w(??{"(*sr:\\\\w)"})\w)', undef,
-              "Script run in (??{}) in a script run", $call_todo ],
+              "Script run in (??{}) in a script run" ],
             [ "\x{3b1}ab",
               '^(*sr:\w(?&g)\w)(?(DEFINE)(?<g>(*sr:\w(*ACCEPT))))', undef,
-              "(*ACCEPT) in a script run in a call in a script run",
-              $call_todo ],
+              "(*ACCEPT) in a script run in a call in a script run" ],
         );
     }
 

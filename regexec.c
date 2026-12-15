@@ -10669,9 +10669,12 @@ NULL
 
                 SET_RECURSE_LOCINPUT("FAKE-END[after]", cur_eval->locinput);
 
+                /* Any script run the call started has ended, so go back to
+                 * the one the caller was in, saved when the call was made */
                 PUSH_YES_STATE_GOTO(EVAL_postponed_B,          /* match B */
                                     st->u.eval.prev_eval->u.eval.B,
-                                    locinput, loceol, script_run_begin);
+                                    locinput, loceol,
+                                    st->u.eval.prev_eval->sr0);
             }
 
             if (locinput < reginfo->till) {
