@@ -352,6 +352,10 @@ my @death =
  '/(?[\N{KEYCAP DIGIT NINE}/' => '\N{} here is restricted to one character {#} m/(?[\\N{U+39.FE0F.20E3{#}}/', # [perl #133988]
  '/0000000000000000[\N{U+0.00}0000/' => 'Unmatched [ {#} m/0000000000000000[{#}\N{U+0.00}0000/', # [perl #134059]
  '/\p{nv=\b5\b}/' => 'Can\'t find Unicode property definition "nv=\\b5\\b" {#} m/\\p{nv=\\b5\\b}{#}/',
+ '/\p{name=}/' => 'Can\'t find Unicode property definition "name=" {#} m/\\p{name=}{#}/',
+ '/\p{name=\}/' => 'Can\'t find Unicode property definition "name=\\" {#} m/\\p{name=\\}{#}/',
+ '/\p{name= }/' => 'Can\'t find Unicode property definition "name=" {#} m/\\p{name= }{#}/',
+ '/\p{gc=\}/' => 'Can\'t find Unicode property definition "gc=\\" {#} m/\\p{gc=\\}{#}/',
  '/\p{nv=:(?g)10:}/' => 'Use of modifier \'g\' is not allowed in Unicode property wildcard subpatterns {#} m/(?g{#})10/',
  '/\p{gc=:L*:}/' => 'Use of quantifier \'*\' is not allowed in Unicode property wildcard subpatterns {#} m/L*{#}/',
  '/\p{gc=:L\G:}/' => 'Use of \'\G\' is not allowed in Unicode property wildcard subpatterns {#} m/L\G{#}/',

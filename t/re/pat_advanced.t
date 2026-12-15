@@ -2421,7 +2421,6 @@ EOF
         # names no property.  It is not the start of a wildcard, and the
         # lookup table's entries for "gc=" and the like are for wildcards,
         # not sets of code points.
-        local $::TODO = 'an empty property value is not an error';
         for my $prop ('\p{gc=}', '\p{gc= }', '\p{lb= }',
                       '\p{nv=}', '\p{age= }', '\p{Isgc= }') {
             my $re = eval { qr/$prop/ };
