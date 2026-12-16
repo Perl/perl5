@@ -6066,7 +6066,6 @@ Porting/merge_driver_lib.pl			Shared code for the git merge drivers
 Porting/merge_maintainers			git merge driver for Porting/Maintainers.pl
 Porting/merge_manifest				git merge driver for MANIFEST
 Porting/mksample				Generate Porting/config_H and Porting/config.sh
-Porting/new-perldelta.pl			Generate a new perldelta
 Porting/newtests-perldelta.pl			Generate Perldelta stub for newly added tests
 Porting/perldelta_template.pod			Reference template for merging and porting old perldeltas
 Porting/perlgov-team-update			Tool to update perlgov from perl-core-teaml
@@ -6712,6 +6711,7 @@ t/porting/merge-manifest.t		Test Porting/merge_manifest
 t/porting/parser_order.t		Check parser C argument evaluation order
 t/porting/perldelta.t			Test assembly of perldelta fragments
 t/porting/perldelta_port.t		Test moving perldelta notes into fragments
+t/porting/perldelta_release.t		Test the release steps for perldelta fragments
 t/porting/perlfunc.t			Test that Functions_pm.PL can parse perlfunc.pod
 t/porting/pod_rules.t			Check that various pod lists are consistent
 t/porting/podcheck.t			Test the POD of shipped modules is well formed
