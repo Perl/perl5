@@ -752,10 +752,24 @@ Important platform-specific changes
 
 =back
 
-Please make sure you add the perldelta entry to the right section
-within F<pod/perldelta.pod>.  More information on how to write good
-perldelta entries is available in the C<Style> section of
-F<Porting/how_to_write_a_perldelta.pod>.
+A release note belongs in a POD fragment under F<pod/perldelta/>. List
+sections and start a fragment:
+
+    perl Porting/makedelta list
+    perl Porting/makedelta create bug-fixes/12345-regex-recompilation
+
+These commands need Perl 5.36 or later. If you have built this
+checkout, you can also run C<./perl -Ilib Porting/makedelta>.
+
+Open the printed path, fill in the note, and commit the fragment with
+your change. Leave the assembled F<pod/perldelta.pod> out of the PR.
+You can omit the filename and let C<create> generate one.
+
+If you edited F<pod/perldelta.pod> directly, C<perl Porting/makedelta
+import> moves your edits into fragments and restores the draft. For
+branches from before fragments, use C<perl Porting/makedelta port>. See
+F<Porting/how_to_write_a_perldelta.pod> for both, draft refreshes, and
+release finalization.
 
 =head2 What makes for a good patch?
 
