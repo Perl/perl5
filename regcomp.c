@@ -6296,16 +6296,35 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
 
         case 'd':
         case 'D':
+        case 's':
+        case 'S':
+        case 'w':
+        case 'W':
+            /* For a lone escape under /d we already know which node
+             * regclass() would choose.  Avoid splitting off the upper
+             * Latin1 characters only to put them back in optimize_regclass().
+             * No digits in that range depend on the target's UTF-8 flag. */
+            if (DEPENDS_SEMANTICS) {
+                const U8 c = toLOWER(*RExC_parse);
+                const U8 classnum = c == 'w' ? CC_WORDCHAR_
+                                  : c == 's' ? CC_SPACE_ : CC_DIGIT_;
+                op = c == 'd' ? POSIXU : POSIXD;
+                if (op == POSIXD)
+                    RExC_seen_d_op = true;
+                if (isUPPER(*RExC_parse))
+                    op += NPOSIXD - POSIXD;
+                ret = reg_node(pRExC_state, op);
+                POSIX_CLASS_SET(REGNODE_p(ret), classnum);
+                *flagp |= HASWIDTH|SIMPLE;
+                goto finish_meta_pat;
+            }
+            /* FALLTHROUGH */
         case 'h':
         case 'H':
         case 'p':
         case 'P':
-        case 's':
-        case 'S':
         case 'v':
         case 'V':
-        case 'w':
-        case 'W':
             /* These all have the same meaning inside [brackets], and it knows
              * how to do the best optimizations for them.  So, pretend we found
              * these within brackets, and let it do the work */
