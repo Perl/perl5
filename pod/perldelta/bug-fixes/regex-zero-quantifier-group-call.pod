@@ -1,0 +1,3 @@
+Calling a capture group that has a C<{0}> quantifier, as in
+C<< "ab" =~ /(?<n>ab){0}(?&n)/ >>, could fail to match if the group always
+matches the same number of characters.
