@@ -181,6 +181,14 @@ L<Fcntl> has been upgraded from version 1.21 to 1.22.
 
 It now provides access to C<O_PATH> on Linux and FreeBSD.
 
+=item *
+
+L<re> has been upgraded from version 0.48 to 0.50.
+
+C<use re> and C<no re> now warn that the pragma does not support
+C</c>, C</e>, C</g>, C</o>, or C</r>.  They used to report these
+modifiers as unknown.  [GH #11935]
+
 =back
 
 =head2 Removed Modules and Pragmata

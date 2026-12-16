@@ -4,7 +4,7 @@ package re;
 use strict;
 use warnings;
 
-our $VERSION     = "0.49";
+our $VERSION     = "0.50";
 our @ISA         = qw(Exporter);
 our @EXPORT_OK   = qw{
     is_regexp regexp_pattern
@@ -262,9 +262,9 @@ sub bits {
                         : ($reflags &= ~$reflags{$_});
                 } else {
                     require Carp;
-                    Carp::carp(
-                    qq'Unknown regular expression flag "$_"'
-                    );
+                    Carp::carp(/[cegor]/
+                        ? "The re pragma does not support the /$_ modifier"
+                        : qq'Unknown regular expression flag "$_"');
                     next ARG;
                 }
             }
@@ -461,6 +461,9 @@ C<'u'>,
 C<'x'>,
 and/or
 C<'xx'>.
+
+You cannot set C</c>, C</e>, C</g>, C</o>, or C</r> as defaults.
+Specify them on the operator itself, for example C<s/foo/bar/g>.
 
 C<no re '/I<flags>'> will turn off the effect of C<use re '/I<flags>'> for the
 given flags.
