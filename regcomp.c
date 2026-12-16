@@ -4130,7 +4130,7 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                 ) {
                     if (RExC_pm_flags & PMf_USE_RE_EVAL)
                         FAIL("panic: Sequence (?{...}): no code block found\n");
-                    FAIL("Eval-group not allowed at runtime, use re 'eval'");
+                    FAIL("Eval-group not allowed at runtime by default (see perlre)");
                 }
                 /* this is a pre-compiled code block (?{...}) */
                 cb = &pRExC_state->code_blocks->cb[pRExC_state->code_index];

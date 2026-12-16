@@ -312,6 +312,13 @@ XXX Changes (i.e. rewording) of diagnostic messages go here
 
 XXX Describe change here
 
+=item *
+
+The L<error for code blocks supplied to a regex at run time|perldiag/"Eval-group not allowed at runtime by default (see perlre) in regex m/%s/">
+now explains that the restriction applies by default and refers to L<perlre>.
+
+L<[GH #9893]|https://github.com/Perl/perl5/issues/9893>
+
 =back
 
 =head1 Utility Changes

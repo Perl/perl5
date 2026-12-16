@@ -2536,15 +2536,13 @@ property %s>.
 expression that contains the C<(?{ ... })> zero-width assertion, which
 is unsafe.  See L<perlre/(?{ code })>, and L<perlsec>.
 
-=item Eval-group not allowed at runtime, use re 'eval' in regex m/%s/
+=item Eval-group not allowed at runtime by default (see perlre) in regex m/%s/
 
-(F) Perl tried to compile a regular expression containing the
-C<(?{ ... })> zero-width assertion at run time, as it would when the
-pattern contains interpolated values.  Since that is a security risk,
-it is not allowed.  If you insist, you may still do this by using the
-C<re 'eval'> pragma or by explicitly building the pattern from an
-interpolated string at run time and using that in an eval().  See
-L<perlre/(?{ code })>.
+(F) Perl tried to compile a regular expression with a C<(?{ ... })> or
+C<(??{ ... })> code block supplied at run time, for example by interpolating
+a string into the pattern.  Perl disallows this by default because an
+untrusted pattern could contain executable code.  See L<perlre/(?{ code })>
+and L<re/'eval' mode>.
 
 =item Eval-group not allowed, use re 'eval' in regex m/%s/
 
