@@ -1,0 +1,5 @@
+Calling C<re::is_regexp>, C<re::regexp_pattern> or C<re::regmust> from a tied
+variable's C<STORE> method on the value being stored no longer calls C<FETCH>.
+Since Perl 5.20 such a call ran C<FETCH>, so C<STORE> saw, and usually saved,
+the value C<FETCH> returned instead of the one being assigned.  The same applied
+to XS code using C<SvRX> or C<SvRXOK>.

@@ -203,8 +203,8 @@ outliers of test execution times.
 
 =head2 F<how_to_write_a_perldelta.pod> 
 
-This file contains a specification as to how to write a perldelta pod.
-Related file: F<perldelta_template.pod>
+This guide covers the sections and style of a perldelta and explains how
+to add an entry in a Git checkout.
 
 =head2 F<leakfinder.pl>
 
@@ -290,17 +290,15 @@ example.
 
 This script regenerates F<Porting/config.sh> and F<Porting/config_H>.
 
-=head2 F<new-perldelta.pl>
-
-This script automates the process for creating perldelta.pl.
-
 =head2 F<newtests-perldelta.pl>
 
 This script outputs the added tests between the two versions of Perl.
 
 =head2 F<perldelta_template.pod>
 
-Template for F<perldelta>.
+Reference template used by F<merge-deltas.pl> and C<makedelta port>
+to recognize boilerplate in older perldeltas.
+F<pod/perldelta/base.pod.in> supplies the template for assembled deltas.
 
 =head2 F<perlgov-team-update>
 
@@ -433,5 +431,28 @@ leaks.
 =head2 F<vote_admin_guide.pod>
 
 Guide for Vote Administrators for running Steering Council elections.
+
+=head1 TOOLS IN A GIT CHECKOUT
+
+These tools work on the perldelta sources under F<pod/perldelta/>. The
+sources are kept in Git and are not part of a release tarball, so neither
+are the tools. They need an installed Perl 5.36 or later. See
+F<how_to_write_a_perldelta.pod> for adding a note, and
+F<release_managers_guide.pod> for the release workflow.
+
+=over
+
+=item F<makedelta>
+
+Assembles F<pod/perldelta.pod> from the fragments under F<pod/perldelta/>.
+Run C<perl Porting/makedelta help> for commands to create fragments,
+import edits, refresh the draft, and finalize a release. See
+F<Porting/how_to_write_a_perldelta.pod> for the contributor workflow.
+
+=item F<new-perldelta.pl>
+
+Archives the perldelta of a tagged release and starts the next one.
+
+=back
 
 =cut

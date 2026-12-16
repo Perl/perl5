@@ -1,0 +1,6 @@
+=item MidnightBSD
+
+F<Configure> now recognises MidnightBSD, so F<hints/midnightbsd.sh> is
+read, and a perl built with C<-Duseshrplib> finds its own F<libperl.so>
+when installed.
+[GH #25169]

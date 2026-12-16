@@ -1,0 +1,1920 @@
+#!/usr/bin/perl
+use v5.36;
+use Digest::SHA qw(sha256_hex);
+use File::Basename qw(dirname);
+use File::Find qw(find);
+use File::Path qw(make_path);
+use File::Spec;
+use File::Temp qw(tempfile);
+use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
+use Getopt::Long qw(GetOptions Configure);
+use List::Util qw(first);
+
+# Windows make invokes this from win32, where the host perl.exe is on PATH.
+my $checkout_dir = dirname(__FILE__) . '/..';
+chdir $checkout_dir or die "Failed to enter '$checkout_dir': $!\n";
+require './Porting/pod_lib.pl';
+
+my $source_dir = 'pod/perldelta';
+my $template_file_spec = "$source_dir/base.pod.in";
+my $delta_file_spec = 'pod/perldelta.pod';
+
+sub default_version ($preview = 0) {
+    my $draft_version;
+    if (-f $delta_file_spec) {
+        ($draft_version) = slurp_or_die($delta_file_spec) =~
+            /^perldelta - what is new for perl v(\d+\.\d+\.\d+)\r?$/m;
+        die "Failed to find the release version in '$delta_file_spec'. Use --version.\n"
+            unless defined $draft_version;
+        # A preview can use the next draft as soon as rotation writes it.
+        return $draft_version if $preview;
+    }
+
+    my $header = slurp_or_die('patchlevel.h');
+    my @version;
+
+    for my $field (qw(REVISION VERSION SUBVERSION)) {
+        my ($value) = $header =~ /^#define PERL_\Q$field\E\s+(\d+)/m;
+        die "Missing PERL_$field in patchlevel.h\n" unless defined $value;
+        push @version, $value;
+    }
+
+    my $built_version = join '.', @version;
+    die "'$delta_file_spec' documents $draft_version, but patchlevel.h names "
+        . "$built_version. Use --version to choose the target release.\n"
+        if defined $draft_version && $draft_version ne $built_version;
+    return $built_version;
+}
+
+sub previous_version ($release) {
+    my ($revision, $version, $subversion) = split /\./, $release;
+    return join '.', $revision, $version, $subversion - 1 if $subversion;
+
+    # A new series compares with the preceding stable release.
+    my $previous_stable = $version - ($version % 2 ? 1 : 2);
+    return join '.', $revision, $previous_stable, 0;
+}
+
+sub upgrade_paragraph ($previous, $earlier) {
+    my $page = 'perl' . join('', split /\./, $previous) . 'delta';
+    my $archive_file_spec = "pod/$page.pod";
+    if (!defined $earlier && -f $archive_file_spec) {
+        my $description = 'This document describes differences between the';
+        ($earlier) = slurp_or_die($archive_file_spec) =~
+            /^\Q$description\E (\d+\.\d+\.\d+) release/m;
+    }
+    return '' unless defined $earlier;
+
+    return <<"POD";
+If you are upgrading from an earlier release such as $earlier, first read
+L<$page>, which describes differences between $earlier and $previous.
+POD
+}
+
+sub fragment_paths ($types) {
+    my %paths;
+
+    find({
+        no_chdir => 1,
+        wanted => sub {
+            my $file_spec = $File::Find::name;
+
+            # Ignore the templates used to start notes, and the scratch files
+            # that editors and merge tools leave next to a fragment.
+            return if -d $file_spec
+                || $file_spec =~ m{(?:\A|/)(?:\.[^/]+|\#[^/]+\#)\z|(?:~|\.orig|\.rej|\.bak)\z};
+            return if $file_spec eq $template_file_spec
+                || $file_spec =~ m{/template\.pod\.in\z};
+
+            die "Invalid perldelta fragment path '$file_spec'. "
+                . "Use a .pod file or move scratch files out of '$source_dir'.\n"
+                unless -f $file_spec && $file_spec =~ /\.pod\z/
+                    && $file_spec !~ /[\r\n]/;
+
+            my ($type) = $file_spec =~ m{\A\Q$source_dir\E/([^/]+)/[^/]+\.pod\z};
+            die "Unknown perldelta type in '$file_spec'\n"
+                unless defined $type && exists $types->{$type};
+            push @{$paths{$type}}, $file_spec;
+        },
+    }, $source_dir);
+
+    return \%paths;
+}
+
+sub create_fragment ($types, $requested, $title, $text) {
+    my ($type, $name) = $requested =~ m{\A([\w-]+)(?:/([a-zA-Z0-9][a-zA-Z0-9._-]*))?\z};
+    die "Use create SECTION or SECTION/NAME. See list for the sections.\n"
+        unless defined $type;
+    die "Unknown fragment section '$type'. See list.\n"
+        unless exists $types->{$type};
+    if (defined $name) {
+        $name =~ s/\.pod\z//;
+        die "Fragment name '$name' must end with a letter, digit, hyphen or underscore.\n"
+            unless $name =~ /[a-zA-Z0-9_-]\z/;
+    }
+
+    my $directory = "$source_dir/$type";
+    my $template = "$directory/template.pod.in";
+    my $content = slurp_or_die($template);
+    if (defined $title) {
+        die "--title needs one line of text.\n" unless $title =~ /\S/ && $title !~ /[\r\n]/;
+        $content =~ s/\A(=(?:head[2-4]|item)\h+[^\n]*?)XXX(?:-some-platform)?/$1$title/
+            or die "'$type' does not have a heading or item title to fill.\n";
+    }
+    if (defined $text) {
+        $text =~ s/\r\n/\n/g;
+        $text =~ s/\n+\z//;
+        die "The fragment body must contain text.\n" unless $text =~ /\S/;
+        $content =~ s/^XXX\r?\n?\z/$text\n/m
+            or die "'$template' has no body placeholder.\n";
+    }
+
+    my ($out, $path);
+    if (defined $name) {
+        $path = "$directory/$name.pod";
+        sysopen $out, $path, O_WRONLY | O_CREAT | O_EXCL
+            or die "Cannot create '$path': $!\n";
+    } else {
+        # Two branches can start from the same empty template. Give each
+        # invocation its own name, independent of the text in the file.
+        # Lower case keeps the names distinct on case-insensitive filesystems.
+        my @chars = ('a' .. 'z', 0 .. 9);
+        for my $attempt (1 .. 100) {
+            $path = "$directory/note-"
+                . join('', map { $chars[rand @chars] } 1 .. 12) . '.pod';
+            last if sysopen $out, $path, O_WRONLY | O_CREAT | O_EXCL;
+            die "Cannot create '$path': $!\n" unless $!{EEXIST} && $attempt < 100;
+        }
+    }
+    binmode $out;
+    print {$out} $content or die "Failed to write '$path': $!\n";
+    close $out or die "Failed to close '$path': $!\n";
+    print "$path\n";
+}
+
+sub expand_variables ($text, $variables, $file_spec) {
+    $text =~ s{\{\{([A-Za-z_]\w*)\}\}}{
+        $variables->{$1} // die "Unknown perldelta variable $1 in '$file_spec'\n"
+    }ge;
+    return $text;
+}
+
+sub clean_fragment ($entry) {
+    $entry =~ s/\A\xEF\xBB\xBF//;
+    $entry =~ s/\r\n/\n/g;
+    $entry =~ s/\A(?:\h*\n)+//;
+    $entry =~ s/\s+\z//;
+    return $entry;
+}
+
+sub fragment_text ($file_spec) {
+    return clean_fragment(slurp_or_die($file_spec));
+}
+
+# An issue reference that has not been made into a link yet.
+my $issue_reference = qr/(?<!<)\b(?:GH|github)\s*\#([0-9]+)/i;
+
+sub link_issues ($text) {
+    return $text
+        =~ s{$issue_reference}{L<GH #$1|https://github.com/Perl/perl5/issues/$1>}gr;
+}
+
+# Grouping can change headings and list markup when the draft is assembled.
+# Compare paragraphs and keep verbatim spacing intact.
+sub note_paragraphs ($text, $include_markup = 0) {
+    $text =~ s/\r\n/\n/g;
+    my @paragraphs;
+
+    for my $paragraph (split /\n(?:\h*\n)+/, $text) {
+        if ($paragraph =~ /^=/) {
+            next unless $include_markup
+                && $paragraph =~ /^=(?:head[1-4]|item|for)\b/;
+            next if $paragraph =~ /^=(?:item\h+\*\h*$|for\h+comment\b)/;
+        }
+
+        $paragraph =~ s/\s+\z//;
+        next unless length $paragraph;
+
+        unless ($paragraph =~ /^\h/) {
+            $paragraph =~ s/\s+/ /g;
+            # Compare the same issue reference before or after finalizing POD.
+            $paragraph = link_issues($paragraph);
+        }
+        push @paragraphs, $paragraph;
+    }
+
+    return @paragraphs;
+}
+
+# Format entries according to their position in the base template. The
+# styles follow the layouts that earlier perldeltas use for each section.
+#
+#   list         one "=item *" per fragment
+#   pod          the fragments as they are
+#   headed       a heading from the fragment, followed by its text
+#   headed-list  a heading from the fragment, with one "=item *" per
+#                fragment under it
+#   items        an "=item NAME" from the fragment, followed by its text
+#
+# Fragments that give the same heading or item name share it.
+sub render_entries ($paths, $style, $level, $version, $proposed) {
+    my @entries;
+    my @titles_in_order;
+    my %bodies_by_title;
+
+    my $entry_level = $level + 1;
+    my $title_re = $style eq 'items' ? qr/=item (?!\*\h*\n)[^\n]+/
+                 : $style =~ /\Aheaded/ ? qr/=head$entry_level [^\n]+/
+                 : undef;
+
+    for my $file_spec (sort @$paths) {
+        my $entry = exists $proposed->{$file_spec}
+            ? clean_fragment($proposed->{$file_spec}) : fragment_text($file_spec);
+        die "Empty perldelta fragment '$file_spec'\n" unless length $entry;
+        die "Unfilled perldelta fragment '$file_spec'\n"
+            if unfilled_fragment($entry);
+
+        # A fragment must fit inside the section that owns its template slot.
+        my @headings = $entry =~ /^=head([1-4])\b/mg;
+        die "Unexpected document directive in '$file_spec'\n"
+            if $entry =~ /^=(?:encoding|cut)\b/m
+            || grep { $style =~ /\A(?:list|items)\z/ || $_ <= $level } @headings;
+
+        $entry = expand_variables($entry, { DELTA_VERSION => $version },
+            $file_spec);
+
+        if (!defined $title_re) {
+            push @entries, $entry;
+            next;
+        }
+
+        my ($title, $body) = $entry =~ /\A($title_re)\n\n(.*)\z/s;
+        my $expected = $style eq 'items' ? 'an =item NAME line'
+                                         : "a level-$entry_level heading";
+        die "Expected '$file_spec' to start with $expected\n"
+            unless defined $body;
+        die "Expected only one heading in '$file_spec'\n"
+            if $body =~ /^=head$entry_level\b/m;
+
+        # Several fragments can share a title, such as a manual page or a
+        # platform.
+        push @titles_in_order, $title unless exists $bodies_by_title{$title};
+        push @{$bodies_by_title{$title}}, $body;
+    }
+
+    if ($style eq 'headed') {
+        return join "\n\n",
+            map { $_, @{$bodies_by_title{$_}} } @titles_in_order;
+    }
+
+    if ($style eq 'headed-list') {
+        return join "\n\n", map {
+            $_, '=over 4', (map { "=item *\n\n$_" } @{$bodies_by_title{$_}}), '=back'
+        } @titles_in_order;
+    }
+
+    if ($style eq 'items') {
+        return '' unless @titles_in_order;
+        return join "\n\n", '=over 4',
+            (map { $_, @{$bodies_by_title{$_}} } @titles_in_order), '=back';
+    }
+
+    return '' unless @entries;
+    return join("\n\n", @entries) if $style eq 'pod';
+
+    return join "\n\n", '=over 4', (map { "=item *\n\n$_" } @entries), '=back';
+}
+
+sub render_section ($section, $paths, $version, $proposed) {
+    my ($heading, $body) = split /\n/, $section, 2;
+    $body //= '';
+    my ($level) = $heading =~ /^=head([1-3]) /;
+
+    # Render children separately so they can be omitted one at a time.
+    my @children;
+    if ($level < 3) {
+        my $child_level = $level + 1;
+        ($body, @children) = split /(?=^=head$child_level )/m, $body;
+        $body //= '';
+    }
+    my @subsections = map { render_section($_, $paths, $version, $proposed) } @children;
+
+    # Each template slot names a category and the format for its entries.
+    my $optional = $body =~ s/^=for perldelta optional\h*\n//m;
+    my $has_entries;
+    my $has_slot = $body =~ s{^=for perldelta ([\w-]+) (list|pod|headed-list|headed|items)\h*\n}{
+        my $entries = render_entries($paths->{$1} // [], $2, $level, $version, $proposed);
+        $has_entries = 1 if length $entries;
+        $entries;
+    }gme;
+    die "Invalid perldelta directive under $heading in '$template_file_spec'\n"
+        if $body =~ /^=for perldelta\b/m;
+
+    # Keep optional boilerplate only when a slot or subsection has content.
+    $body =~ s/\A\s+|\s+\z//g;
+    return if ($optional || $has_slot) && !$has_entries && !@subsections;
+    return unless length $body || @subsections;
+    return $heading, (length $body ? $body : ()), @subsections;
+}
+
+sub render_delta ($base, $paths, $version, $previous, $earlier, $proposed = {}) {
+    my %variables = (
+        DELTA_VERSION => $version,
+        PREVIOUS_VERSION => $previous,
+        UPGRADE => upgrade_paragraph($previous, $earlier),
+    );
+    $base = expand_variables($base, \%variables, $template_file_spec);
+
+    my ($preamble, @sections) = split /(?=^=head1 )/m, $base;
+    $preamble =~ s/\s+\z//;
+    return join("\n\n", $preamble,
+        map { render_section($_, $paths, $version, $proposed) } @sections) . "\n";
+}
+
+# Protect a draft once the release manager starts editing it.
+sub generated_delta ($content) {
+    $content =~ s/\r\n/\n/g;
+    my ($digest, $body) = $content =~ /\A=for comment makedelta ([a-f0-9]{64})\n\n(.*)\z/s;
+    return defined $digest && sha256_hex($body) eq $digest;
+}
+
+sub update_delta ($content, $force) {
+    if (-f $delta_file_spec) {
+        my $current = slurp_or_die($delta_file_spec);
+        return if $current eq $content;
+
+        # A digest lets a stale generated draft be refreshed without Git.
+        my $generated = generated_delta($current);
+        if (!$force && !$generated) {
+            check_finished_delta(revision_delta('HEAD'))
+                if defined git_query('rev-parse', '--git-dir');
+            die "'$delta_file_spec' contains edits or was not generated by makedelta. "
+                . "Use 'makedelta import' for direct edits to an assembled draft. "
+                . "Use 'makedelta assemble --stdout' to preview without replacing it.\n";
+        }
+
+        if (!$generated) {
+            my %kept = map { $_ => 1 } note_paragraphs($content, 1);
+            my @dropped = grep { !$kept{$_} } note_paragraphs($current, 1);
+            warn join("\n\n", 'Dropped from the draft:', @dropped) . "\n" if @dropped;
+        }
+    }
+
+    replace_file($delta_file_spec, $content);
+}
+
+sub replace_file ($file_spec, $content) {
+    # Keep the existing file intact if writing the replacement fails.
+    my ($out_fh, $temp_file_spec) =
+        tempfile('.makedelta-XXXXXXXX', DIR => dirname($file_spec), UNLINK => 1);
+    binmode $out_fh
+        or die "Failed to set binary mode for '$temp_file_spec': $!\n";
+
+    print {$out_fh} $content or die "Failed to write '$temp_file_spec': $!\n";
+    close $out_fh or die "Failed to close '$temp_file_spec': $!\n";
+
+    my $mode = -f $file_spec
+        ? (stat $file_spec)[2] & 0777
+        : 0666 & ~umask;
+    chmod $mode, $temp_file_spec
+        or die "Failed to set permissions on '$temp_file_spec': $!\n";
+
+    rename $temp_file_spec, $file_spec
+        or die "Failed to rename '$temp_file_spec' to '$file_spec': $!\n";
+}
+
+sub write_draft ($content, $force, $version) {
+    my $alias_filename = 'perl' . join('', split /\./, $version) . 'delta.pod';
+    my $gitignore_file_spec = 'pod/.gitignore';
+    my $gitignore = slurp_or_die($gitignore_file_spec);
+    my @aliases = $gitignore =~ m{^/(perl\d+delta\.pod)\r?$}mg;
+    die "Expected a single current delta entry in '$gitignore_file_spec'\n"
+        unless @aliases == 1;
+
+    my ($old_alias_filename) = @aliases;
+    if ($old_alias_filename eq $alias_filename) {
+        update_delta($content, $force);
+        return;
+    }
+
+    # Retargeting can replace a generated alias. An archive belongs to its release.
+    my $old_alias_file_spec = "pod/$old_alias_filename";
+    my $alias_file_spec = "pod/$alias_filename";
+    my $manifest = slurp_or_die('MANIFEST');
+    die "'$alias_file_spec' is already listed in MANIFEST\n"
+        if $manifest =~ /^\Q$alias_file_spec\E\s/m;
+
+    update_delta($content, $force);
+
+    if ((-e $old_alias_file_spec || -l $old_alias_file_spec)
+            && $manifest !~ /^\Q$old_alias_file_spec\E\s/m) {
+        unlink $old_alias_file_spec
+            or die "Failed to unlink '$old_alias_file_spec': $!\n";
+    }
+
+    my @include = map { "-I$_" } grep { !ref } @INC;
+    system($^X, @include, 'Porting/pod_rules.pl') == 0
+        or die "POD metadata regeneration failed. Fix the error and rerun makedelta.\n";
+
+    # Keep the old alias in .gitignore until regeneration succeeds so a retry
+    # also updates metadata when the draft already names the new release.
+    $gitignore =~ s{^/\Q$old_alias_filename\E(?=\r?$)}{/$alias_filename}m;
+    replace_file($gitignore_file_spec, $gitignore);
+}
+
+sub git_output (@args) {
+    open my $in_fh, '-|', 'git', @args or die "Failed to start 'git @args': $!\n";
+    binmode $in_fh or die "Failed to set binary mode for 'git @args': $!\n";
+    my $output = do { local $/; <$in_fh> // '' };
+    close $in_fh or die "'git @args' failed with status $?\n";
+    return $output;
+}
+
+# Ask Git a question whose answer can be "no". Return undef then, and keep
+# its complaint off the terminal.
+sub git_query (@args) {
+    open my $saved_fh, '>&', \*STDERR or die "Failed to save stderr: $!\n";
+    open STDERR, '>', File::Spec->devnull
+        or die "Failed to silence stderr: $!\n";
+
+    my $output = eval { git_output(@args) };
+
+    open STDERR, '>&', $saved_fh or die "Failed to restore stderr: $!\n";
+    return $output;
+}
+
+# Link the issue references of the release POD. An indented paragraph is
+# shown as it is written, so a link there would come out as markup.
+sub link_delta_issues {
+    my $delta = slurp_or_die($delta_file_spec);
+    my $had_digest = $delta =~ s/\A=for comment makedelta [0-9a-f]{64}\r?\n\r?\n//;
+    my ($linked, $count) = ('', 0);
+    my @targets;
+
+    for my $part (split /(\r?\n(?:\h*\r?\n)+)/, $delta) {
+        if ($part =~ /\A=begin\h+(\S+)/) {
+            push @targets, $1;
+        } elsif ($part =~ /\A=end\h+(\S+)/) {
+            pop @targets if @targets && $targets[-1] eq $1;
+        } elsif ($part !~ /\A(?:\s|=(?:for|encoding)\b)/
+                && !grep { !/^:/ } @targets) {
+            $count += () = $part =~ /$issue_reference/g;
+            $part = link_issues($part);
+        }
+        $linked .= $part;
+    }
+
+    replace_file($delta_file_spec, $linked) if $count || $had_digest;
+    print "Linked $count issue reference" . ($count == 1 ? '' : 's')
+        . " in '$delta_file_spec'.\n";
+}
+
+# The rest of this file down to the usage text moves notes that were
+# written straight into pod/perldelta.pod, by a branch that predates the
+# fragments or by habit, into fragments.
+#
+# We compare two versions of the document note by note. The template says
+# which section holds which type of fragment and how its notes are laid
+# out, so each note that the newer version adds or changes can be written
+# to the directory of its type. Text that is not a note of a known section
+# is reported and left for the caller to place.
+
+sub pod_paragraphs ($text) {
+    $text =~ s/\r\n/\n/g;
+    $text =~ s/\A(?:\h*\n)+//;
+    $text =~ s/\s+\z//;
+
+    # Treat a raw target as one part so its interior whitespace survives.
+    my (@paragraphs, @targets, $raw);
+    for my $part (split /(\n(?:\h*\n)+)/, $text) {
+        if (@targets) {
+            $raw .= $part;
+            if ($part =~ /\A=begin\h+(\S+)/) {
+                push @targets, $1;
+            } elsif ($part =~ /\A=end\h+(\S+)/ && $targets[-1] eq $1) {
+                pop @targets;
+                push @paragraphs, $raw unless @targets;
+            }
+        } elsif ($part =~ /\A=begin\h+([^:\s]\S*)/) {
+            @targets = ($1);
+            $raw = $part;
+        } elsif ($part !~ /\A\n/) {
+            push @paragraphs, $part;
+        }
+    }
+    die "Unclosed POD target '$targets[-1]' in the perldelta.\n" if @targets;
+    return @paragraphs;
+}
+
+sub comparable ($text) {
+    return join "\n\n", pod_paragraphs($text);
+}
+
+sub unfilled_fragment ($entry) {
+    return $entry =~ /^\h*XXX\b/m
+        || $entry =~ /L<XXX[|>]|perldiag\/"XXX"|A\.xx to B\.yy/
+        || $entry =~ /^=(?:head[1-4]|item) .*\bXXX\b/m;
+}
+
+sub import_paragraph_key ($paragraph) {
+    # A wrap in prose need not make a new fragment. Keep the contents of
+    # verbatim paragraphs and POD directives, including raw target blocks.
+    unless ($paragraph =~ /\A[=\h]/) {
+        $paragraph =~ s/\h*\n\h*/ /g;
+        $paragraph = link_issues($paragraph);
+    }
+    return $paragraph;
+}
+
+sub legacy_placeholder ($paragraph) {
+    return $paragraph =~
+        /\AL<XXX> has been upgraded from version A\.xx to B\.yy\.\z/;
+}
+
+sub import_note_key ($note) {
+    return join "\n\n", $note->{key},
+        map { import_paragraph_key($_) } @{$note->{paragraphs}};
+}
+
+# Return the draft that import puts back, after checking that restoring it
+# cannot discard staged work.
+sub import_restore_source ($target) {
+    my $committed = git_query('show', "HEAD:$delta_file_spec");
+    my $indexed = git_query('show', ":$delta_file_spec");
+    die "Importing draft edits needs a checked-in '$delta_file_spec'.\n"
+        unless defined $committed;
+    die "'$delta_file_spec' has staged changes or conflicts. "
+        . "Save them before importing draft edits.\n"
+        unless defined $indexed && $indexed eq $committed;
+    return revision_delta($target);
+}
+
+sub short_commit ($commit) {
+    return git_output('rev-parse', '--short', $commit) =~ s/\s+\z//r;
+}
+
+sub draft_digest ($text) {
+    my ($digest) = $text =~ /\A=for comment makedelta ([0-9a-f]{64})\r?\n/;
+    return $digest;
+}
+
+# Keep a copy of the edited draft where neither a commit nor git clean
+# reaches it, before import puts the checked-in draft back.
+sub save_edited_draft ($text) {
+    my $directory = git_output('rev-parse', '--git-path', 'makedelta') =~ s/\r?\n\z//r;
+    make_path($directory);
+
+    my @time = gmtime;
+    my $stamp = sprintf '%04d%02d%02d-%02d%02d%02d',
+        $time[5] + 1900, $time[4] + 1, @time[3, 2, 1, 0];
+    my $file_spec = "$directory/perldelta-$stamp.pod";
+    for (my $copy = 2; -e $file_spec; $copy++) {
+        $file_spec = "$directory/perldelta-$stamp-$copy.pod";
+    }
+
+    replace_file($file_spec, $text);
+    print "saved the edited draft as $file_spec\n";
+}
+
+# The commits whose draft an edit on this branch can start from, newest
+# first, back to where the branch left blead.
+sub branch_commits () {
+    my $head = revision_commit('HEAD');
+    my $fork = eval {
+        git_output('merge-base', upstream_blead('HEAD'), $head) =~ s/\s+\z//r;
+    };
+
+    return split ' ', git_output('rev-list', '--first-parent', '--max-count=200', $head)
+        unless defined $fork && length $fork;
+    return split(' ', git_output('rev-list', '--first-parent', $head, "^$fork")), $fork;
+}
+
+# Work out which draft the edits started from and which committed draft to
+# put back. The marker line of an assembled draft names its contents, so an
+# edited copy identifies its starting point even after the edits have been
+# committed, or after an in-place refresh.
+sub import_baseline ($edited, $requested, $base, $types) {
+    my @commits = branch_commits();
+    my $newest = first { generated_delta(revision_delta($_)) } @commits;
+
+    if (defined $requested && !-f $requested) {
+        my $commit = revision_commit($requested);
+        die "'$requested' is not an ancestor of this branch. "
+            . "Name the commit before your first edit.\n"
+            unless defined git_query('merge-base', '--is-ancestor', $commit, 'HEAD');
+        my $text = revision_delta($commit);
+        die "The '$delta_file_spec' in $requested is not an unedited makedelta draft. "
+            . "Name the commit before your first edit.\n"
+            unless generated_delta($text);
+        return { text => $text, label => "the draft in $requested",
+                 restore => $newest // $commit, allow_missing_marker => 1 };
+    }
+
+    die "No commit on this branch has an assembled '$delta_file_spec' to restore. "
+        . "If it is a finished release document, edit it directly or add a fragment.\n"
+        unless defined $newest;
+
+    return { text => slurp_or_die($requested), label => "'$requested'", restore => $newest }
+        if defined $requested;
+
+    my $digest = draft_digest($edited);
+    die "'$delta_file_spec' has no makedelta marker line, so import cannot tell "
+        . "what it started from. Name the commit before your first edit with --baseline REV.\n"
+        unless defined $digest;
+
+    for my $commit (@commits) {
+        my $text = revision_delta($commit);
+        next unless generated_delta($text) && draft_digest($text) eq $digest;
+        return { text => $text, label => 'the draft in ' . short_commit($commit),
+                 restore => $newest };
+    }
+
+    # The draft may have been assembled in place before it was edited.
+    my $current = eval {
+        my $version = default_version(1);
+        my $draft = render_delta($base, fragment_paths($types), $version,
+            previous_version($version), undef);
+        '=for comment makedelta ' . sha256_hex($draft) . "\n\n" . $draft;
+    };
+    return { text => $current, label => 'the draft assembled from the current fragments',
+             restore => $newest }
+        if defined $current && draft_digest($current) eq $digest;
+
+    die "Cannot find the draft that '$delta_file_spec' started from. "
+        . "Name the commit before your first edit with --baseline REV.\n";
+}
+
+sub finished_delta ($revision, $draft) {
+    return 0 if defined draft_digest($draft);
+    my ($version) = $draft =~ /^perldelta - what is new for perl v(\d+\.\d+\.\d+)\r?$/m;
+    return 0 unless defined $version;
+
+    return length git_output('log', '-1', '--format=%H',
+        "--grep=^Finalize perldelta for \Q$version\E\$", $revision, '--', $delta_file_spec);
+}
+
+sub check_finished_delta ($head_draft) {
+    die "'$delta_file_spec' is a finished release document. "
+        . "Add a fragment for a new note. Correct the released text in '$delta_file_spec' directly.\n"
+        if finished_delta('HEAD', $head_draft);
+}
+
+# Move edits made directly to the assembled draft into fragments, and put
+# back the draft that the branch had before them.
+sub import_edits ($base, $types, $write, $requested) {
+    die "import needs a Git checkout\n"
+        unless defined git_query('rev-parse', '--git-dir');
+    for my $operation (qw(MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply)) {
+        my $path = git_output('rev-parse', '--git-path', $operation) =~ s/\r?\n\z//r;
+        die "Finish the Git operation first. To resolve a conflict in "
+            . "'$delta_file_spec', use 'perl Porting/makedelta port'.\n" if -e $path;
+    }
+
+    my $edited = slurp_or_die($delta_file_spec);
+    check_finished_delta(revision_delta('HEAD'));
+    my $baseline = import_baseline($edited, $requested, $base, $types);
+    my $restore = import_restore_source($baseline->{restore});
+    if (($edited =~ s/\r\n/\n/gr) eq ($restore =~ s/\r\n/\n/gr)) {
+        print "'$delta_file_spec' has no edits to import.\n";
+        return 0;
+    }
+
+    print "Comparing with $baseline->{label}.\n";
+    return import_delta($delta_file_spec, $base, $types, $write, $baseline);
+}
+
+sub import_delta ($file, $base, $types, $write, $baseline) {
+    my $text = slurp_or_die($file);
+
+    # An edited draft keeps the marker of the draft it started from. Only
+    # the baseline import can tell which of its notes were edited. Check
+    # the branch history too, in case the marker itself was removed.
+    if (!defined $baseline && !generated_delta($text)) {
+        my $was_assembled = defined draft_digest($text);
+        if ($file eq $delta_file_spec && defined git_query('rev-parse', '--git-dir')) {
+            check_finished_delta(revision_delta('HEAD'));
+            $was_assembled ||= defined first { defined draft_digest(revision_delta($_)) } branch_commits();
+        }
+        die "'$file' is an assembled draft with edits. Run 'perl Porting/makedelta import' "
+            . "to move the edits into fragments.\n" if $was_assembled;
+    }
+
+    my $restore = $write && defined $baseline
+        ? import_restore_source($baseline->{restore}) : undef;
+    my ($previous, $version) = $text =~
+        /This document describes differences between the ([\d.]+) release and the\s+([\d.]+)\s+release\./;
+    die "Cannot determine the release and comparison versions in '$file'.\n"
+        unless defined $version && $version =~ /\A\d+\.\d+\.\d+\z/
+            && $previous =~ /\A\d+\.\d+\.\d+\z/;
+    my ($earlier) = $text =~ /If you are upgrading from an earlier release such as ([\d.]+)/;
+
+    my $template = template_slots(expand_variables($base, {
+        DELTA_VERSION => $version,
+        PREVIOUS_VERSION => $previous,
+        UPGRADE => upgrade_paragraph($previous, $earlier),
+    }, $template_file_spec));
+    my ($notes, $residue) = delta_notes($text, $template, 1);
+    my $skeleton = render_delta($base, {}, $version, $previous, $earlier);
+    my (undef, $expected) = delta_notes($skeleton, $template);
+    my $legacy = slurp_or_die('Porting/perldelta_template.pod');
+    $legacy =~ s{(Porting/acknowledgements\.pl v)\d+\.\d+\.\d+(?=\.\.HEAD)}
+                {${1}$previous};
+    my (undef, $legacy_residue) = delta_notes($legacy, $template);
+    my %boilerplate = map { import_paragraph_key($_) => 1 } @$expected, @$legacy_residue;
+    my @unplaced = grep { !$boilerplate{import_paragraph_key($_)} } @$residue;
+
+    my %removed;
+    if (defined $baseline) {
+        my $before = $baseline->{text};
+        die "$baseline->{label} must be an unedited draft from makedelta assemble --stdout.\n"
+            unless generated_delta($before);
+        die "$baseline->{label} must describe Perl $version.\n"
+            unless $before =~ /^perldelta - what is new for perl v\Q$version\E\r?$/m;
+        my ($old, $old_residue) = delta_notes($before, $template);
+        push @unplaced, grep { !$boilerplate{import_paragraph_key($_)} } @$old_residue;
+
+        # A generated draft is already a snapshot, even if fragments have
+        # changed since it was generated. There are no direct edits to import.
+        if (generated_delta($text)) {
+            $notes = {};
+        } else {
+            my $actual_marker = draft_digest($text);
+            my $baseline_digest = draft_digest($before);
+            die "'$file' does not have the marker from $baseline->{label}. No files were written.\n"
+                unless defined $actual_marker
+                    ? $actual_marker eq $baseline_digest : $baseline->{allow_missing_marker};
+            for my $type (sort keys %{{ %$old, %$notes }}) {
+                my %before = map { import_note_key($_) => 1 } @{$old->{$type} // []};
+                my %after = map { import_note_key($_) => 1 } @{$notes->{$type} // []};
+                $removed{$type} = [grep { !$after{import_note_key($_)} } @{$old->{$type} // []}];
+                $notes->{$type} = [grep { !$before{import_note_key($_)} } @{$notes->{$type} // []}];
+            }
+        }
+    }
+
+    my $paths = fragment_paths($types);
+    my (%planned, %duplicate, %deleted, %original, @duplicate_reports);
+    for my $type (sort keys %{{ %$paths, %$notes, %removed }}) {
+        my (%known, %by_heading, %replaced);
+        my %old_notes = map { import_note_key($_) => $_ } @{$removed{$type} // []};
+        for my $path (sort @{$paths->{$type} // []}) {
+            $original{$path} = slurp_or_die($path);
+            my $body = expand_variables(clean_fragment($original{$path}),
+                { DELTA_VERSION => $version }, $path);
+            my @paragraphs = pod_paragraphs($body);
+            my $heading = @paragraphs && $paragraphs[0] =~ /\A=(?:head[2-4]|item)\b/
+                ? shift @paragraphs : '';
+            my @keys = map { import_paragraph_key($_) } @paragraphs;
+            my $key = join "\n\n", $heading, @keys;
+            if (exists $known{$key}) {
+                if (defined $baseline) {
+                    if (exists $old_notes{$key}) {
+                        push @unplaced, "Cannot choose which fragment to edit: "
+                            . "'$path' and '$known{$key}' contain the same note.";
+                    }
+                    next;
+                }
+                if (join("\n\n", map { import_paragraph_key($_) }
+                        pod_paragraphs($original{$path})) ne
+                    join("\n\n", map { import_paragraph_key($_) }
+                        pod_paragraphs($original{$known{$key}}))) {
+                    push @unplaced, "'$path' and '$known{$key}' render alike but have different source text.";
+                    next;
+                }
+                push @duplicate_reports, "duplicate $path (same as $known{$key})";
+                $duplicate{$path} = 1;
+                next;
+            }
+            $known{$key} = $path;
+            push @{$by_heading{$heading}}, \@keys if @keys && !exists $old_notes{$key};
+        }
+
+        my %retired;
+        for my $key (sort keys %old_notes) {
+            my $old = $old_notes{$key};
+            my $path = delete $known{$key};
+            if (!defined $path) {
+                push @unplaced, "Cannot identify an unchanged fragment for this $type note:\n\n"
+                    . entry_text($old);
+                next;
+            }
+            if ($original{$path} =~ /\{\{\w+\}\}/) {
+                push @unplaced, "Edit '$path' directly to preserve its template variables.\n\n"
+                    . entry_text($old);
+                next;
+            }
+            $deleted{$path} = 1;
+            push @{$retired{$old->{key}}}, $path;
+        }
+
+        # A single edit within a heading can retain the original filename.
+        # Several changes under the same heading have no unique pairing.
+        my %added_by_heading;
+        push @{$added_by_heading{$_->{key}}}, $_ for @{$notes->{$type} // []};
+        for my $heading (sort keys %retired) {
+            my @added = @{$added_by_heading{$heading} // []};
+            next unless @added;
+            my @old_paths = @{$retired{$heading}};
+            if (@added != 1 || @old_paths != 1) {
+                push @unplaced, "Cannot pair changed $type notes with their fragments. "
+                    . "Edit the affected fragments directly, then rerun import with only "
+                    . "the remaining draft edits:\n\n"
+                    . join("\n\n", @old_paths, map { entry_text($_) } @added);
+                next;
+            }
+            $replaced{import_note_key($added[0])} = $old_paths[0];
+        }
+
+        for my $parsed (@{$notes->{$type} // []}) {
+            my @body = @{$parsed->{paragraphs}};
+            my $note = { %$parsed, paragraphs => [@body] };
+            my @keys = map { import_paragraph_key($_) } @body;
+            my $key = join "\n\n", $note->{key}, @keys;
+            next if exists $known{$key};
+
+            my @new_notes = ($note);
+            if (!exists $replaced{$key} && $note->{style} =~ /\A(?:items|headed|pod)\z/
+                    && $by_heading{$note->{key}}) {
+                # The renderer can give several fragments one heading.
+                # Match complete bodies in order, never individual words.
+                my @candidates = sort { @$b <=> @$a } @{$by_heading{$note->{key}}};
+                my $matched = 0;
+                my @runs = ([]);
+                while (@keys) {
+                    my ($match) = grep {
+                        @$_ <= @keys
+                            && join("\n\n", @$_) eq join("\n\n", @keys[0 .. $#$_])
+                    } @candidates;
+                    if ($match) {
+                        splice @keys, 0, scalar @$match;
+                        splice @body, 0, scalar @$match;
+                        $matched = 1;
+                        push @runs, [] if @{$runs[-1]};
+                    } else {
+                        shift @keys;
+                        push @{$runs[-1]}, shift @body;
+                    }
+                }
+                if (!$matched) {
+                    push @unplaced, entry_text($note);
+                    next;
+                }
+                @new_notes = map { { %$note, paragraphs => $_ } } grep { @$_ } @runs;
+            }
+
+            for my $new (@new_notes) {
+                my $text = entry_text($new);
+                if (unfilled_fragment($text)) {
+                    push @unplaced, $text;
+                    next;
+                }
+                my $key = join "\n\n", $new->{key},
+                    map { import_paragraph_key($_) } @{$new->{paragraphs}};
+                next if exists $known{$key};
+
+                my $path = $replaced{$key};
+                if (defined $path) {
+                    delete $deleted{$path};
+                } else {
+                    my $name = fragment_name($new, undef);
+                    $path = "$source_dir/$type/$name.pod";
+                    for (my $copy = 2; -e $path || -l $path || $planned{$path}; $copy++) {
+                        $path = "$source_dir/$type/$name-$copy.pod";
+                    }
+                    push @{$paths->{$type}}, $path;
+                }
+                $known{$key} = $path;
+                $planned{$path} = "$text\n";
+            }
+        }
+    }
+
+    die join("\n\n", "Review before importing:", @unplaced) . "\n" if @unplaced;
+    for my $files (values %$paths) {
+        @$files = grep { !$duplicate{$_} && !$deleted{$_} } @$files;
+    }
+
+    my $draft = render_delta($base, $paths, $version, $previous, $earlier, \%planned);
+    my ($assembled) = delta_notes($draft, $template);
+    verify_import($paths, \%planned, $assembled, $version);
+
+    print "$_\n" for @duplicate_reports;
+    if (!$write) {
+        for my $path (sort keys %planned) {
+            print((-e $path ? 'replace' : 'add'), " $path\n\n$planned{$path}\n");
+        }
+        print "remove $_\n" for sort keys %deleted;
+    }
+    if ($write) {
+        my $content = '=for comment makedelta ' . sha256_hex($draft) . "\n\n" . $draft;
+        my $before = slurp_or_die($delta_file_spec);
+        die "'$delta_file_spec' changed during import. Run it again.\n"
+            if $file eq $delta_file_spec && $before ne $text;
+        die "The checked-in '$delta_file_spec' changed during import. Run it again.\n"
+            if defined $restore && import_restore_source($baseline->{restore}) ne $restore;
+        my $stage_restore = defined $restore && $baseline->{restore} ne revision_commit('HEAD');
+        my @stage_fragments;
+        if ($stage_restore) {
+            my %tracked = map { $_ => 1 } split /\0/, git_output('ls-files', '-z', '--', $source_dir);
+            @stage_fragments = sort(keys %planned, grep { $tracked{$_} } keys %deleted);
+            die "Fragments to import already have staged changes. Save them before importing.\n"
+                if @stage_fragments && !defined git_query('--literal-pathspecs', 'diff',
+                    '--cached', '--quiet', '--', @stage_fragments);
+        }
+        save_edited_draft($text) if defined $restore;
+        for my $path (sort keys %original) {
+            die "'$path' changed during import. Run it again.\n"
+                if !-f $path || slurp_or_die($path) ne $original{$path};
+        }
+        for my $path (sort keys %planned) {
+            die "'$path' appeared during import. Run it again.\n"
+                if !exists $original{$path} && (-e $path || -l $path);
+        }
+        for my $path (sort keys %planned) {
+            make_path(dirname($path));
+            my $existing = -f $path;
+            replace_file($path, $planned{$path});
+            print($existing ? "replaced $path\n" : "added $path\n");
+        }
+        # Write the draft last, so a failed fragment write leaves the input
+        # available and the next import can pick up what was already written.
+        for my $path (sort keys %duplicate) {
+            unlink $path or die "Failed to remove duplicate '$path': $!\n";
+            print "removed duplicate $path\n";
+        }
+        for my $path (sort keys %deleted) {
+            unlink $path or die "Failed to remove '$path': $!\n";
+            print "removed $path\n";
+        }
+        if (defined $restore) {
+            # Use Git so checkout filters and the platform's line endings
+            # agree with a clean checkout of this branch. Restoring from an
+            # earlier commit stages the moved notes with the draft restoration.
+            system('git', '--literal-pathspecs', 'add', '-A', '--', @stage_fragments) == 0
+                or die "Fragments were imported, but could not be staged. The draft was left in place.\n"
+                if @stage_fragments;
+            my $target = $baseline->{restore};
+            system('git', 'restore', "--source=$target", '--staged', '--worktree',
+                    '--', $delta_file_spec) == 0
+                or die "Fragments were imported, but '$delta_file_spec' could not be restored.\n";
+            print $stage_restore
+                ? "restored $delta_file_spec from " . short_commit($target) . " and staged it\n"
+                : "restored $delta_file_spec\n";
+        } elsif ($before ne $content) {
+            replace_file($delta_file_spec, $content);
+        }
+    }
+    print "No new fragments.\n" unless %planned;
+    return 0;
+}
+
+sub verify_import ($paths, $planned, $assembled, $version) {
+    my @missing = missing_fragment_notes($paths, $planned, $assembled, $version);
+    die "Reassembly did not preserve '$missing[0]'. No files were written.\n"
+        if @missing;
+}
+
+sub missing_fragment_notes ($paths, $planned, $assembled, $version, $any_section = 0) {
+    my @missing;
+    for my $type (sort keys %$paths) {
+        my @notes = $any_section ? map { @{$assembled->{$_}} } sort keys %$assembled
+                                 : @{$assembled->{$type} // []};
+        my @entries = map {
+            [$_->{key}, $_->{style}, [map { import_paragraph_key($_) } @{$_->{paragraphs}}]]
+        } @notes;
+        my @fragments;
+        for my $path (@{$paths->{$type}}) {
+            my $text = $planned->{$path} // fragment_text($path);
+            $text = expand_variables($text, { DELTA_VERSION => $version }, $path);
+            my @parts = map { import_paragraph_key($_) } pod_paragraphs($text);
+            my $title = @parts && $parts[0] =~ /\A=(?:head[2-4]|item)\b/
+                ? shift @parts : '';
+            push @fragments, [$path, $title, \@parts];
+        }
+
+        # A bullet represents one complete fragment. Grouped bodies may
+        # contain several fragments. Match the longest bodies first and
+        # reserve each matched occurrence for just one fragment.
+        FRAGMENT: for my $fragment (sort {
+            @{$b->[2]} <=> @{$a->[2]} || $a->[0] cmp $b->[0]
+        } @fragments) {
+            my ($path, $title, $parts) = @$fragment;
+            my $body = join "\n\n", @$parts;
+            for my $entry (@entries) {
+                my ($key, $style, $paragraphs) = @$entry;
+                next if (!$any_section && $key ne $title) || !@$parts;
+                my $last = @$paragraphs - @$parts;
+                next if $last < 0 || ($last && $style =~ /\A(?:list|headed-list)\z/);
+                for my $first (0 .. $last) {
+                    my @match = @$paragraphs[$first .. $first + $#$parts];
+                    next if grep { !defined } @match;
+                    next if join("\n\n", @match) ne $body;
+                    splice @$paragraphs, $first, scalar @$parts, (undef) x @$parts;
+                    next FRAGMENT;
+                }
+            }
+            push @missing, $path;
+        }
+    }
+    return @missing;
+}
+
+sub finalize_perldelta ($base, $types, $keep, $edited) {
+    my $version = default_version();
+    my $draft = slurp_or_die($delta_file_spec) =~ s/\r\n/\n/gr;
+    die "Finish editing '$delta_file_spec' and run link-issues first.\n"
+        if $draft =~ /\A=for comment makedelta\b/;
+    require Pod::Checker;
+    open my $draft_fh, '<', \$draft or die "Cannot open the release draft: $!\n";
+    die "'$delta_file_spec' has POD errors.\n"
+        unless Pod::Checker::podchecker($draft_fh) == 0;
+
+    my $parent = git_output('rev-parse', '--verify', 'HEAD') =~ s/\s+\z//r;
+    for my $operation (qw(MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply)) {
+        my $path = git_output('rev-parse', '--git-path', $operation) =~ s/\r?\n\z//r;
+        die "Finish the Git operation before finalizing perldelta.\n" if -e $path;
+    }
+    die "Commit or unstage other changes before finalizing perldelta.\n"
+        unless defined git_query('diff', '--cached', '--quiet');
+    my $old_draft = revision_delta($parent) =~ s/\r\n/\n/gr;
+    die "'$delta_file_spec' must be checked in.\n" unless length $old_draft;
+    die "Commit changes to fragments and templates before finalizing perldelta.\n"
+        if length git_output('status', '--porcelain', '--untracked-files=all', '--', $source_dir);
+
+    my $paths = fragment_paths($types);
+    my %pending = map { $_ => 1 } map { @$_ } values %$paths;
+    my %tracked = map { $_ => 1 } split /\0/, git_output('ls-files', '-z', '--', $source_dir);
+    for my $path (sort keys %pending) {
+        die "'$path' must be checked in before finalizing perldelta.\n"
+            unless $tracked{$path};
+    }
+    my (%kept, %confirmed);
+    for my $path (@$keep) {
+        die "No pending fragment '$path' to keep.\n" unless $pending{$path};
+        $kept{$path} = 1;
+    }
+    for my $path (@$edited) {
+        die "No fragment '$path' to confirm as edited in this release.\n"
+            unless $pending{$path} && !$kept{$path};
+        $confirmed{$path} = 1;
+    }
+
+    my ($notes) = delta_notes($draft, template_slots($base));
+    my %require_text = map {
+        $_ => [grep { !$kept{$_} && !$confirmed{$_} } @{$paths->{$_}}]
+    } keys %$paths;
+    my @missing = missing_fragment_notes(\%require_text, {}, $notes, $version);
+    die join("\n", 'These fragments were not found in the final perldelta:', @missing,
+        'Use --keep-fragment for a later release or --edited-fragment after checking a rewritten note.')
+        . "\n" if @missing;
+
+    my %require_absent = map {
+        $_ => [grep { $kept{$_} } @{$paths->{$_}}]
+    } keys %$paths;
+    my %absent = map { $_ => 1 } missing_fragment_notes(\%require_absent, {}, $notes, $version, 1);
+    my @shipped = grep { !$absent{$_} } sort keys %kept;
+    die join("\n", 'These kept fragments still appear in the final perldelta:', @shipped) . "\n"
+        if @shipped;
+
+    my @retire = sort grep { !$kept{$_} } keys %pending;
+    if ($draft eq $old_draft) {
+        if (@retire) {
+            die "The final perldelta must change in the commit that retires fragments.\n"
+                . "If your last local, unpublished commit only finalized the POD, run "
+                . "'git reset --soft HEAD~1', then 'git restore --staged -- $delta_file_spec' "
+                . "and retry. Otherwise stop and inspect the release history.\n";
+        }
+        print "Perldelta is already finalized.\n";
+        return;
+    }
+    system('git', 'add', '--', $delta_file_spec) == 0
+        or die "Failed to stage '$delta_file_spec'.\n";
+    if (@retire) {
+        system('git', '--literal-pathspecs', 'rm', '--quiet', '--', @retire) == 0
+            or die "Failed to stage the shipped fragment deletions.\n";
+    }
+
+    my $expected = join '', "M\0$delta_file_spec\0", map { "D\0$_\0" } @retire;
+    my $actual = git_output('diff', '--cached', '--name-status', '-z', '--no-renames');
+    my $index_draft = git_output('show', ":$delta_file_spec") =~ s/\r\n/\n/gr;
+    die "Release changes do not match the validated draft and deletions. Check the index.\n"
+        unless $actual eq $expected && $index_draft eq $draft;
+
+    my ($message_fh, $message_path) = tempfile(UNLINK => 1);
+    print {$message_fh} "Finalize perldelta for $version\n"
+        or die "Failed to write the release commit message: $!\n";
+    if (%confirmed) {
+        print {$message_fh} "\nThe final wording was checked against these fragments:\n\n",
+            map { "    $_\n" } sort keys %confirmed
+            or die "Failed to write the release commit message: $!\n";
+    }
+    close $message_fh or die "Failed to close the release commit message: $!\n";
+    system('git', '--literal-pathspecs', 'commit', '--only', '--file', $message_path,
+        '--', $delta_file_spec, @retire) == 0
+        or die "Release commit failed. The validated changes are staged.\n";
+
+    my $commit = git_output('rev-parse', '--verify', 'HEAD') =~ s/\s+\z//r;
+    die "The release commit differs from the validated changes. Inspect '$commit'.\n"
+        unless git_output('diff', '--name-status', '-z', '--no-renames', $parent, $commit) eq $expected
+            && (revision_delta($commit) =~ s/\r\n/\n/gr) eq $draft
+            && git_output('show', '-s', '--format=%P', $commit) eq "$parent\n";
+}
+
+# Find the slot of each section in the template, keyed by the titles that
+# lead to it, and the fixed text that every perldelta shares.
+sub template_slots ($base) {
+    my (%slots, %fixed, %headings, @titles);
+
+    for my $paragraph (pod_paragraphs($base)) {
+        if ($paragraph =~ /\A=head([1-4]) (.+)\z/s) {
+            splice @titles, $1 - 1;
+            $titles[$1 - 1] = $2;
+            $headings{$2} = 1;
+        } elsif ($paragraph =~ /\A=for perldelta ([\w-]+) ([\w-]+)\h*\z/) {
+            my $path = join "\0", map { $_ // '' } @titles;
+            $slots{$path} = { type => $1, style => $2, level => scalar @titles };
+        } else {
+            $fixed{$paragraph} = 1;
+        }
+    }
+
+    my %starters = map { $_ => 1 } grep {
+        /\A(?:\h*XXX\b|\[|=(?:head[2-4]|item)\h+(?:L<)?XXX\b)/
+    } pod_paragraphs(slurp_or_die('Porting/perldelta_template.pod'));
+    return { slots => \%slots, fixed => \%fixed, headings => \%headings, starters => \%starters };
+}
+
+# The text of a note as its fragment holds it.
+sub entry_text ($entry) {
+    return join "\n\n", (length $entry->{key} ? $entry->{key} : ()),
+        @{$entry->{paragraphs}};
+}
+
+# Split a perldelta into the notes of each fragment type. Whatever is
+# left over, apart from headings, placeholders and the fixed text, comes
+# back as residue.
+sub delta_notes ($text, $template, $report_empty = 0) {
+    my (%notes, @residue, @titles);
+    my ($slot, $entry, $group);
+    my $empty_group;
+    my $depth = 0;
+
+    my $start = sub ($key) {
+        $empty_group = undef;
+        $entry = { key => $key, paragraphs => [], type => $slot->{type},
+                   style => $slot->{style} };
+        push @{$notes{$slot->{type}}}, $entry;
+    };
+
+    for my $paragraph (pod_paragraphs($text)) {
+        if ($report_empty && $paragraph =~ /\A=(?:over|back|cut|pod)\b[^\n]*\n/) {
+            # These commands take no following prose in the same paragraph.
+            # Keep it in the report rather than silently dropping the text.
+            push @residue, $paragraph;
+            next;
+        }
+        if ($paragraph =~ /\A=head([1-4]) (.+)\z/s) {
+            push @residue, $empty_group if defined $empty_group;
+            $empty_group = undef;
+            my ($level, $title) = ($1, $2);
+            my $path = join "\0", map { $_ // '' } @titles[0 .. $level - 2], $title;
+
+            # In a section whose notes have headings, a heading one level
+            # down starts a note unless the template has a section there.
+            if ($slot && $slot->{style} =~ /\Aheaded/ && $depth == 0
+                    && $level == $slot->{level} + 1
+                    && !exists $template->{slots}{$path}) {
+                ($entry, $group) = (undef, $paragraph);
+                $empty_group = $paragraph if $report_empty;
+                $start->($paragraph) if $slot->{style} eq 'headed';
+                next;
+            }
+
+            splice @titles, $level - 1;
+            $titles[$level - 1] = $title;
+            $slot = $template->{slots}{$path};
+            ($entry, $group, $depth) = (undef, undef, 0);
+            push @residue, $paragraph unless $template->{headings}{$title};
+            next;
+        }
+
+        my $style = $slot ? $slot->{style} : '';
+        if ($style eq 'pod') {
+            next if $template->{starters}{$paragraph};
+            $entry // $start->('');
+            push @{$entry->{paragraphs}}, $paragraph;
+            next;
+        }
+
+        if ($style eq 'headed' && $entry) {
+            push @{$entry->{paragraphs}}, $paragraph;
+            next;
+        }
+
+        if ($style =~ /\A(?:list|items|headed-list)\z/) {
+            if ($paragraph =~ /\A=over\b/) {
+                next if $depth++ == 0;
+            } elsif ($paragraph =~ /\A=back\b/ && $depth > 0) {
+                if (--$depth == 0) {
+                    $entry = undef;
+                    next;
+                }
+            } elsif ($paragraph =~ /\A=item\b/ && $depth == 1) {
+                my $bullet = $paragraph =~ /\A=item\h+\*\h*\z/;
+                $entry = undef;
+
+                if ($style eq 'items' && !$bullet && $paragraph !~ /\n/) {
+                    $start->($paragraph);
+                    next;
+                } elsif ($style eq 'list' && $bullet) {
+                    $start->('');
+                    next;
+                } elsif ($style eq 'headed-list' && $bullet && defined $group) {
+                    $start->($group);
+                    next;
+                }
+            } elsif ($depth == 0 && $style eq 'headed-list' && defined $group
+                    && !$template->{starters}{$paragraph}) {
+                # Older deltas sometimes put the text straight under the heading.
+                $entry // $start->($group);
+            }
+
+            if ($entry) {
+                push @{$entry->{paragraphs}}, $paragraph;
+                next;
+            }
+        }
+
+        push @residue, $paragraph;
+    }
+    push @residue, $empty_group if defined $empty_group;
+
+    # A paragraph added to an old template item belongs to the note even
+    # if the author left its placeholder in place.
+    for my $type (keys %notes) {
+        my @kept;
+        for my $note (@{$notes{$type}}) {
+            my @paragraphs = grep { !$template->{starters}{$_} && !legacy_placeholder($_) }
+                @{$note->{paragraphs}};
+            unless (@paragraphs) {
+                push @residue, $note->{key} if $report_empty && length $note->{key}
+                    && !$template->{starters}{$note->{key}}
+                    && !@{$note->{paragraphs}};
+                next;
+            }
+            if ($template->{starters}{$note->{key}}) {
+                push @residue, @paragraphs;
+                next;
+            }
+            $note->{paragraphs} = \@paragraphs;
+            $note->{comparable} = comparable(entry_text($note));
+            push @kept, $note;
+        }
+        $notes{$type} = \@kept;
+    }
+
+    @residue = grep {
+        !$template->{starters}{$_}
+            && (!/\A=(?:cut|over|back|pod)\b/ || ($report_empty && /\n/))
+            && !/\A=for comment makedelta [0-9a-f]{64}\z/
+            && !$template->{fixed}{$_}
+    } @residue;
+
+    return (\%notes, \@residue);
+}
+
+sub word_overlap ($first, $second) {
+    my %first = map { lc, 1 } $first =~ /\w+/g;
+    my %second = map { lc, 1 } $second =~ /\w+/g;
+    my $shared = grep { $second{$_} } keys %first;
+    my $total = keys(%first) + keys(%second) - $shared;
+    return $total ? $shared / $total : 0;
+}
+
+# Work out what the newer document did to the notes of one type. Return
+# the changes as [old note, new note] pairs, with undef for the old note
+# of an addition and for the new note of a removal.
+sub note_changes ($old, $new) {
+    my %unchanged;
+    $unchanged{$_->{comparable}}++ for @$old;
+    my @added = grep { ($unchanged{$_->{comparable}}-- // 0) <= 0 } @$new;
+
+    %unchanged = ();
+    $unchanged{$_->{comparable}}++ for @$new;
+    my @removed = grep { ($unchanged{$_->{comparable}}-- // 0) <= 0 } @$old;
+
+    my @changes;
+    for my $note (@added) {
+        my $style = $note->{style};
+
+        # An edited note replaces the old one that it resembles most. A
+        # heading or a platform name identifies its note without that.
+        my ($best, $best_overlap);
+        for my $index (0 .. $#removed) {
+            my $candidate = $removed[$index];
+            next unless $candidate->{key} eq $note->{key};
+
+            my $overlap = $style =~ /\A(?:headed|items|pod)\z/ ? 1
+                : word_overlap($candidate->{comparable}, $note->{comparable});
+            ($best, $best_overlap) = ($index, $overlap)
+                if $overlap >= 0.5 && (!defined $best || $overlap > $best_overlap);
+        }
+        my $earlier = defined $best ? splice(@removed, $best, 1) : undef;
+
+        # Several fragments can share a platform. Paragraphs added to one
+        # become a fragment of their own.
+        if ($earlier && $style eq 'items') {
+            my %kept = map { comparable($_) => 1 } @{$note->{paragraphs}};
+            my %had = map { comparable($_) => 1 } @{$earlier->{paragraphs}};
+
+            if (!grep { !$kept{comparable($_)} } @{$earlier->{paragraphs}}) {
+                $note = { %$note, paragraphs =>
+                    [ grep { !$had{comparable($_)} } @{$note->{paragraphs}} ] };
+                $note->{comparable} = comparable(entry_text($note));
+                $earlier = undef;
+            }
+        }
+
+        push @changes, [$earlier, $note];
+    }
+
+    return @changes, map { [$_, undef] } @removed;
+}
+
+# Name a fragment after its issue and its first few telling words.
+sub fragment_name ($note, $issue) {
+    my $text = entry_text($note);
+    ($issue) = $text =~ /\bGH\s*#(\d+)/i if $text =~ /\bGH\s*#\d+/i;
+
+    # The opening paragraph says what the note is about.
+    my $words = join q{ }, $note->{key}, $note->{paragraphs}[0];
+    if ($note->{type} =~ /\Amodules-/
+            && $text =~ /\AL<([^>|]+)> has been upgraded from version \S+ to ([\w.]+?)\.?(?:\s|\z)/) {
+        $words = "$1 $2";
+    }
+
+    $words =~ s/\A=(?:head\d|item)\h+//;
+    $words =~ s/\[GH\s*#\d+\]//gi;
+    1 while $words =~ s/[A-Z]<+\h?(?:[^<>|]*\|)?([^<>]*?)\h?>+/$1/;
+    $words = lc $words;
+    $words =~ s/[^a-z0-9_]+/ /g;
+
+    my %dull = map { $_ => 1 } qw(
+        a an and are as at be been by can could did do does for from had has
+        have if in is it its no not now of on or so than that the then this
+        to was were when which will with would
+    );
+    my %seen;
+    my @words = grep { length > 1 && !$dull{$_} && !$seen{$_}++ } split ' ', $words;
+
+    # Keep the name to a few whole words.
+    my $name = defined $issue ? $issue : '';
+    for my $word (@words[0 .. ($#words < 3 ? $#words : 3)]) {
+        last if length($name) + length($word) > 48;
+        $name .= (length $name ? '-' : '') . $word =~ tr/_/-/r;
+    }
+    return length $name ? $name : 'note';
+}
+
+# Find a blead to compare a topic branch with.
+sub upstream_blead ($branch) {
+    my $tracked = git_query('rev-parse', '--abbrev-ref', '--symbolic-full-name',
+        "$branch\@{upstream}") // '';
+    $tracked =~ s/\s+\z//;
+    return $tracked if $tracked =~ m{(?:\A|/)blead\z};
+
+    my @remote = split ' ', git_output('for-each-ref',
+        '--format=%(refname:short)', 'refs/remotes/*/blead');
+    for my $preferred ('perl5/blead', 'origin/blead') {
+        return $preferred if grep { $_ eq $preferred } @remote;
+    }
+    return $remote[0] if @remote == 1;
+    die "Several remotes have a blead: @remote. Name the changes to port "
+        . "with port REV..REV.\n" if @remote;
+
+    return 'blead' if defined git_query('rev-parse', '--verify', '--quiet',
+        'refs/heads/blead');
+    die "Cannot find a blead branch to compare with. Name the changes to "
+        . "port with port REV..REV.\n";
+}
+
+sub branch_point ($branch) {
+    my $blead = upstream_blead($branch);
+    my @bases = split ' ', git_output('merge-base', '--all', $blead, $branch);
+    die "$branch and $blead have " . (@bases ? 'more than one' : 'no')
+        . " merge base. Name the changes to port with port REV..REV.\n"
+        unless @bases == 1;
+
+    my $short = git_output('rev-parse', '--short', $bases[0]) =~ s/\s+\z//r;
+    print "Comparing $branch with $blead, which it left at $short.\n";
+    return $bases[0];
+}
+
+sub revision_commit ($revision) {
+    my $commit = $revision =~ /^-/ ? undef
+        : git_query('rev-parse', '--verify', "$revision^{commit}");
+    die "Cannot resolve '$revision' to a commit.\n" unless defined $commit;
+    chomp $commit;
+    return $commit;
+}
+
+sub documentation_pages ($manifest) {
+    my %pages;
+    while ($manifest =~ m{^pod/([a-zA-Z0-9_-]+)\.pod(?:\h+([^\r\n]*))?\r?$}mg) {
+        my ($page, $description) = ($1, $2);
+        next if $page eq 'perldelta' || $page =~ /\Aperl[0-9]+delta\z/;
+        $pages{$page} = $description // '';
+    }
+    return %pages;
+}
+
+sub new_documentation ($revision) {
+    my $baseline = revision_commit($revision // 'v' . previous_version(default_version(1)));
+    my %old = documentation_pages(git_output('show', "$baseline:MANIFEST"));
+    my %current = documentation_pages(slurp_or_die('MANIFEST'));
+
+    for my $page (sort keys %old) {
+        warn "Documentation removed from MANIFEST: pod/$page.pod\n"
+            unless exists $current{$page};
+    }
+
+    binmode STDOUT or die "Failed to set binary mode for stdout: $!\n";
+    for my $page (sort keys %current) {
+        next if exists $old{$page};
+        my $file = "pod/$page.pod";
+        my $pod = slurp_or_die($file) =~ s/\r\n/\n/gr;
+        my ($name) = $pod =~ /^=head1\h+NAME\h*\n(?:\h*\n)+(.+?)(?:\n\h*\n|\z)/ms;
+        my ($summary) = defined $name ? $name =~ /\A[^\n]+?\h+-\h+(\S.*)/s : ();
+        $summary //= $current{$page};
+        if ($summary !~ /\S/) {
+            warn "No description for '$file'; add its entry by hand.\n";
+            next;
+        }
+
+        my $author = git_output('log', '-1', '--follow', '--diff-filter=A', '--format=%an', 'HEAD', '--', $file);
+        chomp $author;
+        $author =~ s/([<>])/$1 eq '<' ? 'E<lt>' : 'E<gt>'/ge;
+        print "=head3 L<$page>\n\n$summary\n\n";
+        print "Written by $author.\n\n" if length $author;
+    }
+}
+
+sub revision_delta ($revision) {
+    return '' unless defined $revision;
+    my $commit = revision_commit($revision);
+    return '' unless length git_output('ls-tree', '--name-only', $commit, '--', $delta_file_spec);
+    return git_output('show', "$commit:$delta_file_spec");
+}
+
+# Decide which two versions of the document to compare. Return the old
+# and new text, the revision whose copy replaces the edited file (if the
+# edits are in this checkout), and the commits to search for an issue.
+# For a conflicted rebase or cherry-pick, also name the operation to continue.
+sub port_source ($request) {
+    die "port needs a Git checkout\n" unless -e '.git';
+    my $working = -f $delta_file_spec ? slurp_or_die($delta_file_spec) : '';
+
+    if (length $request) {
+        my ($from, $to);
+        if ($request =~ /\A(.+?)\.\.\.?(.+)\z/) {
+            ($from, $to) = map { revision_commit($_) } ($1, $2);
+            $from = git_output('merge-base', $from, $to) =~ s/\s+\z//r;
+        } elsif (defined git_query('show-ref', '--verify', '--quiet', "refs/heads/$request")
+                || defined git_query('show-ref', '--verify', '--quiet', "refs/remotes/$request")) {
+            ($from, $to) = (branch_point($request), $request);
+        } else {
+            my $commit = revision_commit($request);
+            ($from, $to) = ("$request^", $request);
+            return ('', revision_delta($commit), undef, $commit)
+                unless defined git_query('rev-parse', '--verify', "$commit^");
+        }
+
+        my ($old, $new) = (revision_delta($from), revision_delta($to));
+        return ($old, $new, ($new eq $working ? $from : undef), "$from..$to");
+    }
+
+    # A rebase, cherry-pick or merge that stopped on the document. Port
+    # the side that edited it by hand and keep the assembled copy.
+    if (length git_output('ls-files', '--unmerged', '--', $delta_file_spec)) {
+        # REBASE_HEAD can survive a completed rebase. Check the operation's
+        # state before using it, including for the apply backend.
+        my $rebasing = grep {
+            my $path = git_output('rev-parse', '--git-path', $_) =~ s/\r?\n\z//r;
+            -e $path;
+        } qw(rebase-merge rebase-apply/rebasing);
+        my ($state, $operation) = $rebasing
+            ? ('REBASE_HEAD', 'rebase') : ('CHERRY_PICK_HEAD', 'cherry-pick');
+        if (defined git_query('rev-parse', '--verify', '--quiet', $state)) {
+            print "Porting the commit that is being applied.\n";
+            return (revision_delta("$state^"), revision_delta($state), 'HEAD',
+                "$state^..$state", $operation);
+        }
+
+        die "'$delta_file_spec' has conflicts that port cannot read. "
+            . "Name the changes to port with port REV..REV.\n"
+            unless defined git_query('rev-parse', '--verify', '--quiet', 'MERGE_HEAD');
+
+        my @parents = qw(HEAD MERGE_HEAD);
+        my %drafts = map { $_ => revision_delta($_) } @parents;
+        my @finished = grep { finished_delta($_, $drafts{$_}) } @parents;
+        if (@finished) {
+            die "Both parents contain finished release documents. Resolve '$delta_file_spec' by hand.\n"
+                if @finished > 1;
+            my $side = $finished[0] eq 'HEAD' ? '--ours' : '--theirs';
+            die "'$delta_file_spec' is a finished release document on one side of the merge. "
+                . "Keep the released POD and review any fragment conflicts before committing.\n\n"
+                . "    git checkout $side -- $delta_file_spec\n"
+                . "    git add -- $delta_file_spec\n";
+        }
+
+        my $base = git_output('merge-base', 'HEAD', 'MERGE_HEAD') =~ s/\s+\z//r;
+        my @assembled = grep { generated_delta($drafts{$_}) } @parents;
+        die "Cannot identify one assembled perldelta in the merge. Resolve it by hand.\n"
+            unless @assembled == 1;
+        my $kept = $assembled[0];
+        my ($edited) = grep { $_ ne $kept } @parents;
+        print "Porting the side of the merge that edited '$delta_file_spec'.\n";
+        return (revision_delta($base), $drafts{$edited}, $kept,
+            "$base..$edited");
+    }
+
+    # Otherwise port what this branch has done since it left blead,
+    # committed or not.
+    my $base = branch_point('HEAD');
+    return (revision_delta($base), $working, $base, "$base..HEAD");
+}
+
+sub check_port_index ($restore_from) {
+    return if length git_output('ls-files', '--unmerged', '--', $delta_file_spec);
+    return unless length git_output('diff', '--cached', '--name-only', '--', $delta_file_spec);
+
+    my $indexed = git_query('show', ":0:$delta_file_spec");
+    my $unstaged = -f $delta_file_spec ? slurp_or_die($delta_file_spec) : '';
+    my $restored = revision_delta($restore_from);
+    s/\r\n/\n/g for grep { defined $_ } ($indexed, $unstaged, $restored);
+
+    my $would_lose_edits = !defined $indexed || ($indexed ne $unstaged && $indexed ne $restored);
+    die "'$delta_file_spec' has staged changes that differ from the working copy. "
+        . "Save or reconcile them before porting.\n" if $would_lose_edits;
+}
+
+sub port_notes ($request, $base, $types, $amend) {
+    my ($old_text, $new_text, $restore_from, $range, $operation) = port_source($request);
+    check_port_index($restore_from) if defined $restore_from;
+
+    if ($amend) {
+        my ($single) = $range =~ /\A(.+)\^\.\.\1\z/;
+        die "--amend needs port REV, where REV is the commit at HEAD\n"
+            unless defined $single && defined $restore_from
+                && git_output('rev-parse', $single) eq git_output('rev-parse', 'HEAD');
+        die "--amend needs a checkout without other changes\n"
+            if length git_output('status', '--porcelain', '--untracked-files=no');
+    }
+
+    my $template = template_slots($base);
+    my ($old_notes, $old_residue) = delta_notes($old_text, $template, 1);
+    my ($new_notes, $new_residue) = delta_notes($new_text, $template, 1);
+
+    # Fall back on an issue that the commit messages name, if they agree.
+    my %issues = map { $_ => 1 } grep { defined }
+        (git_query('log', '--format=%B', $range) // '')
+            =~ /\b(?:GH|PR)\s*#(\d+)|\(#(\d+)\)/gi;
+    my @issues = keys %issues;
+    my $issue = @issues == 1 ? $issues[0] : undef;
+
+    my $paths = fragment_paths($types);
+    my (@report, @unplaced, @staged, @written);
+
+    for my $type (sort keys %{{ %$old_notes, %$new_notes }}) {
+        my %existing = map { comparable(fragment_text($_)) => $_ } @{$paths->{$type} // []};
+
+        for my $change (note_changes($old_notes->{$type} // [], $new_notes->{$type} // [])) {
+            my ($earlier, $note) = @$change;
+
+            # Porting twice changes nothing the second time.
+            if ($note && (my $present = $existing{$note->{comparable}})) {
+                # The note must be in the index before restoring the draft.
+                push @staged, $present;
+                push @report, "present  $present";
+                next;
+            }
+
+            my $file_spec = $earlier ? $existing{$earlier->{comparable}} : undef;
+
+            if ($earlier && !defined $file_spec) {
+                push @unplaced, ($note ? 'A change to' : 'The removal of')
+                    . " this $type note, which has no fragment of its own:\n\n"
+                    . entry_text($note // $earlier);
+                next;
+            }
+
+            if (!$note) {
+                unlink $file_spec or die "Failed to unlink '$file_spec': $!\n";
+                push @report, "removed  $file_spec";
+                push @staged, $file_spec;
+                next;
+            }
+
+            if (!defined $file_spec) {
+                my $name = fragment_name($note, $issue);
+                $file_spec = "$source_dir/$type/$name.pod";
+                for (my $copy = 2; -e $file_spec; $copy++) {
+                    $file_spec = "$source_dir/$type/$name-$copy.pod";
+                }
+            }
+
+            push @report, ($earlier ? 'changed  ' : 'added    ') . $file_spec;
+            make_path(dirname($file_spec));
+            replace_file($file_spec, entry_text($note) . "\n");
+            $existing{$note->{comparable}} = $file_spec;
+            push @staged, $file_spec;
+            push @written, [$file_spec, $note];
+        }
+    }
+
+    # Text added outside the notes has no fragment to go to. Text removed
+    # there needs none, since the assembled file is put back.
+    my %before = map { $_ => 1 } @$old_residue;
+    push @unplaced, "This added text, which is not a note of a section that "
+        . "takes fragments:\n\n$_" for grep { !$before{$_} } @$new_residue;
+
+    # Make sure that the assembler puts every ported note in the document.
+    if (@written) {
+        my $version = eval { default_version() } // '5.0.0';
+        my $draft = render_delta($base, fragment_paths($types), $version,
+            previous_version($version), undef);
+        my %assembled = map { $_ => 1 } pod_paragraphs($draft);
+
+        for my $written (@written) {
+            my ($file_spec, $note) = @$written;
+            my $rendered = expand_variables(entry_text($note),
+                { DELTA_VERSION => $version }, $file_spec);
+            die "panic: '$file_spec' does not assemble to the note it was ported from\n"
+                if grep { !$assembled{$_} } pod_paragraphs($rendered);
+        }
+    }
+
+    print "$_\n" for @report;
+    print "No notes to port.\n" unless @report || @unplaced;
+    system('git', '--literal-pathspecs', 'add', '-A', '--', @staged) == 0
+        or die "Failed to stage the fragments\n" if @staged;
+
+    if (@unplaced) {
+        my $instructions = "Add these by hand. '$delta_file_spec' was left as it is.\n";
+        if (defined $operation) {
+            $instructions = <<"RECOVERY";
+Fragments already ported are staged.
+Keep any remaining notes by adding and staging fragments manually.
+Restore the destination branch's draft, then continue.
+
+    git checkout --ours -- $delta_file_spec
+    git add -- $delta_file_spec
+    git $operation --continue
+RECOVERY
+        }
+        warn join("\n\n", 'Not ported:', @unplaced, $instructions);
+        exit 1;
+    }
+
+    if (defined $restore_from) {
+        system('git', 'checkout', '--quiet', $restore_from, '--', $delta_file_spec) == 0
+            or die "Failed to restore '$delta_file_spec'\n";
+        print "restored $delta_file_spec\n";
+    }
+
+    if ($amend) {
+        system('git', 'commit', '--quiet', '--amend', '--no-edit') == 0
+            or die "Failed to amend the commit\n";
+        print "Amended the commit.\n";
+    } elsif (@staged || defined $restore_from) {
+        print "The changes are staged. Review them with 'git diff --cached'.\n";
+    }
+}
+
+my $usage = <<'USAGE';
+Usage: perl Porting/makedelta assemble [--stdout | --force] [--empty]
+                             [--version X.Y.Z] [--previous X.Y.Z] [--earlier X.Y.Z]
+       perl Porting/makedelta list [sections|templates|fragments]
+       perl Porting/makedelta create SECTION[/NAME] [POD] [--title TITLE]
+       perl Porting/makedelta import [--dry-run] [--baseline REV|FILE]
+       perl Porting/makedelta convert [--dry-run [FILE]]
+       perl Porting/makedelta port [BRANCH | REV | REV..REV] [--amend]
+       perl Porting/makedelta new-docs [REV]
+       perl Porting/makedelta link-issues
+       perl Porting/makedelta finalize-release
+                             [--keep-fragment PATH] [--edited-fragment PATH]
+
+Assembles pod/perldelta.pod from the fragments under pod/perldelta/.
+Requires Perl 5.36 or later. With no command, show this usage.
+The make delta target also runs assemble.
+
+To add a note, run create SECTION/NAME and fill in the file it prints.
+Commit that file with your change, and leave pod/perldelta.pod alone.
+If you edited pod/perldelta.pod, import moves the edits to fragments.
+Use assemble --stdout to preview the result.
+{{DELTA_VERSION}} in a fragment expands to the target release.
+
+  --stdout    Print the assembled draft without changing the checkout.
+              Uses the draft's version if available, or patchlevel.h.
+              It can read an earlier delta to link to it. No build or Git
+              history is needed.
+  list fragments  Print the fragment paths without rendering a draft.
+  list [templates]  Print the starter template paths.
+  list sections   Print the names accepted by create, with their headings.
+  create SECTION[/NAME] [POD]
+              Create a .pod fragment from that section's template.
+              With no section, list the templates and ask for a section.
+              Generate a unique filename if NAME is omitted.
+              With POD, fill the body. Other placeholders remain editable.
+  --title TITLE
+              Fill the starter's heading or item title, when it has one.
+  --empty     Render the skeleton without fragments.
+  --force     Replace pod/perldelta.pod even if it has been edited.
+  --version   Set the target release. In-place retargeting also updates the
+              build rules for the versioned POD. Run make to rebuild the alias.
+  --previous  Set the comparison release. Defaults to the preceding point
+              release or, for a new series, the preceding stable release.
+  --earlier   Set the comparison used by the previous release's delta.
+
+A branch that wrote its notes straight into pod/perldelta.pod can have
+them moved to fragments. This needs Git.
+
+  port        Turn the notes that this branch has added to pod/perldelta.pod
+              since it left blead into fragments, and put the assembled
+              file back. Uncommitted edits count. When a rebase, cherry-pick
+              or merge has stopped on a conflict in that file, port the
+              notes of the commit being applied and resolve the conflict.
+              Give a BRANCH to port its notes into this checkout, or a REV
+              or REV..REV for exactly those commits. The result is staged.
+              Reports any text it could not port and leaves the draft in
+              place. Fragments it has ported are staged.
+  --amend     With port REV for the commit at HEAD, amend that commit.
+
+  import      Move edits made directly to pod/perldelta.pod, committed or
+              not, into fragments. Then put back the draft the branch had
+              before the edits and keep a copy in the Git directory.
+              If the edits were committed, stage the restored draft and
+              changed fragments together. The marker line identifies the
+              draft the edits started from.
+              Stops before writing if a note cannot be placed. Needs Git.
+  --baseline REV|FILE
+              Compare with the draft in commit REV, before the first edit.
+              A FILE is an unedited makedelta draft to compare with.
+              Resolve file paths relative to the checkout root.
+              Restore the newest committed draft in either case.
+  --dry-run   Show the planned fragment changes. Writes no files.
+
+  convert     Turn a complete, hand-maintained pod/perldelta.pod into
+              fragments when a branch adopts them. Adds the notes that no
+              fragment has, removes duplicate fragments and regenerates the
+              draft. Refuses an edited assembled draft; use import for that.
+  --dry-run [FILE]
+              Show new fragments and duplicates for pod/perldelta.pod or
+              FILE, relative to the checkout root. Writes no files.
+
+The remaining actions are for the release manager. See
+Porting/release_managers_guide.pod.
+
+  new-docs [REV]
+              Print draft New Documentation entries for pages added to
+              MANIFEST since REV (default: the previous release tag).
+              Reports removed pages separately and writes no files.
+  link-issues Turn the issue references in pod/perldelta.pod, such as
+              GH #12345, into links. It removes the draft digest and
+              leaves verbatim paragraphs and raw POD targets alone.
+  finalize-release
+              Commit the finished perldelta and remove its fragments.
+              Refuses other staged changes and missing release notes.
+  --keep-fragment PATH
+              Keep this pending fragment for a later release.
+  --edited-fragment PATH
+              Confirm that a rewritten note still covers this fragment.
+              Both options take repository-relative paths and can repeat.
+USAGE
+
+my $action = @ARGV && $ARGV[0] !~ /^-/ ? shift @ARGV : 'help';
+my %options = (
+    assemble           => [qw(stdout empty force version=s previous=s earlier=s)],
+    list               => [],
+    create             => [qw(title=s)],
+    import             => [qw(dry-run baseline=s)],
+    convert            => [qw(dry-run)],
+    port               => [qw(amend)],
+    'new-docs'         => [],
+    'link-issues'      => [],
+    'finalize-release' => [qw(keep-fragment=s@ edited-fragment=s@)],
+    help               => [],
+);
+die "Unknown makedelta command '$action'.\n\n$usage" unless exists $options{$action};
+
+my %opt;
+Configure(qw(no_auto_abbrev no_ignore_case permute));
+GetOptions(\%opt, 'help|h', @{$options{$action}}) or die $usage;
+if ($opt{help} || $action eq 'help') {
+    print $usage;
+    exit;
+}
+my $argument = shift @ARGV;
+my $body = $action eq 'create' ? shift @ARGV : undef;
+die $usage if @ARGV || ($opt{stdout} && $opt{force});
+$argument //= 'templates' if $action eq 'list';
+die $usage if $action eq 'list' && $argument !~ /\A(?:fragments|sections|templates)\z/;
+die $usage if defined $argument
+    && $action !~ /\A(?:list|create|port|new-docs)\z/
+    && !($action eq 'convert' && $opt{'dry-run'});
+
+# The template defines the categories contributors can use.
+my $base = slurp_or_die($template_file_spec);
+$base =~ s/\r\n/\n/g;
+my %types;
+my $heading;
+while ($base =~ /^=head[1-4]\h+(.+?)\h*$|^=for perldelta ([\w-]+) (?:list|pod|headed-list|headed|items)\h*$/mg) {
+    my ($title, $type) = ($1, $2);
+    if (defined $title) {
+        $heading = $title;
+        next;
+    }
+    die "Repeated perldelta type '$type' in '$template_file_spec'\n"
+        if exists $types{$type};
+    $types{$type} = $heading // '';
+}
+
+if ($action eq 'list' && $argument eq 'sections') {
+    print "$_\t$types{$_}\n" for sort keys %types;
+    exit;
+}
+
+my $need_section = $action eq 'create' && !defined $argument;
+if (($action eq 'list' && $argument eq 'templates') || $need_section) {
+    for my $type (sort keys %types) {
+        my $file = "$source_dir/$type/template.pod.in";
+        die "Missing perldelta template '$file'.\n" unless -f $file;
+        print "$file\n";
+    }
+    die "Choose a section: create SECTION[/NAME] [POD]\n" if $need_section;
+    exit;
+}
+
+if ($action eq 'create') {
+    create_fragment(\%types, $argument, $opt{title}, $body);
+    exit;
+}
+
+if ($action eq 'port') {
+    port_notes($argument // '', $base, \%types, $opt{amend});
+    exit;
+}
+
+if ($action eq 'import') {
+    exit import_edits($base, \%types, !$opt{'dry-run'}, $opt{baseline});
+}
+
+if ($action eq 'convert') {
+    exit import_delta($argument // $delta_file_spec, $base, \%types,
+        !$opt{'dry-run'}, undef);
+}
+
+if ($action eq 'link-issues') {
+    link_delta_issues();
+    exit;
+}
+
+if ($action eq 'new-docs') {
+    new_documentation($argument);
+    exit;
+}
+
+if ($action eq 'finalize-release') {
+    finalize_perldelta($base, \%types, $opt{'keep-fragment'} // [], $opt{'edited-fragment'} // []);
+    exit;
+}
+
+my $paths = $opt{empty} ? {} : fragment_paths(\%types);
+
+# Listing works across a release bump, before the draft and patchlevel agree.
+if ($action eq 'list') {
+    print "$_\n" for sort map { @$_ } values %$paths;
+    exit;
+}
+
+my $version = $opt{version} // default_version($opt{stdout} ? 1 : 0);
+die "Invalid perldelta version '$version'\n"
+    unless $version =~ /\A\d+\.\d+\.\d+\z/;
+
+my $previous = $opt{previous} // previous_version($version);
+die "Invalid previous version '$previous'\n"
+    unless $previous =~ /\A\d+\.\d+\.\d+\z/;
+
+my $earlier = $opt{earlier};
+die "Invalid earlier version '$earlier'\n"
+    if defined $earlier && $earlier !~ /\A\d+\.\d+\.\d+\z/;
+
+my $draft = render_delta($base, $paths, $version, $previous, $earlier);
+
+my $content = '=for comment makedelta ' . sha256_hex($draft) . "\n\n" . $draft;
+if ($opt{stdout}) {
+    binmode STDOUT or die "Failed to set binary mode for stdout: $!\n";
+    print $content or die "Failed to write perldelta to stdout: $!\n";
+} else {
+    write_draft($content, $opt{force}, $version);
+}

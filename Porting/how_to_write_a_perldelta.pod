@@ -2,28 +2,160 @@
 
 how_to_write_a_perldelta - How to write a perldelta
 
-=head2 Description
+=head2 The perldelta cycle
 
-This is intended as a guide for how to write a perldelta. There has never
-been a formal specification - the working rule is "fake up a document that
-looks something close to the existing perldeltas". So if it's unclear how
-to do something, see if it's been done before, and if the approach works
-there, steal it. (L<perl5300delta> and L<perl5320delta> are both quite
-lengthy and contain good examples for many of the perldelta sections.)
+A fragment is a POD file under F<pod/perldelta/>. The release notes in
+F<pod/perldelta.pod> are assembled from those files.
 
-=head2 Template Automation
+    +------------------+     +------------------+     +------------------+
+    |  Add fragments   | --> |  Refresh draft   | --> | Finalize release |
+    +------------------+     +------------------+     +------------------+
 
-Note that F<Porting/perldelta_template.pod> contains a skeleton version of 
-a perldelta.pod file. Following the steps in the Release Manager's Guide
-(F<Porting/release_managers_guide.pod>) usually ensures hassle-free 
-rotation of the most recently completed perldelta.pod and preparation of
-a fresh new document ready for the next release.
+=over 4
 
-The skeleton document also contains inline hints on how to prepare the
-final perldelta.pod. (These hints should be removed in turn as each section
-of the final perldelta.pod is completed.)
+=item * Writing a PR? L</Adding a fragment>.
+
+=item * Updating the readable draft on blead? L</Refreshing the draft>.
+
+=item * Preparing a release? L</Finalizing the release>.
+
+=back
+
+The commands below run from the top of the checkout and need Perl 5.36
+or later. If your system Perl is older and you have built this checkout,
+use C<./perl -Ilib Porting/makedelta> in place of
+C<perl Porting/makedelta>.
+
+=head2 Adding a fragment
+
+    perl Porting/makedelta list sections
+    perl Porting/makedelta create bug-fixes/12345-fix-regex
+
+Pick a section by its heading and pass its name to C<create>. Use a short
+fragment name with the issue or PR number if you have one. Omit the name
+(C<create bug-fixes>) to have one generated. Bare C<create> lists the
+templates without writing a file.
+
+Open the printed path and replace the placeholders. You can also pass
+the body and, for sections that need a heading or named item, a title:
+
+    perl Porting/makedelta create platforms-changed/12345-fix-windows \
+        'The build now preserves the source drive.' --title Windows
+
+Preview the note in context with C<perl Porting/makedelta assemble
+--stdout>. Commit the fragment with your code. Leave
+F<pod/perldelta.pod> out of the PR so it can merge independently of
+other release notes. If the change is reverted before release, remove
+its fragment with it.
+
+Use C<{{DELTA_VERSION}}> in a fragment if the note needs the version
+of the release that ships it.
+
+=head3 If you edited pod/perldelta.pod
+
+If you changed F<pod/perldelta.pod> directly, out of habit or before
+you knew about fragments, move your edits into fragments:
+
+    perl Porting/makedelta import --dry-run
+    perl Porting/makedelta import
+
+Your edits can be committed or not. Import finds the draft you started
+from, writes your new, changed and removed notes to fragments, and puts
+F<pod/perldelta.pod> back as it was before your edits. It saves a copy
+of your edited draft in the Git directory first and prints where. If
+your edits were committed, import stages the fragment changes and the
+restored draft together.
+
+Once F<pod/perldelta.pod> is finalized for a release candidate or release,
+import refuses until the next draft is started, so add a fragment for a
+new note and correct the released text in F<pod/perldelta.pod> directly.
+
+If import cannot tell where you started, name the commit before your
+first edit:
+
+    perl Porting/makedelta import --baseline HEAD~2
+
+Review and commit the imported changes. If import cannot match an edit
+to a fragment, it leaves the draft in place. Edit the named fragment
+directly, put the original text back in the draft, and run import again for
+the remaining edits.
+
+You can also pass a saved, unedited output of C<assemble --stdout> as
+C<--baseline FILE>. Normally Git holds the baseline and there is no
+file to save.
+
+=head2 Refreshing the draft
+
+On blead, run C<make delta> or C<perl Porting/makedelta assemble>.
+Check the diff and commit only F<pod/perldelta.pod> in a separate PR:
+
+    make delta
+    git diff -- pod/perldelta.pod
+
+The fragments stay in place for the next refresh and for the release.
+If assembly refuses because someone edited the draft directly, use
+L<import|/If you edited pod/perldelta.pod> to move those edits into
+fragments before refreshing it.
+If the checked-in POD is finalized for a release or release candidate,
+leave it in place until the release manager rotates it in the
+L<New perldelta|release_managers_guide/"New perldelta"> step.
+Use C<assemble --stdout> to preview pending notes without changing it.
+
+=head2 Finalizing the release
+
+On the release branch, assemble the draft and make the final edits,
+including the acknowledgements. Commit other release changes separately.
+Then run:
+
+    perl Porting/makedelta link-issues
+    perl Porting/makedelta finalize-release
+
+The finalizer checks that the notes are present and creates one commit
+with the finished F<pod/perldelta.pod> and the deletions of the fragments
+that shipped. If it reports a missing note, put the note back, identify
+it as rewritten, or keep the fragment for the next release. See
+F<Porting/release_managers_guide.pod> for the full checklist and options.
+After the release, rotation archives the finished POD and starts the
+next draft.
+
+=head2 Updating a branch from before fragments
+
+A branch started before blead used fragments can still contain edits to the
+hand-maintained F<pod/perldelta.pod>. Fetch the remote you use for blead before
+rebasing or running C<port>. The tool prefers a tracked blead upstream,
+then the C<blead> ref from the C<perl5> or C<origin> remote.
+
+Rebase the branch onto blead. If the rebase stops on a conflict in
+F<pod/perldelta.pod>, run:
+
+    perl Porting/makedelta port
+    git diff --cached
+
+C<port> stages the notes it can move into fragments. If it resolves
+the draft, review the staged changes and continue the rebase or cherry-pick.
+
+If C<port> reports text it could not place during a rebase or cherry-pick,
+the draft stays conflicted. Add and stage fragments for any remaining notes
+you want to keep. Restore the destination branch's draft, then continue.
+
+    git checkout --ours -- pod/perldelta.pod
+    git add -- pod/perldelta.pod
+    git rebase --continue
+
+For a cherry-pick, use C<git cherry-pick --continue> for the last step.
+
+After rebasing an older branch, run C<perl Porting/makedelta port> even
+if the rebase had no conflict. Draft edits can carry forward without a
+conflict. Review and commit any resulting changes.
+
+From a blead checkout you can instead port a whole branch with
+C<port BRANCH>, or a single commit or a range. Use C<port HEAD --amend>
+to convert the commit at C<HEAD>.
 
 =head2 Style
+
+For examples of the entries in each section, see L<perl5300delta> and
+L<perl5320delta>.
 
 Pod is more a physical markup language, rather than a logical markup language.
 Despite that it has some built in conventions. B<Stick to them>:
@@ -77,10 +209,9 @@ B<xor> I<regexp> - choose exactly one, and stick to it.
 
 =head2 Sections
 
-Historically, the perldelta has consisted of a sequence of C<=head1>
-sections, usually in the same order. Un-needed sections are deleted,
-and if something doesn't fit nicely into the existing sections, a new
-more appropriate section is created.
+F<pod/perldelta/base.pod.in> defines the sections and their order. The
+assembler omits empty optional sections. If a change needs a new
+section, add it to that template.
 
 =over
 
@@ -176,8 +307,8 @@ descriptions applying to files, this is prone to error. It's better to
 collate changes by module, and then summarize all changes to a module as a
 group.
 
-If Module::CoreList has been updated, then F<Porting/corelist-perldelta.pl>
-will automatically update two sections in F<perldelta>:
+If Module::CoreList has been updated, F<Porting/corelist-perldelta.pl>
+updates these sections in the assembled perldelta.
 
     * New Modules and Pragmata
     * Updated Modules and Pragmata
@@ -205,60 +336,14 @@ for the particular file in core.)
 
 Changes which create B<new> files in F<pod/> go here.
 
-B<FIXME> - this could be automated, at least as far as generating a first
-draft.
+Generate a first draft of these entries from Git and F<MANIFEST>:
 
-=over
+    perl Porting/makedelta new-docs
 
-=item 1
-
-Start with a clean exploded tarball of the previous release, and a clean
-checkout of the branch in question
-
-=item 2
-
-Take the F<MANIFEST> file of each
-
-=item 3
-
-Search for lines matching C<m!^pod/.*\.pod!>
-
-=item 4
-
-Diff them
-
-=item 5
-
-Explode if anyone deleted documentation. [No idea what the policy on that is
-yet]
-
-=item 6
-
-For each file only in the newer F<MANIFEST>
-
-=over
-
-=item 1
-
-Use F<git> to determine its Author
-
-=item 2
-
-Open the pod file itself
-
-=item 3
-
-Grab the description section
-
-=item 4
-
-Write out a block of text starting roughly
-
-    L<perlfoo>, by A. U. Thor, provides @description
-
-=back
-
-=back
+The command compares with the previous release tag. Pass a tag or commit
+if you need a different baseline. Review the printed POD and add notes
+for pages the draft does not already cover. Removed pages are reported
+separately for review.
 
 =item Changes to Existing Documentation
 
