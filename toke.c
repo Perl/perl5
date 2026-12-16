@@ -2665,6 +2665,7 @@ S_sublex_push(pTHX)
     SAVEI8(PL_lex_state);
     SAVESPTR(PL_lex_repl);
     SAVEVPTR(PL_lex_inpat);
+    SAVEBOOL(PL_parser->lex_in_charclass);
     SAVEI16(PL_lex_inwhat);
     if (is_heredoc)
     {
@@ -2733,6 +2734,7 @@ S_sublex_push(pTHX)
     PL_parser->lex_shared = shared;
 
     PL_lex_inwhat = PL_parser->lex_sub_inwhat;
+    PL_parser->lex_in_charclass = FALSE;
     if (PL_lex_inwhat == OP_TRANSR) PL_lex_inwhat = OP_TRANS;
     if (PL_lex_inwhat == OP_MATCH || PL_lex_inwhat == OP_QR || PL_lex_inwhat == OP_SUBST)
         PL_lex_inpat = PL_parser->lex_sub_op;
@@ -3225,7 +3227,10 @@ S_scan_const(pTHX_ char *start)
     char *d = SvPVX(sv);		/* destination for copies */
     bool dorange = FALSE;               /* are we in a translit range? */
     bool didrange = FALSE;              /* did we just finish a range? */
-    bool in_charclass = FALSE;          /* within /[...]/ */
+
+    /* A class can span several calls to scan_const() when it contains
+     * interpolations or case modifiers. */
+    bool in_charclass = PL_parser->lex_in_charclass;
 
     /* Within \Q...\E in a pattern, quotemeta() will quote everything this
      * returns, so nothing here can start a regex comment, and a named
@@ -3703,7 +3708,7 @@ S_scan_const(pTHX_ char *start)
                 continue;
             } /* End of is a range */
         } /* End of transliteration.  Joins main code after these else's */
-        else if (*s == '[' && PL_lex_inpat && !in_charclass) {
+        else if (*s == '[' && PL_lex_inpat && !in_charclass && !in_quotemeta) {
             char *s1 = s-1;
             int esc = 0;
             while (s1 >= start && *s1-- == '\\')
@@ -3711,7 +3716,7 @@ S_scan_const(pTHX_ char *start)
             if (!esc)
                 in_charclass = TRUE;
         }
-        else if (*s == ']' && PL_lex_inpat && in_charclass) {
+        else if (*s == ']' && PL_lex_inpat && in_charclass && !in_quotemeta) {
             char *s1 = s-1;
             int esc = 0;
             while (s1 >= start && *s1-- == '\\')
@@ -3848,6 +3853,18 @@ S_scan_const(pTHX_ char *start)
                         || regcurly(s + 1, send, NULL)))
             {
                 *d++ = '\\';
+                if (*s == 'c') {
+                    /* A bracket in \c[ or \c] is part of the escape.
+                     * A bracket after \c\ is unescaped. */
+                    if (s[1] == '[' || s[1] == ']')
+                        *d++ = *s++;
+                    else if (s[1] == '\\' && (s[2] == '[' || s[2] == ']')
+                             && !in_quotemeta) {
+                        *d++ = *s++;
+                        *d++ = *s++;
+                        in_charclass = *s == '[';
+                    }
+                }
                 goto default_action;
             }
 
@@ -4506,6 +4523,8 @@ S_scan_const(pTHX_ char *start)
             s++;
         }
     } /* while loop to process each character */
+
+    PL_parser->lex_in_charclass = in_charclass;
 
     {
         const STRLEN off = d - SvPVX(sv);
