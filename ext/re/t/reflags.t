@@ -11,7 +11,7 @@ BEGIN {
 
 use strict;
 
-use Test::More tests => 74;
+use Test::More tests => 84;
 
 my @flags = qw( a d l u );
 
@@ -127,6 +127,19 @@ is qr//, '(?^:)', 'no re "/d" is a no-op when not on';
         "warning with unknown regexp flags in use re '/flags'"
     };
     re->import("/\x{100}");
+}
+
+TODO: {
+    local $TODO = 'GH #11935';
+    for my $flag (qw(c e g o r)) {
+        for my $op (qw(use no)) {
+            my $warning = "";
+            local $SIG{__WARN__} = sub { $warning .= shift };
+            eval "$op re '/$flag'";
+            like $warning, qr{^The re pragma does not support the /$flag modifier},
+                "$op re '/$flag' warns about an unsupported modifier";
+        }
+    }
 }
 
 # use re '/flags' in combination with explicit flags
