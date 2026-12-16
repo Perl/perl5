@@ -85,6 +85,26 @@ sub check_pod ($text, $description) {
     is(podchecker($in_fh), 0, $description);
 }
 
+# The Git fixtures create their own repository, so all they need from the
+# host is the program.
+sub have_git {
+    return 0 if $ENV{PERL_BUILD_PACKAGING};
+
+    my $version;
+    capture_stderr(sub { $version = eval { fixture_git('--version') } });
+    return defined $version && $version =~ /\Agit version/;
+}
+
+sub fixture_git (@args) {
+    open my $in_fh, '-|', 'git', @args or die "Failed to start 'git @args': $!\n";
+
+    my $output = do { local $/; <$in_fh> // '' };
+    close $in_fh or die "'git @args' failed with status $?\n";
+
+    $output =~ s/\r?\n\z//;
+    return $output;
+}
+
 # Check the real checkout before creating the fixtures below.
 my $release = join '.', @{get_pod_metadata(1)->{delta_version}};
 my @preview = ('Porting/makedelta', 'assemble', '--stdout', '--version', $release);
@@ -138,6 +158,7 @@ make_path('Porting', map { "pod/perldelta/$_" } qw(
 
 for my $file_spec (qw(
     Porting/makedelta
+    Porting/new-perldelta.pl
     Porting/pod_lib.pl
     pod/perl.pod
     pod/perldelta/base.pod.in
@@ -376,5 +397,94 @@ my $with_modules = slurp_or_die($corelist_draft);
 like($with_modules, qr/=head2 Updated Modules and Pragmata\n\n=over 4\n\n=item \*/,
     'CoreList adds a missing subsection');
 check_pod($with_modules, 'the CoreList update leaves valid POD');
+
+SKIP: {
+    local %ENV = %ENV;
+    skip('This test needs git', 13) unless have_git();
+
+    # Give the fixture its own Git history and configuration.
+    delete @ENV{grep { /^GIT_/ } keys %ENV};
+    chdir $scratch or die "Failed to enter '$scratch': $!\n";
+
+    $ENV{GIT_CONFIG_NOSYSTEM} = 1;
+    $ENV{GIT_CONFIG_GLOBAL} = "$scratch/gitconfig";
+    write_or_die($ENV{GIT_CONFIG_GLOBAL}, '');
+    $ENV{$_} = 'Perldelta fixture' for qw(GIT_AUTHOR_NAME GIT_COMMITTER_NAME);
+    $ENV{$_} = 'fixture@example.invalid' for qw(GIT_AUTHOR_EMAIL GIT_COMMITTER_EMAIL);
+
+    write_or_die('pod/perldelta.pod', $draft);
+    fixture_git('init', '-q');
+    fixture_git('add', '--', 'pod/perldelta.pod');
+    fixture_git('commit', '-q', '-m', 'Release');
+
+    # Rotation replaces the draft, so it must not lose edits that have not
+    # been committed.
+    for my $case (['unstaged', 0], ['staged', 1]) {
+        my ($kind, $staged) = @$case;
+        write_or_die('pod/perldelta.pod', $edited);
+        fixture_git('add', '--', 'pod/perldelta.pod') if $staged;
+
+        tool_fails(qr/pod\/perldelta\.pod has uncommitted edits/,
+            "rotation refuses $kind edits to the draft", 'Porting/new-perldelta.pl');
+        is(slurp_or_die('pod/perldelta.pod'), $edited, "rotation keeps $kind edits");
+    }
+
+    make_path('vms', 'win32');
+    for my $file_spec (qw(
+        Porting/manifest_lib.pl Porting/pod_rules.pl Makefile.SH
+        vms/descrip_mms.template win32/Makefile win32/GNUmakefile win32/pod.mak
+    )) {
+        copy("$root/$file_spec", $file_spec)
+            or die "Failed to copy '$root/$file_spec' to '$file_spec': $!\n";
+    }
+
+    write_or_die('MANIFEST', "README.linux\tPerl notes for Linux\n"
+        . "pod/perldelta.pod\tPerl changes since previous version\n");
+    write_or_die('pod/perl.pod', <<'POD');
+=begin buildtoc
+
+flag =g perltoc
+flag =r perllinux
+
+=end buildtoc
+
+    perl                The Perl language
+    perldelta           Perl changes since previous version
+    perl54511delta      Perl changes in version 5.45.11
+    perltoc             Perl table of contents
+    perllinux           Perl notes for Linux
+
+=for buildtoc __END__
+POD
+
+    fixture_git('tag', 'v5.45.12');
+    fixture_git('commit', '-q', '-m', 'Edit the draft after tagging');
+    my $alias = 'pod/perl54512delta.pod';
+    write_or_die($alias, "A generated copy.\n") unless eval { symlink 'perldelta.pod', $alias };
+
+    my ($rotation, $rotated, $errors) = run_tool('Porting/new-perldelta.pl',
+        '--next-version', '5.47.0');
+    ok($rotated && $errors =~ /The archive uses the tagged text/, 'rotates using the release tag')
+        or diag($errors);
+    like($rotation, qr/^    git add pod\/perl54512delta\.pod$/m,
+        'lists the archive to stage');
+    ok(!-l $alias, 'replaces the generated alias with a file');
+    my $archived = $draft =~ s/\A=for comment makedelta [0-9a-f]{64}\n\n//r;
+    $archived =~ s/^perldelta -/perl54512delta -/m;
+    is(slurp_or_die($alias), $archived, 'archives the tagged POD with a new NAME and no draft digest');
+    like(slurp_or_die('pod/perl.pod'), qr/^    perl54512delta      Perl changes in version 5\.45\.12$/m,
+        'adds the archived delta to the POD index');
+    is(slurp_or_die('pod/.gitignore'), "/perl5470delta.pod\n",
+        'ignores the generated alias for the new version');
+
+    my $next = slurp_or_die('pod/perldelta.pod');
+    like($next, qr/^=for comment makedelta [0-9a-f]{64}\n\n.*^perldelta - what is new for perl v5\.47\.0$/ms,
+        'the new draft has a digest and the next release in NAME');
+    like($next, qr/describes differences between the 5\.45\.12 release\s+and the 5\.47\.0.*L<perl54512delta>/s,
+        'the new draft describes the release transition and links to the archive');
+    unlike($next, qr/First fix in /, 'the new draft starts without pending notes');
+
+    chdir $root or die "Failed to enter '$root': $!\n";
+}
 
 done_testing();
