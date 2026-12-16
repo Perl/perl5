@@ -46,7 +46,7 @@ last component is 0, it subtracts 2 from the middle component:
     5.41.9  ->  5.41.8
     5.40.1  ->  5.40.0
     5.40.0  ->  5.38.0
-    5.41.0  ->  5.39.0
+    5.41.0  ->  5.40.0
 
 =item C<5.NEXT>
 
