@@ -66,6 +66,7 @@ typedef struct yy_parser {
     bool	preambled;
     bool        sub_no_recover; /* can't recover from a sublex error */
     U8		sub_error_count; /* the number of errors before sublexing */
+    bool        lex_in_charclass; /* inside [...] in the current pattern */
     OP		*lex_inpat;	/* in pattern $) and $| are special */
     OP		*lex_op;	/* extra info to pass back on op */
     SV		*lex_repl;	/* runtime replacement from s/// */

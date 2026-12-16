@@ -15554,6 +15554,7 @@ Perl_parser_dup(pTHX_ const yy_parser *const proto, CLONE_PARAMS *const param)
     parser->lex_dojoin	= proto->lex_dojoin;
     parser->lex_formbrack = proto->lex_formbrack;
     parser->lex_inpat	= proto->lex_inpat;
+    parser->lex_in_charclass = proto->lex_in_charclass;
     parser->lex_inwhat	= proto->lex_inwhat;
     parser->lex_op	= proto->lex_op;
     parser->lex_repl	= sv_dup_inc(proto->lex_repl, param);

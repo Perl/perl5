@@ -408,6 +408,12 @@ it names>.  [GH #13257]
 
 =item *
 
+Under C</x>, a C<#> in a bracketed character class could start a comment
+if it followed an interpolated variable or a case modifier.  For example,
+C<qr/[$v#$w]/x> now interpolates C<$w>.  [GH #25232]
+
+=item *
+
 XXX
 
 =back
