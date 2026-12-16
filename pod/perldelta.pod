@@ -121,6 +121,12 @@ in place.  [GH #25059]
 
 =item *
 
+When a pattern such as C</^a.*long_string/m> fails on successive
+lines, Perl can reuse the position of C<long_string> instead of
+searching for it again from each line.  [GH #17427]
+
+=item *
+
 Reading UTF-8 capture offsets and iterating over a string with scalar
 C</g> can do less repeated work.
 

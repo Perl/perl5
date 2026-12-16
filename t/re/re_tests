@@ -2642,6 +2642,12 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 /(?1)(_(?:s)s)x/iu	_\x{DF}_\x{DF}x	y	$&	_\x{DF}_\x{DF}x	-	split fold beside a non-folding literal
 
 
+# GH #17427: retry a floating substring search at successive line starts
+/^a.*long_string/m	a\x{100}\na\nb long_string\na long_string	y	$&	a long_string
+/^a.*long_string/m	a\x{100}\na\nb long_string\na short	n	-	-
+/^.*bar\s+long_string/m	\x{100}\nfoo long_string\nbar long_string	y	$-[0]	18
+/^(?{})a.*long_string/m	a\nb long_string\na long_string	y	$&	a long_string
+
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment
 # vim: softtabstop=0 noexpandtab
