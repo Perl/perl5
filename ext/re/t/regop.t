@@ -20,7 +20,7 @@ my @tests = grep { /\S/ } split /(?=Compiling REx)/, $out;
 shift @tests
     if $tests[0] =~ /EXECUTING.../;
 
-plan( @tests + 4 + ( @strs - grep { !$_ or /^---/ } @strs ));
+plan( @tests + 5 + ( @strs - grep { !$_ or /^---/ } @strs ));
 
 is( scalar @tests, $NUM_SECTS,
     "Expecting output for $NUM_SECTS patterns, got ". scalar(@tests) );
@@ -49,14 +49,20 @@ foreach my $testout ( @tests ) {
 }
 
 {
-    my $trace = runperl(prog => <<'PROG', stderr => 1);
+    my $prog = <<'PROG';
 use re qw(debug);
 my $s = qq(    foo\n) x 3 . qq(    foo long_string\n    bar long_string\n);
 print qq(matched at $-[0]\n) if $s =~ /^ [ \t]* bar \s+ long_string /xm;
 PROG
+    my $trace = runperl(prog => $prog, stderr => 1);
     like($trace, qr/matched at 44/, 'match after the first floating substring');
     is(scalar(() = $trace =~ /Found floating substr "long_string"/g), 2,
        'find each occurrence of the floating substring once');
+
+    $prog =~ s/\^/^(?{})/;
+    $trace = runperl(prog => $prog, stderr => 1);
+    cmp_ok(scalar(() = $trace =~ /Found floating substr "long_string" at offset 32/g),
+           '>', 1, 'search again when the pattern contains embedded code');
 }
 
 # The format below is simple. Each line is an exact
