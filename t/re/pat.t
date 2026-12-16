@@ -3286,6 +3286,31 @@ SKIP:
         is($str, "PQR", 'final string should be PQR');
     }
 
+    {
+        local $::TODO = "GH #21605";
+        "x" =~ /(x)/;
+        {
+            "h" =~ /(h)/;
+            {
+                "z" =~ /(z)/;
+                goto OUT_OF_INNER;
+            }
+          OUT_OF_INNER:
+            is($1, "h", 'GH #21605: goto keeps the match in the target block');
+            ok("h" =~ //, 'GH #21605: // uses the pattern in the target block');
+        }
+    }
+
+    {
+        "x" =~ /(x)/;
+        {
+            my $s = "q";
+            $s =~ s/q/do { "z" =~ m{(z)}; goto OUT_OF_SUBST }/e;
+          OUT_OF_SUBST:
+            is($1, "x", 'goto out of s///e leaves the replacement match behind');
+        }
+    }
+
     # Open bugs in the scoping of match results and of the empty pattern.
     # Each is marked TODO until it is fixed.
 
