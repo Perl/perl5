@@ -26,6 +26,7 @@ programs:
     installperl
     pod/buildtoc
     pod/perl.pod
+    Porting/makedelta
     Porting/new-perldelta.pl
     Porting/pod_rules.pl
 
@@ -599,6 +600,7 @@ information about various types of POD files.
 Instances where this subroutine is used may be found in these files:
 
     pod/buildtoc
+    Porting/makedelta
     Porting/new-perldelta.pl
     Porting/pod_rules.pl
 
