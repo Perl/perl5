@@ -133,6 +133,15 @@ static const char ident_var_zero_multi_digit[] = "Numeric variables with more th
 
 #define SPACE_OR_TAB(c) isBLANK_A(c)
 
+/* Would quotemeta() put a backslash before the UTF-8 character at 's'?
+ * This follows pp_quotemeta() outside of a locale. */
+#define UTF8_NEEDS_QUOTEMETA(s, e)                                      \
+    (UTF8_IS_INVARIANT(*(s))                                            \
+     ? cBOOL(isQUOTEMETA(*(s)))                                         \
+     : UTF8_IS_NEXT_CHAR_DOWNGRADEABLE((s), (e))                        \
+       ? cBOOL(isQUOTEMETA(EIGHT_BIT_UTF8_TO_NATIVE(*(s), *((s) + 1)))) \
+       : cBOOL(is_QUOTEMETA_high(s)))
+
 #define HEXFP_PEEK(s)     \
     (((s[0] == '.') && \
       (isXDIGIT(s[1]) || isALPHA_FOLD_EQ(s[1], 'p'))) || \
@@ -3239,6 +3248,13 @@ S_scan_const(pTHX_ char *start)
     const bool in_quotemeta = PL_lex_inpat && PL_lex_casemods
                 && memchr(PL_lex_casestack, 'Q', PL_lex_casemods);
 
+    /* Any other case modifier in a pattern changes the case of the text
+     * this returns, so a named single character has to become the
+     * character there too.  Without a \Q to quote it, it is quoted here
+     * the way quotemeta() would quote it, so that it stays a literal in
+     * the pattern. */
+    const bool in_casemod = PL_lex_inpat && PL_lex_casemods && ! in_quotemeta;
+
     const bool s_is_utf8 = cBOOL(UTF);  /* Is the source string assumed to be
                                            UTF8?  But, this can show as true
                                            when the source isn't utf8, as for
@@ -4029,18 +4045,27 @@ S_scan_const(pTHX_ char *start)
                  * character, so that the regex compiler knows this.  The
                  * exception is \N{} within \Q...\E in a pattern, which is
                  * handled as in a non-pattern: quotemeta() would otherwise
-                 * turn the \N{U+...} form into literal text.  The result is
-                 * UTF-8, so the pattern still gets Unicode rules.
+                 * turn the \N{U+...} form into literal text.  The same goes
+                 * for a single named character within \L, \U, \F, \l or
+                 * \u, which would change the case of the \N{U+...} text
+                 * rather than of the character.  There the character is
+                 * quoted as quotemeta() would, so that it is still a
+                 * literal.  A sequence of several characters there keeps
+                 * the \N{U+...} form, which the regex compiler treats as
+                 * one unit for a quantifier or a bracketed class.  The
+                 * result is UTF-8, so the pattern still gets Unicode
+                 * rules.
                  *
                  * The structure of this section of code (besides checking for
                  * errors and upgrading to utf8) is:
                  *    If the named character is of the form \N{U+...}, pass it
-                 *      through if a pattern outside \Q; otherwise convert the
-                 *      code point (or within \Q, each dotted code point) to
-                 *      utf8
+                 *      through if a pattern, unless within \Q, or a single
+                 *      code point within a case modifier; otherwise convert
+                 *      the code point (or within \Q, each dotted code point)
+                 *      to utf8
                  *    Otherwise must be some \N{NAME}: convert to
-                 *      \N{U+c1.c2...} if a pattern outside \Q; otherwise
-                 *      convert to utf8
+                 *      \N{U+c1.c2...} if a pattern, with the same
+                 *      exceptions; otherwise convert to utf8
                  *
                  * Transliteration is an exception.  The conversion to utf8 is
                  * only done if the code point requires it to be representable.
@@ -4081,6 +4106,13 @@ S_scan_const(pTHX_ char *start)
                 if (*s == 'U' && s[1] == '+') { /* \N{U+...} */
                     char * const hex_start = s + 2;
 
+                    /* Under a case modifier, a dotted sequence keeps its
+                     * \N{U+...} form, which the regex compiler treats as
+                     * one unit for a quantifier or a bracketed class. */
+                    const bool as_char = in_quotemeta
+                        || (in_casemod && ! memchr(hex_start, '.',
+                                                   e - hex_start));
+
                     s = hex_start;  /* Skip to next char after the 'U+' */
                     if (PL_lex_inpat) {
 
@@ -4105,20 +4137,22 @@ S_scan_const(pTHX_ char *start)
                         }
 
                         /* Pass everything through unchanged, except within
-                         * \Q, where the code points are converted below.
-                         * +1 is to include the '}' */
-                        if (! in_quotemeta) {
+                         * \Q, or a single code point within a case
+                         * modifier, which are converted below.  +1 is to
+                         * include the '}' */
+                        if (! as_char) {
                             Copy(bslash, d, rbrace - bslash + 1, char);
                             d += rbrace - bslash + 1;
                         }
                     }
 
-                    if (! PL_lex_inpat || in_quotemeta) {
-                        /* Not a pattern, or within \Q in a pattern: convert
-                         * the hex to string */
+                    if (! PL_lex_inpat || as_char) {
+                        /* Not a pattern, or within \Q or a case modifier
+                         * in a pattern: convert the hex to string */
                         I32 flags;
                         STRLEN len;
                         char * cp_end;
+                        char * cp_start;
 
                         /* Within \Q in a pattern, the syntax check above has
                          * accepted the \N{U+c1.c2...} form that patterns
@@ -4183,7 +4217,16 @@ S_scan_const(pTHX_ char *start)
                             has_above_latin1 = TRUE;
                         }
 
+                        if (in_casemod) {
+                            /* Make room for a backslash quoting the code
+                             * point.  See Note on sizing above. */
+                            const STRLEN off = d - SvPVX_const(sv);
+                            d = off + SvGROW(sv, off + 1 + UTF8_MAXBYTES
+                                                    + (send - rbrace) + 1);
+                        }
+
                         /* Add the (Unicode) code point to the output. */
+                        cp_start = d;
                         if (OFFUNI_IS_INVARIANT(uv)) {
                             *d++ = (char) LATIN1_TO_NATIVE(uv);
                         }
@@ -4196,6 +4239,16 @@ S_scan_const(pTHX_ char *start)
                                                    (ckWARN(WARN_PORTABLE))
                                                    ? UNICODE_WARN_PERL_EXTENDED
                                                    : 0);
+                        }
+
+                        /* A pattern has been upgraded to UTF-8 above */
+                        if (   in_casemod
+                            && UTF8_NEEDS_QUOTEMETA((const U8 *) cp_start,
+                                                    (const U8 *) d))
+                        {
+                            Move(cp_start, cp_start + 1, d - cp_start, char);
+                            *cp_start = '\\';
+                            d++;
                         }
 
                         if (cp_end < e) {
@@ -4223,7 +4276,18 @@ S_scan_const(pTHX_ char *start)
                 else {  /* Successfully evaluated the name */
                     STRLEN len;
                     const char *str = SvPV_const(res, len);
-                    if (PL_lex_inpat && ! in_quotemeta) {
+
+                    /* As with \N{U+...} above, under a case modifier only
+                     * a single character is converted.  A sequence keeps
+                     * the \N{U+...} form. */
+                    const bool as_char = in_quotemeta
+                        || (   in_casemod
+                            && (SvUTF8(res)
+                                ? utf8_length((const U8 *) str,
+                                              (const U8 *) str + len)
+                                : len) == 1);
+
+                    if (PL_lex_inpat && ! as_char) {
 
                         if (! len) { /* The name resolved to an empty string */
                             const char * const empty_N = "\\N{_}";
@@ -4336,8 +4400,9 @@ S_scan_const(pTHX_ char *start)
                             *d++ = '}';	/* Done.  Add the trailing brace */
                         }
                     }
-                    else { /* Here, not a pattern, or within \Q in a
-                            * pattern.  Convert the name to a string. */
+                    else { /* Here, not a pattern, or in a pattern within
+                            * \Q, or a single character within a case
+                            * modifier.  Convert the name to a string. */
 
                         if (PL_lex_inwhat == OP_TRANS) {
                             str = SvPV_const(res, len);
@@ -4396,6 +4461,21 @@ S_scan_const(pTHX_ char *start)
                             const STRLEN extra = len + (send - rbrace) + 1;
                             const STRLEN off = d - SvPVX_const(sv);
                             d = off + SvGROW(sv, off + extra);
+                        }
+
+                        if (in_casemod) {
+                            /* A single character, in UTF-8.  Quote it as
+                             * quotemeta() would.  See Note on sizing
+                             * above. */
+                            const STRLEN off = d - SvPVX_const(sv);
+
+                            d = off + SvGROW(sv, off + 1 + len
+                                                    + (send - rbrace) + 1);
+                            if (UTF8_NEEDS_QUOTEMETA((const U8 *) str,
+                                                     (const U8 *) str + len))
+                            {
+                                *d++ = '\\';
+                            }
                         }
                         Copy(str, d, len, char);
                         d += len;

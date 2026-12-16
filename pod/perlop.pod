@@ -3408,6 +3408,13 @@ form for the regex compiler.  (This is because, as mentioned below, the regex
 compilation may be done at execution time, and C<\N{...}> is a compile-time
 construct.)  Between C<\Q> and C<\E>, C<\N{...}> is instead converted to
 the character it names, as in C<qq//>, and that character is then quoted.
+Under C<\L>, C<\U>, C<\F>, C<\l> and C<\u>, a C<\N{...}> that names a
+single character is converted the same way, so that they change the case
+of the character.  If C<\Q> would quote that character, it is quoted, so
+it still matches literally.  A C<\N{...}> that names several characters
+keeps the intermediate form there, so that a quantifier or a bracketed
+character class still treats it as one unit.  Its case is not changed,
+and under C<\L> or C<\F> it is not supported.
 
 However any other combinations of C<\> followed by a character
 are not substituted but only skipped, in order to parse them

@@ -1409,8 +1409,6 @@ EOP
         };
 
         {
-            local $::TODO = "GH #25233";
-
             # The case modifier applies to the named character
             $check->(@$_) for
                 [ '^\U\N{LATIN SMALL LETTER A}$', "A", "a", '\U\N{NAME}' ],
