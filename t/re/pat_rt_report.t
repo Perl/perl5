@@ -1365,21 +1365,26 @@ EOP
     }
 
     {
-        # Not fixed yet: S_scan_const() tracks a bracketed class in
-        # in_charclass, but that is reset on every call, and a new call
-        # starts after each interpolated variable and case modifier.  So
-        # a "#" in a class after one of those is still taken as a /x
-        # comment, which swallows the rest of the line unprocessed.
-        local $::TODO = "GH #25232";
-
-        # The bug leaves a "\E" in the class, which warns
-        no warnings 'regexp';
-
+        # GH #25232
         my ($v, $w) = ("a", "b");
         ok("b" =~ /^[$v#$w]$/x,
             'a variable after "#" in a class under /x is interpolated');
         ok("a#b" =~ /^a[\U#\E]b$/x,
             '\E after "#" in a class under /x ends the \U');
+        is(qr/\Q[\E # $w/x, qr/\[ # $w/x,
+            'a quoted "[" does not start a class before a /x comment');
+        ok("b" =~ /^[a\Q]\E#$w]$/x,
+            'a quoted "]" does not end a class before "#" under /x');
+        ok("b" =~ /^[@{[ "$v" ]}#$w]$/x,
+            'a nested string preserves the outer character class');
+        like(qr/\c[$v # $w/x, qr/\$w/,
+            '\c[ does not start a class before a /x comment');
+        ok("b" =~ /^[\c]$v#$w]$/x,
+            '\c] does not end a class before "#" under /x');
+        like(qr/[\c\]$v # $w/x, qr/\$w/,
+            'a closing bracket after a control backslash ends the class');
+        ok("(" =~ /^[$v(?{ 1 })]$/,
+            'a code block inside a class after interpolation is literal');
     }
 
     done_testing();
