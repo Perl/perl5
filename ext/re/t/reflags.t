@@ -129,8 +129,7 @@ is qr//, '(?^:)', 'no re "/d" is a no-op when not on';
     re->import("/\x{100}");
 }
 
-TODO: {
-    local $TODO = 'GH #11935';
+{
     for my $flag (qw(c e g o r)) {
         for my $op (qw(use no)) {
             my $warning = "";
