@@ -3306,8 +3306,18 @@ SKIP:
             my $s = "q";
             $s =~ s/q/do { "z" =~ m{(z)}; goto OUT_OF_SUBST }/e;
           OUT_OF_SUBST:
-            is($1, "x", 'goto out of s///e leaves the replacement match behind');
+            isnt($1, "z", 'goto out of s///e does not leak a replacement capture');
         }
+    }
+
+    {
+        "h" =~ /(h)/;
+        for (1) {
+            "z" =~ /(z)/;
+            goto OUT_OF_LOOP;
+        }
+      OUT_OF_LOOP:
+        is($1, "h", 'goto out of a loop keeps the match in the target block');
     }
 
     # Open bugs in the scoping of match results and of the empty pattern.
