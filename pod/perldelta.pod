@@ -124,6 +124,12 @@ in place.  [GH #25059]
 Reading UTF-8 capture offsets and iterating over a string with scalar
 C</g> can do less repeated work.
 
+=item *
+
+The regular expression compiler now grows the compiled pattern in
+larger chunks and reuses space left over from earlier nodes.  This
+reduces the number of reallocations during compilation.  [GH #23359]
+
 =back
 
 =head1 Modules and Pragmata
