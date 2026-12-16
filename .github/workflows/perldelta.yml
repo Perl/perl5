@@ -1,0 +1,22 @@
+name: Generate perldelta
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  perldelta:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: shogo82148/actions-setup-perl@v1.44.6
+        with:
+          perl-version: '5.36'
+      - name: Assemble perldelta
+        run: perl Porting/makedelta assemble --stdout > perldelta.pod
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: perldelta
+          path: perldelta.pod
+          if-no-files-found: error
