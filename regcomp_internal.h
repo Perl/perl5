@@ -68,6 +68,7 @@ struct RExC_state_t {
 
     SSize_t     size;                   /* Number of regnode equivalents in
                                            pattern */
+    Size_t      capacity;               /* Space for regnodes, excluding REG_MAGIC */
     Size_t      sets_depth;              /* Counts recursion depth of already-
                                            compiled regex set patterns */
     U32         seen;
@@ -217,6 +218,7 @@ struct RExC_state_t {
 #define RExC_sawback    (pRExC_state->sawback)
 #define RExC_seen       (pRExC_state->seen)
 #define RExC_size       (pRExC_state->size)
+#define RExC_capacity   (pRExC_state->capacity)
 #define RExC_maxlen        (pRExC_state->maxlen)
 #define RExC_logical_npar           (pRExC_state->logical_npar)
 #define RExC_logical_total_parens   (pRExC_state->logical_total_par)
