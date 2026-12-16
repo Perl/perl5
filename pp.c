@@ -350,23 +350,33 @@ PP(pp_pos)
         SV * const ret = newSV_type_mortal(SVt_PVLV);/* Not TARG RT#67838 */
         sv_magic(ret, NULL, PERL_MAGIC_pos, NULL, 0);
         LvTYPE(ret) = '.';
+        /* The unit is that of the scope of pos(), wherever the LV is read
+         * or assigned */
+        if (IN_BYTES)
+            LvFLAGS(ret) |= LVf_POSBYTES;
         LvTARG(ret) = SvREFCNT_inc_simple(sv);
         rpp_replace_1_1_NN(ret);    /* no SvSETMAGIC */
     }
     else {
             const MAGIC * const mg = mg_find_mglob(sv);
             if (mg && mg->mg_len != -1) {
-                STRLEN i = mg->mg_len;
-                if (PL_op->op_private & OPpTRUEBOOL)
-                    rpp_replace_1_IMM_NN(i ? &PL_sv_yes : &PL_sv_zero);
-                else {
+                STRLEN i;
+                if (PL_op->op_private & OPpTRUEBOOL) {
+                    /* Only whether pos() is set and not zero matters, and
+                     * zero is zero in either unit, so skip the conversion.
+                     * A position inside a character still reads as undef. */
+                    if (!MgPOS_inside_char(mg, sv)) {
+                        rpp_replace_1_IMM_NN(mg->mg_len ? &PL_sv_yes
+                                                        : &PL_sv_zero);
+                        return NORMAL;
+                    }
+                }
+                else if (MgPOS(mg, sv, cBOOL(IN_BYTES), &i)) {
                     dTARGET;
-                    if (mg->mg_flags & MGf_BYTES && DO_UTF8(sv))
-                        i = sv_pos_b2u_flags(sv, i, SV_GMAGIC|SV_CONST_RETURN);
                     TARGu(i,1);
                     rpp_replace_1_1_NN(targ);
+                    return NORMAL;
                 }
-                return NORMAL;
             }
             rpp_replace_1_IMM_NN(&PL_sv_undef);
     }

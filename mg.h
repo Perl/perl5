@@ -74,10 +74,16 @@ struct magic {
 
 #if defined(PERL_CORE) || defined(PERL_EXT)
 # define MgBYTEPOS(mg,sv,pv,len) S_MgBYTEPOS(aTHX_ mg,sv,pv,len)
-/* assumes get-magic and stringification have already occurred */
+# define MgPOS(mg,sv,want_bytes,posp) S_MgPOS(aTHX_ mg,sv,want_bytes,posp)
+# define MgPOS_inside_char(mg,sv) S_MgPOS_inside_char(aTHX_ mg,sv)
+# define MgPOS_midchar(s,len,pos) S_MgPOS_midchar(s,len,pos)
+/* assumes get-magic and stringification have already occurred.
+ * Under 'use bytes' the offset into a UTF-8 string stays in bytes, and
+ * MGf_BYTES records that. */
 # define MgBYTEPOS_set(mg,sv,pv,off) (			 \
     assert_((mg)->mg_type == PERL_MAGIC_regex_global)	  \
-    SvPOK(sv) && (!SvGMAGICAL(sv) || sv_only_taint_gmagic(sv))  \
+    (SvPOK(sv) && (!SvGMAGICAL(sv) || sv_only_taint_gmagic(sv))) \
+    || (SvUTF8(sv) && !DO_UTF8(sv))				  \
         ? (mg)->mg_len = (off), (mg)->mg_flags |= MGf_BYTES \
         : ((mg)->mg_len = DO_UTF8(sv)			     \
             ? (SSize_t)utf8_length((U8 *)(pv), (U8 *)(pv)+(off)) \

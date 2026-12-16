@@ -4211,12 +4211,15 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
 
         /* set reginfo->ganch, the position where \G can match */
 
+        SSize_t gpos = 0;
+
         reginfo->ganch =
             (flags & REXEC_IGNOREPOS)
             ? stringarg /* use start pos rather than pos() */
-            : ((mg = mg_find_mglob(sv)) && mg->mg_len >= 0)
-              /* Defined pos(): */
-            ? strbeg + MgBYTEPOS(mg, sv, strbeg, strend-strbeg)
+            : ((mg = mg_find_mglob(sv)) && mg->mg_len >= 0
+               && (gpos = MgBYTEPOS(mg, sv, strbeg, strend-strbeg)) >= 0)
+              /* Defined pos(), not inside a character: */
+            ? strbeg + gpos
             : strbeg; /* pos() not defined; use start of string */
 
         DEBUG_GPOS_r(re_printf(

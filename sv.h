@@ -610,7 +610,8 @@ struct xpvlv {
     char	xlv_type;	/* k=keys .=pos x=substr v=vec /=join/re
                                  * y=alem/helem/iter t=tie T=tied HE */
     char	xlv_flags;	/* 1 = negative offset  2 = negative len
-                                   4 = out of range (vec) */
+                                   4 = out of range (vec)
+                                   8 = counts bytes (pos) */
 };
 
 #define xlv_targoff xlv_targoff_u.xlvu_targoff
@@ -1824,6 +1825,10 @@ These both now return 0
 #define LVf_NEG_OFF      0x1
 #define LVf_NEG_LEN      0x2
 #define LVf_OUT_OF_RANGE 0x4
+#ifdef PERL_CORE
+#  define LVf_POSBYTES   0x8    /* pos() LV counts bytes: pos() was called
+                                   in the scope of 'use bytes' */
+#endif
 
 #define IoIFP(sv)	(sv)->sv_u.svu_fp
 #define IoOFP(sv)	((XPVIO*)  SvANY(sv))->xio_ofp

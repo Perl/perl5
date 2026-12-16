@@ -382,20 +382,137 @@ Perl_posix_LC_foo(pTHX_ const int c, const U8 classnum) {
 /* ------------------------------- mg.h ------------------------------- */
 
 #if defined(PERL_CORE) || defined(PERL_EXT)
-/* assumes get-magic and stringification have already occurred */
-PERL_STATIC_INLINE STRLEN
+/* Whether a byte offset in a UTF-8 buffer falls inside a character.  A
+ * position recorded in bytes, for example under 'use bytes', can do that,
+ * and it then has no character position. */
+PERL_STATIC_INLINE bool
+S_MgPOS_midchar(const U8 *s, STRLEN len, STRLEN pos)
+{
+    return pos < len && UTF8_IS_CONTINUATION(s[pos]);
+}
+
+/* Whether pos() is a byte offset, recorded for example under 'use bytes',
+ * that falls inside a character of a target the caller reads as
+ * characters.  Such a position has no value in characters.  This is for a
+ * truth test of pos(), which reads no other part of the target, so it
+ * looks at the string as it is and does not call get-magic.  An object
+ * with string overloading is still stringified, as only its string can
+ * tell; that happens only for a byte offset read as characters. */
+PERL_STATIC_INLINE bool
+S_MgPOS_inside_char(pTHX_ const MAGIC *mg, SV *sv)
+{
+    STRLEN len;
+    const U8 *s;
+
+    assert(mg->mg_type == PERL_MAGIC_regex_global);
+    assert(mg->mg_len != -1);
+    if (!(mg->mg_flags & MGf_BYTES) || !DO_UTF8(sv))
+        return false;
+    s = (const U8 *)SvPV_nomg_const(sv, len);
+    return S_MgPOS_midchar(s, len, (STRLEN)mg->mg_len);
+}
+
+/* assumes get-magic and stringification have already occurred.  Returns
+ * the byte offset of pos(), or -1 when the target has no usable position:
+ * a byte offset, recorded for example under 'use bytes', that falls inside
+ * a character of a target now read as characters.  A match then starts as
+ * if pos() were not set. */
+PERL_STATIC_INLINE SSize_t
 S_MgBYTEPOS(pTHX_ MAGIC *mg, SV *sv, const char *s, STRLEN len)
 {
     assert(mg->mg_type == PERL_MAGIC_regex_global);
     assert(mg->mg_len != -1);
-    if (mg->mg_flags & MGf_BYTES || !DO_UTF8(sv))
-        return (STRLEN)mg->mg_len;
+    if (!SvUTF8(sv))
+        return mg->mg_len;
+    /* A stored byte offset is used as is, unless it falls inside a
+     * character that the caller reads as characters */
+    if (mg->mg_flags & MGf_BYTES) {
+        const STRLEN pos = (STRLEN)mg->mg_len;
+        if (DO_UTF8(sv) && S_MgPOS_midchar((const U8 *)s, len, pos))
+            return -1;
+        return (SSize_t)pos;
+    }
     else {
+        /* Without MGf_BYTES, mg_len counts characters.  Convert it even
+         * under 'use bytes', where the caller wants a byte offset into the
+         * same UTF-8 buffer. */
         const STRLEN pos = (STRLEN)mg->mg_len;
         /* Without this check, we may read past the end of the buffer: */
         if (pos > sv_or_pv_len_utf8(sv, s, len)) return len+1;
         return sv_or_pv_pos_u2b(sv, s, pos, NULL);
     }
+}
+
+/* The value of pos() in the unit the caller asks for, stored in *posp:
+ * bytes if want_bytes is true, characters otherwise.  pos() asks for
+ * bytes in the scope of 'use bytes'.  mg_len counts bytes if MGf_BYTES is
+ * set and characters otherwise.  The two differ only in a UTF-8 string.
+ * Returns false if a byte offset inside a character is wanted as
+ * characters: that position has no value there, and pos() reads as
+ * undef.
+ *
+ * Get-magic is called only to convert a byte offset to characters, the
+ * conversion pos() has always made.  Converting the other way counts on
+ * the value fetched last, against which the offset was recorded, so that
+ * reading pos() under 'use bytes' does not fetch a tied target. */
+PERL_STATIC_INLINE bool
+S_MgPOS(pTHX_ const MAGIC *mg, SV *sv, const bool want_bytes, STRLEN *posp)
+{
+    STRLEN pos = (STRLEN)mg->mg_len;
+
+    assert(mg->mg_type == PERL_MAGIC_regex_global);
+    assert(mg->mg_len != -1);
+    if (SvUTF8(sv)) {
+        if (mg->mg_flags & MGf_BYTES) {
+            if (!want_bytes) {
+                STRLEN len;
+                const U8 *s = (const U8 *)SvPV_flags_const(sv, len,
+                                            SV_GMAGIC|SV_CONST_RETURN);
+                /* A tied or magical target can have become a byte string,
+                 * where bytes are characters and pos stands as it is, or
+                 * shorter since the offset was recorded.  Clip a longer
+                 * one to the length, as sv_regex_global_pos_set() clips a
+                 * new position. */
+                if (SvUTF8(sv)) {
+                    if (pos >= len)
+                        pos = sv_or_pv_len_utf8(sv, (const char *)s, len);
+                    else if (S_MgPOS_midchar(s, len, pos))
+                        return false;
+                    /* Like sv_or_pv_len_utf8(), count on the buffer just
+                     * fetched for a magical or overloaded target, whose
+                     * value can change without clearing the UTF-8 cache
+                     * that sv_pos_b2u_flags() would keep on it */
+                    else if (SvGAMAGIC(sv))
+                        pos = utf8_length(s, s + pos);
+                    else
+                        pos = sv_pos_b2u_flags(sv, pos, SV_CONST_RETURN);
+                }
+                else if (pos > len)
+                    pos = len;
+            }
+        }
+        else if (want_bytes) {
+            /* Without get-magic, as said above, and without the UTF-8
+             * cache for a magical or overloaded target, as in the branch
+             * above.  Skipping get-magic does not skip overloading,
+             * though: an overloaded target is stringified again here, and
+             * its string can now be shorter or no longer UTF-8.  Clip the
+             * offset to it, as the branch above does. */
+            if (SvGAMAGIC(sv)) {
+                STRLEN len;
+                const U8 *s = (const U8 *)SvPV_nomg_const(sv, len);
+                if (SvUTF8(sv) && len)
+                    pos = utf8_hop_forward_overshoot(s, (SSize_t)pos,
+                                                     s + len, NULL) - s;
+                else if (pos > len)
+                    pos = len;
+            }
+            else
+                pos = sv_pos_u2b_flags(sv, pos, NULL, SV_CONST_RETURN);
+        }
+    }
+    *posp = pos;
+    return true;
 }
 #endif
 
