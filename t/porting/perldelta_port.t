@@ -44,7 +44,7 @@ sub capture_stderr ($code) {
     open STDERR, '>&', $saved_fh or die "Failed to restore stderr: $!\n";
     die $error unless $completed;
 
-    return slurp_or_die($stderr_file_spec);
+    return slurp_or_die($stderr_file_spec) =~ s/\r\n/\n/gr;
 }
 
 # Run makedelta and return what it printed, whether it succeeded, and what
