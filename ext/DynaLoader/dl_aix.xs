@@ -322,7 +322,12 @@ static void caterr(char *s)
 
         while (isDIGIT(*p))
                 p++;
-        switch(atoi(s)) {
+
+        PERL_ATOI_LOCK;
+        int errnum = atoi(s);
+        PERL_ATOI_UNLOCK;
+
+        switch(errnum) {
         case L_ERROR_TOOMANY:
                 strcat(dl_errbuf, "too many errors");
                 break;
@@ -343,7 +348,10 @@ static void caterr(char *s)
                 strcat(dl_errbuf, p);
                 break;
         case L_ERROR_ERRNO:
-                strerrorcat(dl_errbuf, atoi(++p));
+                PERL_ATOI_LOCK;
+                errnum = atoi(++p);
+                PERL_ATOI_UNLOCK;
+                strerrorcat(dl_errbuf, errnum);
                 break;
         default:
                 strcat(dl_errbuf, s);
