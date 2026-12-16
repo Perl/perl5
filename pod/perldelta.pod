@@ -618,6 +618,19 @@ Under C</x>, a C<#> in a bracketed character class could start a comment
 if it followed an interpolated variable or a case modifier.  For example,
 C<qr/[$v#$w]/x> now interpolates C<$w>.  [GH #25232]
 
+=item *
+
+In a pattern, C<\L>, C<\U>, C<\F>, C<\l> and C<\u> now change the case of
+a named character C<\N{...}>.  They used to change the case of the text
+of its C<\N{U+...}> form, so C</\U\N{LATIN SMALL LETTER A}/> matched
+C<"a">, and C</\L\N{COLON}/> failed to compile.  A character that C<\Q>
+would quote is quoted, so C</\U\N{FULL STOP}/> still matches only a dot.
+A C<qr> handler installed with C<overload::constant> receives the quoted
+character, and a code point above Unicode under C<\U> gets the same
+warning as in a string.  A C<\N{...}> that names several characters is
+left as it was: its case is not changed, and under C<\L> or C<\F> it
+still fails to compile.  [GH #25233]
+
 =back
 
 =head1 Known Problems
