@@ -965,6 +965,10 @@ Perl_pregexec(pTHX_ REGEXP * const prog, char* stringarg, char *strend,
 
 
 
+static char *S_intuit_start(pTHX_ REGEXP * const rx, SV *sv,
+                            const char * const strbeg, char *strpos,
+                            char *strend, char **last_float);
+
 /* re_intuit_start():
  *
  * Based on some optimiser hints, try to find the earliest position in the
@@ -1040,6 +1044,15 @@ Perl_re_intuit_start(pTHX_
                     const U32 flags,
                     re_scream_pos_data *data)
 {
+    PERL_UNUSED_ARG(flags);
+    PERL_UNUSED_ARG(data);
+    return S_intuit_start(aTHX_ rx, sv, strbeg, strpos, strend, NULL);
+}
+
+static char *
+S_intuit_start(pTHX_ REGEXP * const rx, SV *sv, const char * const strbeg,
+               char *strpos, char *strend, char **last_float)
+{
     PERL_ARGS_ASSERT_RE_INTUIT_START;
 
     struct regexp *const prog = ReANY(rx);
@@ -1061,8 +1074,6 @@ Perl_re_intuit_start(pTHX_
     regmatch_info *const reginfo = &reginfo_buf;
     DECLARE_AND_GET_RE_DEBUG_FLAGS;
 
-    PERL_UNUSED_ARG(flags);
-    PERL_UNUSED_ARG(data);
     DEBUG_EXECUTE_r(re_printf(
                 "Intuit: trying to determine minimum start position...\n"));
 
@@ -1332,27 +1343,38 @@ Perl_re_intuit_start(pTHX_
             }
         }
 
-        check_at = (SvCUR(check) == 1 && !SvTAIL(check))
-                ? (char *)memchr(start_point, *(const U8 *)SvPVX_const(check),
-                      end_point - start_point)
-                : fbm_instr( start_point, end_point,
-                      check, multiline ? FBMrf_MULTILINE : 0);
+        /* On successive lines /^.../m searches up to the same end point.
+         * The first occurrence is still the first until the minimum
+         * offset takes us past it. */
+        const bool reuse = last_float && *last_float
+                        && *last_float >= (char *)start_point;
+        if (reuse)
+            check_at = *last_float;
+        else {
+            check_at = (SvCUR(check) == 1 && !SvTAIL(check))
+                    ? (char *)memchr(start_point, *(const U8 *)SvPVX_const(check),
+                          end_point - start_point)
+                    : fbm_instr( start_point, end_point,
+                          check, multiline ? FBMrf_MULTILINE : 0);
 
-        DEBUG_EXECUTE_r(re_printf(
-            "  doing 'check' fbm scan, [%" IVdf "..%" IVdf "] gave %" IVdf "\n",
-            (IV)((char*)start_point - strbeg),
-            (IV)((char*)end_point   - strbeg),
-            (IV)(check_at ? check_at - strbeg : -1)
-        ));
+            DEBUG_EXECUTE_r(re_printf(
+                "  doing 'check' fbm scan, [%" IVdf "..%" IVdf "] gave %" IVdf "\n",
+                (IV)((char*)start_point - strbeg),
+                (IV)((char*)end_point   - strbeg),
+                (IV)(check_at ? check_at - strbeg : -1)
+            ));
 
-        /* Update the count-of-usability, remove useless subpatterns,
-            unshift s.  */
+            /* Embedded code can change the target between tries. */
+            if (last_float && ml_anch && prog->substrs->check_ix
+                && !(prog->extflags & RXf_EVAL_SEEN))
+                *last_float = check_at;
+        }
 
         DEBUG_EXECUTE_r({
             RE_PV_QUOTED_DECL(quoted, utf8_target, PERL_DEBUG_PAD_ZERO(0),
                 SvPVX_const(check), RE_SV_DUMPLEN(check), 30);
             re_printf("  %s %s substr %s%s%s",
-                              (check_at ? "Found" : "Did not find"),
+                reuse ? "Reusing" : check_at ? "Found" : "Did not find",
                 (check == (utf8_target ? prog->anchored_utf8 : prog->anchored_substr)
                     ? "anchored" : "floating"),
                 quoted,
@@ -4165,6 +4187,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     regexp_paren_pair *swap = NULL;
     bool offs_spare_used = FALSE;
     bool intuit_success = FALSE;
+    char *last_float = NULL;
     I32 oldsave;
     DECLARE_AND_GET_RE_DEBUG_FLAGS;
 
@@ -4256,8 +4279,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     if ((prog->extflags & RXf_USE_INTUIT)
         && !(flags & REXEC_CHECKED))
     {
-        s = re_intuit_start(rx, sv, strbeg, startpos, strend,
-                                    flags, NULL);
+        s = S_intuit_start(aTHX_ rx, sv, strbeg, startpos, strend, &last_float);
         if (!s)
             return 0;
         intuit_success = TRUE;
@@ -4510,7 +4532,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
              * or return the start position, so it's of limited utility.
              * Nevertheless, I made the decision that the potential for
              * quick fail was still worth it - DAPM */
-                s = re_intuit_start(rx, sv, strbeg, s, strend, flags, NULL);
+                s = S_intuit_start(aTHX_ rx, sv, strbeg, s, strend, &last_float);
                 if (!s)
                     goto phooey;
             }
