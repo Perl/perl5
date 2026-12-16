@@ -8781,7 +8781,7 @@ underlying libc implementations treat this as a hint instead of a mandate.
 
 =item C<isdst> is E<lt>0
 
-The function is itself to try to calculate if daylight savings time is in
+The function itself is to try to calculate if daylight savings time is in
 effect.  More recent libc implementations are better at this than earlier
 ones.
 
