@@ -1,4 +1,4 @@
-=for comment makedelta 282d0734db54ddd0bc113dccb561f4b4db6362a651e6fd5d10ec30f1fb54c4db
+=for comment makedelta 92a2c35340cd4db6751bc212abf1a199272b0fbbfcd8893b8fffd7b55b94656d
 
 =encoding utf8
 
@@ -176,11 +176,25 @@ files as a serial run. Previously they deleted F<perlglob.exe> while the
 extensions were still being cleaned, which left some of the extensions'
 build files behind, and F<miniperl.exe> could be left behind as well.
 
+C<gmake test-reonly> and C<nmake test-reonly> in F<win32> now run the regex
+engine tests in F<t/re> and F<ext/re/t>.
+
 =back
 
 =head1 Internal Changes
 
 =over 4
+
+=item *
+
+Optional Git merge drivers can resolve neighbouring edits in F<MANIFEST>
+and F<Porting/Maintainers.pl>, such as two branches each adding a file.
+Enable both drivers for the clone with Git 2.31 or later:
+
+    perl Porting/merge_manifest --install
+
+See C<perldoc Porting/merge_manifest> for an example and uninstall
+instructions.
 
 =item *
 
@@ -219,6 +233,22 @@ verbs, and patterns with nested repeats or subpattern calls.  [GH #16625]
 Regex patterns could have been unnecessarily recompiled at runtime due to a
 mismatched comparison of old and new flags.
 [GH #25126]
+
+=item *
+
+Calling C<re::is_regexp>, C<re::regexp_pattern> or C<re::regmust> from a tied
+variable's C<STORE> method on the value being stored no longer calls C<FETCH>.
+Since Perl 5.20 such a call ran C<FETCH>, so C<STORE> saw, and usually saved,
+the value C<FETCH> returned instead of the one being assigned.  The same applied
+to XS code using C<SvRX> or C<SvRXOK>.
+
+=item *
+
+On EBCDIC platforms, a C<\x> escape for a character below 0x100 outside
+a bracketed character class, such as C<\xC1> or C<\x{C1}>, was
+translated as if it were a Unicode code point when it came after a
+C<\N{}> that gives more than one character, such as C<\N{U+41.42}> or a
+named sequence.  This was a regression in Perl 5.44.0.
 
 =item *
 

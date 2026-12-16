@@ -1,0 +1,4 @@
+=item Windows
+
+C<gmake test-reonly> and C<nmake test-reonly> in F<win32> now run the regex
+engine tests in F<t/re> and F<ext/re/t>.
