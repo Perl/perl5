@@ -503,6 +503,12 @@ byte strings from UTF-8 strings in hex escapes.
 
 =item *
 
+C<PVf_QUOTEDPREFIX> (C<%1p>) now uses C<\xHH> for every non-ASCII byte
+and for control bytes without a named escape.  Previously it could
+print part of a UTF-8 sequence literally and escape the rest.
+
+=item *
+
 The SV body allocation table now uses wider size fields.  XS code using
 the old table layout must be rebuilt against the updated headers.
 
