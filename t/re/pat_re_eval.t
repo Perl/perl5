@@ -30,7 +30,9 @@ run_tests() unless caller;
 # test that runtime code without 'use re eval' is trapped
 
 sub norun {
-    like($@, qr/Eval-group not allowed at runtime/, @_);
+    like($@,
+         qr{\AEval-group not allowed at runtime by default \(see perlre\) in regex m/},
+         @_);
 }
 
 # Run a program that is known to crash in a separate perl. It passes when
