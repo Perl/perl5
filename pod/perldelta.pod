@@ -121,9 +121,9 @@ in place.  [GH #25059]
 
 =item *
 
-When a pattern such as C</^a.*long_string/m> fails on successive
-lines, Perl can reuse the position of C<long_string> instead of
-searching for it again from each line.  [GH #17427]
+When a pattern such as C</^a.*long_string/m> or C</.*bar\s+long_string/>
+fails on successive lines, Perl can reuse the position of C<long_string>
+instead of searching for it again from each line.  [GH #17427] [GH #16094]
 
 =item *
 
