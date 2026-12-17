@@ -290,13 +290,21 @@ ANYOFH           sv 1       Like ANYOF, but only has "High" matches,
                             contains the lowest matchable UTF-8 start
                             byte
 ANYOFHb          sv 1       Like ANYOFH, but all matches share the same
-                            UTF-8 start byte, given in the flags field
+                            UTF-8 start byte (given in the flags
+                            field), but some matches have different
+                            second bytes.  Having the same start byte
+                            means that all matches have the number of
+                            bytes in their repesentation
 ANYOFHr          sv 1       Like ANYOFH, but the flags field contains
                             packed bounds for all matchable UTF-8 start
                             bytes.
-ANYOFHs          sv:str 1   Like ANYOFHb, but has a string field that
-                            gives the leading matchable UTF-8 bytes;
-                            flags field is len
+ANYOFHs          sv:str 1   Like ANYOFH, but all matches have an
+                            identical UTF-8 initial byte sequence (how
+                            many is stored in the flags field).  A
+                            string field contains the leading shared
+                            sequence.  Having the same start byte means
+                            that all matches have the number of bytes
+                            in their repesentation.
 ANYOFR           packed 1   Matches any character in the range given by
                             its packed args: upper 12 bits is the max
                             delta from the base lower 20; the flags
@@ -304,9 +312,10 @@ ANYOFR           packed 1   Matches any character in the range given by
                             start byte
 ANYOFRb          packed 1   Like ANYOFR, but all matches share the same
                             UTF-8 start byte, given in the flags field
-ANYOFHbbm        none bbm   Like ANYOFHb, but only for 2-byte UTF-8
-                            characters; uses a bitmap to match the
-                            continuation byte
+ANYOFHbbm        none bbm   A specialization of ANYOFHb for 2-byte UTF-
+                            8 characters; uses a bitmap to match the
+                            continuation byte to avoid having to do run
+                            time conversions
 ANYOFM           byte 1     Like ANYOF, but matches an invariant byte
                             as determined by the mask and arg
 NANYOFM          byte 1     complement of ANYOFM
