@@ -2648,6 +2648,9 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 /^.*bar\s+long_string/m	\x{100}\nfoo long_string\nbar long_string	y	$-[0]	18
 /^(?{})a.*long_string/m	a\nb long_string\na long_string	y	$&	a long_string
 
+^(?1)a(a+)$	aaa	y	$1	a	-	the subpattern call must give back two characters
+^(\n+)\Z\n	\n\n	y	$1	\n	-	back up over a final newline through CLOSE
+
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment
 # vim: softtabstop=0 noexpandtab
