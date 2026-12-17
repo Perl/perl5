@@ -12603,15 +12603,17 @@ S_optimize_regclass(pTHX_
             U8 high_utf8[UTF8_MAXBYTES+1];
             Size_t high_len = uv_to_utf8(high_utf8, highest_cp) - high_utf8;
 
-            /* If the lowest and highest are the same, we can get an exact
-             * first byte instead of just a minimum or even a sequence of
-             * exact leading bytes.  We signal these with different regnodes
-             * */
+            /* And, if the first byte is the same for all matching code
+             * points, we can rule out any string that doesn't start with that
+             * byte */
             if (low_utf8[0] == high_utf8[0]) {
                 Size_t initial_same_count =
                         find_first_differing_byte_pos(low_utf8,
                                                       high_utf8,
                                                       MIN(low_len, high_len));
+
+                /* We use a more compact regnode for the case where only the
+                 * first byte is the same. */
                 if (initial_same_count == 1) {
 
                     /* No need to convert to I8 for EBCDIC as this is an exact
@@ -12661,6 +12663,8 @@ S_optimize_regclass(pTHX_
 #endif
                 }
                 else {
+                    /* Here, more than one initial byte is always the same.
+                     * What we do is to store those bytes in a string. */
                     op = ANYOFHs;
                     *ret = REGNODE_GUTS(pRExC_state, op,
                                           REGNODE_ARG_LEN(op)
