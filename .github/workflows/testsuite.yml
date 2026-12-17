@@ -756,7 +756,7 @@ jobs:
         # to give the best overview - "basic sanity" and "everything maxed out"
         CONFIGURE_ARGS:
           - "-Uusethreads"
-          - "-Dusethreads -Accflags=-DPURIFY -Dcc='gcc -fsanitize=address' -Dld='gcc -fsanitize=address'"
+          - "-Dusethreads -Accflags='-DPURIFY -fsanitize=address -fsanitize-ignorelist=$PWD/asan_ignore' -Aldflags='-fsanitize=address' -Alddlflags='-shared -fsanitize=address'"
 
     steps:
       - uses: actions/checkout@v7.0.1
