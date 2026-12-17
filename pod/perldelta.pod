@@ -89,6 +89,13 @@ There may well be none in a stable release.
 
 =item *
 
+Perl can now check for a literal that ends every alternative at the
+same fixed offset.  For example, C</(?:a\dneedle|b\wneedle)/> can
+reject a string that does not contain C<needle> without trying each
+alternative.  [GH #25294]
+
+=item *
+
 XXX
 
 =back
