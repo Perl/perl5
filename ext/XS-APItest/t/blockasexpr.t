@@ -1,7 +1,7 @@
 use warnings;
 use strict;
 
-use Test::More tests => 16;
+use Test::More;
 
 BEGIN { $^H |= 0x20000; }
 
@@ -100,4 +100,4 @@ eval q{
 is $@, "";
 is $t, "azbycz";
 
-1;
+done_testing;

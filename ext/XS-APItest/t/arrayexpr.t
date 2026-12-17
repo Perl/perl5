@@ -1,7 +1,7 @@
 use warnings;
 use strict;
 
-use Test::More tests => 2*10;
+use Test::More;
 
 BEGIN { $^H |= 0x20000; }
 
@@ -363,4 +363,4 @@ eval q{
 is $@, "";
 is_deeply \@t, [ {} ];
 
-1;
+done_testing;
