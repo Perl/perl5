@@ -578,6 +578,16 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
+=item *
+
+Overlapping Unicode case folds could make the calculated minimum input
+length too large.  Lookbehind and trie checks could then reject valid
+case-insensitive matches.
+
+The optimizer now considers competing fold combinations to find the
+shortest possible input, and uses that calculation consistently for
+literal and trie length bounds.  [GH #25086]
+
 =back
 
 =head1 Known Problems
