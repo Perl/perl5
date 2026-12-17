@@ -528,6 +528,19 @@ Core callers now refresh their context pointers after cleanup.
 
 =item *
 
+Adding an empty group could make a regex stop matching.  For example,
+C<"a" =~ /(?:)(?:a(*THEN)b|a)|a/> failed, although an empty group
+should not change which strings match.
+
+The optimizer now looks past empty groups when identifying the contents
+of an alternative, so an empty group no longer hides the control verbs
+that protect a nested trie or discards the literal that follows it.
+Collapsing an all-empty group also preserves its enclosing alternatives.
+For example, C<"b" =~ /a(?:|(?:)(?:))|\N/> now matches, and in C<"xa">
+the same pattern now matches the leading C<"x">. [GH #25083] [GH #25099]
+
+=item *
+
 XXX
 
 =item *
