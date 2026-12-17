@@ -2648,6 +2648,17 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 /^.*bar\s+long_string/m	\x{100}\nfoo long_string\nbar long_string	y	$-[0]	18
 /^(?{})a.*long_string/m	a\nb long_string\na long_string	y	$&	a long_string
 
+# GH #25294. A common literal has to occur at the same character offset.
+(?:a\dneedle|b\wneedle)	!bQneedle	y	$&	bQneedle	-	second branch supplies the match
+(?:a\dneedle|b\wneedle)	a1thread	n	-	-	-	missing literal
+(?:a\dneedle|b\wneedle)	x1needle	n	-	-	-	literal without a matching prefix
+(?:a\dneedle|bb\wneedle)	bbQneedle	y	$&	bbQneedle	-	different prefix widths
+(?:a\dneedle|b\wneedle|c)	c	y	$&	c	-	trie word with no continuation
+(?:a\dneedle|b\w(?i:needle))	bQNEEDLE	y	$&	bQNEEDLE	-	folded suffix
+(?:a\dneedle|b.(*ACCEPT)needle)	bQ	y	$&	bQ	-	early acceptance
+(?:a\dneedle|b\wneedle)?z	z	y	$&	z	-	optional alternatives
+(?:a.\x{100}tail|b.\x{100}tail)	\x{100}b\x{101}\x{100}tail	y	$-[0]:$+[0]	1:8	-	character offsets in a wide string
+
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment
 # vim: softtabstop=0 noexpandtab

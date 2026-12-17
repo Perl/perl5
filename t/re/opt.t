@@ -229,6 +229,49 @@ while (<DATA>) {
 
     skip($skip, $test) if $skip;
 }
+
+# GH #25294. Use separate qr ops so the second compilation can't reuse
+# the first one's cached regexp when only the trie limit changes.
+for my $case (
+    [ q{(?:a\dneedle|b\wneedle)},          'needle', 2 ],
+    [ q{a\dneedle|b\wneedle},              'needle', 2 ],
+    [ q{x(?:a\dneedle|b\wneedle)z},        'needle', 3 ],
+    [ q{longprefix(?:a\dneedle|b\wneedle)}, 'longprefix', 0 ],
+    [ q{(?:a\dneedle|b\wneedle)longsuffix}, 'longsuffix', 8 ],
+    [ q{(?:a\dneedle|b\wneedle|c.needle)}, 'needle', 2 ],
+    [ q{(?:a\dneedle|b\wneedle|c.thread)}, undef ],
+    [ q{(?:a\dneedle|b\w+)},              undef ],
+    [ q{(?:a\dneedle|b..needle)},          undef ],
+    [ q{(?:a\dneedle|bb\wneedle)},         undef ],
+    [ q{(?:a\dneedle|b\wneedle)?},         undef ],
+    [ q{(?:a\dneedle|b\wneedle|c)},        undef ],
+    [ q{(?:a\dneedle|b\w(?i:needle))},     undef ],
+    [ q{(?:a\dneedle|b\wneedle|)},         undef ],
+    [ q{(?:a\dneedle|b.(*ACCEPT)needle)},  undef ],
+    [ q{(?:a\dneedle|b.(*COMMIT)needle)},  undef ],
+) {
+    my ($pattern, $literal, $offset) = @$case;
+    my ($plain, $trie);
+    { local ${^RE_TRIE_MAXBUF} = -1;    $plain = qr/$pattern/; }
+    { local ${^RE_TRIE_MAXBUF} = 65536; $trie  = qr/$pattern/; }
+    for my $mode (qw(plain trie)) {
+        my $opt = re::optimization($mode eq 'plain' ? $plain : $trie);
+        local $::TODO = 'GH #25294' if defined $literal && $literal eq 'needle';
+        is($opt->{anchored}, $literal, "$mode $pattern fixed literal");
+        next unless defined $literal;
+        is($opt->{'anchored min offset'}, $offset, "$mode $pattern offset");
+        local $::TODO if $offset == 3;
+        is($opt->{checking}, 'anchored', "$mode $pattern checks the literal");
+    }
+}
+{
+    # Reuse the substring buffer after caching the prefix's UTF-8 length.
+    my $opt = re::optimization(qr/\x{100}12345(?:a.\x{100}needle|b.\x{100}needle)/);
+    local $::TODO = 'GH #25294';
+    is($opt->{'anchored utf8'}, "\x{100}needle", "longer wide suffix wins");
+    is($opt->{'anchored min offset'}, 8, "wide prefix counted in characters");
+}
+
 done_testing();
 __END__
 (?:)	0	-	-	Tisall
