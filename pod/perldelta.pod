@@ -578,6 +578,12 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
+=item *
+
+Quantified C<\R> now keeps CRLF pairs intact during backtracking. It
+could previously split a pair and allow a match that should fail.
+[GH #25085]
+
 =back
 
 =head1 Known Problems
