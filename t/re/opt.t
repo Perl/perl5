@@ -229,6 +229,13 @@ while (<DATA>) {
 
     skip($skip, $test) if $skip;
 }
+
+{
+    my $opt = re::optimization(qr/^(a+)+$/);
+    is($opt->{anchored}, "a", "first a is fixed");
+    is($opt->{floating}, "a\n", "last a carries the end anchor");
+}
+
 done_testing();
 __END__
 (?:)	0	-	-	Tisall

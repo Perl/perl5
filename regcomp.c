@@ -2193,6 +2193,11 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
 
             if (   !(   i
                      && SvCUR(data.substrs[0].str)  /* ok to leave SvCUR */
+                     /* In /^a+$/ the first and last 'a' may coincide,
+                      * but only the floating one has to precede $. */
+                     && !(   (RExC_rx->intflags & PREGf_ANCH_SBOL)
+                          && (data.substrs[1].flags & SF_BEFORE_SEOL)
+                          && !(data.substrs[0].flags & SF_BEFORE_EOL))
                      &&    data.substrs[0].min_offset
                         == data.substrs[1].min_offset
                      &&    SvCUR(data.substrs[0].str)

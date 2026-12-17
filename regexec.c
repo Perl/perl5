@@ -1239,6 +1239,18 @@ S_intuit_start(pTHX_ REGEXP * const rx, SV *sv, const char * const strbeg,
                     goto fail_finish;
                 }
 
+                /* The fixed substring only checks one end of /^a+$/.
+                 * Without /m, fbm_instr can check the other end directly,
+                 * including the position before a final newline. */
+                SV * const tail = utf8_target ? prog->float_utf8
+                                              : prog->float_substr;
+                if (!multiline && tail && SvTAIL(tail)
+                    && !fbm_instr((U8 *)strpos, (U8 *)strend, tail, 0))
+                {
+                    DEBUG_EXECUTE_r(re_printf("  End substring mismatch...\n"));
+                    goto fail_finish;
+                }
+
                 check_at = s;
                 goto success_at_start;
             }
