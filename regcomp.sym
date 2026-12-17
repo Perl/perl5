@@ -6,136 +6,298 @@ regcomp.sym - regex node and state definitions for regen/regcomp.pl
 
 =head1 DESCRIPTION
 
-This file is the canonical Perl-data source consumed by
-F<regen/regcomp.pl>.  It defines the regex opcodes and regmatch states used
-to generate F<regnodes.h> and the regnode table in F<pod/perldebguts.pod>.
+This file returns the Perl data consumed by F<regen/regcomp.pl>.  It defines
+regex opcodes and regmatch states, from which the generator builds
+F<regnodes.h> and the regnode table in F<pod/perlreguts.pod>.
 
-Order is significant.  Preserve the existing order of groups and the order of
-entries within each group unless you are intentionally changing regex opcode or
-state numbering semantics.
+This POD describes how to edit the configuration: its fields, defaults,
+constraints, and generated outputs.  L<perlreguts> explains the node layouts,
+accessors, and engine behavior behind these settings.
+
+Order determines numbering.  Opcodes receive consecutive IDs starting at
+zero, in group order and then entry order.  Expanded states follow all
+opcodes.  The combined set must fit in 256 entries.  Preserve ordering
+constraints documented beside individual groups and opcodes.
 
 =head1 TOP-LEVEL STRUCTURE
 
-The file returns a single hashref with these keys:
+The file returns a hashref with these keys:
 
 =over 4
 
-=item * C<ops_groups>
+=item C<ops_groups>
 
-An ordered arrayref of opcode groups.
+An ordered arrayref of opcode-group hashrefs.
 
-=item * C<state_groups>
+=item C<state_groups>
 
-An ordered arrayref of state groups.
+An ordered arrayref of state-group hashrefs.
 
 =back
 
 =head1 OPCODE GROUPS
 
-Each entry in C<ops_groups> is a hashref with:
+Each opcode group has these fields:
 
 =over 4
 
-=item * C<GROUP>
+=item C<GROUP>
 
-The logical group/block name.  Groups are emitted as blocks, so relative
-ordering within a group is preserved.
+A logical group name for maintainers.  It defaults to C<TYPE> internally
+and is required when C<TYPE> is an arrayref or C<__MIXED__>.  It does not
+create a C constant or determine an opcode's type.
 
-=item * C<TYPE>
+=item C<TYPE>
 
-The regnode type shared by the group.  This may be a string type name, an arrayref
-of types, or a special value C<"__MIXED__">, which allows the type to contain ops of
-any type without validation.
+Required.  A string names the group's permitted regnode type and supplies
+the default opcode C<TYPE>.  A nonempty arrayref of defined strings lists
+permitted types.  Each opcode must then specify C<TYPE>, unless the array
+has just one element.
+The special string C<__MIXED__> permits any opcode type, but supplies no
+default.  C<__MIXED__> cannot be an opcode type or an array element.
 
-=item * C<pod>
+The type is an opcode family used by C<REGNODE_TYPE()>, independent of the
+node's storage structure.  If a type has no opcode of the same name, the
+generator defines a type alias for the first opcode using that type.
 
-Optional text emitted into the generated regnode table in
-F<pod/perldebguts.pod>.  A scalar is one paragraph.  An arrayref of strings
-is one paragraph which will be reflowed.  A nested arrayref starts a new
-paragraph; only two levels are supported.
+=item C<ops>
 
-=item * C<comment>
+Required ordered arrayref of opcode definitions.  Empty groups and repeated
+group types produce warnings, which abort generation before output is
+written.  Repeated C<__MIXED__> groups are exempt from the duplicate-type
+warning.
 
-Optional maintainer-facing notes about ordering, invariants, or implementation
-constraints.
+=item C<pod>
 
-=item * C<ops>
+Optional text printed before the group's entries in the generated regnode
+table.  See L</TEXT FIELDS> for its representation.
 
-An ordered arrayref of opcode definitions.
+=item C<comment>
+
+Optional maintainer-facing notes.  These are retained when rewriting the
+data, but are not emitted into the regnode table or header.
+
+=item C<line>
+
+Optional source location, normally C<__LINE__>, used in diagnostics.  When
+absent, the generator uses its running definition counter.  This field does
+not affect opcode numbering.
 
 =back
 
-Each regop definition may contain:
+=head1 OPCODE DEFINITIONS
+
+Each entry in C<ops> has these fields:
 
 =over 4
 
-=item * C<NAME>
+=item C<NAME>
 
-The opcode name.
+The unique opcode name, used for C constants and C<PL_regnode_name[]>.
+Opcode and expanded state names share one namespace.
 
-=item * C<TYPE>
+=item C<TYPE>
 
-Optional if the containing group's C<TYPE> is a single string, otherwise mandatory.
-When specified must comply with the groups C<TYPE> definition. See above for details.
+The opcode family.  Omit it only when the group supplies a default, as
+described above.  An explicit type must be permitted by the group.
 
-=item * C<desc>
+=item C<struct>
 
-Description of what the regop does.  It follows the same scalar/arrayref
-paragraph rules as C<pod>.
+The C structure used to size this opcode's fixed storage, defaulting to
+C<regnode>.
+Other names must have the form C<regnode_*> and name an existing structure.
+The generator emits C<tregnode_NAME> as a typedef for this structure and
+uses its size to calculate the fixed storage beyond the base regnode.
+For example, C<regnode_1> reserves one additional regnode unit.  This field
+describes storage, not the opcode family or the number of characters matched.
 
-=item * C<struct>
+For string-bearing nodes, select the fixed-sized base rather than assuming
+this names the complete payload layout.  See
+L<perlreguts/String and pointer storage> for the layouts and accessors.
 
-Optional regnode structure name such as C<regnode_1> or
-C<regnode_charclass>.  Omit it for plain C<regnode>.
+=item C<desc>
 
-=item * C<pod>
+The opcode description, emitted beside its C definition in F<regnodes.h>
+and in the regnode table.  See L</TEXT FIELDS>.
 
-Optional per-op text which is intended to be emitted into the generated regnode table
-in perldebguts.pod.  It follows the same scalar/arrayref paragraph rules as
-group-level C<pod>.
+=item C<pod>
 
-=item * C<comment>
+Optional text printed immediately before this opcode's table entry.
+See L</TEXT FIELDS>.
 
-Optional maintainer-facing notes for this op.
+=item C<comment>
 
-=item * C<attr>
+Optional maintainer-facing notes, retained when rewriting the data but not
+emitted into the regnode table or header.
 
-Optional hashref of non-default attributes.  Recognized keys currently include
-C<arg_spec>, C<simple>, C<varies>, C<off_by_arg>, and C<str_arg>.
+=item C<line>
+
+Optional source location, normally C<__LINE__>.  Defaults to the group's
+location, or the generator's definition counter when neither is supplied.
+It is used in diagnostics, not opcode numbering.
+
+=item C<attr>
+
+Optional hashref of attributes described below.  Omission means an empty
+hashref.  Match-width attributes and storage-size attributes serve different
+purposes and must not be inferred from each other.
 
 =back
+
+=head1 OPCODE ATTRIBUTES
+
+=over 4
+
+=item C<arg_spec>
+
+A display-only operand description for the regnode table, defaulting to
+C<no>.  The generator copies this string without interpreting or validating
+it.  It does not allocate operands or select C accessors.
+
+Use the existing labels as display conventions, not as a layout
+specification.  See L<perlreguts/Regop Definitions> for how to read them.
+
+=item C<simple>
+
+Boolean, default false.  Set for opcodes classified as consuming exactly
+one character on a successful match.  Generates C<REGNODE_SIMPLE(op)> and
+C<PL_simple_bitmask[]>.
+See L<perlreguts/Match-width classifications> for how this classification
+is used and which nodes it excludes.
+
+=item C<varies>
+
+Boolean, default false.  Set for opcodes requiring variable-match-width
+handling in the study pass.  Generates C<REGNODE_VARIES(op)> and
+C<PL_varies_bitmask[]>.  This does not select variable storage.
+See L<perlreguts/Match-width classifications> for its interpretation.
+
+=item C<off_by_arg>
+
+C<0> (false, the default) or C<1> (true).  Selects where the node's NEXT
+offset is stored: C<0> uses the header's 16-bit C<next_off>; C<1> uses the
+first argument's 32-bit unsigned view.  When C<1>, C<struct> must provide
+that argument.
+Sets the metadata field read by C<REGNODE_OFF_BY_ARG(op)>.
+See L<perlreguts/Opcode metadata> for the field selection and
+L<perlreguts/Physical layout and logical links (two kinds of next node)>
+for offset units, traversal, and examples.
+
+=item C<str_arg>
+
+Boolean, default false.  Set for variable inline string storage.  The
+opcode's layout and accessors must supply the string length and payload,
+and C<struct> must size only the fixed storage.  This is independent of
+C<varies>, which describes match-width handling.
+Sets the metadata field read by C<REGNODE_ARG_LEN_VARIES(op)>.
+See L<perlreguts/Opcode metadata> and
+L<perlreguts/String and pointer storage> for storage calculations and layouts.
+
+=back
+
+C<simple> and C<varies> also generate the deprecated, zero-terminated opcode
+lists C<PL_simple[]> and C<PL_varies[]>.
 
 =head1 STATE GROUPS
 
-Each entry in C<state_groups> is a hashref with:
+States are regmatch resumption labels, not stored regnodes.  Each group has:
 
 =over 4
 
-=item * C<TYPE>
+=item C<TYPE>
 
-The base opcode/state name used to form the generated state names.
+Required base name for expanded state names.  This is a naming prefix,
+not a storage-structure selection.  It must name an existing opcode
+constant or generated type alias, because it initializes the expanded
+states' C<type> metadata.  For example, C<CURLYX> is valid even though
+that opcode belongs to the C<CURLY> family.
 
-=item * C<transitions>
+=item C<transitions>
 
-The compact transition specification used to expand regmatch states.
+Required whitespace-separated transition lists.  Within each list,
+comma-separated names share an optional suffix specification:
 
-=item * C<pod>
+    A,B          TYPE_A, TYPE_B
+    A,B:FAIL     TYPE_A, TYPE_A_fail, TYPE_B, TYPE_B_fail
+    A:3          TYPE_A1, TYPE_A2, TYPE_A3
 
-Optional text emitted into the generated regnode table.  It follows the same
-scalar/arrayref paragraph rules as opcode-group C<pod>.
+C<resume> is special: it produces C<resume_TYPE> instead of C<TYPE_resume>.
+Any suffix is appended after forming that name.  Lists and names expand in
+authored order, with each name's suffixes emitted before the next name.
 
-=item * C<comment>
+=item C<pod>
 
-Optional maintainer-facing notes.
+Optional text normalized and retained in the generator's state-definition
+model.  The current regnode table writer emits only opcode groups, so this
+text is not printed there.
+
+=item C<comment>
+
+Optional maintainer-facing notes, retained when rewriting the data.
+Generated state definitions use the description C<state for TYPE> instead.
+
+=item C<line>
+
+Optional source location, normally C<__LINE__>, shared by the expanded
+states.  Defaults to the generator's running definition counter.
 
 =back
 
-=head1 NOTES
+=head1 TEXT FIELDS
 
-The C<pod> and C<comment> fields serve different purposes.  C<pod> is for
-generated documentation output; C<comment> is for source-maintainer guidance,
-we put the latter in the data structure so it can be regenerated via code if
-necessary.
+C<desc> and C<pod> accept a scalar for one paragraph, an arrayref of strings
+joined into one paragraph, or an array containing nested arrayrefs for
+separate paragraphs.  Each nested array is one paragraph.  Strings outside
+nested arrays form paragraphs between them.  Deeper nesting is unsupported.
+Whitespace is normalized and output is reflowed.  C<pod> additionally strips
+leading comment markers before output.  C<comment> is maintainer text,
+retained as data rather than formatted as documentation.
+
+=head1 GENERATED METADATA
+
+C<PL_regnode_info[]> has an entry for each opcode and expanded state.
+The generator derives its fields as follows:
+
+    Metadata field   Opcode input
+    type             TYPE (explicit or inherited from the group)
+    arg_len          EXTRA_SIZE(tregnode_NAME), or zero for regnode
+    arg_len_varies   attr.str_arg
+    off_by_arg       attr.off_by_arg
+
+State entries use their group's C<TYPE> for C<type> and zero for the other
+fields.  See L<perlreguts/Opcode metadata> for the C structure, accessors,
+and runtime meanings.
+
+The generator's internal records use C<name>, C<id>, C<optype> (C<op> or
+C<state>), and C<line_num> for identity and source location.  Opcode records
+retain C<GROUP>, C<type>, C<struct>, C<attr>, C<desc>, C<pod>, and C<comment>.
+C<typedef> is the generated C<tregnode_NAME> name.  Expanded state records
+have C<type>, a synthesized C<comment>, and C<note_comment> for the authored
+note.  State-group records retain C<transitions>, C<pod_comment>,
+C<note_comment>, and C<line_num> before expansion.
+
+C<REGNODE_MAX> is the last opcode ID.  C<REGMATCH_STATE_MAX> is the last
+opcode or state ID.  The generator also derives dispatch variants from
+each ID.  See L<perlreguts/Unicode and Localisation Support> for their
+interpretation.
+For C<EXACT> family nodes, the generator derives folding and UTF-8-required
+bitmasks from their names: C<EXACTF*> marks folding and C<8> marks a
+UTF-8-required target.  Keep C<EXACT>-family opcode IDs within the 32-ID
+range beginning at C<EXACT> so these bitmasks fit in a C<U32>.
+
+=head1 REGENERATION
+
+Run C<make regen_headers> after editing the definitions.  In an unconfigured
+source tree, run C<perl regen/regcomp.pl> from the repository root to regenerate
+just the regex outputs.  With C<--regen-conf>, the script first rewrites the
+input in its standard Perl-data format.  Its header comes from
+C<dump_model_as_perl()> in F<regen/regcomp.pl>.  Keep that header and this POD
+in sync when changing the schema documentation.
+
+C<DUMP_MODEL_AS_PERL=1 perl regen/regcomp.pl> prints the reformatted input
+without writing outputs.  C<DUMP=1> prints the expanded internal records for
+debugging and exits with status 1.  An optional positional filename selects
+an alternate input, but generated outputs are written in the current tree.
 
 =cut
 
@@ -294,7 +456,7 @@ return {
             {
               "NAME" => "NBOUND",
               "TYPE" => "NBOUND",
-              "desc" => "Like NBOUNDA for non-utf8, otherwise like BOUNDU",
+              "desc" => "Like NBOUNDA for non-utf8, otherwise like NBOUNDU",
               "line" => __LINE__,
             },
             {
@@ -587,7 +749,7 @@ return {
                 "simple"   => 1,
               },
               "desc" =>
-                "Match any byte except the nominated byte",
+                "Match any character except the specified invariant byte",
             "line" => __LINE__,
             "struct" => "regnode_1",
           },
@@ -821,7 +983,7 @@ return {
                 "For example, the '.' character is non-folding.  This node type is for " .
                 "the most part handled just like EXACT nodes, but EXACT_NF nodes have " .
                 "the additional special property that they may be safely merged " .
-                "with any other node type, and provided the result ends up with the other " .
+                "with any other EXACT-family literal node type, provided the result ends up with the other " .
                 "node's type then it will still match correctly.",
               "line" => __LINE__,
             },
@@ -935,7 +1097,7 @@ return {
                 "representable in the UTF-8 target string.",
               "desc" =>
                 "Like EXACTFU, but use /il, UTF-8, (string is folded, " .
-                "and everything in it is above 255",
+                "and everything in it is above 255)",
               "line" => __LINE__,
             },
             {
@@ -1044,7 +1206,7 @@ return {
                   "arg_spec" => "trie",
                   "off_by_arg" => 1,
                 },
-              "desc" => "Same as TRIE, but with longjump support",
+              "desc" => "TRIE with a 32-bit next offset in its first argument",
               "line" => __LINE__,
               "struct" => "regnode_2",
             },
@@ -1112,10 +1274,10 @@ return {
         "pod" => [
             ["Loops"],
             [
-              "STAR,PLUS '?', and complex '*' and '+', are implemented as",
-              "circular BRANCH structures.  Simple cases",
-              "(one character per match) are implemented with STAR",
-              "and PLUS for speed and to minimize recursive plunges.",
+              "STAR and PLUS repeat simple one-character operands.",
+              "CURLY variants handle bounded and captured repeats.",
+              "Complex repeats use CURLYX with WHILEM to control",
+              "iteration and backtracking.",
             ],
           ],
       },
@@ -1254,9 +1416,7 @@ return {
             {
               "NAME" => "SRCLOSE",
               "TYPE" => "SRCLOSE",
-              "attr" => {
-                  "arg_spec" => "End a script run",
-                },
+              "desc" => "End a script run",
               "line" => __LINE__,
             },
           ],

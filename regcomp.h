@@ -637,6 +637,28 @@ struct regnode_ssc {
     ARG1u_SET((p), (val));                                                    \
 } STMT_END
 
+/* Keep UTF-8 class layouts here so callers do not need structure casts. */
+#define ANYOF_UTF8_FIRST_BYTE(p)                                             \
+    (assert(OP(p) == ANYOFHb || OP(p) == ANYOFHbbm || OP(p) == ANYOFRb),      \
+        PREVENT_LVALUE(FIRST_BYTE(p)))
+#define ANYOF_UTF8_FIRST_BYTE_SET(p, val) STMT_START {                       \
+    assert(OP(p) == ANYOFHb || OP(p) == ANYOFHbbm || OP(p) == ANYOFRb);       \
+    FIRST_BYTE(p) = (val);                                                   \
+} STMT_END
+
+#define ANYOF_UTF8_PREFIX(p)                                                 \
+    (assert(OP(p) == ANYOFHs), ((struct regnode_anyofhs *)(p))->string)
+#define ANYOF_UTF8_PREFIX_LEN(p)                                             \
+    (assert(OP(p) == ANYOFHs), PREVENT_LVALUE(STR_LEN_U8(p)))
+#define ANYOF_UTF8_PREFIX_LEN_SET(p, val) STMT_START {                       \
+    assert(OP(p) == ANYOFHs);                                                \
+    assert(inRANGE((val), 0, U8_MAX));                                       \
+    STR_LEN_U8(p) = (val);                                                   \
+} STMT_END
+
+#define ANYOFHBBM_BITMAP(p)                                                  \
+    (assert(OP(p) == ANYOFHbbm), ((struct regnode_bbm *)(p))->bitmap)
+
 #define REGEX_SET_INVLIST(p)                                                  \
     (assert(OP(p) == REGEX_SET), ARGp(p))
 #define REGEX_SET_INVLIST_SET(p, val) STMT_START {                            \
@@ -864,6 +886,7 @@ struct regnode_ssc {
     } STMT_END
 
 #define ANYOFR_BASE_BITS    20
+#define ANYOFR_DELTA_BITS   (sizeof(U32) * CHARBITS - ANYOFR_BASE_BITS)
 #define ANYOFRbase(p)   (ARG1u(p) & nBIT_MASK(ANYOFR_BASE_BITS))
 #define ANYOFRdelta(p)  (ARG1u(p) >> ANYOFR_BASE_BITS)
 
@@ -1738,12 +1761,9 @@ typedef struct reg_ac_data_ reg_ac_data;
     else                                                                   \
         SHORT_TRIE_DATA_SLOT_set((p), (val));                              \
 } STMT_END
-#define TRIE_NEXT(p) (REGNODE_OFF_BY_ARG(OP(p)) ? ARG1u(p) : NEXT_OFF(p))
+#define TRIE_NEXT(p) REGNODE_NEXT_OFFSET(p)
 #define TRIE_NEXT_set(p, val) STMT_START {                                 \
-    if (REGNODE_OFF_BY_ARG(OP(p)))                                         \
-        ARG1u_SET((p), (val));                                             \
-    else                                                                   \
-        NEXT_OFF_set((p), (val));                                          \
+    REGNODE_NEXT_OFFSET_SET((p), (val));                                   \
 } STMT_END
 
 #define TRIE_ALPHABET_SIZE 256

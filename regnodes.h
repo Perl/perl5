@@ -293,7 +293,7 @@ typedef struct regnode                           tregnode_WHILEM;
 #define BOUNDA_t8_p8                ((BOUNDA) * 4 + 3)
 
 /* 0x0d :  13
-   NBOUND - Like NBOUNDA for non-utf8, otherwise like BOUNDU */
+   NBOUND - Like NBOUNDA for non-utf8, otherwise like NBOUNDU */
 #define NBOUND                      (BOUNDA + 1)
 #define NBOUND_tb                   ((NBOUND) * 2)
 #define NBOUND_t8                   ((NBOUND) * 2 + 1)
@@ -492,7 +492,7 @@ typedef struct regnode                           tregnode_WHILEM;
 #define NANYOFM_t8_p8               ((NANYOFM) * 4 + 3)
 
 /* 0x20 :  32
-   NEXACTb - Match any byte except the nominated byte */
+   NEXACTb - Match any character except the specified invariant byte */
 #define NEXACTb                     (NANYOFM + 1)
 #define NEXACTb_tb                  ((NEXACTb) * 2)
 #define NEXACTb_t8                  ((NEXACTb) * 2 + 1)
@@ -641,8 +641,8 @@ typedef struct regnode                           tregnode_WHILEM;
    For example, the '.' character is non-folding.  This node type is for the
    most part handled just like EXACT nodes, but EXACT_NF nodes have the
    additional special property that they may be safely merged with any other
-   node type, and provided the result ends up with the other node's type then
-   it will still match correctly. */
+   EXACT-family literal node type, provided the result ends up with the other
+   node's type then it will still match correctly. */
 #define EXACT_NF                    (EXACTL + 1)
 #define EXACT_NF_tb                 ((EXACT_NF) * 2)
 #define EXACT_NF_t8                 ((EXACT_NF) * 2 + 1)
@@ -729,7 +729,7 @@ typedef struct regnode                           tregnode_WHILEM;
 
 /* 0x36 :  54
    EXACTFLU8 - Like EXACTFU, but use /il, UTF-8, (string is folded, and
-   everything in it is above 255 */
+   everything in it is above 255) */
 #define EXACTFLU8                   (EXACTFUP + 1)
 #define EXACTFLU8_tb                ((EXACTFLU8) * 2)
 #define EXACTFLU8_t8                ((EXACTFLU8) * 2 + 1)
@@ -810,7 +810,7 @@ typedef struct regnode                           tregnode_WHILEM;
 #define AHOCORASICK_t8_p8           ((AHOCORASICK) * 4 + 3)
 
 /* 0x3e :  62
-   LTRIE - Same as TRIE, but with longjump support */
+   LTRIE - TRIE with a 32-bit next offset in its first argument */
 #define LTRIE                       (AHOCORASICK + 1)
 #define LTRIE_tb                    ((LTRIE) * 2)
 #define LTRIE_t8                    ((LTRIE) * 2 + 1)
@@ -956,7 +956,7 @@ typedef struct regnode                           tregnode_WHILEM;
 #define SROPEN_t8_p8                ((SROPEN) * 4 + 3)
 
 /* 0x4c :  76
-   SRCLOSE -  */
+   SRCLOSE - End a script run */
 #define SRCLOSE                     (SROPEN + 1)
 #define SRCLOSE_tb                  ((SRCLOSE) * 2)
 #define SRCLOSE_t8                  ((SRCLOSE) * 2 + 1)
@@ -1946,7 +1946,12 @@ EXTCONST char * const PL_regnode_name[]  INIT( {
 });
 
 
-/* PL_regnode_info[] - Opcode/state names in string form, for debugging */
+/* PL_regnode_info[] describes each opcode and regmatch state.
+ * arg_len counts extra regnode units beyond the base node.
+ * When arg_len_varies is set, add the string's byte length rounded up
+ * to regnode units.
+ * off_by_arg puts the next offset in the first argument instead of the header.
+ */
 
 EXTCONST struct regnode_meta PL_regnode_info[]  INIT( {
     {

@@ -872,7 +872,22 @@ for my $char (@single_chars_to_test) {
 
 unshift @tests, @single_tests;
 
-plan(scalar (@tests - 1) / 2);  # -1 because of the marker.
+# Some rejected characters share the leading bytes of a class member.
+# A matching prefix alone must not accept them.
+my @payload_tests = (
+    [ 'ANYOFHbbm', '[\x{102}\x{104}]',
+        [0x102, 0x104], [0x103, 0x108] ],
+    [ 'ANYOFHb', '[\x{2000}\x{2100}]',
+        [0x2000, 0x2100], [0x2001, 0x3000] ],
+    [ 'ANYOFHs', '[\x{10000}\x{10002}]',
+        [0x10000, 0x10002], [0x10001, 0x10400] ],
+);
+my $payload_tests = 0;
+for my $case (@payload_tests) {
+    $payload_tests += 1 + 3 * (@{$case->[2]} + @{$case->[3]});
+}
+
+plan(scalar (@tests - 1) / 2 + $payload_tests); # -1 for the marker.
 
 my $skip_ebcdic = $::IS_EBCDIC;
 while (defined (my $test = shift @tests)) {
@@ -899,6 +914,33 @@ while (defined (my $test = shift @tests)) {
         }
         else {
             is($result, $expected, $test_name);
+        }
+    }
+}
+
+for my $case (@payload_tests) {
+    my ($op, $pattern, $accepted, $rejected) = @$case;
+
+    SKIP: {
+        # UTF-EBCDIC can select a different node for the same character set.
+        skip('node selection depends on UTF-8 encoding', 1) if $::IS_EBCDIC;
+        like(get_compiled($pattern), qr/^\Q$op\E\[/,
+             "$op payload is constructed and displayed");
+    }
+
+    my $class = qr/$pattern/;
+    for my $set ([$accepted, 1], [$rejected, 0]) {
+        my ($points, $expected) = @$set;
+        for my $point (@$points) {
+            my $char = chr $point;
+            my $label = sprintf '%s U+%04X', $op, $point;
+
+            is(0 + ("x${char}y" =~ /$class/), $expected,
+               "$label start-class scan");
+            is(0 + ($char =~ /\A$class\z/), $expected,
+               "$label direct execution");
+            is(0 + (($char x 3) =~ /\A$class+\z/), $expected,
+               "$label repetition");
         }
     }
 }

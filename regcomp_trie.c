@@ -1958,7 +1958,7 @@ S_one_octet_trie_stclass(pTHX_ RExC_state_t *pRExC_state, const regnode *source)
 #else
         /* Alternative code in case ANYOF turns out to be desirable */
         OP(stclass) = ANYOF;
-        ARG1u_SET(stclass, ANYOF_MATCHES_NONE_OUTSIDE_BITMAP_VALUE);
+        ANYOF_MATCHES_NONE_OUTSIDE_BITMAP_SET(stclass);
 
         populate_anyof_bitmap_from_invlist(stclass, &cp_list);
         assert(! cp_list);
@@ -2052,7 +2052,7 @@ Perl_construct_ahocorasick_from_trie(pTHX_ RExC_state_t *pRExC_state, regnode *s
      * start class.  The constructor runs after prefix extraction.  An
      * accepting root represents an empty alternative, which must be checked
      * at the current position before any prefilter can skip ahead. */
-    if (FLAGS(source) == EXACT && trie->startstate == 1
+    if (TRIE_LITERAL_TYPE(source) == EXACT && trie->startstate == 1
         && !trie->states[1].wordnum
         && !trie->prefixlen_octets && !trie->prefixlen_chars
         && !(trie->prop_flags & TRIE_FOLD_MASK)
@@ -2207,7 +2207,7 @@ Perl_construct_ahocorasick_from_trie(pTHX_ RExC_state_t *pRExC_state, regnode *s
         Safefree(parents);
     }
     else if (TRIE_IS_FOLDED(trie)
-             && FLAGS(source) != EXACTFLU8
+             && TRIE_LITERAL_TYPE(source) != EXACTFLU8
              && trie->startstate == 1 && !trie->states[1].wordnum
              && !trie->prefixlen_octets && !trie->prefixlen_chars)
     {
