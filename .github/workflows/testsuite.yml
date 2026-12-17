@@ -722,7 +722,7 @@ jobs:
           git config diff.renameLimit 999999
       - name: Configure
         run: |
-          ./Configure -des -Dusedevel -Dcc="clang -fsanitize=address" -Dld="clang -fsanitize=address" ${{ matrix.CONFIGURE_ARGS }} -Dprefix="$HOME/perl-blead"
+          ./Configure -des -Dusedevel -Dcc="clang" -Dld="clang" -Accflags="-fsanitize=address -fsanitize-ignorelist=$PWD/asan_ignore" -Aldflags="-fsanitize=address" -Alddlflags="-shared -fsanitize=address" ${{ matrix.CONFIGURE_ARGS }} -Dprefix="$HOME/perl-blead"
       - name: Build
         run: |
           PERL_DESTRUCT_LEVEL=2 make -j2 test_prep
