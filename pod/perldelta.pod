@@ -111,6 +111,13 @@ XXX
 
 =item *
 
+Perl can reject a match against C</^(a+)+$/> by checking the ends of
+the string.  If both ends match, Perl can scan the run of C<a>s once
+without trying different ways to split it between iterations.
+[GH #25292]
+
+=item *
+
 Patterns such as C</(?:abx|aby)\d|efgcd/> lost the filter that identifies
 possible starting characters.  The matcher should know that a match must
 start with C<a> or C<e>, so it can skip other characters.

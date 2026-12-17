@@ -24,7 +24,7 @@ use Config;
 skip_all('no re module') unless defined &DynaLoader::boot_DynaLoader;
 skip_all_without_unicode_tables();
 
-plan tests => 62;  #** update watchdog timeouts proportionally when adding tests
+plan tests => 64;  #** update watchdog timeouts proportionally when adding tests
 
 use strict;
 use warnings;
@@ -43,6 +43,14 @@ sub run_tests {
 
 
     watchdog((($::running_as_thread && $::running_as_thread) ? 150 : 225));
+
+    {
+        # GH #25292. The extra leading 'a' keeps the outer loop in
+        # the first pattern. The second subject passes both end checks.
+        my $run = 'a' x 30_000;
+        ok("$run!" !~ /^a(a+)+$/, "wrong final character");
+        ok("$run!a" !~ /^(a+)+$/, "no need to repartition the run");
+    }
 
     {
         # [perl #120446]
