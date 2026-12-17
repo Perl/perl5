@@ -20,7 +20,7 @@ my @tests = grep { /\S/ } split /(?=Compiling REx)/, $out;
 shift @tests
     if $tests[0] =~ /EXECUTING.../;
 
-plan( @tests + 5 + ( @strs - grep { !$_ or /^---/ } @strs ));
+plan( @tests + 7 + ( @strs - grep { !$_ or /^---/ } @strs ));
 
 is( scalar @tests, $NUM_SECTS,
     "Expecting output for $NUM_SECTS patterns, got ". scalar(@tests) );
@@ -49,18 +49,26 @@ foreach my $testout ( @tests ) {
 }
 
 {
-    my $prog = <<'PROG';
+    my $trace_for = sub {
+        my ($pattern) = @_;
+        my $prog = <<'PROG';
 use re qw(debug);
 my $s = qq(    foo\n) x 3 . qq(    foo long_string\n    bar long_string\n);
-print qq(matched at $-[0]\n) if $s =~ /^ [ \t]* bar \s+ long_string /xm;
+print qq(matched at $-[0]\n) if $s =~ PATTERN;
 PROG
-    my $trace = runperl(prog => $prog, stderr => 1);
-    like($trace, qr/matched at 44/, 'match after the first floating substring');
-    is(scalar(() = $trace =~ /Found floating substr "long_string"/g), 2,
-       'find each occurrence of the floating substring once');
+        $prog =~ s/PATTERN/$pattern/;
+        return scalar runperl(prog => $prog, stderr => 1);
+    };
 
-    $prog =~ s/\^/^(?{})/;
-    $trace = runperl(prog => $prog, stderr => 1);
+    for my $pattern (q{/^[ \t]*bar\s+long_string/m}, q{/.*bar\s+long_string/}) {
+        my $trace = $trace_for->($pattern);
+        like($trace, qr/matched at 44/,
+             "$pattern matches after the first floating substring");
+        is(scalar(() = $trace =~ /Found floating substr "long_string"/g), 2,
+           "$pattern finds each occurrence of the floating substring once");
+    }
+
+    my $trace = $trace_for->(q{/^(?{})[ \t]*bar\s+long_string/m});
     cmp_ok(scalar(() = $trace =~ /Found floating substr "long_string" at offset 32/g),
            '>', 1, 'search again when the pattern contains embedded code');
 }

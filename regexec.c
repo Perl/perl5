@@ -1343,7 +1343,7 @@ S_intuit_start(pTHX_ REGEXP * const rx, SV *sv, const char * const strbeg,
             }
         }
 
-        /* On successive lines /^.../m searches up to the same end point.
+        /* Both /^.../m and /.*.../ retry with the same end point.
          * The first occurrence is still the first until the minimum
          * offset takes us past it. */
         const bool reuse = last_float && *last_float
@@ -1365,7 +1365,8 @@ S_intuit_start(pTHX_ REGEXP * const rx, SV *sv, const char * const strbeg,
             ));
 
             /* Embedded code can change the target between tries. */
-            if (last_float && ml_anch && prog->substrs->check_ix
+            if (last_float && (prog->intflags & PREGf_ANCH_MBOL)
+                && prog->substrs->check_ix
                 && !(prog->extflags & RXf_EVAL_SEEN))
                 *last_float = check_at;
         }
