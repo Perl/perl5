@@ -12618,17 +12618,25 @@ S_optimize_regclass(pTHX_
                      * match */
                     *anyof_flags = low_utf8[0];
 
+                    /* On ASCII boxes, we can create a 64-bit bit map that
+                     * represents all possible combinations of a continuation
+                     * byte.  This can be used on two-byte characters to see
+                     * if the second byte matches, without having to convert
+                     * it to a code point.  (For longer character
+                     * representations, it is better to just do the
+                     * conversion.)  (Something similar could be done for
+                     * EBCDIC, but there are complications, which include the
+                     * need to do runtime conversions to I8, so the gain isn't
+                     * so clear cut, so we skip doing this on those boxes.) */
+#ifdef EBCDIC
+                    op = ANYOFHb;
+#else
                     if (high_len != 2) {
                         op = ANYOFHb;
                     }
                     else {
-                        /* If the elements matched all have a 2-byte UTF-8
-                         * representation, with the first byte being the same,
-                         * we can use a compact, fast regnode. capable of
-                         * matching any combination of continuation byte
-                         * patterns.
-                         *
-                         * (A similar regnode could be created for the Latin1
+
+                        /* (A similar regnode could be created for the Latin1
                          * range; the complication being that it could match
                          * non-UTF8 targets.  The internal bitmap would serve
                          * both cases; with some extra code in regexec.c) */
@@ -12638,10 +12646,6 @@ S_optimize_regclass(pTHX_
                         FILL_NODE(*ret, op);
                         FIRST_BYTE((struct regnode_bbm *) REGNODE_p(*ret)) =
                                                                 low_utf8[0],
-
-                        /* The 64 bit (or 32 on EBCCDIC) map can be looked up
-                         * directly based on the continuation byte, without
-                         * needing to convert to code point */
                         populate_bitmap_from_invlist(
                             cp_list,
 
@@ -12654,6 +12658,7 @@ S_optimize_regclass(pTHX_
                         RExC_emit += NODE_STEP_REGNODE + REGNODE_ARG_LEN(op);
                         return op;
                     }
+#endif
                 }
                 else {
                     op = ANYOFHs;
