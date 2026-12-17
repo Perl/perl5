@@ -404,8 +404,10 @@ typedef struct regnode                           tregnode_WHILEM;
 #define ANYOFH_t8_p8                ((ANYOFH) * 4 + 3)
 
 /* 0x18 :  24
-   ANYOFHb - Like ANYOFH, but all matches share the same UTF-8 start byte,
-   given in the flags field */
+   ANYOFHb - Like ANYOFH, but all matches share the same UTF-8 start byte
+   (given in the flags field), but some matches have different second bytes. 
+   Having the same start byte means that all matches have the number of bytes
+   in their repesentation */
 #define ANYOFHb                     (ANYOFH + 1)
 #define ANYOFHb_tb                  ((ANYOFHb) * 2)
 #define ANYOFHb_t8                  ((ANYOFHb) * 2 + 1)
@@ -426,8 +428,10 @@ typedef struct regnode                           tregnode_WHILEM;
 #define ANYOFHr_t8_p8               ((ANYOFHr) * 4 + 3)
 
 /* 0x1a :  26
-   ANYOFHs - Like ANYOFHb, but has a string field that gives the leading
-   matchable UTF-8 bytes; flags field is len */
+   ANYOFHs - Like ANYOFH, but all matches have an identical UTF-8 initial byte
+   sequence (how many is stored in the flags field).  A string field contains
+   the leading shared sequence.  Having the same start byte means that all
+   matches have the number of bytes in their repesentation. */
 #define ANYOFHs                     (ANYOFHr + 1)
 #define ANYOFHs_tb                  ((ANYOFHs) * 2)
 #define ANYOFHs_t8                  ((ANYOFHs) * 2 + 1)
@@ -460,8 +464,9 @@ typedef struct regnode                           tregnode_WHILEM;
 #define ANYOFRb_t8_p8               ((ANYOFRb) * 4 + 3)
 
 /* 0x1d :  29
-   ANYOFHbbm - Like ANYOFHb, but only for 2-byte UTF-8 characters; uses a
-   bitmap to match the continuation byte */
+   ANYOFHbbm - A specialization of ANYOFHb for 2-byte UTF-8 characters; uses a
+   bitmap to match the continuation byte to avoid having to do run time
+   conversions */
 #define ANYOFHbbm                   (ANYOFRb + 1)
 #define ANYOFHbbm_tb                ((ANYOFHbbm) * 2)
 #define ANYOFHbbm_t8                ((ANYOFHbbm) * 2 + 1)
