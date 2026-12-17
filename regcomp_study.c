@@ -325,6 +325,42 @@ Perl_scan_commit(pTHX_ const RExC_state_t *pRExC_state, scan_data_t *data,
     DEBUG_STUDYDATA("commit", data, 0, is_inf, -1, -1, -1);
 }
 
+/* Keep a whole literal node common to all alternatives.  A missing
+ * literal rules it out even if later branches agree. */
+static const regnode *
+S_common_tail(const regnode *common, const regnode *tail)
+{
+    PERL_ARGS_ASSERT_COMMON_TAIL;
+
+    return common && tail && STR_LEN(common) == STR_LEN(tail)
+        && memEQ(STRING(common), STRING(tail), STR_LEN(common))
+        ? common : NULL;
+}
+
+/* Equal-width alternatives ending in the same literal put it at a
+ * fixed offset.  Copy it before trie construction can reuse the nodes.
+ * The position is in characters, while STR_LEN counts bytes. */
+static void
+S_commit_common_tail(pTHX_ const RExC_state_t *pRExC_state, scan_data_t *data,
+                     SSize_t *minlenp, const regnode *tail)
+{
+    PERL_ARGS_ASSERT_COMMIT_COMMON_TAIL;
+
+    if (data->flags & (SF_HAS_VERB|SF_HAS_EVAL|SCF_SEEN_ACCEPT)
+        || RExC_seen & (REG_PESSIMIZE_SEEN|REG_RECURSE_SEEN|REG_VERBARG_SEEN
+                        |REG_UNFOLDED_MULTI_SEEN))
+        return;
+
+    SV * const literal = data->last_found;
+    sv_setpvn(literal, STRING(tail), STR_LEN(tail));
+    if (UTF)
+        SvUTF8_on(literal);
+    SvSETMAGIC(literal); /* scan_commit may have cached a length of zero */
+    data->last_start_min = data->last_start_max =
+        data->pos_min - (SSize_t)CHR_SVLEN(literal);
+    scan_commit(pRExC_state, data, minlenp, 0);
+}
+
 /* An SSC is just a regnode_charclass_posix with an extra field: the inversion
  * list that describes which code points it matches */
 
@@ -1802,6 +1838,7 @@ Perl_study_chunk(pTHX_
                 SSize_t max1 = 0, min1 = OPTIMIZE_INFTY, num = 0;
                 regnode_ssc accum;
                 regnode * const startbranch = scan;
+                const regnode *common = NULL;
 
                 if (flags & SCF_DO_SUBSTR) {
                     /* Cannot merge strings after this. */
@@ -1849,6 +1886,9 @@ Perl_study_chunk(pTHX_
                                       recursed_depth, NULL, f, depth+1,
                                       mutate_ok);
 
+                    if (flags & SCF_DO_SUBSTR)
+                        common = num == 1 ? data_fake.last_exact
+                                  : common_tail(common, data_fake.last_exact);
                     if (min1 > minnext)
                         min1 = minnext;
                     if (deltanext == OPTIMIZE_INFTY) {
@@ -1916,6 +1956,8 @@ Perl_study_chunk(pTHX_
                         data->pos_delta += max1 - min1;
                     if (max1 != min1 || is_inf)
                         data->cur_is_floating = 1;
+                    else if (common && code != IFTHEN && !data->cur_is_floating)
+                        commit_common_tail(pRExC_state, data, minlenp, common);
                 }
                 min += min1;
                 if (delta == OPTIMIZE_INFTY
@@ -3724,6 +3766,7 @@ Perl_study_chunk(pTHX_
                BRANCH nodes on the initial study.  If you change stuff here
                check there too. */
             regnode *trie_node= scan;
+            const regnode *common = NULL;
             regnode *tail= regnext(scan);
             reg_trie_data *trie = (reg_trie_data*)RExC_rxi->data->data[ TRIE_DATA_SLOT(scan) ];
             SSize_t max1 = 0, min1 = OPTIMIZE_INFTY;
@@ -3783,6 +3826,9 @@ Perl_study_chunk(pTHX_
                             stopparen, recursed_depth, NULL, f, depth+1,
                             mutate_ok);
                     }
+                    if (flags & SCF_DO_SUBSTR)
+                        common = word == 1 ? data_fake.last_exact
+                                  : common_tail(common, data_fake.last_exact);
                     if (nextbranch && REGNODE_TYPE(OP(nextbranch))==BRANCH)
                         nextbranch = regnext((regnode*)nextbranch);
 
@@ -3816,6 +3862,9 @@ Perl_study_chunk(pTHX_
                 data->pos_delta += max1 - min1;
                 if (max1 != min1 || is_inf)
                     data->cur_is_floating = 1; /* float */
+                else if (common && !data->cur_is_floating
+                         && !TRIE_IS_FOLDED(trie))
+                    commit_common_tail(pRExC_state, data, minlenp, common);
             }
             min += min1;
             if (delta != OPTIMIZE_INFTY) {
@@ -4028,6 +4077,14 @@ Perl_study_chunk(pTHX_
 
     *scanp = scan;
     *deltap = delta;
+
+    /* Branch study doesn't collect substrings.  Its last EXACT node
+     * survives any joins and is enough to compare fixed suffixes. */
+    if (data)
+        data->last_exact = !delta && prev_exact
+            && (IS_EXACT_OR_NF(OP(prev_exact))
+                || IS_EXACT_REQ8_OR_NF_REQ8(OP(prev_exact)))
+            ? prev_exact : NULL;
 
     if (flags & SCF_DO_SUBSTR && is_inf)
         data->pos_delta = OPTIMIZE_INFTY - data->pos_min;

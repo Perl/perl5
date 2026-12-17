@@ -256,18 +256,15 @@ for my $case (
     { local ${^RE_TRIE_MAXBUF} = 65536; $trie  = qr/$pattern/; }
     for my $mode (qw(plain trie)) {
         my $opt = re::optimization($mode eq 'plain' ? $plain : $trie);
-        local $::TODO = 'GH #25294' if defined $literal && $literal eq 'needle';
         is($opt->{anchored}, $literal, "$mode $pattern fixed literal");
         next unless defined $literal;
         is($opt->{'anchored min offset'}, $offset, "$mode $pattern offset");
-        local $::TODO if $offset == 3;
         is($opt->{checking}, 'anchored', "$mode $pattern checks the literal");
     }
 }
 {
     # Reuse the substring buffer after caching the prefix's UTF-8 length.
     my $opt = re::optimization(qr/\x{100}12345(?:a.\x{100}needle|b.\x{100}needle)/);
-    local $::TODO = 'GH #25294';
     is($opt->{'anchored utf8'}, "\x{100}needle", "longer wide suffix wins");
     is($opt->{'anchored min offset'}, 8, "wide prefix counted in characters");
 }
