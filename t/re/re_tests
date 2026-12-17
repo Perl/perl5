@@ -2642,6 +2642,9 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 /(?1)(_(?:s)s)x/iu	_\x{DF}_\x{DF}x	y	$&	_\x{DF}_\x{DF}x	-	split fold beside a non-folding literal
 
 
+^(?1)a(a+)$	aaa	y	$1	a	-	the subpattern call must give back two characters
+^(\n+)\Z\n	\n\n	y	$1	\n	-	back up over a final newline through CLOSE
+
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment
 # vim: softtabstop=0 noexpandtab
