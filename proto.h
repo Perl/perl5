@@ -15949,6 +15949,11 @@ S_invlist_trim(SV *invlist)
 # endif /* !defined(PERL_NO_INLINE_FUNCTIONS) */
 #endif /* defined(PERL_IN_REGCOMP_INVLIST_C) && !defined(PERL_EXT_RE_BUILD) */
 #if defined(PERL_IN_REGCOMP_STUDY_C)
+# define PERL_ARGS_ASSERT_COLLAPSE_NESTED_PLUS  \
+     STMT_START { Perl_assert_aTHX; assert(bol);        \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
 # define PERL_ARGS_ASSERT_GET_ANYOF_CP_LIST_FOR_SSC \
      STMT_START { Perl_assert_aTHX; assert(pRExC_state); assert(node);  \
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                  \
@@ -16022,6 +16027,10 @@ S_invlist_trim(SV *invlist)
     } STMT_END
 
 # if defined(PERL_CORE) || defined(PERL_EXT)
+static void
+S_collapse_nested_plus(pTHX_ regnode *bol)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1);
 static SV *
 S_get_ANYOF_cp_list_for_ssc(pTHX_ const RExC_state_t *pRExC_state, const regnode_charclass * const node)
         Perl_attribute_nonnull_aTHX
