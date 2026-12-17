@@ -12618,7 +12618,10 @@ S_optimize_regclass(pTHX_
                      * match */
                     *anyof_flags = low_utf8[0];
 
-                    if (high_len == 2) {
+                    if (high_len != 2) {
+                        op = ANYOFHb;
+                    }
+                    else {
                         /* If the elements matched all have a 2-byte UTF-8
                          * representation, with the first byte being the same,
                          * we can use a compact, fast regnode. capable of
@@ -12650,9 +12653,6 @@ S_optimize_regclass(pTHX_
                             REGNODE_BBM_BITMAP_LEN);
                         RExC_emit += NODE_STEP_REGNODE + REGNODE_ARG_LEN(op);
                         return op;
-                    }
-                    else {
-                        op = ANYOFHb;
                     }
                 }
                 else {
