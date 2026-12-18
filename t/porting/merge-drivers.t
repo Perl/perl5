@@ -50,6 +50,7 @@ $ENV{GIT_CONFIG_NOSYSTEM} = 1;
 $ENV{GIT_AUTHOR_NAME}     = $ENV{GIT_COMMITTER_NAME}  = 'A U Thor';
 $ENV{GIT_AUTHOR_EMAIL}    = $ENV{GIT_COMMITTER_EMAIL} = 'author@example.com';
 $ENV{GIT_EDITOR}          = 'true';
+delete $ENV{LANG}; # otherwise git outputs translated text
 
 sub spew {
     my ($file, $text) = @_;
