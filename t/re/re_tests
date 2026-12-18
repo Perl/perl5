@@ -2648,6 +2648,14 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 /^.*bar\s+long_string/m	\x{100}\nfoo long_string\nbar long_string	y	$-[0]	18
 /^(?{})a.*long_string/m	a\nb long_string\na long_string	y	$&	a long_string
 
+# A named backreference can use a value captured on a previous iteration.
+/\A(?:\k<x>b|(?<x>a)){2}\z/	aab	y	$1	a
+/\A(?:\k'x'b|(?<x>a)){2}\z/	aab	y	$1	a
+/\A(?:\k{x}b|(?<x>a)){2}\z/	aab	y	$1	a
+/\A(?:\g{x}b|(?<x>a)){2}\z/	aab	y	$1	a
+/\A(?:(?P=x)b|(?<x>a)){2}\z/	aab	y	$1	a
+/\k<x>(?<x>a)/	aa	n	-	-	-	the capture has no value yet
+
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment
 # vim: softtabstop=0 noexpandtab
