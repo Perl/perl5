@@ -3734,6 +3734,54 @@ PROG
     }
 
     {
+        # Undoing captures across a deferred pattern and nested matches
+        my $spans = sub {
+            my ($subject, $rx) = @_;
+            return 'no match' unless $subject =~ $rx;
+            return join ' ', map { defined $-[$_] ? "$-[$_]..$+[$_]" : '-' }
+                             0 .. $#+;
+        };
+
+        # A deferred pattern in an assertion must give back its captures
+        # the same way as the same pattern written inline.
+        for my $subject (qw(ab abab aabab abba bab abcab)) {
+            is($spans->($subject, qr/\A(?:(?!(??{ '(b)(a)' }))([ab]))+\z/),
+               $spans->($subject, qr/\A(?:(?!(?:b)(?:a))([ab]))+\z/),
+               "deferred pattern in a negative lookahead on $subject");
+            is($spans->($subject, qr/\A(?:(?=(??{ '(a)(b)' }))([ab])|(b))+\z/),
+               $spans->($subject, qr/\A(?:(?=(?:a)(?:b))([ab])|(b))+\z/),
+               "deferred pattern in a positive lookahead on $subject");
+            is($spans->($subject, qr/\A(?:(?>(??{ '(a)(b)?' }))(a)|(a)|(b))+\z/),
+               $spans->($subject, qr/\A(?:(?>(?:a)(?:b)?)(a)|(a)|(b))+\z/),
+               "deferred pattern in an atomic group on $subject");
+        }
+
+        # Matches run from code blocks keep their captures apart from
+        # those of the outer match.
+        for my $subject (qw(ab abab aabb abcab), 'ab' x 50) {
+            is($spans->($subject, qr/\A(?:(a)(?{ "xy" =~ m{(.)(?:(.)|z)+} })
+                                      |(b)(?{ ("pq" x 30) =~ m{\A(?:(p)|(q))+\z} })
+                                      |ab)+\z/x),
+               $spans->($subject, qr/\A(?:(a)|(b)|ab)+\z/),
+               "nested matches inside a repeat on $subject");
+        }
+
+        # Die from a nested match after the outer match has written more
+        # captures than fit on the C stack, then match again.
+        my $subject = 'ab' x 100;
+        my $seen = 0;
+        my $ok = eval {
+            $subject =~ /\A(?:(a)|(b)(?{
+                "x" =~ m{(x)(?{ die "boom\n" if ++$seen > 40 })}
+            }))+\z/x;
+            1;
+        };
+        is($ok ? 'lived' : $@, "boom\n", 'die inside a nested match');
+        is($spans->($subject, qr/\A(?:(a)|(b))+\z/), '0..200 198..199 199..200',
+           'the next match after the die is unaffected');
+    }
+
+    {
         # A deferred pattern starts with none of its captures set, even
         # when the pattern was matched before, so a capture that a repeat
         # skips is unset.
