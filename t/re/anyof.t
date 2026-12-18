@@ -159,6 +159,13 @@ my @tests = (
 
     'ebcdic_ok_below_this_marker',
 
+    '\w' => 'POSIXD[\w]',
+    '\W' => 'NPOSIXD[\w]',
+    '\s' => 'POSIXD[\s]',
+    '\S' => 'NPOSIXD[\s]',
+    '\d' => 'POSIXU[\d]',
+    '\D' => 'NPOSIXU[\d]',
+
     '(?i:[^:])' => 'NEXACTb[:]',
 
     '[^\n]' => 'REG_ANY',
