@@ -2008,8 +2008,17 @@ the group is designated by name and not number. If multiple groups
 have the same name then it refers to the leftmost defined group in
 the current match.
 
-It is an error to refer to a name not defined by a C<< (?<I<NAME>>) >>
-earlier in the pattern.
+A named backreference may precede its capture group in the pattern.
+If no group in the pattern has that name, the pattern fails to compile.
+As with L<numbered backreferences|/Backreferences>, the capture must
+have a defined value when the backreference is tried.
+
+    "aab" =~ /\A(?:\k<x>b|(?<x>a)){2}\z/;
+
+On the first iteration, C<< \k<x> >> fails because C<x> has no value
+yet.  The second alternative captures C<a> in C<x>.  On the second
+iteration, C<< \k<x> >> matches the next C<a> and C<b> matches the
+last character.
 
 All three forms are equivalent, although with C<< \k{ I<NAME> } >>,
 you may optionally have blanks within but adjacent to the braces, as
