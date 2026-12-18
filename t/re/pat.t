@@ -28,7 +28,7 @@ skip_all_without_unicode_tables();
 my $has_locales = locales_enabled('LC_CTYPE');
 my $utf8_locale = find_utf8_ctype_locale();
 
-plan tests => 6832 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
+plan tests => 6838 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -3423,6 +3423,18 @@ SKIP:
         # Use the minimum countdown before enabling the cache, to ensure
         # the cache is being exercised wherever possible:
         local ${^RE_SUPERLINEAR_CACHE_DELAY} = 1;
+
+        for my $rx (qr/^.*((?|(a)|(b))+a)*\1/,
+                    qr/^.*(?<cap>(?:a|b)+a)*\k<cap>/)
+        {
+            # The first visit can fail to find an active capture, while
+            # backtracking can return to the same offset with one set.
+            for my $delay (-1, 0, 1) {
+                local ${^RE_SUPERLINEAR_CACHE_DELAY} = $delay;
+                my @got = "aaaabc" =~ $rx ? ($&, $1) : ();
+                is("@got", "aaaa aa", "SLC delay $delay with $rx");
+            }
+        }
 
         # RT #79152
         # Test the super-linear cache against nested quantifiers.
