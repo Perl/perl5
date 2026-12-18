@@ -1166,9 +1166,9 @@ of your string; see the previous reference.  The actual location
 where C<\G> will match can also be influenced by using C<pos()> as
 an lvalue: see L<perlfunc/pos>. Note that the rule for zero-length
 matches (see L</"Repeated Patterns Matching a Zero-length Substring">)
-is modified somewhat, in that contents to the left of C<\G> are
-not counted when determining the length of the match. Thus the following
-will not match forever:
+also applies to a match that ends at or before the position where C</g>
+started searching. The next match must end beyond the previous match's end.
+For example:
 X<\G>
 
      my $string = 'ABC';
@@ -1177,9 +1177,8 @@ X<\G>
          print $1;
      }
 
-It will print 'A' and then terminate, as it considers the match to
-be zero-width, and thus will not match at the same position twice in a
-row.
+It prints 'A' once because the match ends at C<pos()> and the next
+match cannot advance.
 
 It is worth noting that C<\G> improperly used can result in an infinite
 loop. Take care when using patterns that include C<\G> in an alternation.
