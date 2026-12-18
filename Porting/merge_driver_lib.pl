@@ -190,13 +190,13 @@ sub fall_back {
 
     my @cmd = (
         'git', 'merge-file',
+        '--no-zdiff3',
         '-L', 'ours', '-L', 'base', '-L', 'theirs',
     );
 
     push @cmd, "--marker-size=$opt{marker_size}" if $opt{marker_size};
 
     push @cmd, $opt{ours}, $opt{base}, $opt{theirs};
-
     my $rc = system @cmd;
 
     # git merge-file exits with the number of conflicts, or a negative
