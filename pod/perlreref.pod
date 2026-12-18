@@ -84,6 +84,7 @@ delimiters can be used.  Must be reset with reset().
  \g{name}     Named backreference
  \k<name>     Named backreference
  \k'name'     Named backreference
+ \k{name}     Named backreference
  (?P=name)    Named backreference (python syntax)
 
 =head2 ESCAPE SEQUENCES
