@@ -568,6 +568,7 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
     STRLEN len = 0;
     UV uvc = 0;
     U32 curword = 0;
+    U32 last_jump_word = 0;
     U32 latin1_word_count = 0;
     U32 next_alloc = 0;
     U32 state_capacity = 0;
@@ -964,10 +965,20 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
                     trie->jump[curword] = noper_next - convert;
                     trie->j_before_paren[curword] = BRANCH_CAPTURE_FLOOR(cur);
                     trie->j_after_paren[curword] = BRANCH_LAST_CAPTURE(cur);
+
+                    /* Link the preceding plain words to this continuation.
+                     * Study limits each trie to U16_MAX words. */
+                    assert(curword <= U16_MAX);
+                    for (U32 w = last_jump_word + 1; w < curword; w++)
+                        trie->j_after_paren[w] = (U16)curword;
+                    last_jump_word = curword;
                     if (!jumper)
                         jumper = noper_next;
                     if (!nextbranch)
                         nextbranch = regnext(cur);
+                }
+                else if (trie->jump) {
+                    trie->j_before_paren[curword] = (U16)last_jump_word;
                 }
 
                 if (dupe) {

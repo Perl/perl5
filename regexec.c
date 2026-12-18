@@ -8090,25 +8090,25 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                  * This is not done when the trie fails as a whole.  The
                  * captures concerned can only have been set by an earlier
                  * iteration or call, and what repeats or calls us restores
-                 * them when we fail. */
-                U32 first = ST.clearedword + 1;
-                U32 last = ST.nextword - 1;
-
-                /* Only words that continue past their literal have a
-                 * capture range recorded.  Groups are numbered in pattern
-                 * order, so the ranges of the skipped words run from the
-                 * start of the first such word's to the end of the last
-                 * one's, and can be cleared together. */
-                while (first <= last && !ST.jump[first])
-                    first++;
-                while (first <= last && !ST.jump[last])
-                    last--;
-                if (first <= last) {
-                    assert(ST.j_before_paren[first] <= rex->nparens
-                           && ST.j_after_paren[last] <= rex->nparens);
-                    CAPTURE_CLEAR(ST.j_before_paren[first] + 1,
-                                  ST.j_after_paren[last],
-                                  "TRIE skipped words");
+                 * them when we fail.
+                 *
+                 * A plain word links to the nearest words with jumps.
+                 * Follow those links inwards to find the first and last
+                 * continuations in the skipped range. */
+                if (ST.nextword > ST.clearedword + 1) {
+                    U32 first = ST.clearedword + 1;
+                    U32 last = ST.nextword - 1;
+                    if (!ST.jump[first])
+                        first = ST.j_after_paren[first];
+                    if (!ST.jump[last])
+                        last = ST.j_before_paren[last];
+                    if (first && first <= last) {
+                        assert(ST.j_before_paren[first] <= rex->nparens
+                               && ST.j_after_paren[last] <= rex->nparens);
+                        CAPTURE_CLEAR(ST.j_before_paren[first] + 1,
+                                      ST.j_after_paren[last],
+                                      "TRIE skipped words");
+                    }
                 }
                 ST.clearedword = ST.nextword;
             }
