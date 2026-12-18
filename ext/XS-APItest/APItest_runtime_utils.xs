@@ -315,15 +315,11 @@ special_pformat(const char *name)
 
 SV *
 test_sv_catpvf_arg(SV *target, SV *fmtsv, const char *kind, SV *arg)
-    PREINIT:
-        const char *fmt;
-        const char *pv;
-        STRLEN len;
     CODE:
         /* Append one formatted argument of the given kind to a copy of
          * target, so that tests can run the special %p formats against
          * both UTF-8 and non-UTF-8 targets. */
-        fmt = SvPV_nolen(fmtsv);
+        const char * const fmt = SvPV_nolen(fmtsv);
         RETVAL = newSVsv(target);
         if (strEQ(kind, "sv")) {
             sv_catpvf(RETVAL, fmt, SVfARG(arg));
@@ -331,26 +327,27 @@ test_sv_catpvf_arg(SV *target, SV *fmtsv, const char *kind, SV *arg)
         else if (strEQ(kind, "hek")) {
             /* Build the HEK by hand: share_hek() would downgrade a UTF-8
              * key that fits in Latin-1 and drop HVhek_UTF8. */
-            HEK *hek;
+            STRLEN len;
+            const char * const pv = SvPV(arg, len);
             char *buf;
-            pv = SvPV(arg, len);
             Newxz(buf, STRUCT_OFFSET(HEK, hek_key) + len + 2, char);
             SAVEFREEPV(buf);
-            hek = (HEK *)buf;
+            HEK * const hek = (HEK *)buf;
             HEK_LEN(hek) = (I32)len;
             Copy(pv, HEK_KEY(hek), len, char);
             HEK_FLAGS(hek) = SvUTF8(arg) ? HVhek_UTF8 : 0;
             sv_catpvf(RETVAL, fmt, HEKfARG(hek));
         }
         else if (strEQ(kind, "utf8f")) {
-            pv = SvPV(arg, len);
+            STRLEN len;
+            const char * const pv = SvPV(arg, len);
             sv_catpvf(RETVAL, fmt, UTF8fARG(SvUTF8(arg), len, pv));
         }
         else if (strEQ(kind, "padname")) {
             /* A pad name is always UTF-8, and PNfARG() says so */
-            PADNAME *pn;
-            pv = SvPVutf8(sv_mortalcopy(arg), len);
-            pn = newPADNAMEpvn(pv, len);
+            STRLEN len;
+            const char * const pv = SvPVutf8(sv_mortalcopy(arg), len);
+            PADNAME * const pn = newPADNAMEpvn(pv, len);
             sv_catpvf(RETVAL, fmt, PNfARG(pn));
             PadnameREFCNT_dec(pn);
         }
