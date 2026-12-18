@@ -1228,6 +1228,18 @@ Perl_re_intuit_start(pTHX_
                     goto fail_finish;
                 }
 
+                /* The fixed substring only checks one end of /^a+$/.
+                 * Without /m, fbm_instr can check the other end directly,
+                 * including the position before a final newline. */
+                SV * const tail = utf8_target ? prog->float_utf8
+                                              : prog->float_substr;
+                if (!multiline && tail && SvTAIL(tail)
+                    && !fbm_instr((U8 *)strpos, (U8 *)strend, tail, 0))
+                {
+                    DEBUG_EXECUTE_r(re_printf("  End substring mismatch...\n"));
+                    goto fail_finish;
+                }
+
                 check_at = s;
                 goto success_at_start;
             }
@@ -10451,8 +10463,14 @@ NULL
                 if (ST.count < ST.min)
                     sayNO;
                 SET_locinput(li);
+                /* CLOSE consumes nothing, but in a subpattern call it
+                 * can return to the caller instead of reaching the anchor.
+                 * Leave ST.B alone so the capture is still recorded. */
+                regnode *end = ST.B;
+                if (OP(end) == CLOSE && !cur_eval)
+                    end = regnext(end);
                 if ((ST.count > ST.min)
-                    && (REGNODE_TYPE(OP(ST.B)) == EOL) && (OP(ST.B) != MEOL))
+                    && end && REGNODE_TYPE(OP(end)) == EOL && OP(end) != MEOL)
                 {
                     /* A{m,n} must come at the end of the string, there's
                      * no point in backing off ... */
@@ -10460,7 +10478,7 @@ NULL
                     /* ...except that $ and \Z can match before *and* after
                        newline at the end.  Consider "\n\n" =~ /\n+\Z\n/.
                        We may back off by one in this case. */
-                    if (UCHARAT(locinput - 1) == '\n' && OP(ST.B) != EOS)
+                    if (UCHARAT(locinput - 1) == '\n' && OP(end) != EOS)
                         ST.min--;
                 }
                 REGCP_SET(ST.cp);

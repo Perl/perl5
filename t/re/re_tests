@@ -2642,6 +2642,22 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 /(?1)(_(?:s)s)x/iu	_\x{DF}_\x{DF}x	y	$&	_\x{DF}_\x{DF}x	-	split fold beside a non-folding literal
 
 
+# GH #25292. The first and last required characters can coincide.
+^(a+)+$	a	y	$1	a	-	single character
+^(a+)+$	aaa\n	y	$1:$-[1]:$+[1]	aaa:0:3	-	first iteration captures the entire run
+^(a+)+$	aaa\n\n	n	-	-	-	only one final newline is optional
+^(a+)+$	aba	n	-	-	-	both ends match
+^(?:a+)+$	aaa	y	$&	aaa	-	no capture
+^(a+)+\z	aaa\n	n	-	-	-	strict end
+/^(a+)+$/m	b\naaa\nb	y	$1	aaa	-	line anchors
+^(\x{100}+)+$	\x{100}\x{100}\n	y	$1	\x{100}\x{100}	-	wide character
+^(a+?)+$	aaa	y	$1	a	-	lazy inner quantifier
+^(a+)+\1$	aaa	y	$1	a	-	backreference needs a shorter last iteration
+^(?<run>a+)+\k<run>$	aaa	y	$1	a	-	named backreference
+^(a+)+$(?=\n)	aaa\n	y	$1	aaa	-	assertion after the anchor
+^(?1)a(a+)$	aaa	y	$1	a	-	the subpattern call must give back two characters
+^(\n+)\Z\n	\n\n	y	$1	\n	-	back up over a final newline through CLOSE
+
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment
 # vim: softtabstop=0 noexpandtab
