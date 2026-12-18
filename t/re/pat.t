@@ -28,7 +28,7 @@ skip_all_without_unicode_tables();
 my $has_locales = locales_enabled('LC_CTYPE');
 my $utf8_locale = find_utf8_ctype_locale();
 
-plan tests => 6832 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
+plan tests => 6833 + 6 * $Config{uvsize};  # Update when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -3524,6 +3524,18 @@ PROG
         my $c = "c" x 150000;
         print "ok" if "1a" =~ /^(?:(?:\da|$b)|$c)/;
         PROG
+    }
+
+    {
+        # gofs counts characters, while pp_match uses byte offsets.
+        my $subject = "\x{100}BC";
+        pos($subject) = 1;
+        my @spans;
+        while ($subject =~ /(.\G)/g) {
+            push @spans, "$-[0]-$+[0]";
+            last if @spans == 3;
+        }
+        is("@spans", "0-1", 'a UTF-8 match ending at pos makes no progress');
     }
 
 } # End of sub run_tests
