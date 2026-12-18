@@ -3306,7 +3306,7 @@ SKIP:
             my $s = "q";
             $s =~ s/q/do { "z" =~ m{(z)}; goto OUT_OF_SUBST }/e;
           OUT_OF_SUBST:
-            isnt($1, "z", 'goto out of s///e does not leak a replacement capture');
+            is($1, "x", 'goto out of s///e restores the outer capture');
         }
     }
 
