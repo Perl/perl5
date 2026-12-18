@@ -142,6 +142,17 @@ There may well be none in a stable release.
 
 =item *
 
+Matching a repeated group that contains captures is usually faster in
+the default retain capture mode.  The regex engine no longer saves every
+capture in the group at the start of each iteration.  It records a
+capture's previous value only when the capture is about to change, and
+restores those values when it backtracks.  A simple repeat of a single
+capture group, such as C<(a)+>, is about 5% slower, since it now records
+its capture too.  Repeated branch reset groups and patterns in clear
+capture mode can also be slower than before.
+
+=item *
+
 XXX
 
 =back

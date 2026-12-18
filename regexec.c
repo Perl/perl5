@@ -373,7 +373,8 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
 /* Record capture ix of r in the trail, so that backtracking restores
  * it along with lastparen and lastcloseparen. Only for use in
  * S_regmatch(). */
-#define TRAIL_PUSH(r, ix) STMT_START {                                      \
+#define TRAIL_PUSH(r, ix) TRAIL_PUSH_FLAGGED(r, ix, 0)
+#define TRAIL_PUSH_FLAGGED(r, ix, flags) STMT_START {                       \
     regmatch_trail *t_;                                                     \
     if (UNLIKELY(reginfo->trail_top >= reginfo->trail_size))                \
         S_trail_grow(aTHX_ reginfo);                                        \
@@ -381,14 +382,34 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
     t_->rex = (r);                                                          \
     t_->start = RXp_OFFSp(r)[ix].start;                                     \
     t_->end = RXp_OFFSp(r)[ix].end;                                         \
-    t_->paren = (ix);                                                       \
+    t_->paren = (ix) | (flags);                                             \
+    t_->lastparen = (U16)RXp_LASTPAREN(r);                                  \
+    t_->lastcloseparen = (U16)RXp_LASTCLOSEPAREN(r);                        \
+} STMT_END
+
+/* CLOSE sets start from start_tmp, so rewinding the entry it marks with
+ * TRAIL_CLOSE sets start_tmp back from the current start. That is right
+ * unless a subpattern call reopened a group that is still open, so OPEN
+ * inside a call records start_tmp itself in an entry marked TRAIL_START.
+ * Other writes leave start_tmp alone, and so does rewinding them. */
+#define TRAIL_START 0x80000000U
+#define TRAIL_CLOSE 0x40000000U
+#define TRAIL_FLAGS (TRAIL_START | TRAIL_CLOSE)
+#define TRAIL_PUSH_START(r, ix) STMT_START {                                \
+    regmatch_trail *t_;                                                     \
+    if (UNLIKELY(reginfo->trail_top >= reginfo->trail_size))                \
+        S_trail_grow(aTHX_ reginfo);                                        \
+    t_ = reginfo->trail + reginfo->trail_top++;                             \
+    t_->rex = (r);                                                          \
+    t_->start = RXp_OFFSp(r)[ix].start_tmp;                                 \
+    t_->paren = (ix) | TRAIL_START;                                         \
     t_->lastparen = (U16)RXp_LASTPAREN(r);                                  \
     t_->lastcloseparen = (U16)RXp_LASTCLOSEPAREN(r);                        \
 } STMT_END
 
 /* Closing a capture in a branch reset group also unsets its aliases. */
-#define TRAIL_CAPTURE(r, ix) STMT_START {                                   \
-    TRAIL_PUSH(r, ix);                                                      \
+#define TRAIL_CAPTURE(r, ix, flags) STMT_START {                            \
+    TRAIL_PUSH_FLAGGED(r, ix, flags);                                       \
     if (UNLIKELY((r)->logical_to_parno)) {                                  \
         I32 alias_ix = (r)->logical_to_parno[(r)->parno_to_logical[ix]];    \
         for (; alias_ix; alias_ix = (r)->parno_to_logical_next[alias_ix])   \
@@ -402,16 +423,23 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
     while (reginfo->trail_top > (mark)) {                                   \
         const regmatch_trail * const t_                                     \
             = reginfo->trail + --reginfo->trail_top;                        \
-        regexp * const r_ = t_->rex;                                        \
-        RXp_OFFSp(r_)[t_->paren].start = t_->start;                         \
-        RXp_OFFSp(r_)[t_->paren].end = t_->end;                             \
-        RXp_LASTPAREN(r_) = t_->lastparen;                                  \
-        RXp_LASTCLOSEPAREN(r_) = t_->lastcloseparen;                        \
+        regexp_paren_pair * const p_ = RXp_OFFSp(t_->rex)                  \
+                                       + (t_->paren & ~TRAIL_FLAGS);        \
+        if (UNLIKELY(t_->paren & TRAIL_START))                              \
+            p_->start_tmp = t_->start;                                      \
+        else {                                                              \
+            if (t_->paren & TRAIL_CLOSE)                                    \
+                p_->start_tmp = p_->start;                                  \
+            p_->start = t_->start;                                          \
+            p_->end = t_->end;                                              \
+        }                                                                   \
+        RXp_LASTPAREN(t_->rex) = t_->lastparen;                             \
+        RXp_LASTCLOSEPAREN(t_->rex) = t_->lastcloseparen;                   \
     }                                                                       \
 } STMT_END
 
 #define CLOSE_CAPTURE(rex, ix, s, e)                                        \
-    TRAIL_CAPTURE(rex, ix);                                                 \
+    TRAIL_CAPTURE(rex, ix, TRAIL_CLOSE);                                    \
     CLOSE_CAPTURE_UNTRAILED(rex, ix, s, e)
 
 /* For a capture whose previous value is already in the trail */
@@ -9779,6 +9807,15 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
 
         case OPEN: /*  (  */
             n = PARNO(scan);  /* which paren pair */
+            /* Rewinding a CLOSE restores the start of its group from the
+             * start it had then. A subpattern call can reopen a group that
+             * is still open, and if the call's own states are gone, as in
+             * an atomic group, nothing else restores the caller's start.
+             * cur_eval is also set inside a (??{...}) pattern, which has
+             * its own groups. Recording the start there is not needed,
+             * but costs only a trail entry. */
+            if (UNLIKELY(cur_eval))
+                TRAIL_PUSH_START(rex, n);
             RXp_OFFSp(rex)[n].start_tmp = locinput - reginfo->strbeg;
             if (n > maxopenparen)
                 maxopenparen = n;
@@ -10037,16 +10074,27 @@ NULL
 #undef ST
 #define ST st->u.whilem
 
-/* Save the previous iteration before clearing any captures.  A failed
- * attempt at another iteration must leave the previous match intact. */
+/* Start another iteration. The trail undoes the captures of a failed
+ * iteration. Clear capture mode also clears the start positions of the body's
+ * open groups, which the trail does not record, so it saves them in a
+ * checkpoint first. */
 #define SAVE_ITERATION() STMT_START {                                        \
-    ST.cp = regcppush(rex, cur_curlyx->u.curlyx.parenfloor, maxopenparen);   \
-    REGCP_SET(ST.lastcp);                                                    \
     if (UNLIKELY(cur_curlyx->u.curlyx.clear_capture_mode)) {                 \
         const regnode * const body = cur_curlyx->u.curlyx.me;                \
+        ST.cp = regcppush(rex, cur_curlyx->u.curlyx.parenfloor,              \
+                          maxopenparen);                                     \
+        REGCP_SET(ST.lastcp);                                                \
         CAPTURE_CLEAR(CURLY_FIRST_CAPTURE(body), CURLY_LAST_CAPTURE(body),   \
                       "WHILEM iteration");                                   \
     }                                                                        \
+    else {                                                                   \
+        REGCP_SET(ST.lastcp);                                                \
+    }                                                                        \
+} STMT_END
+#define RESTORE_ITERATION() STMT_START {                                     \
+    REGCP_UNWIND(ST.lastcp);                                                 \
+    if (UNLIKELY(cur_curlyx->u.curlyx.clear_capture_mode))                   \
+        regcppop(rex, &maxopenparen);                                        \
 } STMT_END
 
         case WHILEM:     /* just matched an A in /A*B/  (for complex A) */
@@ -10257,16 +10305,14 @@ NULL
         case WHILEM_A_min_fail: /* just failed to match A in a minimal match */
             /* FALLTHROUGH */
         case WHILEM_A_pre_fail: /* just failed to match even minimal A */
-            REGCP_UNWIND(ST.lastcp);
-            regcppop(rex, &maxopenparen);
+            RESTORE_ITERATION();
             cur_curlyx->u.curlyx.lastloc = ST.save_lastloc;
             cur_curlyx->u.curlyx.count--;
             CACHEsayNO;
             NOT_REACHED; /* NOTREACHED */
 
         case WHILEM_A_max_fail: /* just failed to match A in a maximal match */
-            REGCP_UNWIND(ST.lastcp);
-            regcppop(rex, &maxopenparen); /* Restore some previous $<digit>s? */
+            RESTORE_ITERATION();
             DEBUG_EXECUTE_r(re_exec_indentf("WHILEM: failed, trying continuation...\n",
                 depth)
             );
@@ -10322,6 +10368,7 @@ NULL
 
 #undef  ST
 #undef SAVE_ITERATION
+#undef RESTORE_ITERATION
 #define ST st->u.branch
 
         case BRANCHJ:	    /*  /(...|A|...)/ with long next pointer */
@@ -10416,7 +10463,7 @@ NULL
  * and restore that entry directly when they leave it unset. */
 #define SAVE_CURLY_CAPTURE(ix) STMT_START {                                 \
     ST.trail_base = reginfo->trail_top;                                     \
-    TRAIL_CAPTURE(rex, ix);                                                 \
+    TRAIL_CAPTURE(rex, ix, 0);                                              \
 } STMT_END
 #define RESTORE_CURLY_CAPTURE(ix) STMT_START {                              \
     const regmatch_trail * const t_ = reginfo->trail + ST.trail_base;       \

@@ -2641,6 +2641,18 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 (?:((?|((?:(\g{2})){0,2}?)|(?:b|a)|(?|(?:(b))*?|(c)|c)))){2,3}?b	cccbb	y	$&-$1-$2-$3	cccb-cc-cc-c	-	branch reset aliases are restored
 \A(?|(?<x>a)|(?<y>b))+\z	ba	TyM	$+{x}-$+{y}-$1	a-b-a	miniperl cannot load Tie::Hash::NamedCapture	each name of a repeated branch reset keeps its own value
 \A(?|(?<x>a)|(?<y>b))+:\k<y>\z	ba:b	Ty	-	-	-	a name refers to its own capture
+\A(?:(a+)y?)+ab\z	aaab	y	$1	aa	-	backtracking into an earlier iteration restores the start of an open group
+\A(?:(a+)y?)+?ab\z	aaab	y	$1	aa	-	same with a lazy repeat
+\A(?:x|(a+)y?)+ab\z	aaab	y	$1	aa	-	same inside an alternative
+\A(x(?:a|axa)(?:(?>(?1))|)c)d\z	xaxacd	y	$1	xaxac	-	a recursive call into an open group in an atomic group
+\A(x(?:a|axa)(?:(?=(?1))|)c)d\z	xaxacd	y	$1	xaxac	-	same in a lookahead
+\A(x(?:a|axa)(?(?=(?1))|)c)d\z	xaxacd	y	$1	xaxac	-	same in a condition
+\A(x(?:a|axa)(?1)?+c)d\z	xaxacd	y	$1	xaxac	-	same with a possessive quantifier
+\A(p(x(?:a|axa)(?:(?>(?2))|)c)d)\z	pxaxacd	y	$1-$2	pxaxacd-xaxac	-	same inside another open group
+\A(?:(x(?:a|axa)(?:(?>(?1))|)c)d?)+\z	xacxaxacd	y	$1	xaxac	-	same in a repeat
+(x(?:a|axa)(?:(?>(?R))|)c)	xaxac	y	$1	xaxac	-	same with whole-pattern recursion
+\A(?:((?|(x(?:a|ayq)(?:(?>(?1))|)c)|(y))))+\z	xacxayqc	y	$1-$2	xayqc-xayqc	-	same with a branch reset alias written in the call
+\A((*clear_capture_mode:(?:(*retain_capture_mode:(?:(x(?:a|ayq)(?:(?>(?1))|)c))+)|y)+))\z	xacxayqc	y	$2	xayqc	-	same with clear capture mode in the call
 
 ^a*(?=^|())a	a	y	${\(defined($1) ? q(set) : q(undef))}	undef	-	GH #25084: retrying the lookahead discards its capture
 (?:(?<x>X)|(?<y>Y))+	XY	yM	$+{x}-$+{y}-@{[sort keys %+]}	X-Y-x y	miniperl cannot load Tie::Hash::NamedCapture	GH #21563: both names survive a repeated alternation
