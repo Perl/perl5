@@ -722,7 +722,7 @@ jobs:
           git config diff.renameLimit 999999
       - name: Configure
         run: |
-          ./Configure -des -Dusedevel -Dcc="clang" -Dld="clang" -Accflags="-fsanitize=address -fsanitize-ignorelist=$PWD/asan_ignore" -Aldflags="-fsanitize=address" -Alddlflags="-shared -fsanitize=address" ${{ matrix.CONFIGURE_ARGS }} -Dprefix="$HOME/perl-blead"
+          ./Configure -des -Dusedevel -Dcc="clang" -Dld="clang" -Accflags="-fsanitize=address -fsanitize-ignorelist=$PWD/asan_ignore -fno-omit-frame-pointer" -Aldflags="-fsanitize=address" -Alddlflags="-shared -fsanitize=address" ${{ matrix.CONFIGURE_ARGS }} -Dprefix="$HOME/perl-blead"
       - name: Build
         run: |
           PERL_DESTRUCT_LEVEL=2 make -j2 test_prep
@@ -756,7 +756,7 @@ jobs:
         # to give the best overview - "basic sanity" and "everything maxed out"
         CONFIGURE_ARGS:
           - "-Uusethreads"
-          - "-Dusethreads -Accflags='-DPURIFY -fsanitize=address' -Aldflags='-fsanitize=address' -Alddlflags='-shared -fsanitize=address'"
+          - "-Dusethreads -Accflags='-DPURIFY -fsanitize=address -fno-omit-frame-pointer' -Aldflags='-fsanitize=address' -Alddlflags='-shared -fsanitize=address'"
 
     steps:
       - uses: actions/checkout@v7.0.1
