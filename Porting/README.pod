@@ -389,6 +389,11 @@ This is a script for sorting the warning and error messages in
 F<perldiag.pod>.  POD formatting, printf-style escapes, non-letter characters,
 and case are ignored, as explained in L<perldiag>.
 
+=head2 F<sponsors.yaml>
+
+The data file containing Perl Core Development Fund sponsor information.
+Related files: F<acknowledgements.pl>
+
 =head2 F<sync-with-cpan>
 
 Script to help out with syncing cpan distros.
