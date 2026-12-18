@@ -482,6 +482,14 @@ mismatched comparison of old and new flags.
 
 =item *
 
+A nonempty global match can end at its starting C<pos()> when it uses
+C<\G>. Perl now requires the next match to advance based on the match
+positions, which avoids repeated matches caused by comparing character
+counts with byte offsets on UTF-8 strings.
+[GH #25197]
+
+=item *
+
 Exiting a list loop with C<last> could fail an assertion when a deferred
 block ran after the loop's stack items had been discarded. The loop's saved
 stack boundary is now adjusted before cleanup.
