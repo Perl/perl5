@@ -2678,6 +2678,11 @@ a(?:x(1)|b)*	ax1b	y	${\(defined($1) ? $1 : q(undef))}	undef	-	starred group afte
 ^(?:b|x(1)|bc)+$	x1bc	y	${\(defined($1) ? $1 : q(undef))}	undef	-	an alternative between two words that are tried is cleared
 
 
+# A run of skipped words may start and end with plain literals.
+^(q)(?:a|b|x(1)|c|d|y(2))+$	qy2x1d	y	$1-${\(defined($2) ? $2 : q(undef))}-$3	q-undef-2	-	clear only captures inside the skipped range
+^(q)(?:a|b|x(1)|c|d|y(2))+$	qx1b	y	$1-$2	q-1	-	skipping only plain words leaves captures alone
+^(?:x(1)|b\1)+$	x1b1	n	-	-	-	a backreference cannot use a cleared capture
+
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment
 # vim: softtabstop=0 noexpandtab
