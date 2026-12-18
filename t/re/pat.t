@@ -3675,6 +3675,65 @@ PROG
     }
 
     {
+        # The suffix records which of A, B and C have a value. A semicolon
+        # ends the middle iteration and a colon ends the outer one. X skips
+        # the inner repeat altogether, so only an enclosing clear capture
+        # mode can clear the previous values there.
+        my @modes = ('?:', '*retain_capture_mode:', '*clear_capture_mode:');
+        my @suffix = qw(DFH DFI DGH DGI EFH EFI EGH EGI);
+        my $check = '(?(1)D|E)(?(2)F|G)(?(3)H|I)';
+        for my $outer (@modes) {
+            for my $middle (@modes) {
+                for my $inner (@modes) {
+                    my $rx = qr/\A
+                        ($outer
+                            ($middle (?: ($inner (?:(A)|(B)|(C)) )+ | X )
+                                $check ;
+                            )+ :
+                        )+
+                        \z/x;
+
+                    my $clear_outer = $outer eq '*clear_capture_mode:';
+                    my $clear_middle = $middle eq '?:' ? $clear_outer
+                                       : $middle eq '*clear_capture_mode:';
+                    my $clear_inner = $inner eq '?:' ? $clear_middle
+                                      : $inner eq '*clear_capture_mode:';
+                    my $new_block = $clear_outer || $clear_middle;
+
+                    for my $case (
+                        ['AB',       $clear_inner ? 'EFI' : 'DFI'],
+                        ['ABC',      $clear_inner ? 'EGH' : 'DFH'],
+                        ['CBA',      $clear_inner ? 'DGI' : 'DFH'],
+                        ['ADGI;X',   $clear_middle ? 'EGI' : 'DGI'],
+                        ['ADGI;:X',  $new_block ? 'EGI' : 'DGI'],
+                        ['ADGI;B',   $clear_middle || $clear_inner ? 'EFI' : 'DFI'],
+                        ['ADGI;:B',  $new_block || $clear_inner ? 'EFI' : 'DFI'],
+                    ) {
+                        my ($prefix, $want) = @$case;
+                        my @got = grep { "$prefix$_;:" =~ $rx } @suffix;
+                        is("@got", $want, "$outer $middle $inner after $prefix");
+                    }
+                }
+            }
+        }
+
+        # A subpattern call uses the mode at the definition. The repeat
+        # after the call still uses the caller's mode.
+        for my $def (@modes) {
+            for my $call (@modes) {
+                my $rx = qr/\A
+                    (?(DEFINE) ($def (?<target> (?:x(1)|b(?(2)Y|N))+ )))
+                    ($call (?&target) (?:z(2)|c(?(3)Y|N))+ )
+                    \z/x;
+                my $first = $def eq '*clear_capture_mode:' ? 'N' : 'Y';
+                my $last = $call eq '*clear_capture_mode:' ? 'N' : 'Y';
+                my @got = grep { /$rx/ } qw(x1bYz2cY x1bYz2cN x1bNz2cY x1bNz2cN);
+                is("@got", "x1b${first}z2c$last", "definition $def called from $call");
+            }
+        }
+    }
+
+    {
         # A deferred pattern starts with none of its captures set, even
         # when the pattern was matched before, so a capture that a repeat
         # skips is unset.
