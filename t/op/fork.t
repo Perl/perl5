@@ -11,8 +11,6 @@ BEGIN {
 	unless ($Config::Config{d_fork} or $Config::Config{d_pseudofork});
     skip_all('no fork')
         if $^O eq 'MSWin32' && is_miniperl();
-    skip_all("Random failures which trips up CI runs - needs debugging, GH #24765")
-        if $Config::Config{ccflags} =~ /sanitize=address/;
 }
 
 $|=1;
