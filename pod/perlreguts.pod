@@ -1154,6 +1154,48 @@ the possible states are the regops themselves, plus a number of additional
 intermediate and failure states. A few of the states are implemented as
 subroutines but the bulk are inline code.
 
+=head3 Restoring captures on backtracking
+
+The start and end of each capture live in the C<offs> array of the
+regexp.  Its C<lastparen> and C<lastcloseparen> fields hold the highest
+capture that is set and the capture closed last.  Before C<regmatch()>
+changes a capture in a way that backtracking must undo, it records the
+previous start and end, and the previous values of those two fields, in
+an undo log called the capture trail
+(C<reginfo-E<gt>trail>).  Each backtracking state stores the height of
+the trail when it was pushed, in C<trail_mark>.  When matching fails
+back to a state, the trail is rewound to that height before the state's
+failure code runs, which puts every capture back the way it was when
+the state was pushed.
+
+Trail entries outlive the states that wrote them.  When an assertion or
+atomic group succeeds, its states are discarded, but its trail entries
+stay.  A later failure further out still restores the captures they
+changed, without any extra states.  A subpattern call is different: it
+keeps its states while the rest of the calling pattern runs, so that a
+failure there can backtrack into the call.  When the call returns, the
+caller's captures are put back from a checkpoint, and a marker entry on
+the trail lets the engine skip the entries made inside the call when it
+looks back for an earlier value of a capture.  Rewinding the marker
+restores C<lastparen> and C<lastcloseparen> but no capture.
+
+C<CURLYN> and C<CURLYM> record their capture once when they start, and
+restore it directly from that entry, so trying more or fewer iterations
+does not grow the trail.  Clear capture mode clears the captures of a
+repeated group through the trail as well, so backtracking undoes the
+clear.
+
+The start of a group that is open but not yet closed is kept in
+C<start_tmp>.  Rewinding the entry written by C<CLOSE> also restores
+C<start_tmp>.  While C<cur_eval> is set, C<OPEN> records C<start_tmp> in
+the trail too, because a subpattern call can reopen a group that its
+caller still has open.  C<cur_eval> is also set inside a C<(??{...})>
+pattern, where the record is not needed, since that pattern has its own
+groups.
+
+The trail starts in a small buffer on the C stack of
+C<Perl_regexec_flags()> and moves to the heap if it grows.
+
 =head3 The super-linear cache
 
 "Insanity is doing the same thing over and over again and expecting
