@@ -6723,6 +6723,7 @@ t/re/alpha_assertions.t			See if things like '(*postive_lookahed:...) work prope
 t/re/anyof.t				See if bracketed char classes [...] compile properly
 t/re/begin-once.t			Checking that /o freeze a variable in a RegExp
 t/re/bigfuzzy_not_utf8.t		Big and ugly tests not storable as UTF-8
+t/re/bytes.t				Pattern matching under use bytes
 t/re/charset.t				See if regex modifiers like /d, /u work properly
 t/re/cow_subject.t			Scalar //g on subjects that needed copying for each match
 t/re/fold_grind.pl			Core file to see if regex case folding works properly
