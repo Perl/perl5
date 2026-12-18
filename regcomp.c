@@ -6303,7 +6303,9 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
             /* For a lone escape under /d we already know which node
              * regclass() would choose.  Avoid splitting off the upper
              * Latin1 characters only to put them back in optimize_regclass().
-             * No digits in that range depend on the target's UTF-8 flag. */
+             * Upper Latin1 has no decimal digits, so \d and \D mean the
+             * same under /d and /u.  Use the Unicode nodes for them
+             * without setting RExC_seen_d_op. */
             if (DEPENDS_SEMANTICS) {
                 const U8 c = toLOWER(*RExC_parse);
                 const U8 classnum = c == 'w' ? CC_WORDCHAR_
