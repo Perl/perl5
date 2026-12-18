@@ -3661,6 +3661,20 @@ PROG
            "b/b/b/b/b/0", 'failed //g match keeps the previous captures');
     }
 
+    {
+        # Cross several slabs of backtracking states. On each fooxybc
+        # the first branch captures x and y before failing. The second
+        # branch needs both values from the preceding foobca.
+        local $::TODO = "a repeat loses captures from earlier iterations";
+        my $subject = 'foobcafooxybc' x 256;
+        for my $limit (65536, -1) {
+            local ${^RE_TRIE_MAXBUF} = $limit;
+            my $rx = qr/\A(?:foo(.)(.)a|foo..\1\2|bar)+\z(?#trie limit $limit)/;
+            is($subject =~ $rx ? "$1$2" : 'no match', 'bc',
+               "restore repeated captures across slabs, trie limit $limit");
+        }
+    }
+
     done_testing();
 } # End of sub run_tests
 
