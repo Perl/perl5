@@ -673,6 +673,9 @@ struct regnode_ssc {
     FLAGS(p) = (val);                                                         \
 } STMT_END
 
+/* The number of captures opened before the CURLYX. The engine no longer
+ * reads it, since the trail records each capture as it changes, but the
+ * debug dump still shows it as CURLYX[n]. */
 #define CURLYX_CAPTURE_FLOOR(p)                                               \
     (assert(OP(p) == CURLYX), PREVENT_LVALUE(FLAGS(p)))
 #define CURLYX_CAPTURE_FLOOR_SET(p, val) STMT_START {                         \

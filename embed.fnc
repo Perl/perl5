@@ -6303,6 +6303,12 @@ ES	|I32	|re_stclass_match					\
 				|const SSize_t minend			\
 				|NN SV *sv				\
 				|const U32 flags
+ERST	|U32	|surviving_closeparen					\
+				|NN const regexp *rex			\
+				|NN const regmatch_info *reginfo	\
+				|U32 trail_top				\
+				|U32 from_ix				\
+				|U32 to_ix
 ES	|bool	|to_byte_substr |NN regexp *prog
 ES	|void	|to_utf8_substr |NN regexp *prog
 # if defined(DEBUGGING)

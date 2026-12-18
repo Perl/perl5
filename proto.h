@@ -16251,6 +16251,9 @@ S_study_add_repeat(const SSize_t base, const SSize_t width, const SSize_t count)
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                   \
     } STMT_END
 
+# define PERL_ARGS_ASSERT_SURVIVING_CLOSEPAREN  \
+     STMT_START { assert(rex); assert(reginfo); } STMT_END
+
 # define PERL_ARGS_ASSERT_TO_BYTE_SUBSTR        \
      STMT_START { Perl_assert_aTHX; assert(prog);       \
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
@@ -16450,6 +16453,11 @@ S_regtry(pTHX_ regmatch_info *reginfo, char **startposp)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1)
         Perl_attribute_nonnull(pTHX_2)
+        __attribute__warn_unused_result__;
+static U32
+S_surviving_closeparen(const regexp *rex, const regmatch_info *reginfo, U32 trail_top, U32 from_ix, U32 to_ix)
+        Perl_attribute_nonnull(1)
+        Perl_attribute_nonnull(2)
         __attribute__warn_unused_result__;
 static bool
 S_to_byte_substr(pTHX_ regexp *prog)

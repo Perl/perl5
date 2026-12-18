@@ -1071,8 +1071,6 @@ typedef struct regmatch_state {
             bool	minmod;
             bool        saved_seen_nonregular; /* previous seen_nonregular */
             bool        clear_capture_mode;
-            U32         entry_lastcloseparen;
-            int         parenfloor; /* how far back to strip paren data */
 
             /* these two are modified by WHILEM */
             int         count;      /* how many instances of A we've matched */
@@ -1083,7 +1081,7 @@ typedef struct regmatch_state {
             /* this first element must match u.yes */
             struct regmatch_state *prev_yes_state;
             struct regmatch_state *save_curlyx;
-            CHECKPOINT  cp;             /* see note above "struct branchlike" */
+            U32         clear_mark;     /* trail height before a clear */
             CHECKPOINT  lastcp;         /* see note above "struct branchlike" */
             char        *save_lastloc;  /* previous curlyx.lastloc */
             U8	        *slc_byte;

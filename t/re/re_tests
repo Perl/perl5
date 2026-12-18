@@ -2599,6 +2599,11 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 \A(?|(a)|(b))(c)?(?(2)Y|N)\z	bN	y	$1	b	-	condition tests a logical group after a branch reset
 \A(?:(*clear_capture_mode:(a){0,1})b)+\z	abb	y	<$1>	<>	-	zero repetitions in an inner clear capture mode scope
 \A(a)(*clear_capture_mode:(b)?c)+\z	abcc	y	$+-$^N	a-a	-	last capture outside a repeat in clear capture mode
+\A(?:(a)?(*clear_capture_mode:(b))?c)+\z	abcc	y	$1-$2-$+-$^N	a--a-a	-	$^N falls back past a capture that clear capture mode clears
+\A(?:(a)?(*clear_capture_mode:(b))*c)+\z	abbbcbcc	y	$1-$2-$^N	a--a	-	same after several closes of the cleared capture
+\A(?<u>(?:(a)|(b)|x(*clear_capture_mode:(c))*(?{$b=$^N})|:(?&u):)+)\z	abxc:aa:x	y	$b	b	-	the fallback skips captures a subpattern call wrote
+(?:z(?R)y|(a)(?:b|bc)(?(1)!?|\?))	zabc!y	y	$&	zabc!y	-	backtracking into a recursion sees the lastparen it left
+(?:z(?R)y|(a)(?:b|bc)(?:\1|))	zabcay	y	$&	zabcay	-	same for a backreference
 \A(?:x(1)|b\1)+\z	x1b1	y	$1	1	-	backreference in a later alternative
 \A(?:(?:(A)|(B)|(C))(?(1)D|E)(?(2)F|G)(?(3)H|I))+\z	CEGHBEFHADFH	y	$1-$2-$3	A-B-C	-	conditionals see captures from earlier iterations
 \A(?:(?:(A)|(B)|(C))(?(1)D|E)(?(2)F|G)(?(3)H|I))+\z	CEGHBEFIADGI	n	-	-	-	same, a subject that needs clear capture mode

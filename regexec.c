@@ -394,7 +394,8 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
  * Other writes leave start_tmp alone, and so does rewinding them. */
 #define TRAIL_START 0x80000000U
 #define TRAIL_CLOSE 0x40000000U
-#define TRAIL_FLAGS (TRAIL_START | TRAIL_CLOSE)
+#define TRAIL_SKIP  0x20000000U
+#define TRAIL_FLAGS (TRAIL_START | TRAIL_CLOSE | TRAIL_SKIP)
 #define TRAIL_PUSH_START(r, ix) STMT_START {                                \
     regmatch_trail *t_;                                                     \
     if (UNLIKELY(reginfo->trail_top >= reginfo->trail_size))                \
@@ -403,6 +404,25 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
     t_->rex = (r);                                                          \
     t_->start = RXp_OFFSp(r)[ix].start_tmp;                                 \
     t_->paren = (ix) | TRAIL_START;                                         \
+    t_->lastparen = (U16)RXp_LASTPAREN(r);                                  \
+    t_->lastcloseparen = (U16)RXp_LASTCLOSEPAREN(r);                        \
+} STMT_END
+
+/* When a subpattern call returns, a checkpoint puts back the caller's
+ * captures, but the trail keeps the entries made inside the call so
+ * that backtracking into the call can undo them. They are not the
+ * caller's history, so this entry tells the searches for a surviving
+ * capture to skip back to base, the height of the trail when the call
+ * started. Rewinding it puts back lastparen and lastcloseparen as the
+ * call left them, and changes no capture. */
+#define TRAIL_PUSH_SKIP(r, base) STMT_START {                               \
+    regmatch_trail *t_;                                                     \
+    if (UNLIKELY(reginfo->trail_top >= reginfo->trail_size))                \
+        S_trail_grow(aTHX_ reginfo);                                        \
+    t_ = reginfo->trail + reginfo->trail_top++;                             \
+    t_->rex = (r);                                                          \
+    t_->start = (base);                                                     \
+    t_->paren = TRAIL_SKIP;                                                 \
     t_->lastparen = (U16)RXp_LASTPAREN(r);                                  \
     t_->lastcloseparen = (U16)RXp_LASTCLOSEPAREN(r);                        \
 } STMT_END
@@ -425,8 +445,10 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
             = reginfo->trail + --reginfo->trail_top;                        \
         regexp_paren_pair * const p_ = RXp_OFFSp(t_->rex)                  \
                                        + (t_->paren & ~TRAIL_FLAGS);        \
-        if (UNLIKELY(t_->paren & TRAIL_START))                              \
-            p_->start_tmp = t_->start;                                      \
+        if (UNLIKELY(t_->paren & (TRAIL_START | TRAIL_SKIP))) {             \
+            if (t_->paren & TRAIL_START)                                    \
+                p_->start_tmp = t_->start;                                  \
+        }                                                                   \
         else {                                                              \
             if (t_->paren & TRAIL_CLOSE)                                    \
                 p_->start_tmp = p_->start;                                  \
@@ -487,27 +509,63 @@ S_capture_clear(pTHX_ regexp *rex, U16 from_ix, U16 to_ix, const char *str comma
             (IV)RXp_OFFSp(rex)[my_ix].start,
             (IV)RXp_OFFSp(rex)[my_ix].start_tmp,
             (IV)RXp_OFFSp(rex)[my_ix].end,
-            (IV)-1, (IV)-1, (IV)-1));
+            (IV)-1, (IV)RXp_OFFSp(rex)[my_ix].start_tmp, (IV)-1));
         RXp_OFFSp(rex)[my_ix].start = -1;
-        RXp_OFFSp(rex)[my_ix].start_tmp = -1;
         RXp_OFFSp(rex)[my_ix].end = -1;
     }
     while (RXp_LASTPAREN(rex) && RXp_OFFS_END(rex, RXp_LASTPAREN(rex)) == -1)
         RXp_LASTPAREN(rex)--;
 }
 
+/* Find what $^N falls back to when a repeat in clear capture mode unsets the
+ * capture it names: the most recently closed capture that is still set.
+ * Each trail entry keeps lastcloseparen from before its write, so the
+ * entries from the top down give its earlier values in turn. A clear
+ * sets lastcloseparen to the answer, and the next close records it, so
+ * the search rarely goes past the previous iteration. */
+static U32
+S_surviving_closeparen(const regexp *rex, const regmatch_info *reginfo,
+                       U32 trail_top, U32 from_ix, U32 to_ix)
+{
+    PERL_ARGS_ASSERT_SURVIVING_CLOSEPAREN;
+    while (trail_top-- > 0) {
+        const regmatch_trail * const t = reginfo->trail + trail_top;
+        const U32 paren = t->lastcloseparen;
+
+        if (UNLIKELY(t->paren & TRAIL_SKIP)) {
+            trail_top = (U32)t->start;  /* over a finished call */
+            continue;
+        }
+        if (t->rex != rex)
+            continue;
+        if (!paren)
+            return 0;
+        if (!inRANGE(paren, from_ix, to_ix)
+            && RXp_OFFSp(rex)[paren].end != -1)
+            return paren;
+    }
+    return 0;
+}
+
+/* Unset the captures in a repeat in clear capture mode. The trail records each
+ * capture that was set, and the first entry also keeps lastparen and
+ * lastcloseparen. If no capture was set, one entry still records a
+ * lastcloseparen that is about to change. The clear leaves start_tmp
+ * alone, since a recursive call can leave a group in the body open. */
 #define CAPTURE_CLEAR(from_ix, to_ix, str) STMT_START {                     \
-    if (inRANGE(RXp_LASTCLOSEPAREN(rex), (from_ix), (to_ix))) {             \
-        const U32 prev = cur_curlyx->u.curlyx.entry_lastcloseparen;        \
-        RXp_LASTCLOSEPAREN(rex) = inRANGE(prev, (from_ix), (to_ix))         \
-                                ? 0 : prev;                                 \
-    }                                                                       \
-    {                                                                       \
-        U32 trail_ix;                                                       \
-        TRAIL_PUSH(rex, (U32)(from_ix));                                    \
-        for (trail_ix = (from_ix) + 1; trail_ix <= (U32)(to_ix); trail_ix++)\
-            if (RXp_OFFSp(rex)[trail_ix].end != -1)                         \
-                TRAIL_PUSH(rex, trail_ix);                                  \
+    const bool lcp_in_range =                                               \
+        inRANGE(RXp_LASTCLOSEPAREN(rex), (from_ix), (to_ix));               \
+    const U32 trail_from = reginfo->trail_top;                              \
+    U32 trail_ix;                                                           \
+    for (trail_ix = (from_ix); trail_ix <= (U32)(to_ix); trail_ix++)        \
+        if (RXp_OFFSp(rex)[trail_ix].end != -1)                             \
+            TRAIL_PUSH(rex, trail_ix);                                      \
+    if (lcp_in_range) {                                                     \
+        const U32 prev = surviving_closeparen(rex, reginfo, trail_from,     \
+                                              from_ix, to_ix);              \
+        if (reginfo->trail_top == trail_from)                               \
+            TRAIL_PUSH(rex, (U32)(from_ix));                                \
+        RXp_LASTCLOSEPAREN(rex) = prev;                                     \
     }                                                                       \
     capture_clear(rex, from_ix, to_ix, str);                                \
 } STMT_END
@@ -9979,17 +10037,9 @@ NULL
 
         case CURLYX:    /* start of /A*B/  (for complex A) */
         {
-            /* No need to save/restore up to this paren */
-            I32 parenfloor = CURLYX_CAPTURE_FLOOR(scan);
-
             assert(next); /* keep Coverity happy */
             if (OP(REGNODE_BEFORE(next)) == NOTHING) /* LONGJMP */
                 next += REGNODE_NEXT_OFFSET(next);
-
-            /* XXXX Probably it is better to teach regpush to support
-               parenfloor > maxopenparen ... */
-            if (parenfloor > (I32)RXp_LASTPAREN(rex))
-                parenfloor = RXp_LASTPAREN(rex); /* Pessimization... */
 
             ST.prev_curlyx= cur_curlyx;
             cur_curlyx = st;
@@ -9999,8 +10049,6 @@ NULL
              * they are accessed by subsequent WHILEMs */
             ST.clear_capture_mode = cBOOL(FLAGS(REGNODE_BEFORE(next))
                                       & WHILEM_CLEAR_CAPTURE_MODE);
-            ST.entry_lastcloseparen = RXp_LASTCLOSEPAREN(rex);
-            ST.parenfloor = rex->logical_to_parno ? 0 : parenfloor;
             ST.me = scan;
             ST.B = next;
             ST.minmod = minmod;
@@ -10033,26 +10081,23 @@ NULL
 #define ST st->u.whilem
 
 /* Start another iteration. The trail undoes the captures of a failed
- * iteration. Clear capture mode also clears the start positions of the body's
- * open groups, which the trail does not record, so it saves them in a
- * checkpoint first. */
+ * iteration. Clear capture mode clears the captures before the iteration's
+ * state is pushed, so it keeps the trail height from before the clear
+ * in ST.clear_mark and rewinds to it on failure. */
+#define CLEAR_BODY(what) STMT_START {                                        \
+    const regnode * const body = cur_curlyx->u.curlyx.me;                    \
+    ST.clear_mark = reginfo->trail_top;                                      \
+    CAPTURE_CLEAR(CURLY_FIRST_CAPTURE(body), CURLY_LAST_CAPTURE(body), what);\
+} STMT_END
 #define SAVE_ITERATION() STMT_START {                                        \
-    if (UNLIKELY(cur_curlyx->u.curlyx.clear_capture_mode)) {                 \
-        const regnode * const body = cur_curlyx->u.curlyx.me;                \
-        ST.cp = regcppush(rex, cur_curlyx->u.curlyx.parenfloor,              \
-                          maxopenparen);                                     \
-        REGCP_SET(ST.lastcp);                                                \
-        CAPTURE_CLEAR(CURLY_FIRST_CAPTURE(body), CURLY_LAST_CAPTURE(body),   \
-                      "WHILEM iteration");                                   \
-    }                                                                        \
-    else {                                                                   \
-        REGCP_SET(ST.lastcp);                                                \
-    }                                                                        \
+    REGCP_SET(ST.lastcp);                                                    \
+    if (UNLIKELY(cur_curlyx->u.curlyx.clear_capture_mode))                   \
+        CLEAR_BODY("WHILEM iteration");                                      \
 } STMT_END
 #define RESTORE_ITERATION() STMT_START {                                     \
     REGCP_UNWIND(ST.lastcp);                                                 \
     if (UNLIKELY(cur_curlyx->u.curlyx.clear_capture_mode))                   \
-        regcppop(rex, &maxopenparen);                                        \
+        TRAIL_UNWIND(ST.clear_mark);                                         \
 } STMT_END
 
         case WHILEM:     /* just matched an A in /A*B/  (for complex A) */
@@ -10211,11 +10256,7 @@ NULL
                 if (!cur_curlyx->u.curlyx.count
                     && cur_curlyx->u.curlyx.clear_capture_mode)
                 {
-                    ST.cp = regcppush(rex, 0, maxopenparen);
-                    REGCP_SET(ST.lastcp);
-                    CAPTURE_CLEAR(CURLY_FIRST_CAPTURE(cur_curlyx->u.curlyx.me),
-                                  CURLY_LAST_CAPTURE(cur_curlyx->u.curlyx.me),
-                                  "WHILEM zero repetitions");
+                    CLEAR_BODY("WHILEM zero repetitions");
                 }
                 ST.save_curlyx = cur_curlyx;
                 cur_curlyx = cur_curlyx->u.curlyx.prev_curlyx;
@@ -10252,8 +10293,7 @@ NULL
             if (!cur_curlyx->u.curlyx.count
                 && cur_curlyx->u.curlyx.clear_capture_mode)
             {
-                REGCP_UNWIND(ST.lastcp);
-                regcppop(rex, &maxopenparen);
+                TRAIL_UNWIND(ST.clear_mark);
             }
             cur_curlyx->u.curlyx.lastloc = ST.save_lastloc;
             cur_curlyx->u.curlyx.count--;
@@ -10282,11 +10322,7 @@ NULL
             if (!cur_curlyx->u.curlyx.count
                 && cur_curlyx->u.curlyx.clear_capture_mode)
             {
-                ST.cp = regcppush(rex, 0, maxopenparen);
-                REGCP_SET(ST.lastcp);
-                CAPTURE_CLEAR(CURLY_FIRST_CAPTURE(cur_curlyx->u.curlyx.me),
-                              CURLY_LAST_CAPTURE(cur_curlyx->u.curlyx.me),
-                              "WHILEM zero repetitions");
+                CLEAR_BODY("WHILEM zero repetitions");
             }
             ST.save_curlyx = cur_curlyx;
             cur_curlyx = cur_curlyx->u.curlyx.prev_curlyx;
@@ -10302,8 +10338,7 @@ NULL
             if (!cur_curlyx->u.curlyx.count
                 && cur_curlyx->u.curlyx.clear_capture_mode)
             {
-                REGCP_UNWIND(ST.lastcp);
-                regcppop(rex, &maxopenparen);
+                TRAIL_UNWIND(ST.clear_mark);
             }
 
             if (cur_curlyx->u.curlyx.count
@@ -10327,6 +10362,7 @@ NULL
 #undef  ST
 #undef SAVE_ITERATION
 #undef RESTORE_ITERATION
+#undef CLEAR_BODY
 #define ST st->u.branch
 
         case BRANCHJ:	    /*  /(...|A|...)/ with long next pointer */
@@ -10983,6 +11019,13 @@ NULL
                 cur_curlyx = CUR_EVAL.prev_curlyx;
 
                 REGCP_SET(st->u.eval.lastcp);
+
+                /* rex is the caller's pattern now. For a subpattern call
+                 * it is also the pattern of the call, so the entry
+                 * records lastparen and lastcloseparen as the call left
+                 * them, before the caller's are put back. Backtracking
+                 * into the call must see those. */
+                TRAIL_PUSH_SKIP(rex, cur_eval->trail_mark);
 
                 /* Restore parens of the outer rex without popping the
                  * savestack */
