@@ -1643,10 +1643,6 @@ struct reg_trie_data_ {
     TRIE_JUMP_TYPE  *jump;           /* optional 1 indexed array of offsets before tail
                                         for the node following a given word. */
     SSize_t         jump_correction; /* distance from original trie base */
-    U16             *j_before_paren; /* optional 1 indexed array of parno reset data
-                                        for the given jump. */
-    U16             *j_after_paren;  /* optional 1 indexed array of parno reset data
-                                        for the given jump. */
 
     reg_trie_wordinfo *wordinfo;     /* array of info per word */
     U32             startstate;      /* initial state - used for common prefix optimisation */
@@ -1658,8 +1654,6 @@ struct reg_trie_data_ {
                                         (including the unused zero state) */
     U32             wordcount;       /* Build only */
     U8              prop_flags;      /* TRIE_CP_*, TRIE_FOLD_*, TRIE_STCLASS_MATCH bit mask */
-    U16             before_paren;
-    U16             after_paren;
 #ifdef DEBUGGING
     STRLEN          charcount;       /* Build only */
 #endif

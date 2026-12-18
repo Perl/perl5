@@ -2641,7 +2641,7 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 (?:((?|((?:(\g{2})){0,2}?)|(?:b|a)|(?|(?:(b))*?|(c)|c)))){2,3}?b	cccbb	y	$&-$1-$2-$3	cccb-cc-cc-c	-	branch reset aliases are restored
 \A(?|(?<x>a)|(?<y>b))+\z	ba	TyM	$+{x}-$+{y}-$1	a-b-a	miniperl cannot load Tie::Hash::NamedCapture	each name of a repeated branch reset keeps its own value
 \A(?|(?<x>a)|(?<y>b))+:\k<y>\z	ba:b	Ty	-	-	-	a name refers to its own capture
-(?:((?(1)c|[abc]))){2,3}?c	bcac	Tn	-	-	-	a lazy fixed-width repeat restores its capture before another try
+(?:((?(1)c|[abc]))){2,3}?c	bcac	n	-	-	-	a lazy fixed-width repeat restores its capture before another try
 \A(?:(a+)y?)+ab\z	aaab	y	$1	aa	-	backtracking into an earlier iteration restores the start of an open group
 \A(?:(a+)y?)+?ab\z	aaab	y	$1	aa	-	same with a lazy repeat
 \A(?:x|(a+)y?)+ab\z	aaab	y	$1	aa	-	same inside an alternative

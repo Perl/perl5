@@ -469,35 +469,6 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
         (UV)RXp_LASTPAREN(rex)                                              \
     ))
 
-/* the lp and lcp args match the relevant members of the
- * regexp structure, but in practice they should all be U16
- * instead as we have a hard limit of U16_MAX parens. See
- * line 4003 or so of regcomp.c where we parse OPEN parens
- * of various types. */
-PERL_STATIC_INLINE void
-S_unwind_paren(pTHX_ regexp *rex, U32 lp, U32 lcp comma_pDEPTH)
-{
-    PERL_ARGS_ASSERT_UNWIND_PAREN;
-    U32 n;
-    DECLARE_AND_GET_RE_DEBUG_FLAGS;
-    DEBUG_BUFFERS_r(re_exec_indentf(
-        "UNWIND_PAREN: rex = 0x%" UVxf " offs = 0x%" UVxf
-        ": invalidate (%" UVuf " .. %" UVuf ") set lcp: %" UVuf "\n",
-        depth,
-        PTR2UV(rex),
-        PTR2UV(RXp_OFFSp(rex)),
-        (UV)(lp),
-        (UV)(RXp_LASTPAREN(rex)),
-        (UV)(lcp)
-    ));
-    for (n = RXp_LASTPAREN(rex); n > lp; n--) {
-        RXp_OFFSp(rex)[n].end = -1;
-    }
-    RXp_LASTPAREN(rex) = n;
-    RXp_LASTCLOSEPAREN(rex) = lcp;
-}
-#define UNWIND_PAREN(lp,lcp) unwind_paren(rex,lp,lcp)
-
 PERL_STATIC_INLINE void
 S_capture_clear(pTHX_ regexp *rex, U16 from_ix, U16 to_ix, const char *str comma_pDEPTH)
 {
@@ -5309,7 +5280,7 @@ S_regtry(pTHX_ regmatch_info *reginfo, char **startposp)
      * we set lastparen to a smaller value then we should not need to do
      * this every time, only when needed. So if we have tests that fail if
      * we remove this, then it suggests somewhere else we are improperly
-     * unwinding the lastparen/paren buffers. See UNWIND_PARENS() and
+     * unwinding the lastparen/paren buffers. See TRAIL_UNWIND() and
      * places it is called, and related regcp() routines. - Yves */
 #if 1
     if (prog->nparens) {
@@ -8032,11 +8003,6 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     sayNO;
                 }
 
-                ST.before_paren = trie->before_paren;
-                ST.after_paren = trie->after_paren;
-                assert(ST.before_paren <= rex->nparens);
-                assert(ST.after_paren <= rex->nparens);
-
                 U32 state = trie->startstate;
 
                 if (   TRIE_LITERAL_TYPE(scan) == EXACTL
@@ -8078,8 +8044,6 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                 U32 accepted = 0; /* how many accepting states have we seen? */
 
                 ST.jump = trie->jump;
-                ST.j_before_paren = trie->j_before_paren;
-                ST.j_after_paren= trie->j_after_paren;
                 ST.me = scan;
                 ST.firstpos = NULL;
                 ST.longfold = false; /* char longer if folded => it's harder */
@@ -8254,7 +8218,6 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                  * where the trie just matches X then calls out to do the
                  * rest of the branch */
                 REGCP_UNWIND(ST.cp);
-                UNWIND_PAREN(ST.lastparen, ST.lastcloseparen);
             }
           trie_next_word:
             if (!--ST.accepted) {
@@ -8288,8 +8251,6 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             }
 
             if ( ST.jump ) {
-                ST.lastparen = RXp_LASTPAREN(rex);
-                ST.lastcloseparen = RXp_LASTCLOSEPAREN(rex);
                 REGCP_SET(ST.cp);
             }
 
@@ -8356,10 +8317,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     = (reg_trie_data*)rexi->data->data[TRIE_DATA_SLOT(ST.me)];
                 scan = TRIE_JUMP_TARGET(ST.me, ST.jump, trie->jump_correction,
                                         ST.nextword);
-                ST.before_paren = ST.j_before_paren[ST.nextword];
-                ST.after_paren = ST.j_after_paren[ST.nextword];
             } else {
-                ST.before_paren = ST.after_paren = 0;
                 scan = ST.me + TRIE_NEXT(ST.me);
             }
 
@@ -10375,19 +10333,13 @@ NULL
             next = scan + REGNODE_NEXT_OFFSET(scan);
             if (next == scan)
                 next = NULL;
-            ST.before_paren = BRANCH_CAPTURE_FLOOR(scan);
-            ST.after_paren = BRANCH_LAST_CAPTURE(scan);
             goto branch_logic;
             NOT_REACHED; /* NOTREACHED */
 
         case BRANCH:	    /*  /(...|A|...)/ */
-            ST.before_paren = BRANCH_CAPTURE_FLOOR(scan);
-            ST.after_paren = BRANCH_LAST_CAPTURE(scan);
           branch_logic:
             scan = REGNODE_AFTER_opcode(scan,state_num); /* scan now points to inner node */
             assert(scan);
-            ST.lastparen = RXp_LASTPAREN(rex);
-            ST.lastcloseparen = RXp_LASTCLOSEPAREN(rex);
             ST.next_branch = next;
             REGCP_SET(ST.cp);
             if (RE_PESSIMISTIC_PARENS) {
@@ -10435,7 +10387,6 @@ NULL
                 regcppop(rex,&maxopenparen);
             }
             REGCP_UNWIND(ST.cp);
-            UNWIND_PAREN(ST.lastparen, ST.lastcloseparen);
             scan = ST.next_branch;
             /* no more branches? */
             if (!scan || (OP(scan) != BRANCH && OP(scan) != BRANCHJ)) {
@@ -10465,13 +10416,16 @@ NULL
     ST.trail_base = reginfo->trail_top;                                     \
     TRAIL_CAPTURE(rex, ix, 0);                                              \
 } STMT_END
+/* Only the main capture is restored. Study keeps CURLYX for a repeat
+ * with captures in a pattern with branch reset aliases. */
 #define RESTORE_CURLY_CAPTURE(ix) STMT_START {                              \
     const regmatch_trail * const t_ = reginfo->trail + ST.trail_base;       \
     assert(t_->paren == (ix) && t_->rex == rex);                            \
+    assert(!rex->logical_to_parno);                                         \
     RXp_OFFSp(rex)[ix].start = t_->start;                                   \
     RXp_OFFSp(rex)[ix].end = t_->end;                                       \
-    RXp_LASTPAREN(rex) = ST.lastparen;                                      \
-    RXp_LASTCLOSEPAREN(rex) = ST.lastcloseparen;                            \
+    RXp_LASTPAREN(rex) = t_->lastparen;                                     \
+    RXp_LASTCLOSEPAREN(rex) = t_->lastcloseparen;                           \
 } STMT_END
 
         case CURLYM:	/* /A{m,n}B/ where A is fixed-length */
@@ -10485,8 +10439,6 @@ NULL
             ST.me = scan;
             scan = REGNODE_AFTER_type(scan, tregnode_CURLYM);
 
-            ST.lastparen      = RXp_LASTPAREN(rex);
-            ST.lastcloseparen = RXp_LASTCLOSEPAREN(rex);
 
             /* if paren positive, emulate an OPEN/CLOSE around A */
             if (CURLY_CAPTURE_PARENS(ST.me)) {
@@ -10645,7 +10597,6 @@ NULL
 
         case CURLYM_B_fail: /* just failed to match a B */
             REGCP_UNWIND(ST.cp);
-            UNWIND_PAREN(ST.lastparen, ST.lastcloseparen);
             if (ST.minmod) {
                 I32 max = CURLY_MAX_REPEAT(ST.me);
                 if (max != REG_INFTY && ST.count == max)
@@ -10692,8 +10643,6 @@ NULL
 
         case CURLYN:		/*  /(A){m,n}B/ where A is width 1 char */
             ST.paren = CURLY_CAPTURE_PARENS(scan);     /* Which paren to set */
-            ST.lastparen      = RXp_LASTPAREN(rex);
-            ST.lastcloseparen = RXp_LASTCLOSEPAREN(rex);
             if (ST.paren > maxopenparen)
                 maxopenparen = ST.paren;
             ST.min = CURLY_MIN_REPEAT(scan);
@@ -10845,9 +10794,6 @@ NULL
                 regcppop(rex, &maxopenparen); /* Restore some previous $<digit>s? */
             }
             REGCP_UNWIND(ST.cp);
-            if (ST.paren) {
-                UNWIND_PAREN(ST.lastparen, ST.lastcloseparen);
-            }
 
             if (ST.Binfo.count == 0) {
                 /* failed -- move forward one */
@@ -11005,9 +10951,6 @@ NULL
             }
           CURLY_B_all_failed:
             REGCP_UNWIND(ST.cp);
-            if (ST.paren) {
-                UNWIND_PAREN(ST.lastparen, ST.lastcloseparen);
-            }
             /*  back up. */
             if (--ST.count < ST.min)
                 sayNO;

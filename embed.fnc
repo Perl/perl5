@@ -6305,9 +6305,6 @@ ES	|I32	|re_stclass_match					\
 				|const U32 flags
 ES	|bool	|to_byte_substr |NN regexp *prog
 ES	|void	|to_utf8_substr |NN regexp *prog
-EWi	|void	|unwind_paren	|NN regexp *rex 			\
-				|U32 lp 				\
-				|U32 lcp
 # if defined(DEBUGGING)
 ES	|void	|debug_start_match					\
 				|NN const REGEXP *prog			\

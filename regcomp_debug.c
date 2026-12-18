@@ -627,9 +627,6 @@ Perl_regprop(pTHX_ const regexp *prog, SV *sv, const regnode *o, const regmatch_
                 (UV)TRIE_ALPHABET_SIZE);
           }
         });
-        if (trie->before_paren || trie->after_paren)
-            sv_catpvf(sv, " (buf:%" IVdf "/%" IVdf ")",
-                    (IV)trie->before_paren,(IV)trie->after_paren);
     } else if (k == CURLY) {
         U32 lo = CURLY_MIN_REPEAT(o), hi = CURLY_MAX_REPEAT(o);
         if (CURLY_HAS_CAPTURES(o))

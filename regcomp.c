@@ -14265,10 +14265,6 @@ Perl_regfree_internal(pTHX_ REGEXP * const rx)
                         PerlMemShared_free(trie->trans);
                         if (trie->jump)
                             PerlMemShared_free(trie->jump);
-                        if (trie->j_before_paren)
-                            PerlMemShared_free(trie->j_before_paren);
-                        if (trie->j_after_paren)
-                            PerlMemShared_free(trie->j_after_paren);
                         PerlMemShared_free(trie->wordinfo);
                         /* do this last!!!! */
                         PerlMemShared_free(ri->data->data[n]);

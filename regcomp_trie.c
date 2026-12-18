@@ -573,7 +573,6 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
     U32 state_capacity = 0;
     regnode *jumper = NULL;
     regnode *nextbranch = NULL;
-    regnode *lastbranch = NULL;
     regnode *convert = NULL;
     /* Temporary predecessor links.  Once the list representation has been
      * compressed, these links are used to reconstruct the wordinfo[].prev
@@ -727,7 +726,6 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
             bool word_is_latin1 = TRUE;
             STRLEN minchars  = 0;
             STRLEN maxchars  = 0;
-            lastbranch = cur;
 
             if (OP(noper) == NOTHING) {
                 regnode *noper_next= regnext(noper);
@@ -943,18 +941,13 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
                 trie->wordinfo[curword].u.accept = state;
 
                 /* If this branch continues past its exact node, preserve the
-                 * continuation and the capture-state values associated with
-                 * the branch.  Replacing the branch chain with one trie node
+                 * continuation. Replacing the branch chain with one trie node
                  * would otherwise discard that control-flow information. */
                 if (noper_next < tail) {
                     if (!trie->jump) {
                         trie->jump = (TRIE_JUMP_TYPE *)
                             PerlMemShared_calloc(word_count + 1,
                                                  sizeof(TRIE_JUMP_TYPE));
-                        trie->j_before_paren = (U16 *)
-                            PerlMemShared_calloc(word_count + 1, sizeof(U16));
-                        trie->j_after_paren = (U16 *)
-                            PerlMemShared_calloc(word_count + 1, sizeof(U16));
                     }
                     assert(noper_next > convert);
                     assert(curword <= word_count);
@@ -962,8 +955,6 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
                     assert((noper_next - convert) >= 0);
                     assert((noper_next - convert) <= TRIE_JUMP_TYPE_MAX);
                     trie->jump[curword] = noper_next - convert;
-                    trie->j_before_paren[curword] = BRANCH_CAPTURE_FLOOR(cur);
-                    trie->j_after_paren[curword] = BRANCH_LAST_CAPTURE(cur);
                     if (!jumper)
                         jumper = noper_next;
                     if (!nextbranch)
@@ -990,10 +981,6 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
             && curword == word_count && !latin1_word_count)
             trie->prop_flags |= TRIE_CP_NO_LATIN1_WORDS;
 
-        /* The list pass has also completed the source analysis. */
-        trie->before_paren = BRANCH_CAPTURE_FLOOR(first);
-
-        trie->after_paren = BRANCH_LAST_CAPTURE(lastbranch);
         DEBUG_TRIE_COMPILE_r(
             re_indentf(
                     "TRIE(%s): W:%d C:%d Uq:%d Min:%d Max:%d\n",
