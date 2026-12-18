@@ -1,0 +1,4 @@
+- name: DuckDuckGo
+  url: https://duckduckgo.com/
+  when:
+    - 5.45.5
