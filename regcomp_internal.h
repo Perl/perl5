@@ -695,6 +695,8 @@ struct scan_data_t {
                                  pointer - the op may have been optimized
                                  away */
     regnode_ssc *start_class;
+    const regnode *last_exact; /* Final literal of a fixed-width branch,
+                                  valid until the branches are rewritten */
 };
 
 /*
@@ -707,7 +709,7 @@ static const scan_data_t zero_scan_data = {
         { NULL, 0, 0, 0, 0, 0 },
         { NULL, 0, 0, 0, 0, 0 },
     },
-    0, NULL, NULL, NULL
+    0, NULL, NULL, NULL, NULL
 };
 
 
