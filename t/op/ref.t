@@ -8,8 +8,6 @@ BEGIN {
 
 use strict qw(refs subs);
 
-plan(481);
-
 # Test this first before we extend the stack with other operations.
 # This caused an asan failure due to a bad write past the end of the stack.
 eval { die  1..127, $_=\() };
@@ -1049,6 +1047,48 @@ EOF
     is($rt2, 'ARRAY', "ref_cmp: no clash with TARGMY for refype");
 }
 
+# A symbolic reference error shows at most 32 characters of the string,
+# and adds "..." after the closing quote only when it leaves some out.
+# Both count characters, not bytes, so a UTF-8 string is never cut
+# partway through a character.
+{
+    my @strings = (
+        [ ASCII               => "a" x 32                              ],
+        [ 'long ASCII'        => "a" x 40                              ],
+        [ 'UTF-8'             => "\x{442}" x 20                        ],
+        [ 'UTF-8 exactly 32'  => "\x{442}" x 32                        ],
+        [ 'empty UTF-8'       => do { my $s = ""; utf8::upgrade($s); $s } ],
+        [ 'long UTF-8'        => "\x{442}" x 40                        ],
+        [ 'UTF-8 split at 32' => "a" x 31 . "\x{e9}b" . "\x{100}"      ],
+    );
+
+    my @derefs = (
+        [ 'an ARRAY ref'     => sub { my @x = @{ $_[0] } } ],
+        [ 'a HASH ref'       => sub { my %x = %{ $_[0] } } ],
+        [ 'a SCALAR ref'     => sub { my $x = ${ $_[0] } } ],
+        [ 'a symbol ref'     => sub { my $x = *{ $_[0] } } ],
+        [ 'a subroutine ref' => sub { $_[0]->() } ],
+    );
+
+    for my $case (@strings) {
+        my ($desc, $str) = @$case;
+        my $shown = q{"} . substr($str, 0, 32) . q{"}
+                  . (length $str > 32 ? "..." : "");
+
+        for my $deref (@derefs) {
+            my ($what, $code) = @$deref;
+            my $want = qq{Can't use string ($shown) as $what}
+                     . qq{ while "strict refs" in use at };
+            eval { $code->($str) };
+
+            # Character operations on malformed UTF-8 can panic.
+            my $err = utf8::valid($@) ? $@ : "(malformed UTF-8)";
+            is(substr($err, 0, length $want), $want,
+               "strict refs error for $what shows $desc");
+        }
+    }
+}
+
 # Bit of a hack to make test.pl happy. There are 3 more tests after it leaves.
 $test = curr_test();
 curr_test($test + 3);
@@ -1060,7 +1100,7 @@ my $test2 = $test + 2;
 package FINALE;
 
 {
-    $ref3 = bless ["ok $test2\n"];	# package destruction
+    $ref3 = bless ["ok $test2\n", 1];	# package destruction
     my $ref2 = bless ["ok $test1\n"];	# lexical destruction
     local $ref1 = bless ["ok $test\n"];	# dynamic destruction
     1;					# flush any temp values on stack
@@ -1068,4 +1108,6 @@ package FINALE;
 
 DESTROY {
     print $_[0][0];
+    # The global destruction test runs last, so it prints the plan.
+    main::done_testing() if $_[0][1];
 }
