@@ -680,11 +680,13 @@ struct regnode_ssc {
     FLAGS(p) = (val);                                                         \
 } STMT_END
 
+#define WHILEM_CLEAR_CAPTURE_MODE 0x80
 #define WHILEM_CACHE_SLOT(p)                                                  \
-    (assert(OP(p) == WHILEM), PREVENT_LVALUE(FLAGS(p)))
+    (assert(OP(p) == WHILEM), (FLAGS(p) & ~WHILEM_CLEAR_CAPTURE_MODE))
 #define WHILEM_CACHE_SLOT_SET(p, val) STMT_START {                            \
     assert(OP(p) == WHILEM);                                                  \
-    FLAGS(p) = (val);                                                         \
+    assert((val) < WHILEM_CLEAR_CAPTURE_MODE);                                \
+    FLAGS(p) = (FLAGS(p) & WHILEM_CLEAR_CAPTURE_MODE) | (val);                \
 } STMT_END
 
 #define LOOKBEHIND_MAX_CHARS(p)                                               \

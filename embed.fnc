@@ -5268,6 +5268,8 @@ Mbp	|OP *	|ref		|NULLOK OP *o				\
 #if defined(PERL_IN_MG_C)
 S	|void	|fixup_errno_string					\
 				|NN SV *sv
+ST	|I32	|last_logical_capture					\
+				|NN const REGEXP *rx
 S	|SV *	|magic_methcall1|NN SV *sv				\
 				|NN const MAGIC *mg			\
 				|NN SV *meth				\

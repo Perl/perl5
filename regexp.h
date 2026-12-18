@@ -818,6 +818,20 @@ typedef struct {
 } regmatch_info_aux_eval;
 
 
+/* An entry in the capture trail. Each write to a capture during
+ * S_regmatch() first records the previous value here, and backtracking
+ * to a state rewinds the trail to the height it had when that state was
+ * pushed. */
+
+typedef struct regmatch_trail {
+    struct regexp *rex;
+    SSize_t start;
+    SSize_t end;
+    U32 paren;
+    U16 lastparen;
+    U16 lastcloseparen;
+} regmatch_trail;
+
 /* fields that logically  live in regmatch_info, but which need cleaning
  * up on croak(), and so are instead are snuck into the first slot in
  * the regmatch_state stack at the start of execution */
@@ -829,6 +843,8 @@ typedef struct {
     struct regmatch_slab  *old_regmatch_slab;  /* saved PL_regmatch_slab */
     struct slc_cache_item *slc; /* current super-liner cache array */
     struct regexp *offs_spare_prog; /* prog is using the offs_spare */
+    struct regmatch_trail *trail; /* heap capture trail, if it outgrew
+                                   * the one on the C stack */
 } regmatch_info_aux;
 
 
@@ -860,6 +876,11 @@ typedef struct {
     bool is_utf8_pat;    /* regex is utf8 */
     bool is_utf8_target; /* string being matched is utf8 */
     bool warned; /* we have issued a recursion warning; no need for more */
+
+    /* Capture trail for S_regmatch(); see TRAIL_PUSH in regexec.c */
+    struct regmatch_trail *trail;
+    U32 trail_top;
+    U32 trail_size;
 
     /* Some state cached between calls to (?{...}) to potentially
      * make further calls more efficient */
@@ -908,6 +929,7 @@ typedef I32 CHECKPOINT;
 
 typedef struct regmatch_state {
     int resume_state;		/* where to jump to on return */
+    U32 trail_mark;		/* capture trail height when pushed */
     char *locinput;		/* where to backtrack in string on failure */
     char *loceol;
     U8 *sr0;                    /* position of start of script run, or NULL */
@@ -1031,7 +1053,6 @@ typedef struct regmatch_state {
             struct regmatch_state *prev_yes_state;
             I32     wanted;
             I32     logical;    /* saved copy of 'logical' var */
-            CHECKPOINT lastcp;  /* capture state before a negative assertion */
             U8      count;      /* number of beginning positions */
             char    *start;
             char    *end;
@@ -1063,6 +1084,8 @@ typedef struct regmatch_state {
             CHECKPOINT  lastcp;     /* see note above "struct branchlike" */
             bool	minmod;
             bool        saved_seen_nonregular; /* previous seen_nonregular */
+            bool        clear_capture_mode;
+            U32         entry_lastcloseparen;
             int         parenfloor; /* how far back to strip paren data */
 
             /* these two are modified by WHILEM */
@@ -1087,6 +1110,7 @@ typedef struct regmatch_state {
             struct regmatch_state *prev_yes_state;
             U32         lastparen;
             U32         lastcloseparen;
+            U32         trail_base; /* trail entry for the capture */
             CHECKPOINT  cp;         /* see note above "struct branchlike" */
             CHECKPOINT  lastcp;     /* see note above "struct branchlike" */
             I32         alen;       /* length of first-matched A string */
@@ -1101,10 +1125,10 @@ typedef struct regmatch_state {
             U32         paren;
             U32         lastparen;
             U32         lastcloseparen;
+            U32         trail_base; /* trail entry for the capture */
             CHECKPOINT  cp;         /* see note above "struct branchlike" */
             CHECKPOINT  lastcp;     /* see note above "struct branchlike" */
             char        *maxpos;    /* highest possible point in string to match */
-            char        *oldloc;    /* the previous locinput */
             SSize_t     count;
             SSize_t     min;        /* {m,n}; can be raised to count */
             int         max;

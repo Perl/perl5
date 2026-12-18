@@ -428,9 +428,9 @@ Perl_rxres_save(pTHX_ void **rsp, REGEXP *rx)
     /* deal with regexp_paren_pair items */
     if (!p || p[1] < RX_NPARENS(rx)) {
 #ifdef PERL_ANY_COW
-        i = 9 + (RX_NPARENS(rx)+1) * 2;
+        i = 11 + (RX_NPARENS(rx)+1) * 2;
 #else
-        i = 8 + (RX_NPARENS(rx)+1) * 2;
+        i = 10 + (RX_NPARENS(rx)+1) * 2;
 #endif
         if (!p)
             Newx(p, i, UV);
@@ -457,6 +457,8 @@ Perl_rxres_save(pTHX_ void **rsp, REGEXP *rx)
     *p++ = (UV)RX_SUBLEN(rx);
     *p++ = (UV)RX_SUBOFFSET(rx);
     *p++ = (UV)RX_SUBCOFFSET(rx);
+    *p++ = (UV)RX_LASTPAREN(rx);
+    *p++ = (UV)RX_LASTCLOSEPAREN(rx);
     for (i = 0; i <= RX_NPARENS(rx); ++i) {
         *p++ = (UV)RX_OFFSp(rx)[i].start;
         *p++ = (UV)RX_OFFSp(rx)[i].end;
@@ -491,6 +493,8 @@ S_rxres_restore(pTHX_ void **rsp, REGEXP *rx)
     RX_SUBLEN(rx) = (SSize_t)(*p++);
     RX_SUBOFFSET(rx) = (Size_t)*p++;
     RX_SUBCOFFSET(rx) = (SSize_t)*p++;
+    RX_LASTPAREN(rx) = (U32)*p++;
+    RX_LASTCLOSEPAREN(rx) = (U32)*p++;
     ReANY(rx)->offs_utf8_valid = FALSE;
     for (i = 0; i <= RX_NPARENS(rx); ++i) {
         RX_OFFSp(rx)[i].start = (SSize_t)(*p++);
@@ -509,9 +513,9 @@ S_rxres_free(pTHX_ void **rsp)
         void *tmp = INT2PTR(char*,*p);
 #ifdef PERL_POISON
 #  ifdef PERL_ANY_COW
-        U32 i = 11 + p[1] * 2;
+        U32 i = 13 + p[1] * 2;
 #  else
-        U32 i = 10 + p[1] * 2;
+        U32 i = 12 + p[1] * 2;
 #  endif
 #endif
 

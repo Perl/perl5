@@ -1785,6 +1785,8 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
 
     RExC_rx->intflags = 0;
 
+    RExC_clear_capture_mode = false;
+    RExC_in_branch_reset = false;
     RExC_flags = rx_flags;	/* don't let top level (?i) bleed */
     RExC_parse_set(exp);
 
@@ -3462,6 +3464,8 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
     I32 num; /* numeric backreferences */
     SV * max_open;  /* Max number of unclosed parens */
     bool was_in_lookaround = RExC_in_lookaround;
+    const bool saved_clear_capture_mode = RExC_clear_capture_mode;
+    const bool saved_in_branch_reset = RExC_in_branch_reset;
     I32 fake_eval = 0; /* matches paren */
 
     /* The difference between the following variables can be seen with  *
@@ -3667,6 +3671,33 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                 {
                     paren = 'A';
                     goto alpha_assertions;
+                }
+                break;
+            case 'c':
+            case 'r':
+                if (memEQs(start_verb, verb_len, "clear_capture_mode")
+                    || memEQs(start_verb, verb_len, "retain_capture_mode"))
+                {
+                    const bool clear = memEQs(start_verb, verb_len,
+                                              "clear_capture_mode");
+
+                    if (!start_arg)
+                        goto no_colon;
+
+                    /* The groups of a branch reset share their numbers, so
+                     * they all follow the mode in effect at the (?| */
+                    if (RExC_in_branch_reset
+                        && clear != RExC_clear_capture_mode)
+                    {
+                        RExC_parse_set(start_arg);
+                        vFAIL("Capture mode cannot change inside a branch"
+                              " reset group");
+                    }
+                    RExC_clear_capture_mode = clear;
+                    paren = ':';
+                    RExC_parse_set(start_arg);
+                    skip_to_be_ignored_text(pRExC_state, &RExC_parse, false);
+                    goto parse_rest;
                 }
                 break;
             case 's':
@@ -4000,6 +4031,7 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                    buffers in alternations share the same numbers */
                 paren = ':';
                 after_freeze = freeze_paren = RExC_logical_npar;
+                RExC_in_branch_reset = true;
 
                 /* XXX This construct currently requires an extra pass.
                  * Investigation would be required to see if that could be
@@ -4887,6 +4919,12 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
         RExC_logical_npar = after_freeze;
 
     RExC_in_lookaround = was_in_lookaround;
+    RExC_in_branch_reset = saved_in_branch_reset;
+    /* A quantifier on the group itself uses the mode inside the group. */
+    if (RExC_clear_capture_mode != saved_clear_capture_mode) {
+        *flagp |= CAPTURE_MODE_OVERRIDE;
+        RExC_clear_capture_mode = saved_clear_capture_mode;
+    }
 
     return(ret);
 }
@@ -5325,7 +5363,10 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
     else {  /* not SIMPLE */
         const regnode_offset w = reg_node(pRExC_state, WHILEM);
 
-        FLAGS(REGNODE_p(w)) = 0;
+        const bool clear = RExC_clear_capture_mode
+                         != cBOOL(flags & CAPTURE_MODE_OVERRIDE);
+        FLAGS(REGNODE_p(w)) = clear && npar_after > npar_before
+                            ? WHILEM_CLEAR_CAPTURE_MODE : 0;
         if (!  REGTAIL(pRExC_state, ret, w)) {
             REQUIRE_BRANCHJ(flagp, 0);
         }
@@ -5353,9 +5394,8 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
     CURLY_MIN_REPEAT_SET(REGNODE_p(ret), min);
     CURLY_MAX_REPEAT_SET(REGNODE_p(ret), max);
 
-    /* if we had a npar_after then we need to increment npar_before,
-     * we want to track the range of parens we need to reset each iteration
-     */
+    /* Record the range of captures inside the repeat. In clear capture
+     * mode each iteration starts with them unset. */
     if (npar_after!=npar_before) {
         CURLY_FIRST_CAPTURE_SET(REGNODE_p(ret), (U16)npar_before+1);
         CURLY_LAST_CAPTURE_SET(REGNODE_p(ret), (U16)npar_after);
@@ -6068,7 +6108,7 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
                 FAIL2("panic: reg returned failure to regatom, flags: %#" UVxf,
                                                                  (UV) flags);
         }
-        *flagp |= flags&(HASWIDTH|SIMPLE|POSTPONED);
+        *flagp |= flags&(HASWIDTH|SIMPLE|POSTPONED|CAPTURE_MODE_OVERRIDE);
         break;
     case '|':
     case ')':

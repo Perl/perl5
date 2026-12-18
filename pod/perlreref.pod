@@ -230,6 +230,10 @@ into, even if that causes the whole match to fail.
 
    (?#text)          A comment
    (?:...)           Groups subexpressions without capturing (cluster)
+   (*retain_capture_mode:...)
+                     Keep each capture across iterations (default)
+   (*clear_capture_mode:...)
+                     Clear captures at the start of each iteration
    (?pimsx-imsx:...) Enable/disable option (as per m// modifiers)
    (?=...)           Zero-width positive lookahead assertion
    (*pla:...)        Same, starting in 5.32; experimentally in 5.28

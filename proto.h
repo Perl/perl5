@@ -13481,6 +13481,12 @@ S_fixup_errno_string(pTHX_ SV *sv)
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
     } STMT_END
 
+static I32
+S_last_logical_capture(const REGEXP *rx)
+        Perl_attribute_nonnull(1);
+# define PERL_ARGS_ASSERT_LAST_LOGICAL_CAPTURE  \
+     STMT_START { assert(rx); } STMT_END
+
 static SV *
 S_magic_methcall1(pTHX_ SV *sv, const MAGIC *mg, SV *meth, U32 flags, int n, SV *val)
         Perl_attribute_nonnull_aTHX

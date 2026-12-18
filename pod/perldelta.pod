@@ -27,6 +27,26 @@ here, but most should go in the L</Performance Enhancements> section.
 
 [ List each enhancement as a =head2 entry ]
 
+=head2 Choosing how captures in repeated groups behave
+
+Two new constructs choose what a capture holds when a quantifier repeats
+a group and a later iteration skips the capture.
+C<(*retain_capture_mode:...)> keeps the value from the last iteration
+that set it.  This is the default, and keeps a skipped capture as PCRE2
+does.  C<(*clear_capture_mode:...)> starts each iteration with the
+captures in the repeated group undefined, so they hold only what the
+final iteration set.  This is the rule JavaScript follows.
+
+ "abb" =~ /(?:(a)?b)+/;                     # $1 is "a"
+ "abb" =~ /(*clear_capture_mode:(a)?b)+/;   # $1 is undef
+
+Both group their contents without capturing, like C<(?:...)>, and apply
+to a quantifier on the construct and to every quantifier inside it. The
+choice is lexical, so a subpattern call uses the capture mode where the
+called group is defined.  Changing the capture mode inside a branch
+reset group is an error, since its captures share their numbers.  See
+L<perlre/Captures in repeated groups>.
+
 =head1 Security
 
 XXX Any security-related notices go here. In particular, any security
@@ -44,6 +64,39 @@ XXX For a release on a stable branch, this section aspires to be:
     report. See L</Reporting Bugs> below.
 
 [ List each incompatible change as a =head2 entry ]
+
+=head2 Captures in repeated groups follow one rule
+
+A capture in a repeated group now keeps the value from the last
+iteration that set it, even when a later iteration skips it.  This is
+the new default, retain capture mode, and it applies the same way to
+every pattern.  See L</Choosing how captures in repeated groups behave>
+for clear capture mode, which keeps only the captures of the final
+iteration.
+
+Earlier perls did not follow either rule.  Perl 5.38 to 5.44 cleared a
+capture when an alternative containing it failed in a later iteration,
+so the result depended on the order of the alternatives:
+
+ "ab" =~ /\A(?:(a)|b)+\z/;   # $1 is now "a"; 5.38 to 5.44 gave undef
+ "ab" =~ /\A(?:b|(a))+\z/;   # $1 is "a" in every version
+
+Perl 5.6 to 5.36 kept the capture in that case, but cleared it when
+its own quantifier matched zero times in a later iteration:
+
+ "abb" =~ /(?:(a)?b)+/;      # $1 is now "a"; undef since 5.6 until now
+
+Perl 5.45.4 extended that clearing to every kind of repeat, so that
+adding a code block such as C<(?{})>, which changes how a repeat is
+compiled, no longer changed the result.  The two forms still agree:
+both keep the capture in retain capture mode and both clear it in clear
+capture mode.  [GH #8267] [GH #18865]
+
+Code that relied on a skipped capture being undefined, including in a
+backreference or conditional in a later iteration, should wrap the
+repeated group in C<(*clear_capture_mode:...)>.  See
+L<perlre/Captures in repeated groups>.
+[GH #21563] [GH #25084]
 
 =head1 Deprecations
 
@@ -196,7 +249,11 @@ and L</New Warnings>
 
 =item *
 
-XXX L<message|perldiag/"message">
+L<Capture mode cannot change inside a branch reset group in regex; marked by <-- HERE in mE<sol>%sE<sol>|perldiag/"Capture mode cannot change inside a branch reset group in regex; marked by <-- HERE in m/%s/">
+
+(F) A C<(*clear_capture_mode:...)> or C<(*retain_capture_mode:...)>
+inside a branch reset group selected a different capture mode from
+the one in effect at the start of the group.
 
 =back
 
@@ -378,6 +435,55 @@ does compiling a named sequence in a bracketed class, as in
 C<[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]>, or a pattern that
 dies after one of these or after a multi-character fold in a bracketed
 class, such as C<[\x{DF}]> under C</i>.
+
+=item *
+
+A capture set on a path that later failed could still be seen by a
+conditional, a backreference or a recursive call after the regex engine
+backtracked.  For example, C<"ab" =~ /^[ab]?(?(1)x|([ab])b)/> did not
+match, because the condition saw the capture from the failed first
+attempt, and C<"aaxb" =~ /(a(?:\1x)??)b/> matched, although C<\1> refers to
+the group that encloses it, which is not yet set.  The engine now undoes every
+capture change on backtracking.
+
+=item *
+
+Named captures in a repeated alternation, such as
+C<(?:(?E<lt>xE<gt>X)|(?E<lt>yE<gt>Y))+>, no longer lose their values
+depending on the order of the input.  [GH #21563]
+
+=item *
+
+A capture set inside a lookahead no longer keeps its value when the
+match backtracks past the lookahead and matches it again by another
+alternative.  In C<"a" =~ /^a*(?=^|())a/>, the lookahead first sets
+C<$1> after C<a*> matched, the C<a> after it fails, and the retry with
+C<a*> empty matches C<^> instead, which now leaves C<$1> undefined.
+[GH #25084]
+
+=item *
+
+Whether a repeated group kept a capture could depend on how the pattern
+was optimized.  For example, C<(?:x(1)|b)+> kept C<$1> after matching
+C<"x1b">, while C<(?:x(1)|\w)+> cleared it.  Both now follow the same
+rule.
+
+=item *
+
+A numbered conditional such as C<(?(2)...)> after a branch reset group
+could test the wrong group.  The alternatives of a branch reset group
+share their numbers, so a later group has a different number from its
+position among all the groups, and the condition tested the group at
+that position.  So C<"bN" =~ /\A(?|(a)|(b))(c)?(?(2)Y|N)\z/> did not
+match, because the condition tested C<(b)> rather than C<(c)>.  It now
+tests the group with the number given.
+
+=item *
+
+C<$+> could be undefined after a repeated branch reset group, although
+a capture was set.  For example, it was undefined after
+C<"aba" =~ /\A(?|(a)(b)?|(c))+\z/>, where C<$1> was C<"a">.  It now
+holds the highest numbered capture that is set.  [GH #25102]
 
 =item *
 

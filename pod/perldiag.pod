@@ -1804,6 +1804,15 @@ or if you use an explicit C<continue>.)
 with an assignment operator, which implies modifying the value itself.
 Perhaps you need to copy the value to a temporary, and repeat that.
 
+=item Capture mode cannot change inside a branch reset group in regex; marked by <-- HERE in m/%s/
+
+(F) Inside a branch reset group, C<(?|...)>, capture groups in different
+alternatives share a number, so they must all use the same capture mode.
+A C<(*clear_capture_mode:...)> or C<(*retain_capture_mode:...)> inside
+the group selected a different capture mode from the one in effect at
+the start of the group.  Put it around the branch reset group instead.
+See L<perlre/Captures in repeated groups>.
+
 =item catch block requires a (VAR)
 
 (F) You tried to use the C<try> and C<catch> syntax of C<use feature 'try'>

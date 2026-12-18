@@ -2734,7 +2734,7 @@ Perl_study_chunk(pTHX_
                 if ((mincount > 1) || (maxcount > 1 && maxcount != REG_INFTY))
                     f &= ~SCF_WHILEM_VISITED_POS;
 
-                /* This will finish on WHILEM, setting scan, or on NULL: */
+                /* This leaves scan just past WHILEM, or NULL. */
                 /* recurse study_chunk() on loop bodies */
                 minnext = study_chunk(pRExC_state, &scan, minlenp, &deltanext,
                                   last, data, stopparen, recursed_depth, NULL,
@@ -2828,8 +2828,20 @@ Perl_study_chunk(pTHX_
                     DEBUG_STUDYDATA("after-whilem accept", data, depth, is_inf, min, stopmin, delta);
                 }
                 DEBUG_STUDYDATA("PRE CURLYX_TO_CURLYN", data, depth, is_inf, min, stopmin, delta);
+                /* Keep the general repeat when several buffers share a
+                 * number, or in clear capture mode. CURLYN and CURLYM do not clear
+                 * the capture before each iteration, so a condition or
+                 * reference in the body would see the previous value. */
+                const bool need_capture_state = OP(oscan) == CURLYX
+                    && CURLY_HAS_CAPTURES(oscan)
+                    && (RExC_logical_total_parens != RExC_total_parens
+                        || (scan
+                            && OP(REGNODE_BEFORE(scan)) == WHILEM
+                            && (FLAGS(REGNODE_BEFORE(scan))
+                                & WHILEM_CLEAR_CAPTURE_MODE)));
                 /* Try powerful optimization CURLYX => CURLYN. */
                 if ( RE_OPTIMIZE_CURLYX_TO_CURLYN
+                     && !need_capture_state
                      && OP(oscan) == CURLYX
                      && data
                      && !(RExC_seen & REG_PESSIMIZE_SEEN) /* XXX: for now disable whenever a
@@ -2887,6 +2899,7 @@ Perl_study_chunk(pTHX_
 
                 /* Try optimization CURLYX => CURLYM. */
                 if ( RE_OPTIMIZE_CURLYX_TO_CURLYM
+                     && !need_capture_state
                      && OP(oscan) == CURLYX
                      && data
                      && !(RExC_seen & REG_PESSIMIZE_SEEN) /* XXX: for now disable whenever a

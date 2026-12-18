@@ -3665,13 +3665,45 @@ PROG
         # Cross several slabs of backtracking states. On each fooxybc
         # the first branch captures x and y before failing. The second
         # branch needs both values from the preceding foobca.
-        local $::TODO = "a repeat loses captures from earlier iterations";
         my $subject = 'foobcafooxybc' x 256;
         for my $limit (65536, -1) {
             local ${^RE_TRIE_MAXBUF} = $limit;
             my $rx = qr/\A(?:foo(.)(.)a|foo..\1\2|bar)+\z(?#trie limit $limit)/;
             is($subject =~ $rx ? "$1$2" : 'no match', 'bc',
                "restore repeated captures across slabs, trie limit $limit");
+        }
+    }
+
+    {
+        # A deferred pattern starts with none of its captures set, even
+        # when the pattern was matched before, so a capture that a repeat
+        # skips is unset.
+        my $qr = qr{(a)?(b)(?(1)Y|N)};
+        "abY" =~ $qr;
+        for my $rx (qr/\A(??{ $qr })\z/,
+                    qr/\A(??{ '(a)?(b)(?(1)Y|N)' })\z/,
+                    qr/\A(??{ qr{(?<n>a)?(b)(?(<n>)Y|N)} })\z/)
+        {
+            ok("bN" =~ $rx, "skipped capture of a deferred pattern is unset");
+            ok("bY" !~ $rx, "... so the condition on it is false");
+            ok("abY" =~ $rx, "... and a set one is true");
+        }
+        ok("b" !~ /\A(??{ qr{(a)?(b)\1} })\z/,
+           'backreference to a skipped capture of a deferred pattern fails');
+    }
+
+    {
+        # A substitution whose replacement runs the same substitution
+        # again keeps the captures of its own match.
+        my $subst;
+        $subst = sub {
+            my ($s, $rx) = @_;
+            $s =~ s{$rx}{$subst->("a", $rx) if $& eq "b"; "x"}ge;
+            return join "/", map { $_ // "-" } $1, $+, $^N, $-[1], $+[1];
+        };
+        for my $rx (qr/(?:(a)|(b))+/, qr/(?|(a)|(b))+/) {
+            is($subst->("b", $rx), $rx =~ /\?\|/ ? "b/b/b/0/1" : "-/b/b/-/-",
+               "recursive s///e keeps its own captures: $rx");
         }
     }
 
