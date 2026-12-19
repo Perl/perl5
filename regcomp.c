@@ -1398,6 +1398,32 @@ Perl_release_RExC_state(pTHX_ void *vstate)
 
 #endif
 
+/* Capacity and RExC_size count regnodes, excluding REG_MAGIC.  If the
+ * extra capacity would make the byte count overflow, try an exact fit. */
+static void
+S_resize_regprog(pTHX_ RExC_state_t *pRExC_state, Size_t capacity)
+{
+    const Size_t max_nodes = (MEM_SIZE_MAX - sizeof(regexp_internal))
+                           / sizeof(regnode) - 1;
+    if (UNLIKELY(capacity > max_nodes)) {
+        if ((Size_t) RExC_size > max_nodes)
+            FAIL("Regexp out of space");
+        capacity = RExC_size;
+    }
+
+    const Size_t bytes = sizeof(regexp_internal)
+                       + (capacity + 1) * sizeof(regnode);
+    if (RExC_rxi)
+        Renewc(RExC_rxi, bytes, char, regexp_internal);
+    else
+        Newxc(RExC_rxi, bytes, char, regexp_internal);
+    if (RExC_rxi == NULL)
+        FAIL("Regexp out of space");
+    RExC_capacity = capacity;
+    RXi_SET(RExC_rx, RExC_rxi);
+    RExC_emit_start = RExC_rxi->program;
+}
+
 /*
  * Perl_re_op_compile - the perl internal RE engine's function to compile a
  * regular expression into internal code.
@@ -1432,15 +1458,8 @@ Perl_release_RExC_state(pTHX_ void *vstate)
  * For many years this code had an initial sizing pass that calculated
  * (sometimes incorrectly, leading to security holes) the size needed for the
  * compiled pattern.  That was changed by commit
- * 7c932d07cab18751bfc7515b4320436273a459e2 in 5.29, which reallocs the size, a
- * node at a time, as parsing goes along.  Patches welcome to fix any obsolete
- * references to this sizing pass.
- *
- * Now, an initial crude guess as to the size needed is made, based on the
- * length of the pattern.  Patches welcome to improve that guess.  That amount
- * of space is malloc'd and then immediately freed, and then clawed back node
- * by node.  This design is to minimize, to the extent possible, memory churn
- * when doing the reallocs.
+ * 7c932d07cab18751bfc7515b4320436273a459e2 in 5.29.  We now grow the
+ * program as we parse and release any spare space before optimization.
  *
  * A separate parentheses counting pass may be needed in some cases.
  * (Previously the sizing pass did this.)  Patches welcome to reduce the number
@@ -1738,37 +1757,13 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
         RExC_lastparse = NULL;
     });
 
-    /* Allocate space and zero-initialize. Note, the two step process
-       of zeroing when in debug mode, thus anything assigned has to
-       happen after that */
-    if (!  RExC_size) {
-
-        /* On the first pass of the parse, we guess how big this will be.  Then
-         * we grow in one operation to that amount and then give it back.  As
-         * we go along, we re-allocate what we need.
-         *
-         * XXX Currently the guess is essentially that the pattern will be an
-         * EXACT node with one byte input, one byte output.  This is crude, and
-         * better heuristics are welcome.
-         *
-         * On any subsequent passes, we guess what we actually computed in the
-         * latest earlier pass.  Such a pass probably didn't complete so is
-         * missing stuff.  We could improve those guesses by knowing where the
-         * parse stopped, and use the length so far plus apply the above
-         * assumption to what's left. */
-        RExC_size = STR_SZ(RExC_end - RExC_start);
-    }
-
-    Newxc(RExC_rxi, sizeof(regexp_internal) + RExC_size, char, regexp_internal);
-    if ( RExC_rxi == NULL )
-        FAIL("Regexp out of space");
-
-    Zero(RExC_rxi, sizeof(regexp_internal) + RExC_size, char);
-    RXi_SET( RExC_rx, RExC_rxi );
-
-    /* We start from 0 (over from 0 in the case this is a reparse.  The first
-     * node parsed will give back any excess memory we have allocated so far).
-     * */
+    /* Estimate one byte per input byte for a literal pattern.  On a
+     * reparse we know how many nodes the previous pass used. */
+    RExC_rxi = NULL;
+    S_resize_regprog(aTHX_ pRExC_state,
+                     RExC_size ? (Size_t) RExC_size
+                               : STR_SZ(RExC_end - RExC_start));
+    Zero(RExC_rxi, 1, regexp_internal);
     RExC_size = 0;
 
     /* non-zero initialization begins here */
@@ -1801,7 +1796,6 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     RExC_npar = 1;
     RExC_logical_npar = 1;
     RExC_parens_buf_size = 0;
-    RExC_emit_start = RExC_rxi->program;
     pRExC_state->code_index = 0;
 
     *((char*) RExC_emit_start) = (char) REG_MAGIC;
@@ -1918,6 +1912,8 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
         RExC_lastparse = NULL;
     });
 
+    if (RExC_capacity > (Size_t) RExC_size)
+        S_resize_regprog(aTHX_ pRExC_state, RExC_size);
     SetProgLen(RExC_rxi,RExC_size);
 
     DEBUG_DUMP_PRE_OPTIMIZE_r({
@@ -7863,7 +7859,7 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
           loopdone:   /* Jumped to when encounters something that shouldn't be
                          in the node */
 
-            /* Free up any over-allocated space; cast is to silence bogus
+            /* Return spare space to the program.  The cast silences a bogus
              * warning in MS VC */
             change_engine_size(pRExC_state,
                         - (ptrdiff_t) (current_string_nodes - STR_SZ(len)));
@@ -13440,22 +13436,13 @@ S_change_engine_size(pTHX_ RExC_state_t *pRExC_state, const ptrdiff_t size)
 {
     PERL_ARGS_ASSERT_CHANGE_ENGINE_SIZE;
 
-    /* 'size' is the delta number of smallest regnode equivalents to add or
-     * subtract from the current memory allocated to the regex engine being
-     * constructed. */
-
+    /* A string node can give back most of its space.  Let subsequent
+     * nodes reuse it instead of shrinking and growing the buffer again. */
     RExC_size += size;
-
-    Renewc(RExC_rxi,
-           sizeof(regexp_internal) + (RExC_size + 1) * sizeof(regnode),
-                                                /* +1 for REG_MAGIC */
-           char,
-           regexp_internal);
-    if ( RExC_rxi == NULL )
-        FAIL("Regexp out of space");
-    RXi_SET(RExC_rx, RExC_rxi);
-
-    RExC_emit_start = RExC_rxi->program;
+    if ((Size_t) RExC_size > RExC_capacity) {
+        const Size_t grown = RExC_capacity + RExC_capacity / 2;
+        S_resize_regprog(aTHX_ pRExC_state, MAX(grown, (Size_t) RExC_size));
+    }
     if (size > 0) {
         Zero(REGNODE_p(RExC_emit), size, regnode);
     }
