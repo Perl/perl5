@@ -1,0 +1,485 @@
+#!/usr/bin/perl
+
+=head1 NAME
+
+ebcdic-perl - build and test an EBCDIC miniperl on Linux
+
+=head1 SYNOPSIS
+
+    ./Configure -des -Dusedevel -DDEBUGGING && make test_prep
+
+    perl Porting/ebcdic/ebcdic-perl build
+    perl Porting/ebcdic/ebcdic-perl run -e 'print ord("A"), "\n"'
+    perl Porting/ebcdic/ebcdic-perl run -Dr -e 'qr/[\x40\x41]/'
+    perl Porting/ebcdic/ebcdic-perl test t/re/pat.t t/op/lc.t
+
+=head1 DESCRIPTION
+
+Perl supports EBCDIC, but few of the people who work on it have an EBCDIC
+machine to try their changes on.  This builds F<miniperl> so that it uses
+EBCDIC on an ordinary Linux machine.  It uses the same C source as any other
+perl, unchanged.
+
+It is meant for finding mistakes while writing a patch.  It is not a port,
+and passing tests here does not show that they will pass on z/OS.  See
+L</LIMITATIONS>.
+
+Run it from the top of a perl source tree which has been configured and
+built.  Everything it makes goes in F<ebcdic-build/>.
+
+=head1 COMMANDS
+
+=over 4
+
+=item build
+
+Builds the perl.  Use C<-jN> to run N compilers at once.
+
+=item run ARGUMENTS
+
+Runs the perl with the given arguments, which can be any that F<miniperl>
+takes.  Its output is converted to ASCII.  Input is not, so a script must be
+EBCDIC already.  Use C<convert> for that.
+
+=item test FILES
+
+Runs test files from F<t/>.  They, and F<lib/>, are first copied to
+F<ebcdic-build/tree> and converted.  Use C<-jN> to run N at once, and C<-v> to
+see the output.
+
+=item convert FILE
+
+Writes an EBCDIC copy of a file to standard output.
+
+=back
+
+=head1 HOW IT WORKS
+
+=over 4
+
+=item *
+
+gcc's C<-fexec-charset=IBM1047> makes it compile characters and strings as
+EBCDIC, so that C<'A'> is 193.  Perl looks at the values of some characters
+to choose between its ASCII and EBCDIC code.  F<newline.c> corrects the
+character that gcc uses for C<'\n'>.
+
+=item *
+
+F<config.h> is copied, with C<EBCDIC> defined in it.  The headers made by
+F<generate_uudmap.c> are made again, as they depend on the character set.
+
+=item *
+
+The C library needs ASCII.  F<libc.c> converts what perl passes to it, such
+as file names, and what it returns.
+
+=item *
+
+The scripts that perl reads are converted before it runs, and F<mktables> is
+run again to make EBCDIC versions of the Unicode tables.
+
+=back
+
+=head1 LIMITATIONS
+
+=over 4
+
+=item *
+
+It is F<miniperl>, so there are no XS modules.
+
+=item *
+
+Only code page 1047 is done.
+
+=item *
+
+Locales are turned off.
+
+=item *
+
+Nothing particular to z/OS, such as its compiler or C library, is tested.
+
+=item *
+
+Output from programs other than this perl is not converted to EBCDIC.
+
+=item *
+
+It needs gcc, glibc, GNU binutils and GNU make.
+
+=back
+
+=cut
+
+use strict;
+use warnings;
+
+use Cwd qw(getcwd);
+use File::Basename qw(basename dirname);
+use File::Copy qw(copy);
+use File::Find qw(find);
+use File::Path qw(make_path remove_tree);
+
+my $source = $0 =~ m{^(.*)/Porting/ebcdic/} ? Cwd::abs_path($1) : getcwd();
+my $build  = "$source/ebcdic-build";
+my $perl   = "$build/tree/perl";
+my $tools  = "$source/Porting/ebcdic";
+
+my %command = (
+    build     => \&build,
+    run       => \&run_perl,
+    test      => \&run_tests,
+    convert   => \&convert_file,
+    _test_one => \&run_one_test,    # used by the test command
+);
+
+my $command = $command{ shift // "" }
+    or die "Usage: $0 build|run|test|convert ...  (see perldoc $0)\n";
+exit $command->(@ARGV);
+
+sub slurp {
+    my $file = shift;
+    open my $fh, "<:raw", $file or die "Cannot read $file: $!\n";
+    local $/;
+    return scalar <$fh>;
+}
+
+sub spew {
+    my ($file, $content) = @_;
+    make_path(dirname($file));
+    open my $fh, ">:raw", $file or die "Cannot write $file: $!\n";
+    print $fh $content or die "Cannot write $file: $!\n";
+    close $fh or die "Cannot write $file: $!\n";
+}
+
+sub system_or_die {
+    system(@_) == 0 or die "Failed: @_\n";
+}
+
+# The tables for code page 1047, from ebcdic_tables.h.
+
+my %table;
+
+sub table {
+    my $name = shift;
+
+    if (!%table) {
+        my ($section) = slurp("$source/ebcdic_tables.h")
+                            =~ /^(#if 'A' == 193 .*? EBCDIC 1047.*?)^#endif/ms
+            or die "Cannot find code page 1047 in ebcdic_tables.h\n";
+
+        for my $table (qw(a2e e2a utf2e)) {
+            my ($values) = $section
+                            =~ /\bPL_$table\[256\]\s+INIT\(\{(.*?)\}\)/s
+                or die "Cannot find PL_$table in ebcdic_tables.h\n";
+            $values =~ s{/\*.*?\*/}{}gs;
+            $table{$table} = [ map hex, $values =~ /0x([0-9A-F]{2})/gi ];
+            die "PL_$table has the wrong size\n" if @{ $table{$table} } != 256;
+        }
+    }
+
+    return $table{$name};
+}
+
+# Convert bytes, one for one.
+
+sub convert {
+    my ($bytes, $name) = @_;
+    my $table = table($name);
+
+    return join "", map { chr $table->[ord] } split //, $bytes;
+}
+
+# The UTF-EBCDIC for a Unicode code point.  utfebcdic.h describes it.
+
+sub utf_ebcdic {
+    my $ord = shift;
+
+    return chr table("a2e")->[$ord] if $ord < 0xA0;
+
+    my $count = 2;
+    $count++ while $ord >= 1 << (4 * $count + 2);
+
+    my @bytes;
+    for (2 .. $count) {
+        unshift @bytes, 0xA0 | $ord & 0x1F;
+        $ord >>= 5;
+    }
+    unshift @bytes, 0xFF << 8 - $count & 0xFF | $ord;
+
+    return join "", map { chr table("utf2e")->[$_] } @bytes;
+}
+
+# Convert a file that perl is to read.
+
+sub convert_source {
+    my $bytes = shift;
+
+    # Text which is valid UTF-8 almost always is UTF-8.
+    if ($bytes =~ /[^\x00-\x7F]/) {
+        my $text = $bytes;
+        return join "", map { utf_ebcdic(ord) } split //, $text
+            if utf8::decode($text);
+    }
+
+    return convert($bytes, "a2e");
+}
+
+sub convert_file {
+    binmode STDOUT;
+    print convert_source(slurp(shift));
+    return 0;
+}
+
+sub build {
+    my $jobs = 1;
+    for (@_) {
+        /^-j(\d+)\z/ ? $jobs = $1 : die "Unknown argument $_\n";
+    }
+
+    my %config;
+    for (split /\n/, slurp("$source/config.sh")) {
+        $config{$1} = $2 if /^(\w+)='(.*)'\z/;
+    }
+
+    # Find perl's source here with "", except for the files we change.
+    my $src = "$build/src";
+    remove_tree($src);
+    make_path($src);
+    for my $file (glob("$source/*.{c,h,inc,act,tab}")) {
+        symlink $file, "$src/" . basename($file) or die "symlink: $!\n";
+    }
+
+    my $config_h = slurp("$source/config.h");
+    $config_h =~ s{^/\*#define EBCDIC\b.*}{#define EBCDIC}m
+        or die "Cannot find EBCDIC in config.h\n";
+    unlink "$src/config.h";
+    spew("$src/config.h", $config_h);
+
+    spew("$src/charset.h",
+         join "", map {
+             "static const unsigned char $_\[256] = {"
+                . join(",", @{ table($_) }) . "};\n"
+         } qw(a2e e2a));
+
+    chdir $src or die "Cannot chdir to $src: $!\n";
+
+    system_or_die("gcc", "-shared", "-fPIC", "-O1", "-o", "newline.so",
+                  "$tools/newline.c", "-ldl");
+    system_or_die("gcc", "-O1", "-g", "-I.", "-c", "-o", "ebcdic-libc.o",
+                  "$tools/libc.c");
+
+    # The functions in libc.c, which perl is to call instead of the real ones.
+    my @functions = `nm ebcdic-libc.o` =~ /\bT ebcdic_(?!main$)(\w+)$/mg
+        or die "Cannot find the functions in libc.c\n";
+
+    my @cc = ("env", "LD_PRELOAD=$src/newline.so", "gcc", "-c", "-w",
+              (grep { !/FORTIFY_SOURCE/ } split " ",
+                                    "$config{ccflags} $config{optimize}"),
+              "-fexec-charset=IBM1047", "-funsigned-char",
+              "-U_FORTIFY_SOURCE", "-DPERL_CORE", "-DNO_LOCALE",
+              "-D_ALL_SOURCE", "-I.");
+    my @libs = grep { /^-l/ } split " ", $config{perllibs};
+
+    my $link = sub {
+        my ($out, @objects) = @_;
+        system_or_die("ld", "-r", "-o", "$out.all.o", @objects);
+        my %wanted = map { $_ => 1 } `nm -u $out.all.o` =~ /\bU (\w+)$/mg;
+        my @redirect;
+        for my $name (@functions) {
+            # With large file support, a call to foo() can be one to foo64().
+            my ($symbol) = grep { $wanted{$_} } $name, "${name}64";
+            push @redirect, "--redefine-sym=$symbol=ebcdic_$name" if $symbol;
+        }
+        system_or_die("objcopy", @redirect, "$out.all.o");
+        system_or_die("gcc", "-o", $out, "$out.all.o", "ebcdic-libc.o", @libs);
+    };
+
+    # Make the generated headers which depend on the character set.
+    my @generated = qw(uudmap.h bitcount.h mg_data.h);
+    system_or_die(@cc, "-Dmain=ebcdic_main", "-o", "generate_uudmap.o",
+                  "generate_uudmap.c");
+    $link->("generate_uudmap", "generate_uudmap.o");
+    unlink @generated;
+    system_or_die("./generate_uudmap", @generated);
+    spew($_, convert(slurp($_), "e2a")) for @generated;
+
+    # Compile what would be compiled for miniperl.
+    my $objects = `echo 'ebcdic_print:; \@echo \$(miniperl_objs_nodt)' \\
+                    | $config{make} -s -C $source -f Makefile -f - ebcdic_print`;
+    my @objects = $objects =~ /(\w+\.o)\b/g
+        or die "Cannot find the object files for miniperl\n";
+
+    my %running;
+    my $failed;
+    for my $object (@objects, (undef) x $jobs) {
+        while (%running && (!defined $object || keys %running >= $jobs)) {
+            my $name = delete $running{ waitpid -1, 0 };
+            $failed ||= $name if $?;
+            last if defined $object;
+        }
+        next if !defined $object || $failed;
+
+        (my $name = $object) =~ s/\.o\z//;
+        my @extra;
+        push @extra, "-DPERL_IS_MINIPERL", "-DPERL_EXTERNAL_GLOB"
+            if $name =~ s/mini\z//;
+        push @extra, "-Dmain=ebcdic_main" if $name eq "miniperlmain";
+
+        print "$name.c\n";
+        my $pid = fork // die "fork: $!\n";
+        if (!$pid) {
+            exec @cc, @extra, "-o", $object, "$name.c" or die "gcc: $!\n";
+        }
+        $running{$pid} = $name;
+    }
+    die "Could not compile $failed.c\n" if $failed;
+
+    make_path("$build/tree");
+    $link->("miniperl", @objects);
+    unlink $perl;
+    copy("miniperl", $perl) or die "Cannot copy miniperl: $!\n";
+    chmod 0755, $perl;
+
+    my $got = `$^X $tools/ebcdic-perl run -e 'print ord "A"'`;
+    die "The perl does not work\n" if $got ne "193";
+    print "Built $perl\n";
+    return 0;
+}
+
+# Run perl, converting what it prints.  Returns its exit status.
+
+sub run_converted {
+    my ($timeout, @args) = @_;
+    die "Run '$0 build' first\n" if !-x $perl;
+
+    pipe my $out_read, my $out_write or die "pipe: $!\n";
+    pipe my $err_read, my $err_write or die "pipe: $!\n";
+
+    my $pid = fork // die "fork: $!\n";
+    if (!$pid) {
+        setpgrp if $timeout;
+        open STDOUT, ">&", $out_write or die "dup: $!\n";
+        open STDERR, ">&", $err_write or die "dup: $!\n";
+        close $_ for $out_read, $out_write, $err_read, $err_write;
+        { exec { $perl } $perl, @args }
+        exit 127;
+    }
+    close $out_write;
+    close $err_write;
+
+    local $SIG{ALRM} = sub { kill KILL => -$pid };
+    alarm $timeout if $timeout;
+
+    my %to = (fileno($out_read) => [$out_read, \*STDOUT],
+              fileno($err_read) => [$err_read, \*STDERR]);
+    binmode $_->[1] for values %to;
+    while (%to) {
+        my $ready = "";
+        vec($ready, $_, 1) = 1 for keys %to;
+        next if select($ready, undef, undef, undef) < 0;
+        for my $fd (grep { vec($ready, $_, 1) } keys %to) {
+            my ($from, $to) = @{ $to{$fd} };
+            if (sysread $from, my $bytes, 65536) {
+                syswrite $to, convert($bytes, "e2a");
+            }
+            else {
+                delete $to{$fd};
+            }
+        }
+    }
+
+    waitpid $pid, 0;
+    alarm 0;
+    return $? & 127 ? 128 + ($? & 127) : $? >> 8;
+}
+
+sub run_perl {
+    return run_converted(0, @_);
+}
+
+# Copy t/ and lib/ to somewhere that they can be run.
+
+sub convert_tree {
+    my $tree = "$build/tree";
+
+    for my $top (qw(t lib regen)) {
+        find({ no_chdir => 1, wanted => sub {
+            my $file = $_;
+            (my $to = $file) =~ s/^\Q$source\E/$tree/;
+
+            if (-l $file || $file =~ m{/lib/(?:auto|buildcustomize\.pl)\z}) {
+                $File::Find::prune = 1;
+                return;
+            }
+            return make_path($to) if -d _;
+            return if !-f _;
+            return if -e $to && -M $to <= -M $file;
+
+            my $bytes = slurp($file);
+            $bytes =~ s/\bebcdic='undef'/ebcdic='define'/
+                if $file =~ m{/lib/Config};
+            my $is_text = $file =~ /\.(?:t|p[lm])\z/ || $bytes !~ /\0/;
+            spew($to, $is_text ? convert_source($bytes) : $bytes);
+            chmod +(stat $file)[2] & 07777 | 0200, $to;
+        } }, "$source/$top");
+    }
+
+    symlink "../perl", "$tree/t/perl";
+
+    # The Unicode tables depend on the character set.
+    my $done = "$tree/lib/unicore/ebcdic-done";
+    if (!-e $done) {
+        make_path("$tree/pod");
+        chdir $tree or die "Cannot chdir to $tree: $!\n";
+        run_converted(0, qw(-Ilib lib/unicore/mktables -C lib/unicore -P pod
+                            -maketest -makelist -q)) == 0
+            or die "mktables failed\n";
+        spew($done, "");
+    }
+}
+
+sub run_tests {
+    require TAP::Harness;
+
+    my %option = (jobs => 1);
+    my @files;
+    for (@_) {
+        if (/^-j(\d+)\z/)        { $option{jobs} = $1 }
+        elsif ($_ eq "-v")       { $option{verbosity} = 1 }
+        elsif (/^-/)             { die "Unknown option $_\n" }
+        else {
+            my $file = Cwd::abs_path($_) // die "No such file: $_\n";
+            $file =~ s{^\Q$source\E/t/}{} or die "$_ is not in t/\n";
+            push @files, $file;
+        }
+    }
+    die "No tests given\n" if !@files;
+
+    convert_tree();
+    chdir "$build/tree/t" or die "Cannot chdir: $!\n";
+    local $ENV{PERL_CORE} = 1;
+    local $ENV{PERL5LIB};
+    local $ENV{PERL_UNICODE};
+    delete @ENV{qw(PERL5LIB PERL_UNICODE)};
+
+    my $harness = TAP::Harness->new({
+        %option,
+        exec => [$^X, "$tools/ebcdic-perl", "_test_one"],
+    });
+    return $harness->runtests(@files)->all_passed ? 0 : 1;
+}
+
+sub run_one_test {
+    my $file = shift;
+
+    # Perl insists that some switches are on the command line too.
+    my ($first) = convert(slurp($file), "e2a") =~ /\A(.*)/;
+    my @switches = $first =~ /^#!.*perl.*?\s-(\w*[tT]\w*)/ ? "-$1" : ();
+
+    my $status = run_converted(600, @switches, "-I../lib", $file);
+    print STDERR "# Exit status $status\n" if $status > 128;
+    return $status;
+}
