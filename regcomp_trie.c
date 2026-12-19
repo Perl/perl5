@@ -568,6 +568,7 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
     STRLEN len = 0;
     UV uvc = 0;
     U32 curword = 0;
+    U32 last_jump_word = 0;
     U32 latin1_word_count = 0;
     U32 next_alloc = 0;
     U32 state_capacity = 0;
@@ -964,10 +965,20 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
                     trie->jump[curword] = noper_next - convert;
                     trie->j_before_paren[curword] = BRANCH_CAPTURE_FLOOR(cur);
                     trie->j_after_paren[curword] = BRANCH_LAST_CAPTURE(cur);
+
+                    /* Link the preceding plain words to this continuation.
+                     * Study limits each trie to U16_MAX words. */
+                    assert(curword <= U16_MAX);
+                    for (U32 w = last_jump_word + 1; w < curword; w++)
+                        trie->j_after_paren[w] = (U16)curword;
+                    last_jump_word = curword;
                     if (!jumper)
                         jumper = noper_next;
                     if (!nextbranch)
                         nextbranch = regnext(cur);
+                }
+                else if (trie->jump) {
+                    trie->j_before_paren[curword] = (U16)last_jump_word;
                 }
 
                 if (dupe) {
@@ -1667,6 +1678,12 @@ Perl_make_trie(pTHX_ RExC_state_t *pRExC_state, regnode *startbranch,
             OP( convert ) = trie_op;
             TRIE_NEXT_set(convert, tail - convert);
             TRIE_DATA_SLOT_set(convert, data_slot);
+            if (jump_base != first) {
+                /* The first branch stays in front of the trie, and now stands
+                 * for every branch the trie replaced. When it fails it must
+                 * clear the captures of all of them. */
+                BRANCH_LAST_CAPTURE_SET(first, trie->after_paren);
+            }
             /* Store the offset to the first unabsorbed branch in
                jump[0], which is otherwise unused by the jump logic.
                We use this when dumping a trie and during optimisation. */
