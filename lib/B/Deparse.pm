@@ -5863,6 +5863,205 @@ sub re_uninterp {
 }
 }
 
+# Report what the lexer would interpolate if a pattern were written
+# between // delimiters, following S_scan_const() in toke.c. A $
+# interpolates unless the next character is one of ( ) |, space, tab, CR
+# or LF, or there is none. An @ interpolates before a name, a digit or one
+# of :'{$, but @+ and @- do not. A backslash protects the next character,
+# and the lexer skips (?#...) comments, and # comments under /x outside a
+# character class. Case modifiers such as \U also act in the lexer.
+#
+# Returns 2 when a $ or a case modifier would act, which changes what the
+# pattern matches, 1 when only an @ would interpolate, and 0 otherwise.
+# Also returns the pattern rewritten to match the same between //
+# delimiters: an @ is escaped, a $ becomes (?:$) outside a character
+# class, where it is an anchor, and \$ inside one, where it is literal.
+# The lexer leaves a $ before ) alone, and a quantifier after the $ then
+# applies to the group holding the anchor. The lexer's idea of a
+# character class is simpler than the regex compiler's, so the rewrite
+# asks re_class_offsets() where the classes really are. The regex engine
+# reads an unknown escape such as \U as the letter itself, so a case
+# modifier becomes that letter.
+#
+# The lexer reads \c as an escape on its own, so a $ or @ after it can
+# still interpolate, but the regex compiler takes it as the operand of
+# the \c. The rewrite writes that control character as a hex escape,
+# computed as toCTRL() in handy.h does, and the third value returned is
+# true when it had to.
+sub re_interpolates {
+    my($re, $extended) = @_;
+    my $in_class = 0;
+    my $found = 0;
+    my $control = 0;
+    my $safe = '';
+    my $real_class = re_class_offsets($re, $extended);
+
+    pos($re) = 0;
+    while (pos($re) < length $re) {
+	my $start = pos($re);
+
+	if ($re =~ /\G\\([uUlLQEF])/gc) {
+	    $found = 2;
+	    $safe .= $1;
+	    next;
+	} elsif ($re =~ /\G\\c([\$\@])/gc) {
+	    my $sigil = $1;
+	    if ($sigil eq '@') {
+		$found ||= 1 if $re =~ /\G[\w:'{\$]/;
+	    } elsif ($re =~ /\G[^()| \r\n\t]/) {
+		$found = 2;
+	    } else {
+		# the lexer leaves this $ alone, and so does re_uninterp()
+		$safe .= "\\c$sigil";
+		next;
+	    }
+	    $control = 1;
+	    $safe .= sprintf '\\x%02X', utf8::native_to_unicode(ord $sigil) ^ 64;
+	    next;
+	} elsif ($re =~ /\G\\./gcs) {
+	    # an escaped character
+	} elsif (!$in_class and $re =~ /\G\[/gc) {
+	    $in_class = 1;
+	} elsif ($in_class and $re =~ /\G\]/gc) {
+	    $in_class = 0;
+	} elsif (!$in_class and $re =~ /\G\(\?#[^)]*/gc) {
+	    # a (?#...) comment
+	} elsif ($extended and !$in_class and $re =~ /\G#[^\n]*/gc) {
+	    # a comment under /x
+	} elsif ($re =~ /\G\$(?=[^()| \r\n\t])/gcs) {
+	    $found = 2;
+	    $safe .= $real_class->{$start} ? '\\$' : '(?:$)';
+	    next;
+	} elsif ($re =~ /\G\@(?=[\w:'{\$])/gc) {
+	    $found ||= 1;
+	    $safe .= '\\@';
+	    next;
+	} else {
+	    $re =~ /\G./gcs;
+	}
+	$safe .= substr($re, $start, pos($re) - $start);
+    }
+    return ($found, $safe, $control);
+}
+
+# Return the offsets of the characters inside bracketed character
+# classes as the regex compiler reads them: a ] right after the [ or [^
+# is literal, and POSIX classes such as [:alpha:] do not end the class.
+# A \c takes the next character as its operand, so \c[ and \c] are not
+# brackets. A # comment hides a [, so this follows /x, including inline
+# flags such as (?x) and (?^x:...), through the nesting of groups.
+# Inside an extended class (?[ ... ]) a $ is valid only within one of
+# the inner classes, which are read the same way. This follows regatom()
+# and regclass() in regcomp.c, parse_lparen_question_flags() for the
+# inline flags, and handle_regex_sets() for extended classes.
+sub re_class_offsets {
+    my($re, $extended) = @_;
+    my %in_class;
+    my @outer;
+
+    # Read a class body after its [, up to and including the closing ].
+    my $class = sub {
+	$re =~ /\G\^?\]?/gc;
+	while (pos($re) < length $re) {
+	    my $start = pos($re);
+	    last if $re =~ /\G\]/gc;
+	    $in_class{$start} = 1;
+	    $re =~ /\G(?:\\c.|\\.|\[([:.=])\^?\w*\1\]|.)/gcs;
+	}
+    };
+
+    pos($re) = 0;
+    while (pos($re) < length $re) {
+	if ($re =~ /\G\\c./gcs or $re =~ /\G\\./gcs) {
+	    # an escaped character
+	} elsif ($re =~ /\G\(\?#[^)]*\)?/gc) {
+	    # a (?#...) comment
+	} elsif ($extended and $re =~ /\G#[^\n]*/gc) {
+	    # a comment under /x
+	} elsif ($re =~ /\G\(\?\[/gc) {
+	    # an extended class, which always allows # comments
+	    until ($re =~ /\G\]\)/gc or pos($re) >= length $re) {
+		next if $re =~ /\G(?:\\c.|\\.|#[^\n]*)/gcs;
+		if ($re =~ /\G\[/gc) {
+		    $class->();
+		} else {
+		    $re =~ /\G./gcs;
+		}
+	    }
+	} elsif ($re =~ /\G\(\?(\^?)(\w*)(?:-(\w*))?([:)])/gc) {
+	    # inline flags, for the rest of the group or for a new group
+	    my $x = $1 ? 0 : $extended;
+	    $x = 1 if index($2, 'x') >= 0;
+	    $x = 0 if defined $3 and index($3, 'x') >= 0;
+	    push @outer, $extended if $4 eq ':';
+	    $extended = $x;
+	} elsif ($re =~ /\G\(/gc) {
+	    push @outer, $extended;
+	} elsif ($re =~ /\G\)/gc) {
+	    $extended = pop @outer if @outer;
+	} elsif ($re =~ /\G\[/gc) {
+	    $class->();
+	} else {
+	    $re =~ /\G./gcs;
+	}
+    }
+    return \%in_class;
+}
+
+# A pattern compiled without interpolation, as by m'...' or s'...'...',
+# or one taken from a constant string, can hold a $ that would
+# interpolate between // delimiters. Escaping it as re_uninterp() does
+# would change what the pattern matches: \$ matches a literal dollar sign
+# where $ is an anchor. An escaped @ matches the same as a plain one, so
+# a pattern where only an @ would interpolate keeps the // form. As the
+# operand of a \c, though, an escaped $ or @ gives a different control
+# character, so the rewrite is used there.
+#
+# Returns the pattern for // delimiters, and also the pattern for ''
+# delimiters when a $ or a case modifier would act between //. The //
+# form is what re_uninterp() gives when that is safe, and otherwise the
+# rewrite from re_interpolates(), which matches the same but has a
+# different source.
+#
+# The lexer drops the backslash of a \' between '' delimiters, so a \'
+# in the pattern comes back as a plain '. Both match the same thing.
+sub re_uninterp_const {
+    my($precomp, $extended) = @_;
+    my $re = escape_re(re_unback($precomp));
+    my $uninterp = re_uninterp($re);
+    my ($found, $safe, $control) = re_interpolates($re, $extended);
+
+    # re_uninterp() skips # comments even without /x, so it can leave an
+    # @ unescaped after a #, and it escapes a $ or @ that is the operand
+    # of a \c, which changes the operand. Use the rewrite then.
+    if ($found < 2) {
+	return $safe if $control;
+	return (re_interpolates($uninterp, $extended))[0] ? $safe : $uninterp;
+    }
+
+    $re =~ s/(\\.)|'/defined $1 ? $1 : "\\'"/gse;
+    return ($safe, $re);
+}
+
+# Quote a string for use between single-quote delimiters, where only \\
+# and \' are special. This suits the replacement part of s'...'...'.
+sub single_quote_body {
+    my($str) = @_;
+    $str =~ s/([\\'])/\\$1/g;
+    return $str;
+}
+
+# Quote code for the replacement part of s'...'...'e. The lexer changes
+# only \' there, so a ' gets a backslash and the rest is left alone.
+# Code that holds a \' of its own cannot be written: \\' would end the
+# replacement. Returns undef then.
+sub single_quote_code {
+    my($code) = @_;
+    return undef if $code =~ /(?<!\\)(?:\\\\)*\\'/;
+    $code =~ s/'/\\'/g;
+    return $code;
+}
+
 # character escapes, but not delimiters that might need to be escaped
 sub escape_str { # ASCII, UTF8
     my($str) = @_;
@@ -6880,6 +7079,7 @@ sub matchop {
 	$var = $self->padname($targ);
     }
     my $quote = 1;
+    my $single_quoted;
     my $pmflags = $op->pmflags;
     my $rhs_bound_to_defsv;
     my ($cv, $bregexp);
@@ -6904,11 +7104,11 @@ sub matchop {
 		       ->code_list;#     list
 	$re = $self->code_list($patop, $cv);
     } elsif (!$have_kid) {
-	$re = re_uninterp(escape_re(re_unback($op->precomp)));
+	($re, $single_quoted) = re_uninterp_const($op->precomp, $op->pmflags & PMf_EXTENDED);
     } elsif ($kid->name ne 'regcomp') {
         if ($op->name eq 'split') {
             # split has other kids, not just regcomp
-            $re = re_uninterp(escape_re(re_unback($op->precomp)));
+            ($re, $single_quoted) = re_uninterp_const($op->precomp, $op->pmflags & PMf_EXTENDED);
         }
         else {
             carp("found ".$kid->name." where regcomp expected");
@@ -6934,6 +7134,8 @@ sub matchop {
     if ($pmflags & PMf_ONCE) { # only one kind of delimiter works here
 	$re =~ s/\?/\\?/g;
 	$re = $self->keyword("m") . "?$re?";     # explicit 'm' is required
+    } elsif (defined $single_quoted) {
+	$re = $self->keyword($name) . "'$single_quoted'";
     } elsif ($quote) {
 	$re = single_delim($name, $delim, $re, $self);
     }
@@ -7060,33 +7262,68 @@ sub pp_subst {
 	    $repl = $repl->first;
 	    $flags .= "e";
     }
+    # Only a constant pattern can need single quotes, and the replacement
+    # must know that before it is deparsed. Working it out reads nothing
+    # but the pattern's source and flags. Any other pattern is deparsed
+    # after the replacement.
+    my $single_quoted;
+    my $const_pattern = null($op->code_list) && null($kid);
+    ($re, $single_quoted)
+	= re_uninterp_const($op->precomp, $pmflags & PMf_EXTENDED)
+	if $const_pattern;
+
+    # A pattern that needs single quotes forces them on the replacement
+    # too. If the replacement cannot be written between them, which only
+    # happens for /e code that holds a \' of its own, fall back to the
+    # usual delimiters with the pattern rewritten by re_interpolates().
+    my $repl_single_quoted;
+    my $repl_as_code;
     {
 	local $self->{in_subst_repl} = 1;
 	if ($pmflags & PMf_EVAL) {
 	    $repl = $self->deparse($repl->first, 0);
+	    $repl_single_quoted = single_quote_code($repl)
+		if defined $single_quoted;
 	} else {
-	    $repl = $self->dq($repl);	
+	    # The pattern of s/// is always written out, never taken from a
+	    # string, so only s'...'...' gives one that needs single quotes.
+	    # Its replacement is never interpolated, so it is a constant.
+	    # Write it raw if it is printable text, tabs and newlines, which
+	    # neither the indenter nor the source encoding can alter.
+	    # Otherwise turn it into a double-quoted string evaluated by /e,
+	    # which can spell out any character.
+	    if (defined $single_quoted and $repl->name eq 'const') {
+		my $const = $self->const_sv($repl)->as_string;
+		if ($const !~ /[^\t\n[:print:]]/a) {
+		    $repl_single_quoted = single_quote_body($const);
+		    $repl_single_quoted =~ s/\n/\n\f/g;
+		} else {
+		    my $dq = single_delim("qq", '"', $self->dq($repl), $self);
+		    $repl_single_quoted = single_quote_code($dq);
+		    $repl_as_code = defined $repl_single_quoted;
+		}
+	    }
+	    $repl = $self->dq($repl);
 	}
     }
     if (not null my $code_list = $op->code_list) {
 	$re = $self->code_list($code_list);
-    } elsif (null $kid) {
-	$re = re_uninterp(escape_re(re_unback($op->precomp)));
-    } else {
+    } elsif (!$const_pattern) {
 	($re) = $self->regcomp($kid, 1);
     }
     $flags .= "r" if $pmflags & PMf_NONDESTRUCT;
-    $flags .= "e" if $pmflags & PMf_EVAL;
+    $flags .= "e" if $pmflags & PMf_EVAL or $repl_as_code;
     $flags .= $self->re_flags($op);
     $flags = join '', sort split //, $flags;
     $flags = $substwords{$flags} if $substwords{$flags};
     my $core_s = $self->keyword("s"); # maybe CORE::s
+    my $body = defined $repl_single_quoted
+	? "'$single_quoted'$repl_single_quoted'"
+	: double_delim($re, $repl);
     if ($binop) {
-	return $self->maybe_parens("$var =~ $core_s"
-				   . double_delim($re, $repl) . $flags,
-				   $cx, 20);
+	return $self->maybe_parens("$var =~ $core_s$body$flags", $cx, 20);
     } else {
-	return "$core_s". double_delim($re, $repl) . $flags;	
+	return "$core_s$body$flags";
     }
 }
 
@@ -7752,6 +7989,23 @@ print dual-valued scalars correctly, as in:
     use constant E2BIG => ($!=7); $y = E2BIG; print $y, 0+$y;
 
     use constant H => { "#" => 1 }; H->{"#"};
+
+=item *
+
+A pattern compiled without interpolation, as in C<s'$a'b'>, is deparsed
+between single quotes when a C<$> in it would interpolate between other
+delimiters, or when it holds a case modifier (C<\U>, C<\L>, C<\Q>,
+C<\E>, C<\F>, C<\u> or C<\l>) that the lexer would apply there. The
+lexer reads single quotes with one change, C<\'> becomes C<'>, and that
+limits it in two ways. A C<\'> in such a pattern, which can come from a
+constant string as in C<$x =~ "a\$b\\'">, comes back as C<'>. And if the
+code of an C<s'...'...'e> replacement deparses with a C<\'> of its own,
+it cannot be written between single quotes at all, so the substitution
+is deparsed with other delimiters. Each such C<$> is written as
+C<(?:$)>, or as C<\$> in a character class, a case modifier as its
+letter, and a C<\c$> as a hex escape for its control character. Either
+way the deparsed pattern matches the same strings, but its source
+differs.
 
 =item *
 

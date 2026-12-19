@@ -177,6 +177,28 @@ XXX Remove this section if F<Porting/corelist-perldelta.pl> did not add any cont
 
 =item *
 
+L<B::Deparse> has been upgraded from version 1.92 to 1.93.
+
+A pattern written with single-quote delimiters, as in C<s'$text'$repl'>,
+is now deparsed with single quotes when it contains a C<$> that would
+interpolate between other delimiters, or a case modifier such as C<\U>
+that would be applied there. Previously the C<$> was escaped, so the
+deparsed pattern matched a literal dollar sign where the original had an
+end-of-line anchor. A C<$> or C<@> after a C<#> was not escaped at all,
+even without C</x>, so C<m'a#$b'> was deparsed as C</a#$b/>, which
+interpolates C<$b>, and C<m'a#@b'> as C</a#@b/>, which interpolates
+C<@b>. A C<$> or C<@> after C<\c> was escaped, which changes the control
+character, so C<m'\c@b'> was deparsed as C</\c\@b/>. Where single quotes
+are not used, such a control character is now written as a hex escape.
+[GH #17942]
+
+When the pattern of an C<s'''> needs single quotes, a replacement
+holding characters other than printable ASCII, tab and newline is
+deparsed as a double-quoted string under C</e>. The remaining limits are
+described under L<B::Deparse/BUGS>.
+
+=item *
+
 L<Data::Dumper> has been upgraded from version 2.192 to 2.194. Regexp dumps
 now escape sigils and following opening brackets together, so the dumped
 C<qr//> expression can be evaluated without unintended dereferences. For
