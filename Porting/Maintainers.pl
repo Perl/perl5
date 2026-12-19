@@ -274,8 +274,8 @@ our %Modules = (
     },
 
     'CPAN' => {
-        'DISTRIBUTION' => 'ANDK/CPAN-2.41.tar.gz',
-        'SYNCINFO'     => 'jkeenan on Fri Oct  2 08:49:23 2026',
+        'DISTRIBUTION' => 'ANDK/CPAN-2.43.tar.gz',
+        'SYNCINFO'     => 'corion on Sat Dec 19 11:18:55 2026',
         'FILES'        => q[cpan/CPAN],
         'EXCLUDED'     => [
             qr{^distroprefs/},

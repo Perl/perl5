@@ -4,7 +4,7 @@ use strict;
 use vars qw($VERSION @ISA $BUGHUNTING);
 use CPAN::Debug;
 use File::Basename qw(basename);
-$VERSION = "5.5014";
+$VERSION = "5.5015";
 # module is internal to CPAN.pm
 
 @ISA = qw(CPAN::Debug); ## no critic
@@ -85,8 +85,23 @@ sub gzip {
         $fhw->close;
         return 1;
     } else {
-        my $command = CPAN::HandleConfig->safe_quote($self->{UNGZIPPRG});
-        system(qq{$command -c "$read" > "$write"})==0;
+        my $command = $self->{UNGZIPPRG};
+        my $rfh = FileHandle->new;
+        open($rfh, "-|", $command, "-c", $read)
+            or $CPAN::Frontend->mydie("Could not run $command -c $read: $!");
+        my $wfh = FileHandle->new;
+        open($wfh, ">", $write)
+            or $CPAN::Frontend->mydie("Could not open >$write: $!");
+        binmode($rfh);
+        binmode($wfh);
+        my $buffer;
+        while (read($rfh, $buffer, 4096) > 0) {
+            print {$wfh} $buffer
+                or $CPAN::Frontend->mydie("Could not write $write: $!");
+        }
+        $wfh->close;
+        close $rfh;
+        return $? == 0;
     }
 }
 
@@ -109,8 +124,23 @@ sub gunzip {
         $fhw->close;
         return 1;
     } else {
-        my $command = CPAN::HandleConfig->safe_quote($self->{UNGZIPPRG});
-        system(qq{$command -d -c "$read" > "$write"})==0;
+        my $command = $self->{UNGZIPPRG};
+        my $rfh = FileHandle->new;
+        open($rfh, "-|", $command, "-d", "-c", $read)
+            or $CPAN::Frontend->mydie("Could not run $command -d -c $read: $!");
+        my $wfh = FileHandle->new;
+        open($wfh, ">", $write)
+            or $CPAN::Frontend->mydie("Could not open >$write: $!");
+        binmode($rfh);
+        binmode($wfh);
+        my $buffer;
+        while (read($rfh, $buffer, 4096) > 0) {
+            print {$wfh} $buffer
+                or $CPAN::Frontend->mydie("Could not write $write: $!");
+        }
+        $wfh->close;
+        close $rfh;
+        return $? == 0;
     }
 }
 
@@ -164,8 +194,7 @@ sub gtest {
     } elsif (!$self->{ISCOMPRESSED}) {
         $success = 0;
     } else {
-        my $command = CPAN::HandleConfig->safe_quote($self->{UNGZIPPRG});
-        $success = 0==system(qq{$command -qdt "$read"});
+        $success = 0==system($self->{UNGZIPPRG}, "-qdt", $read);
     }
     return $self->{GTEST} = $success;
 }
@@ -194,12 +223,15 @@ sub TIEHANDLE {
         $self->{GZ} = $gz;
         $class->debug("via Compress::Zlib");
     } else {
-        my $gzip = CPAN::HandleConfig->safe_quote($self->{UNGZIPPRG});
-        my $pipe = "$gzip -d -c $file |";
-        my $fh = FileHandle->new($pipe) or $CPAN::Frontend->mydie("Could not pipe[$pipe]: $!");
+        $CPAN::Frontend->mydie("Invalid file path") if $file =~ /[\r\n\0]/;
+        my $fh = FileHandle->new;
+        open($fh, "-|", $self->{UNGZIPPRG}, "-d", "-c", $file)
+            or $CPAN::Frontend->mydie(
+                "Could not exec[$self->{UNGZIPPRG} -d -c $file]: $!"
+            );
         binmode $fh;
         $self->{FH} = $fh;
-        $class->debug("via external $gzip");
+        $class->debug("via external $self->{UNGZIPPRG}");
     }
     $self;
 }
@@ -323,36 +355,30 @@ Can't continue cutting file '$file'.
         $tar_verb = $CPAN::Config->{tar_verbosity} eq "none" ? "" :
             $CPAN::Config->{tar_verbosity};
     }
-    if ($prefer==1) { # 1 => external gzip+tar
-        my($system);
+    if ($prefer==1) { # 1 => external gzip+tar, no shell interpolation
         my $is_compressed = $self->gtest();
-        my $tarcommand = CPAN::HandleConfig->safe_quote($exttar);
+        my $tarcommand = $exttar;
         if ($is_compressed) {
-            my $command = CPAN::HandleConfig->safe_quote($extgzip);
-            $system = qq{$command -d -c }.
-                qq{< "$file" | $tarcommand x${tar_verb}f -};
-        } else {
-            $system = qq{$tarcommand x${tar_verb}f "$file"};
-        }
-        if (system($system) != 0) {
-            # people find the most curious tar binaries that cannot handle
-            # pipes
-            if ($is_compressed) {
-                (my $ungzf = $file) =~ s/\.gz(?!\n)\Z//;
-                $ungzf = basename $ungzf;
-                my $ct = CPAN::Tarzip->new($file);
-                if ($ct->gunzip($ungzf)) {
-                    $CPAN::Frontend->myprint(qq{Uncompressed $file successfully\n});
-                } else {
-                    $CPAN::Frontend->mydie(qq{Couldn\'t uncompress $file\n});
-                }
-                $file = $ungzf;
+            my $command = $extgzip;
+            open my $gz, "-|", $command, "-d", "-c", $file
+                or $CPAN::Frontend->mydie("Couldn't exec $command: $!");
+            open my $tar, "|-", $tarcommand, "x${tar_verb}f", "-"
+                or $CPAN::Frontend->mydie("Couldn't exec $tarcommand: $!");
+            binmode($gz);
+            binmode($tar);
+            my $buf = "";
+            while (read($gz, $buf, 65536)) {
+                print {$tar} $buf or last;
             }
-            $system = qq{$tarcommand x${tar_verb}f "$file"};
-            $CPAN::Frontend->myprint(qq{Using Tar:$system:\n});
-            my $ret = system($system);
+            close $gz;
+            my $ok = close $tar;
+            $ok or $CPAN::Frontend->mydie("Couldn't untar $file\n");
+            return 1;
+        } else {
+            my $ret = system($tarcommand, "x${tar_verb}f", $file);
             if ($ret==0) {
                 $CPAN::Frontend->myprint(qq{Untarred $file successfully\n});
+                return 1;
             } else {
                 if ($? == -1) {
                     $CPAN::Frontend->mydie(sprintf qq{Couldn\'t untar %s: '%s'\n},
@@ -365,9 +391,6 @@ Can't continue cutting file '$file'.
                                            $file, $? >> 8);
                 }
             }
-            return 1;
-        } else {
-            return 1;
         }
     } elsif ($prefer==2) { # 2 => modules
         unless ($CPAN::META->has_usable("Archive::Tar")) {
