@@ -1621,13 +1621,416 @@ CODE
         is($gh20950, ",", 'GH #20950: \N{} in a runtime code block resolves');
     }
 
+    # The empty pattern reuses the last successful pattern. Literal code
+    # blocks are compiled into the pad of the sub, eval or file that
+    # holds the pattern, so they cannot run from another scope. A
+    # pattern that is still executing cannot be run again either.
+    # These used to crash or fail assertions.
+
+    {
+        my $other_scope =
+            qr/^Can't use the empty pattern to run code blocks from another scope at /;
+
+        fresh_perl_like(<<~'PROG', $other_scope, {}, 'GH #15906: m// in a sub reuses a code block from file scope');
+            $_ = "";
+            my $test = 1;
+            /(?{ "$test\n" })/;
+            sub f { m//; }
+            f();
+            print "survived\n";
+            PROG
+
+        fresh_perl_like(<<~'PROG', $other_scope, {}, 'GH #16470: m// in an eval reuses a code block from file scope');
+            my $a = "";
+            m/(?{"A$a"})/;
+            eval "m//";
+            print $@;
+            PROG
+
+        fresh_perl_like(<<~'PROG', $other_scope, {}, 'GH #16866: // in a sub reuses a code block that calls caller');
+            s/((?{caller}))//;
+            foreach $_ (0) { foo() }
+            sub foo { // }
+            print "survived\n";
+            PROG
+
+        # Inside a code block the empty pattern reuses the last match
+        # from before the running one. Here that is the file-scope
+        # pattern, although the empty pattern runs in f().
+        fresh_perl_like(<<~'PROG', $other_scope, {}, 'm// in a sub called from a code block reuses a code block from file scope');
+            our $x;
+            my $t = "T";
+            "a" =~ /a(?{ $x = "t=$t" })/;
+            $x = "";
+            sub f { my ($u, $v) = ("U", "V"); "a" =~ // }
+            "x" =~ /x(?{ f() })/;
+            print "x=$x\n";
+            PROG
+
+        # The running pattern belongs to f, whose frame saved the file
+        # scope pattern on entry, so the search for its owner has to go
+        # on past f.
+        fresh_perl_like(<<~'PROG', $other_scope, {}, 'm// in a sub called from a code block in a sub reuses a code block from file scope');
+            my $t = "T";
+            "a" =~ /a(?{ $t })/;
+            sub g { my ($u, $v) = ("U", "V"); "a" =~ // }
+            sub f { "x" =~ /x(?{ g() })/ }
+            f();
+            print "survived\n";
+            PROG
+
+        # The engine calls a user-defined property defined after the
+        # pattern was compiled when the match first needs it, before any
+        # code block has run.
+        fresh_perl_like(<<~'PROG', qr/^(?:Error ")?Can't use the empty pattern to run code blocks from another scope at /, {}, 'm// in a user-defined property reuses a code block from file scope');
+            my $t = "T";
+            my $re = qr/\p{main::IsLate}(?{ 1 })/;
+            "a" =~ /a(?{ $t })/;
+            sub IsLate { my ($u, $v) = ("U", "V"); "a" =~ //; return "0061\n" }
+            "a" =~ $re;
+            print "survived\n";
+            PROG
+
+        # The code block from $qr could run anywhere, but the literal one
+        # still needs the pad of the file scope.
+        fresh_perl_like(<<~'PROG', $other_scope, {}, 'm// in a sub reuses a literal code block next to one from a qr//');
+            my $t = 1;
+            my $qr = qr/a(?{ 1 })/;
+            "xa" =~ /x(?{ $t })$qr/;
+            sub g { "xa" =~ // }
+            g();
+            print "survived\n";
+            PROG
+
+        # The same with the literal block after the qr//, whose blocks
+        # take the data slots before it.
+        fresh_perl_like(<<~'PROG', $other_scope, {}, 'm// in a sub reuses a literal code block after one from a qr//');
+            our $x;
+            my $t = "T";
+            my $qr = qr/a(?{ 1 })/;
+            "ax" =~ /${qr}x(?{ $x = "t=$t" })/;
+            $x = "";
+            sub g { my ($u, $v) = ("U", "V"); "ax" =~ // }
+            g();
+            print "x=$x\n";
+            PROG
+
+        fresh_perl_like(<<~'PROG', $other_scope, {}, 's/// in a sub reuses a code block from file scope');
+            my $t = "T";
+            $_ = "a";
+            /a(?{ $t })/;
+            sub f { s//x/ }
+            f();
+            print "survived $_\n";
+            PROG
+
+        # A runtime code block could run anywhere, but the literal one
+        # still needs the pad of the file scope.
+        fresh_perl_like(<<~'PROG', $other_scope, {}, 'm// in a sub reuses a literal code block next to a runtime one');
+            use re 'eval';
+            my $t = "T";
+            my $code = '(?{ 1 })';
+            "xa" =~ /x(?{ $t })a$code/;
+            sub g { my ($u, $v) = ("U", "V"); "xa" =~ // }
+            g();
+            print "survived\n";
+            PROG
+
+        # A file run by do has its own pad.
+        my $inc = tempfile();
+        open my $fh, ">", $inc or die "Can't open $inc: $!";
+        print $fh qq{"a" =~ //;\n1;\n};
+        close $fh or die "Can't close $inc: $!";
+        fresh_perl_like(<<~"PROG", $other_scope, {}, 'm// in a file run by do reuses a code block from the calling file');
+            my \$t = "T";
+            "a" =~ /a(?{ \$t })/;
+            do "./$inc" or print \$@;
+            PROG
+
+        # So does a format.
+        fresh_perl_like(<<~'PROG', $other_scope, {}, 'm// in a format reuses a code block from file scope');
+            my $t = "T";
+            "a" =~ /a(?{ $t })/;
+            format STDOUT =
+            @<<<<<<
+            scalar("a" =~ //)
+            .
+            write;
+            print "survived\n";
+            PROG
+    }
+
+    # goto &g restores the last match from before f was called, so the
+    # empty pattern in g does not see f's pattern and its code block
+    # does not run.
+    fresh_perl_is(<<~'PROG', "n=1 r=1 1=u", {}, 'empty pattern after goto &sub does not reuse the caller\'s code block');
+        our $n = 0;
+        sub f {
+            my $x = 1;
+            "ab" =~ /(b)(?{ $n++; $x })/;
+            goto &g;
+        }
+        sub g {
+            my ($p, $q) = (7, 8);
+            my $r = "zb" =~ //;
+            print "n=$n r=$r 1=", (defined $1 ? $1 : "u");
+        }
+        f();
+        PROG
+
+    fresh_perl_is(<<~'PROG', "r=x", {}, 'empty pattern reuses a code block from the same sub');
+        our $r;
+        sub f {
+            my $t = "x";
+            "a" =~ /(?{ $r = $t })/;
+            $r = "";
+            "b" =~ //;
+            print "r=$r";
+        }
+        f();
+        PROG
+
+    fresh_perl_is(<<~'PROG', "r=T", {}, 'empty pattern reuses a code block from the same string eval');
+        our $r;
+        eval q{
+            my $t = "T";
+            "a" =~ /a(?{ $r = $t })/;
+            $r = "";
+            "a" =~ //;
+            print "r=$r";
+        };
+        print $@;
+        PROG
+
+    fresh_perl_is(<<~'PROG', "r=Y", {}, 'empty pattern in a sub reuses a qr// code block');
+        our $r;
+        my $qr = do { my $y = "Y"; qr/(?{ $r = $y })/ };
+        "a" =~ $qr;
+        sub g { "b" =~ // }
+        $r = "";
+        g();
+        print "r=$r";
+        PROG
+
+    # The empty pattern runs in a code block of a pattern matched in the
+    # same sub, so the reused code block is in the right pad.
+    fresh_perl_is(<<~'PROG', "r=T", {}, 'empty pattern in a code block reuses a code block from the same sub');
+        our $r;
+        sub f {
+            my $t = "T";
+            "a" =~ /a(?{ $r = $t })/;
+            $r = "";
+            "x" =~ /x(?{ "a" =~ m## })/;
+            print "r=$r";
+        }
+        f();
+        PROG
+
+    # A code block from a qr// keeps its own CV when the qr// is
+    # interpolated into a larger pattern.
+    fresh_perl_is(<<~'PROG', "ok", {}, 'empty pattern in a sub reuses a pattern with an interpolated qr// code block');
+        my $qr = qr/a(?{ 1 })/;
+        "xa" =~ /x$qr/;
+        sub g { "xa" =~ // }
+        print g() ? "ok" : "no";
+        PROG
+
+    # Closures of the same sub have pads with the same layout, so the
+    # code block runs with the variables of the closure that reuses it.
+    fresh_perl_is(<<~'PROG', "v=1\nv=2\n", {}, 'empty pattern in one closure reuses a code block from another');
+        my @c;
+        for my $v (1, 2) {
+            push @c, sub {
+                if ($_[0]) {
+                    "a" =~ /(?{ print "v=$v\n" })/;
+                    $c[1]->(0);
+                }
+                else {
+                    "b" =~ //;
+                }
+            };
+        }
+        $c[0]->(1);
+        PROG
+
+    # Each call of a recursive sub matched the same op, so the code block
+    # belongs to the sub that runs the empty pattern.
+    fresh_perl_is(<<~'PROG', "d=0: match\nd=1: match\n", {}, 'empty pattern in a recursive sub after each call matched');
+        sub r {
+            my $d = shift;
+            "a" =~ /(?{ $d })/;
+            r($d - 1) if $d;
+            print "d=$d: ", ("b" =~ // ? "match" : "no"), "\n";
+        }
+        r(1);
+        PROG
+
+    # The pattern is still running in the outer call, but the empty
+    # pattern is not inside its code block.
+    fresh_perl_is(<<~'PROG', "d=0: match\nd=0: match\nd=1: match\n", {}, 'empty pattern in a sub called from a code block of the same pattern');
+        sub f {
+            my $d = shift;
+            "a" =~ /a(?{ f(0) if $d })/;
+            print "d=$d: ", ("a" =~ // ? "match" : "no"), "\n";
+        }
+        f(1);
+        PROG
+
+    # A match started inside a code block has the running pattern's
+    # stand-in as its last match, so an empty pattern in its own code
+    # block would rerun it.
+    fresh_perl_like(<<~'PROG', qr/^Infinite recursion via empty pattern at /, {}, 'empty pattern in a code block of a match started in a code block');
+        "x" =~ /x(?{ "y" =~ m{y(?{ "z" =~ m@@ })} })/;
+        print "survived\n";
+        PROG
+
+    # The code block of a pattern run by (??{}) is entered after the
+    # (??{}) block has run, so its last match is the stand-in for the
+    # running pattern rather than the outer s///g op.
+    fresh_perl_like(<<~'PROG', qr/^Infinite recursion via empty pattern at /, {}, 's{}{} in a code block of a pattern run by (??{}) inside s///g');
+        $_ = "aa";
+        my $q = qr/(?{ s{}{x} })/;
+        s{ x | (??{ $q }) }{}gx;
+        print "survived\n";
+        PROG
+
+    {
+        my $running =
+            qr/^Can't use the empty pattern to rerun a pattern that is still running at /;
+
+        # A number would also do, but the inner s{}{x} then frees the
+        # string the outer match is reading (GH #15811).
+        fresh_perl_like(<<~'PROG', $running, {}, 'GH #16876: s{}{} in a code block of s///g on undef');
+            my $x;
+            $x =~ s{ x | (?{ s{}{x} }) }{}gx;
+            print "survived\n";
+            PROG
+
+        fresh_perl_like(<<~'PROG', $running, {}, 'GH #16876: s{}{} in a code block of s///g on $_');
+            $_ = "a";
+            s{ x | (?{ s{}{x} }) }{}gx;
+            print "survived\n";
+            PROG
+
+        fresh_perl_like(<<~'PROG', $running, {}, 'm{} in a code block of list m//g after its first match');
+            $_ = "ab";
+            my @m = /(?{ m{} if pos() == 1 })(.)/g;
+            print "survived\n";
+            PROG
+
+        # The last match before the second pass is the same op, which is
+        # running when its code block reaches the empty pattern.
+        fresh_perl_like(<<~'PROG', $running, {}, 'm## in a code block of a pattern that matched on the previous pass');
+            my $n = 0;
+            for my $i (1 .. 2) {
+                "a" =~ m{a(?{ "a" =~ m## if $i == 2 && !$n++ })};
+            }
+            print "survived\n";
+            PROG
+
+        # The (??{}) pattern has finished before the later code block
+        # runs, so the empty pattern would rerun the s///g pattern.
+        fresh_perl_like(<<~'PROG', $running, {}, 's{}{} in a code block after a (??{}) in s///g');
+            $_ = "aa";
+            s{ x | (??{ "" })(?{ s{}{x} }) }{}gx;
+            print "survived\n";
+            PROG
+    }
+
+    # Inside a code block the empty pattern reuses the last match from
+    # before the running pattern started, here /q/, unless an earlier
+    # code block of the running pattern made a match. An earlier code
+    # block that made no match must leave that alone. Reusing /q/ gives
+    # "1,", since "z" does not match it.
+
+    {
+        our $er;
+
+        "q" =~ /q/;
+        $er = eval {
+            "a" =~ /(?{ 1 })a(?{ $er = ("q" =~ m{}) . "," . ("z" =~ m{}) })/;
+            $er;
+        } // $@;
+        is($er, "1,", 'm{} in a code block after an earlier code block');
+
+        "q" =~ /q/;
+        $er = eval {
+            "a" =~ /(?{ 1 })(?{ 2 })a(?{ $er = ("q" =~ m{}) . "," . ("z" =~ m{}) })/;
+            $er;
+        } // $@;
+        is($er, "1,", 'm{} in a code block after two earlier code blocks');
+
+        "q" =~ /q/;
+        $er = eval {
+            my ($s, $t) = ("q", "z");
+            "a" =~ /(?{ 1 })a(?{ $s =~ s{}{x}; $t =~ s{}{x}; $er = "$s,$t" })/;
+            $er;
+        } // $@;
+        is($er, "x,z", 's{}{} in a code block after an earlier code block');
+
+        "q" =~ /q/;
+        $er = eval {
+            "a" =~ /a(??{ "b" })|a(?{ $er = ("q" =~ m{}) . "," . ("z" =~ m{}) })/;
+            $er;
+        } // $@;
+        is($er, "1,", 'm{} in a code block after a (??{}) in a failed branch');
+
+        # The failed match has a code block of its own, so it runs as a
+        # match started inside a code block.
+        "q" =~ /q/;
+        $er = eval {
+            "a" =~ /(?{ "zqzq" =~ m{z(?{ 1 })(?!q)} })a(?{ $er = ("q" =~ m{}) . "," . ("z" =~ m{}) })/;
+            $er;
+        } // $@;
+        is($er, "1,", 'm{} in a code block after a failed match with a code block');
+
+        "q" =~ /q/;
+        $er = eval {
+            use re 'eval';
+            my $inner = '(?{ $er = ("q" =~ m{}) . "," . ("z" =~ m{}) })b';
+            "ab" =~ /a(??{ $inner })/;
+            $er;
+        } // $@;
+        is($er, "1,", 'm{} in a code block of a pattern returned by (??{})');
+    }
+
+    {
+        our $er;
+
+        # A match made in an earlier code block is the last match.
+        "q" =~ /q/;
+        $er = eval {
+            "a" =~ /(?{ "z" =~ m{z} })a(?{ $er = ("q" =~ m{}) . "," . ("z" =~ m{}) })/;
+            $er;
+        } // $@;
+        is($er, ",1", 'm{} in a code block after a match in an earlier code block');
+
+        # split treats an empty pattern as splitting into characters.
+        "q" =~ /q/;
+        $er = eval {
+            "a" =~ /(?{ 1 })a(?{ $er = join ",", split m{}, "zq" })/;
+            $er;
+        } // $@;
+        is($er, "z,q", 'split m{} in a code block after an earlier code block');
+    }
+
+    # A runtime code block is compiled into a CV of its own, so the empty
+    # pattern can reuse it from anywhere.
+    fresh_perl_is(<<~'PROG', "ok 1", {}, 'empty pattern in a sub reuses a runtime code block');
+        use re 'eval';
+        our $t;
+        my $code = '(?{ $t++ })';
+        "xa" =~ /a$code/;
+        sub f { "ya" =~ // }
+        $t = 0;
+        print f() ? "ok" : "no", " $t";
+        PROG
+
     # Crashes, assertion failures and panics, each run in its own perl.
 
     {
-        # The code blocks of a pattern reused through the empty pattern
-        # run with the pad of the sub or eval that reuses it.
-        local $::TODO = "GH #15906, GH #16470, GH #16866";
-
+        # The empty pattern used to run these code blocks with the pad of
+        # the sub or eval that reused them. It now dies instead.
         runs_without_crash(<<~'PROG', 'GH #15906: m// in another sub reuses a pattern with a code block');
             $_ = "";
             my $test = 1;
@@ -1671,7 +2074,12 @@ CODE
         skip "assertion failures need a DEBUGGING perl", 3
             unless $Config{ccflags} =~ /(?<!\S)-DDEBUGGING(?!\S)/;
 
-        local $::TODO = "GH #15051, GH #16867, GH #16876";
+        runs_without_crash(<<~'PROG', 'GH #16876: empty-pattern s/// in a code block of s///g on a number');
+            $x = 0;
+            $x =~ s{ x | (?{ s{}{x} }) }{}gx;
+            PROG
+
+        local $::TODO = "GH #15051, GH #16867";
 
         runs_without_crash(<<~'PROG', 'GH #15051: qr// with a code block and a slice of @0');
             qr/(?{})@0{()}@0/;
@@ -1679,11 +2087,6 @@ CODE
 
         runs_without_crash(<<~'PROG', 'GH #16867: a code block that declares a lexical sub');
             s((?{my sub f})())00;
-            PROG
-
-        runs_without_crash(<<~'PROG', 'GH #16876: empty-pattern s/// in a code block of s///g on a number');
-            $x = 0;
-            $x =~ s{ x | (?{ s{}{x} }) }{}gx;
             PROG
     }
 

@@ -5653,9 +5653,16 @@ p	|bool	|invoke_exception_hook					\
 				|bool warn
 #endif
 #if defined(PERL_IN_PP_HOT_C)
+Ti	|bool	|cv_shares_code |NN const CV *a 			\
+				|NN const CV *b
 S	|void	|do_oddball	|NN SV **oddkey 			\
 				|NN SV **firstkey
 i	|HV *	|opmethod_stash |NN SV *meth
+S	|bool	|pm_compiled_elsewhere					\
+				|NN const PMOP *pm			\
+				|bool under
+S	|PMOP * |resolve_empty_pattern					\
+				|NN PMOP *pm
 IR	|bool	|should_we_output_Debug_r				\
 				|NN regexp *prog
 #endif

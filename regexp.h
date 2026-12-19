@@ -829,6 +829,9 @@ typedef struct {
     struct regmatch_slab  *old_regmatch_slab;  /* saved PL_regmatch_slab */
     struct slc_cache_item *slc; /* current super-liner cache array */
     struct regexp *offs_spare_prog; /* prog is using the offs_spare */
+    /* saved PL_curpm_under when info_aux_eval is used; kept here since
+     * info_aux_eval is the largest member of the regmatch_state union */
+    PMOP *old_curpm_under;
 } regmatch_info_aux;
 
 
