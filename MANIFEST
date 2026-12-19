@@ -6802,6 +6802,7 @@ t/re/trie_bench.t			Trie benchmark regression tests
 t/re/trie_bench_corpus.pl		Frozen corpora for trie scanning benchmarks
 t/re/trie_bench_corpus.t		Test trie corpus generation and scan validation
 t/re/trie_byte.t			Test byte-oriented trie construction
+t/re/truncated_utf8.t			See if malformed UTF-8 with a truncated end stays in bounds
 t/re/uniprops01.t			Test unicode \p{} regex constructs
 t/re/uniprops02.t			Test unicode \p{} regex constructs
 t/re/uniprops03.t			Test unicode \p{} regex constructs

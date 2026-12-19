@@ -619,6 +619,16 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
+=item *
+
+Matching a regular expression against a UTF-8 flagged string whose last
+character was truncated, which is malformed, could read or write beyond the end
+of the string.  Captures such as C<$1> could include bytes from past the end,
+substitutions could corrupt the heap, and the optimizer could search memory past
+the string.  The regular expression engine no longer reads or writes past the
+end of the string.  The same optimizer overrun was behind an older fuzzer
+report.  [GH #16020]
+
 =back
 
 =head1 Known Problems
