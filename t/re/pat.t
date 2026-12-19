@@ -3588,6 +3588,11 @@ PROG
         PROG
     }
 
+    {
+        my @got = "ababc" =~ /(?:(*ACCEPT)|(?:ab){1,3}c)/g;
+        is("@got", " ababc ", "(*ACCEPT) that matches too little does not end a later CURLYM");
+    }
+
     {   # GH 16250
         fresh_perl_is(<<~'PROG', "undef:de567\nundef:de567", {}, "content in capture buffer");
         "abcde5678" =~ / b (*pla:.*(*plb:(*plb:(.{4}))? (.{5})).$)/x;
