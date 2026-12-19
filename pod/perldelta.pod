@@ -619,6 +619,16 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
+=item *
+
+C<split> no longer panics with "sv_setpvn_fresh called with negative
+strlen" on some patterns with C<\G> in one branch of an alternation, such
+as C<split /00|0\G/, "000">.  A separator could be found starting before
+the end of the previous one.  In the same way, C<s///g> could stop too
+early, so that C<s/aa|x\G/X/g> changed C<"aaaab"> to C<"Xaab"> rather
+than C<"XXb">.
+[GH #16971]
+
 =back
 
 =head1 Known Problems
