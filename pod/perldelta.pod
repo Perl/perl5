@@ -374,6 +374,15 @@ Parallel Unix builds can start C<mktables> as soon as C<miniperl> and
 F<Config.pm> are available. This allows Unicode table generation to
 overlap extension builds.
 
+=item *
+
+F<regen/HeaderParser.pm> no longer changes which branch of a regrouped
+C<#if> block selects a declaration. Lost parentheses around a comparison
+could duplicate F<embed.fnc> declarations in the generated headers.
+F<regen/embed.pl> now generates a separate F<long_names.c> wrapper for
+each conditional variant of a macro.
+[GH #25122]
+
 =back
 
 =head1 Testing
