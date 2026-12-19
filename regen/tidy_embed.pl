@@ -3,6 +3,12 @@ use HeaderParser;
 use strict;
 use warnings;
 
+# Regenerate (overwriting only if changed):
+#
+#    embed.fnc
+#
+# from this file using the information above
+
 my $parser= HeaderParser->new(
         pre_process_content => sub {
             my ($self,$line_data)= @_;

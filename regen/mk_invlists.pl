@@ -39,7 +39,14 @@ sub stack_trace {
 
 print "Starting mk_invlists...\n" if DEBUG;
 
-# This program outputs charclass_invlists.inc, which contains various inversion
+# Regenerate (overwriting only if changed):
+#
+#    charclass_invlists.inc
+#    uni_keywords.h
+#
+# from information hardcoded into this script.
+
+# charclass_invlists.inc contains various inversion
 # lists in the form of C arrays that are to be used as-is for inversion lists.
 # Thus, the lists it contains are essentially pre-compiled, and need only a
 # light-weight fast wrapper to make them usable at run-time.
