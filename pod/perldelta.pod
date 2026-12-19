@@ -401,7 +401,10 @@ made:
 
 =item *
 
-XXX
+F<t/porting/re_tests.t> checks the format of F<t/re/re_tests>, whose
+tab-separated columns are easy to damage by hand.  The new
+F<Porting/re-tests.pl> finds, adds and edits its tests by column, sets
+and clears their TODO flags, and runs single tests.
 
 =back
 
