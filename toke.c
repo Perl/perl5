@@ -14031,10 +14031,9 @@ Perl_yyerror_pvn(pTHX_ const char *const s, STRLEN len, U32 flags)
             defer_error(msg);
         }
     }
-    /* if there was no message then this is a yyquit(), which is actualy handled
-     * by defer_error() with a NULL argument */
+    /* if there was no message then this is a yyquit() */
     if (s == NULL)
-        defer_error(NULL);
+        throw_deferred_errors();
 
     PL_in_my = 0;
     PL_in_my_stash = NULL;
@@ -14539,9 +14538,9 @@ S_parse_recdescent(pTHX_ int gramtype, I32 fakeeof)
         defer_error(mess("Parse error"));
 }
 
-#define parse_recdescent_for_op(g,p) S_parse_recdescent_for_op(aTHX_ g,p)
+#define parse_recdescent_for_op(g,p,t) S_parse_recdescent_for_op(aTHX_ g,p,t)
 static OP *
-S_parse_recdescent_for_op(pTHX_ int gramtype, I32 fakeeof)
+S_parse_recdescent_for_op(pTHX_ int gramtype, I32 fakeeof, bool throw_on_error)
 {
     OP *o;
     ENTER;
@@ -14550,6 +14549,10 @@ S_parse_recdescent_for_op(pTHX_ int gramtype, I32 fakeeof)
     parse_recdescent(gramtype, fakeeof);
     o = PL_eval_root;
     LEAVE;
+    if (throw_on_error && PL_parser->error_count) {
+        op_free(o);
+        throw_deferred_errors();
+    }
     return o;
 }
 
@@ -14558,9 +14561,9 @@ static OP *
 S_parse_expr(pTHX_ I32 fakeeof, U32 flags)
 {
     OP *exprop;
-    if (flags & ~PARSE_OPTIONAL)
+    if (flags & ~(PARSE_OPTIONAL|PARSE_THROW))
         croak("Parsing code internal error (%s)", "parse_expr");
-    exprop = parse_recdescent_for_op(GRAMEXPR, fakeeof);
+    exprop = parse_recdescent_for_op(GRAMEXPR, fakeeof, (flags & PARSE_THROW));
     if (!exprop && !(flags & PARSE_OPTIONAL)) {
         if (!PL_parser->error_count)
             defer_error(mess("Parse error"));
@@ -14572,6 +14575,7 @@ S_parse_expr(pTHX_ I32 fakeeof, U32 flags)
 /*
 =for apidoc      parse_arithexpr
 =for apidoc_flag PARSE_OPTIONAL
+=for apidoc_flag PARSE_THROW
 
 
 Parse a Perl arithmetic expression.  This may contain operators of precedence
@@ -14588,11 +14592,15 @@ The op tree representing the expression is returned.  If an optional
 expression is absent, a null pointer is returned, otherwise the pointer
 will be non-null.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree is returned anyway.  The error is reflected in the parser state,
-normally resulting in a single exception at the top level of parsing
-which covers all the compilation errors that occurred.  Some compilation
-errors, however, will throw an exception immediately.
+If C<flags> has the C<PARSE_THROW> bit set, then any parsing or compilation
+error will result in an exception being thrown, and the caller will only
+receive a return value in non-error situations.
+
+If C<flags> does not have C<PARSE_THROW> then parsing or compilation errors
+will result in a valid op tree in most cases.  The error is reflected in the
+parser state, normally resulting in a single exception at the top level of
+parsing which covers all the compilation errors that occurred.  Some
+compilation errors, however, will throw an exception immediately.
 
 =cut
 
@@ -14623,11 +14631,8 @@ The op tree representing the expression is returned.  If an optional
 expression is absent, a null pointer is returned, otherwise the pointer
 will be non-null.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree is returned anyway.  The error is reflected in the parser state,
-normally resulting in a single exception at the top level of parsing
-which covers all the compilation errors that occurred.  Some compilation
-errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 =cut
 */
@@ -14657,11 +14662,8 @@ The op tree representing the expression is returned.  If an optional
 expression is absent, a null pointer is returned, otherwise the pointer
 will be non-null.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree is returned anyway.  The error is reflected in the parser state,
-normally resulting in a single exception at the top level of parsing
-which covers all the compilation errors that occurred.  Some compilation
-errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 =cut
 */
@@ -14692,11 +14694,8 @@ The op tree representing the expression is returned.  If an optional
 expression is absent, a null pointer is returned, otherwise the pointer
 will be non-null.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree is returned anyway.  The error is reflected in the parser state,
-normally resulting in a single exception at the top level of parsing
-which covers all the compilation errors that occurred.  Some compilation
-errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 =cut
 */
@@ -14725,11 +14724,8 @@ real op, never a null pointer.  It will normally be a C<lineseq> list,
 including C<nextstate> or equivalent ops.  No ops to construct any kind
 of runtime scope are included by virtue of it being a block.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree (most likely null) is returned anyway.  The error is reflected in
-the parser state, normally resulting in a single exception at the top
-level of parsing which covers all the compilation errors that occurred.
-Some compilation errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 The C<flags> parameter is reserved for future use, and must always
 be zero.
@@ -14742,9 +14738,9 @@ Perl_parse_block(pTHX_ U32 flags)
 {
     PERL_ARGS_ASSERT_PARSE_BLOCK;
 
-    if (flags)
+    if (flags & ~(PARSE_THROW))
         croak("Parsing code internal error (%s)", "parse_block");
-    return parse_recdescent_for_op(GRAMBLOCK, LEX_FAKEEOF_NEVER);
+    return parse_recdescent_for_op(GRAMBLOCK, LEX_FAKEEOF_NEVER, (flags & PARSE_THROW));
 }
 
 /*
@@ -14765,11 +14761,8 @@ pass to L</newSTATEOP>.  It will not normally include a C<nextstate> or
 equivalent op (except for those embedded in a scope contained entirely
 within the statement).
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree (most likely null) is returned anyway.  The error is reflected in
-the parser state, normally resulting in a single exception at the top
-level of parsing which covers all the compilation errors that occurred.
-Some compilation errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 The C<flags> parameter is reserved for future use, and must always
 be zero.
@@ -14782,9 +14775,9 @@ Perl_parse_barestmt(pTHX_ U32 flags)
 {
     PERL_ARGS_ASSERT_PARSE_BARESTMT;
 
-    if (flags)
+    if (flags & ~(PARSE_THROW))
         croak("Parsing code internal error (%s)", "parse_barestmt");
-    return parse_recdescent_for_op(GRAMBARESTMT, LEX_FAKEEOF_NEVER);
+    return parse_recdescent_for_op(GRAMBARESTMT, LEX_FAKEEOF_NEVER, (flags & PARSE_THROW));
 }
 
 /*
@@ -14799,10 +14792,11 @@ label is optional, otherwise it is mandatory.
 The name of the label is returned in the form of a fresh scalar.  If an
 optional label is absent, a null pointer is returned.
 
-If an error occurs in parsing, which can only occur if the label is
-mandatory, a valid label is returned anyway.  The error is reflected in
-the parser state, normally resulting in a single exception at the top
-level of parsing which covers all the compilation errors that occurred.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.  If an error occurs in parsing, which can only occur if
+the label is mandatory, a valid label is returned anyway.  The error is
+reflected in the parser state, normally resulting in a single exception at the
+top level of parsing which covers all the compilation errors that occurred.
 
 =cut
 */
@@ -14812,7 +14806,7 @@ Perl_parse_label(pTHX_ U32 flags)
 {
     PERL_ARGS_ASSERT_PARSE_LABEL;
 
-    if (flags & ~PARSE_OPTIONAL)
+    if (flags & ~(PARSE_OPTIONAL|PARSE_THROW))
         croak("Parsing code internal error (%s)", "parse_label");
     if (PL_nexttoke) {
         PL_parser->yychar = yylex();
@@ -14852,6 +14846,9 @@ Perl_parse_label(pTHX_ U32 flags)
             no_label:
             if (flags & PARSE_OPTIONAL) {
                 return NULL;
+            } else if (flags & PARSE_THROW) {
+                throw_deferred_errors();
+                NOT_REACHED;
             } else {
                 defer_error(mess("Parse error"));
                 return newSVpvs("x");
@@ -14875,11 +14872,8 @@ a subroutine definition (which has compile-time side effects).  If not
 null, it will be the result of a L</newSTATEOP> call, normally including
 a C<nextstate> or equivalent op.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree (most likely null) is returned anyway.  The error is reflected in
-the parser state, normally resulting in a single exception at the top
-level of parsing which covers all the compilation errors that occurred.
-Some compilation errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 The C<flags> parameter is reserved for future use, and must always
 be zero.
@@ -14892,9 +14886,9 @@ Perl_parse_fullstmt(pTHX_ U32 flags)
 {
     PERL_ARGS_ASSERT_PARSE_FULLSTMT;
 
-    if (flags)
+    if (flags & ~(PARSE_THROW))
         croak("Parsing code internal error (%s)", "parse_fullstmt");
-    return parse_recdescent_for_op(GRAMFULLSTMT, LEX_FAKEEOF_NEVER);
+    return parse_recdescent_for_op(GRAMFULLSTMT, LEX_FAKEEOF_NEVER, (flags & PARSE_THROW));
 }
 
 /*
@@ -14915,11 +14909,8 @@ were no statements or if there were only subroutine definitions (which
 have compile-time side effects).  If not null, it will be a C<lineseq>
 list, normally including C<nextstate> or equivalent ops.
 
-If an error occurs in parsing or compilation, in most cases a valid op
-tree is returned anyway.  The error is reflected in the parser state,
-normally resulting in a single exception at the top level of parsing
-which covers all the compilation errors that occurred.  Some compilation
-errors, however, will throw an exception immediately.
+This function has the same behaviour on parsing or compilation errors as
+L</parse_arithexpr>.
 
 The C<flags> parameter is reserved for future use, and must always
 be zero.
@@ -14934,12 +14925,16 @@ Perl_parse_stmtseq(pTHX_ U32 flags)
 
     OP *stmtseqop;
     I32 c;
-    if (flags)
+    if (flags & ~(PARSE_THROW))
         croak("Parsing code internal error (%s)", "parse_stmtseq");
-    stmtseqop = parse_recdescent_for_op(GRAMSTMTSEQ, LEX_FAKEEOF_CLOSING);
+    stmtseqop = parse_recdescent_for_op(GRAMSTMTSEQ, LEX_FAKEEOF_CLOSING, false);
     c = lex_peek_unichar(0);
     if (c != -1 && c != /*{*/'}')
         defer_error(mess("Parse error"));
+    if ((flags & PARSE_THROW) && PL_parser->error_count) {
+        op_free(stmtseqop);
+        throw_deferred_errors();
+    }
     return stmtseqop;
 }
 
@@ -14972,7 +14967,7 @@ Perl_parse_subsignature(pTHX_ U32 flags)
 {
     PERL_ARGS_ASSERT_PARSE_SUBSIGNATURE;
 
-    if (flags)
+    if (flags & ~(PARSE_THROW))
         croak("Parsing code internal error (%s)", "parse_subsignature");
     /* sub signatures might be empty, but perly.y can't cope with the
      * ambiguity of an empty construction. We'll detect it manually and do
@@ -14986,7 +14981,7 @@ Perl_parse_subsignature(pTHX_ U32 flags)
         CvSIGNATURE_on(PL_compcv);
         return sigops;
     }
-    return parse_recdescent_for_op(GRAMSUBSIGNATURE, LEX_FAKEEOF_NONEXPR);
+    return parse_recdescent_for_op(GRAMSUBSIGNATURE, LEX_FAKEEOF_NONEXPR, (flags & PARSE_THROW));
 }
 
 /*
