@@ -535,6 +535,12 @@ compile time based on whether Perl was built with C<DEBUGGING>.  The old
 names, C<PERL_DEB()> and C<PERL_DEB2()>, remain available to XS code for
 compatibility.
 
+=item *
+
+While a code block of a C<qr//> runs, C<find_runcv()> now returns the
+C<qr//>'s own CV, whose pad the code block uses, rather than the CV of the
+code that ran the match.
+
 =back
 
 =head1 Selected Bug Fixes
@@ -618,6 +624,17 @@ the array does not exist.  Only the scalars of these names are built in.
 The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
+
+=item *
+
+Code in a code block of a C<qr//> now sees the lexical variables of the
+C<qr//> in a closure, in a string C<eval> and in the code block of a
+nested match.  These used the variables of the code that ran the match
+instead, which gave wrong values and could crash.  Warnings about
+undefined values now name the variables of the code block, and
+C<&CORE::shift()> without arguments in a C<qr//> at file scope now
+shifts C<@_>, as a plain C<shift> there already did.
+[GH #25235] [GH #25240]
 
 =back
 
