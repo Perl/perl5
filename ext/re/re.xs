@@ -227,9 +227,24 @@ CODE:
             SV* sv = newSV(0);
             /* not Perl_regprop, we must have the DEBUGGING version */
             my_regprop(aTHX_ r, sv, ri->regstclass, NULL, NULL);
-            hv_stores(hv, "stclass", sv);
+
+            if(r->intflags & PREGf_FLOAT_CLASS) {
+                hv_stores(hv, "float class", sv);
+                hv_stores(hv, "stclass", &PL_sv_undef);
+            } else {
+                hv_stores(hv, "stclass", sv);
+                hv_stores(hv, "float class", &PL_sv_undef);
+            }
         } else {
             hv_stores(hv, "stclass", &PL_sv_undef);
+            hv_stores(hv, "float class", &PL_sv_undef);
+        }
+        if (r->intflags & PREGf_FLOAT_CLASS) {
+            hv_stores(hv, "float class min", newSViv(ri->float_class_min));
+            hv_stores(hv, "float class max", newSViv(ri->float_class_max));
+        } else {
+            hv_stores(hv, "float class min", newSViv(0));
+            hv_stores(hv, "float class max", newSViv(0));
         }
     }
 

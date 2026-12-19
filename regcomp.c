@@ -2352,6 +2352,31 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     if (RExC_rx->minlen < minlen)
         RExC_rx->minlen = minlen;
 
+    /* This pattern has no anchor and no start class. Check for a
+     * floating class as the final option to avoid attempting a full
+     * match at every position in the target string. */
+    if (data.float_class && !RExC_rxi->regstclass &&
+        !RExC_rx->check_substr && !RExC_rx->check_utf8 &&
+        !(RExC_rx->intflags & (PREGf_ANCH|PREGf_SKIP)) &&
+        !RExC_contains_locale && !(RExC_seen &
+                (REG_GPOS_SEEN|REG_VERBARG_SEEN|REG_RECURSE_SEEN
+                |REG_LOOKBEHIND_SEEN|REG_PESSIMIZE_SEEN)))
+    {
+        regnode *fl_cl = data.float_class;
+        RExC_rxi->regstclass = REGNODE_TYPE(OP(fl_cl)) == TRIE
+#ifdef TRIE_STCLASS
+            ? construct_ahocorasick_from_trie(pRExC_state, fl_cl, 0)
+#else
+            ? NULL
+#endif
+            : fl_cl;
+        if (RExC_rxi->regstclass) {
+            RExC_rxi->float_class_min = data.float_class_min;
+            RExC_rxi->float_class_max = data.float_class_max;
+            RExC_rx->intflags |= PREGf_FLOAT_CLASS;
+        }
+    }
+
     /* Pre-compute the number of characters matched by a start class.
      * For (potential) use by Perl_re_intuit_start. */
     if (RExC_rxi->regstclass
@@ -14513,6 +14538,8 @@ Perl_regdupe_internal(pTHX_ REGEXP * const rx, CLONE_PARAMS *param)
 
     reti->name_list_idx = ri->name_list_idx;
     reti->regstclass_len = ri->regstclass_len;
+    reti->float_class_min = ri->float_class_min;
+    reti->float_class_max = ri->float_class_max;
     reti->slc_whilem_seen = ri->slc_whilem_seen;
     reti->slc             = NULL; /* will be alloced if/when needed */
     reti->depth           = 0;

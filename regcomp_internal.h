@@ -699,6 +699,10 @@ struct scan_data_t {
                                  pointer - the op may have been optimized
                                  away */
     regnode_ssc *start_class;
+
+    regnode *float_class;
+    U8 float_class_min;
+    U8 float_class_max;
 };
 
 /*
@@ -711,7 +715,8 @@ static const scan_data_t zero_scan_data = {
         { NULL, 0, 0, 0, 0, 0 },
         { NULL, 0, 0, 0, 0, 0 },
     },
-    0, NULL, NULL, NULL
+    0, NULL, NULL, NULL,
+    NULL, 0, 0
 };
 
 

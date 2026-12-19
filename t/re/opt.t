@@ -206,7 +206,7 @@ while (<DATA>) {
     }
 
     # integer
-    for (qw{ gofs }) {
+    for (qw{ gofs }, 'float class min', 'float class max') {
         my $got = $o->{$_};
         my $expect = $opt{$_} // 0;
         ++$test;
@@ -215,7 +215,7 @@ while (<DATA>) {
     }
 
     # string
-    for (qw{ stclass }) {
+    for (qw{ stclass }, 'float class') {
         my $got = $o->{$_};
         my $expect = $opt{$_};
         my $qr = (defined($expect) && ($expect =~ s{^~}{})) ? 1 : 0;
@@ -262,8 +262,8 @@ acdef|bcdeg	5	1+cde	-	Tanchored,stclass=AHOCORASICK-EXACT
 .?(?=abc)	0	-	0:1+abc	Tfloating,Tminlen=3,minlenret=0
 .?(?:abc|abc)	3	-	0:1+abc	-
 .?(?:abcd|abce)	4	-	0:1+abc	-
-.?(?:acde|bcde)	4	-	1:2+cde	Tfloating
-.?(?:acdef|bcdeg)	5	-	1:2+cde	Tfloating
+.?(?:acde|bcde)	4	-	1:2+cde	Tfloating,float class=AHOCORASICK-EXACT,float class max=1
+.?(?:acdef|bcdeg)	5	-	1:2+cde	Tfloating,float class=AHOCORASICK-EXACT,float class max=1
 
 a(b){2,3}c	4	-abb	1+bbc
 a(b|bb)c	3	-ab	1-bc	Tfloating,Tfloating min offset
@@ -324,3 +324,41 @@ efgcd|(?:abx|aby)\d	4	-	-	stclass=ANYOFM[ae]	extracted prefix in the final branc
 [01]*[23]	1	-	-	stclass=ANYOFM[0-3]	ANYOF can become an ANYOFM
 [01]*[24]	1	-	-	stclass=ANYOF[0124]	ANYOF remains when ANYOFM unviable
 (?l)[[:digit:]]?x	1	-	0:1+x	stclass=ANYOFPOSIXL[x\d][0100-INFTY]	No ANYOFM when locale matters
+
+# In the absence of anchors or start classes, there may be a float(ing) class
+(?i).{0,2}sherlock	8	-	-	float class=EXACTFU <sherlock>,float class max=2	folded literal (0..2)
+.{2,4}[#@]	3	-	-	float class=ANYOF[#@],float class min=2,float class max=4	rare ANYOF (2..4)
+.{0,2}(?:Tom|Finn)	3	-	-	float class=AHOCORASICK-EXACT,float class max=2	TRIE (0..2)
+.{0,200}.{0,55}(?:Tom|Finn)	3	-	-	float class=AHOCORASICK-EXACT,float class max=255	float class at maximum offset
+.{0,200}.{0,56}(?:Tom|Finn)	3	-	-	-	float class offset limit exceeded
+.{0,2}(?:Tom|Finn)(*COMMIT)	3	-	-	-	no verbs with float classes
+.\N(?:Tom|Finn)	5	-	-	float class=AHOCORASICK-EXACT,float class min=2,float class max=2	\N is not a float class
+(.){0,2}(?:Tom|Finn)	3	-	-	float class=AHOCORASICK-EXACT (buf:1/1),float class max=2	float class within a CURLYN
+.{0,2}?(?:Tom|Finn)	3	-	-	float class=AHOCORASICK-EXACT,float class max=2	float class with non-greedy quantifier
+.{0,2}+(?:Tom|Finn)	3	-	-	float class=AHOCORASICK-EXACT,float class max=2	float class with possessive quantifier
+(?=.{3}).{0,2}(?:Tom|Finn)	3	-	-	float class=AHOCORASICK-EXACT,float class max=2	float class with lookahead
+(*sr:.{0,2})(?:Tom|Finn)	3	-	-	float class=AHOCORASICK-EXACT,float class max=2	float class with script run
+(?:a|.b)(?:Tom|Finn)	4	-	-	float class=AHOCORASICK-EXACT,float class min=1,float class max=2	float class with alternation in the prefix
+(?:Tom|Finn){0,2}.{2}[#@]	3	-	-	float class=ANYOF[#@],float class min=2,float class max=10	float class trie in a quantified group (CURLYX)
+(?:Tom|Finn|).{2}[#@]	3	-	-	float class=ANYOF[#@],float class min=2,float class max=6	float class trie with an empty word
+.{0,2}(?:Tom|Finn|)[#@]	1	-	-	float class=ANYOF[#@],float class max=6	float class not a trie with an empty word
+(?:Tom|Finn)?.{0,2}(?:Ann|Eve)	3	-	-	float class=AHOCORASICK-EXACT,float class max=6	optional trie
+(?:T.m|F.nn|).{2}[#@]	3	-	-	float class=ANYOF[#@],float class min=2,float class max=6	trie with tails in the prefix
+(?i)(?:Tom|Finn|).{2}[#@]	3	-	-	float class=ANYOF[#@],float class min=2,float class max=6	folded trie in the prefix
+(?i).\x{428}(?:Tom|Finn)	5	-	-	float class=EXACTFU_REQ8 <\x{448}>,float class min=1,float class max=1	folded character
+.?(?:xy|x){2}(?:bc|Huck)	4	-	-	float class=AHOCORASICK-EXACT,float class min=2,float class max=5	trie with a prefix taken out, in the prefix
+.{0,2}(?:Tom|Finn){1,2}	3	-	-	float class=AHOCORASICK-EXACT,float class max=2	trie as the first repeat of a group
+(?>.{0,2}(?:Tom|Finn))	3	-	-	float class=AHOCORASICK-EXACT,float class max=2	trie in an atomic group
+.?x*[#@]	1	-	-	-	not after an unbounded quantifier
+..?x*[#@]	2	-	-	-	not after an unbounded quantifier, past the start class
+..?x*[#@]+	2	-	-	-	not the first repeat of + after an unbounded quantifier
+..?x*(?:Tom|Finn)	4	-	-	-	not a trie after an unbounded quantifier
+\R{0,2}(?:Tom|Finn)	3	-	-	float class=AHOCORASICK-EXACT,float class max=4	\R is 1 or 2 characters
+.?\R(?:Tom|Finn)	4	-	-	float class=LNBREAK,float class max=1	\R
+x{0,2}.{2}[#@]	3	-	-	float class=ANYOF[#@],float class min=2,float class max=4	quantified literal character
+.{0,2}[#@]+	1	-	-	float class=ANYOF[#@],float class max=2	first repeat of +
+(?i).{0,2}x+[#@]	2	-	-	float class=ANYOFM[Xx],float class max=2	first repeat of + of a folded character
+.[#@]+	2	-	-	float class=ANYOF[#@],float class min=1,float class max=1	first repeat of +, past the start class
+..{0,2}[#@]+	2	-	-	float class=ANYOF[#@],float class min=1,float class max=3	first repeat of +, past the start class
+.{2,4}[#@]{2,}	4	-	-	float class=ANYOF[#@],float class min=2,float class max=4	first repeat of {2,}
+.{2,4}\R	3	-	-	float class=LNBREAK,float class min=2,float class max=4	\R as the start class

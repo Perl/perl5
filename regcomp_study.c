@@ -1526,6 +1526,40 @@ Perl_join_exact(pTHX_ RExC_state_t *pRExC_state, regnode *scan,
     return stopnow;
 }
 
+/* A helper for Perl_study_chunk. As regnodes are studied, compatible
+ * types are assessed for their suitability to be used as a floating
+ * start class, and otherwise their widths are recorded to build an
+ * offset range to apply should a later regnode be found to be usable.
+ * This helper decides whether the regnode currently being studied
+ * would be suitable to use and, if so, fixes the offsets accumulated
+ * up to this point.
+ */
+static void
+S_study_float_class(const RExC_state_t *pRExC_state, scan_data_t *data,
+                regnode *node, SSize_t min, SSize_t delta)
+{
+    if (data->float_class || delta < 0 || delta > U8_MAX
+                          || min > U8_MAX - delta)
+        return;
+
+    /* Aho-Corasick currently needs all words to be non-zero length,
+     * with no prefix extracted */
+    if (REGNODE_TYPE(OP(node)) == TRIE) {
+        const reg_trie_data * const trie = (reg_trie_data *)
+            RExC_rxi->data->data[TRIE_DATA_SLOT(node)];
+        if (trie->minlen ==0 || trie->startstate != 1)
+            return;
+    }
+
+    /* These nodes would not meaningfully narrow the search */
+    if (OP(node) == REG_ANY || OP(node) == SANY)
+        return;
+
+    data->float_class = node;
+    data->float_class_min = (U8)min;
+    data->float_class_max = (U8)(min + delta);
+}
+
 /* REx optimizer.  Converts nodes into quicker variants "in place".
    Finds fixed substrings.  */
 
@@ -1802,6 +1836,10 @@ Perl_study_chunk(pTHX_
                 SSize_t max1 = 0, min1 = OPTIMIZE_INFTY, num = 0;
                 regnode_ssc accum;
                 regnode * const startbranch = scan;
+
+                const bool may_float = (flags & SCF_DO_SUBSTR) && !is_inf;
+                const SSize_t float_min = may_float ? data->pos_min : 0;
+                const SSize_t float_delta = may_float ? data->pos_delta : 0;
 
                 if (flags & SCF_DO_SUBSTR) {
                     /* Cannot merge strings after this. */
@@ -2320,6 +2358,11 @@ Perl_study_chunk(pTHX_
                         } /* end if ( prev) */
                     } /* TRIE_MAXBUF is non zero */
                 } /* do trie */
+                if (may_float && REGNODE_TYPE(OP(startbranch)) == TRIE) {
+                    S_study_float_class(pRExC_state, data, startbranch,
+                                        float_min, float_delta);
+                }
+
                 DEBUG_STUDYDATA("after TRIE", data, depth, is_inf, min, stopmin, delta);
             }
             else
@@ -2548,6 +2591,10 @@ Perl_study_chunk(pTHX_
             /* Search for fixed substrings supports EXACT only. */
             if (flags & SCF_DO_SUBSTR) {
                 assert(data);
+                if (!is_inf) {
+                    S_study_float_class(pRExC_state, data, scan,
+                                        data->pos_min, data->pos_delta);
+                }
                 scan_commit(pRExC_state, data, minlenp, is_inf);
             }
             charlen = UTF ? (SSize_t) utf8_length(s, s + bytelen) : bytelen;
@@ -2666,6 +2713,10 @@ Perl_study_chunk(pTHX_
                     OP(next) = ANYOFM;
                     ANYOFM_MATCH_VALUE_SET(next, *STRING(next) & mask);
                     ANYOFM_MASK_SET(next, mask);
+                }
+
+                if (OP(scan) == PLUS && (flags & SCF_DO_SUBSTR) && !is_inf) {
+                    S_study_float_class(pRExC_state, data, next, data->pos_min - 1, data->pos_delta);
                 }
 
                 if (flags & SCF_DO_STCLASS) {
@@ -3133,6 +3184,9 @@ Perl_study_chunk(pTHX_
             }
         }
         else if (OP(scan) == LNBREAK) {
+            if (flags & SCF_DO_SUBSTR && !is_inf) {
+                S_study_float_class(pRExC_state, data, scan, data->pos_min, data->pos_delta);
+            }
             if (flags & SCF_DO_STCLASS) {
                 if (flags & SCF_DO_STCLASS_AND) {
                     ssc_intersection(data->start_class,
@@ -3170,6 +3224,9 @@ Perl_study_chunk(pTHX_
         else if (REGNODE_SIMPLE(OP(scan))) {
 
             if (flags & SCF_DO_SUBSTR) {
+                if (!is_inf) {
+                    S_study_float_class(pRExC_state, data, scan, data->pos_min, data->pos_delta);
+                }
                 scan_commit(pRExC_state, data, minlenp, is_inf);
                 data->pos_min++;
             }
@@ -3730,6 +3787,10 @@ Perl_study_chunk(pTHX_
             regnode_ssc accum;
 
             if (flags & SCF_DO_SUBSTR) { /* XXXX Add !SUSPEND? */
+                if (!is_inf) {
+                    S_study_float_class(pRExC_state, data, scan,
+                                    data->pos_min, data->pos_delta);
+                }
                 /* Cannot merge strings after this. */
                 scan_commit(pRExC_state, data, minlenp, is_inf);
             }
@@ -3905,6 +3966,8 @@ Perl_study_chunk(pTHX_
                            &unfolded_multi_char, 0, NULL, depth + 1,
                            true, true);
                 if (regnext(prev) == scan_next) {
+                    if (data && data->float_class == scan)
+                        data->float_class = NULL;
                     scan = prev;
                     prev_exact = prev;
                     merge_left = merge_left || scan_is_non_folding;

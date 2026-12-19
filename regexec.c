@@ -1702,7 +1702,8 @@ S_intuit_start(pTHX_ REGEXP * const rx, SV *sv, const char * const strbeg,
      * (trie stclasses are too expensive to use here, we are better off to
      * leave it to regmatch itself) */
 
-    if (progi->regstclass && REGNODE_TYPE(OP(progi->regstclass))!=TRIE) {
+    if (progi->regstclass && REGNODE_TYPE(OP(progi->regstclass))!=TRIE
+        && !(prog->intflags & PREGf_FLOAT_CLASS)) {
         /* number of characters the start class matches */
         const SSize_t cl_l = (SSize_t) progi->regstclass_len;
         char * endpos;
@@ -4886,33 +4887,94 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
         goto phooey;
     }
     else if ( (c = progi->regstclass) ) {
-        if (minlen) {
-            const OPCODE op = OP(progi->regstclass);
-            /* don't bother with what can't match */
-            if (REGNODE_TYPE(op) != EXACT && REGNODE_TYPE(op) != TRIE) {
-                strend = HOPc(strend, -(minlen - 1));
+        if (LIKELY(!(prog->intflags & PREGf_FLOAT_CLASS))) {
+            if (minlen) {
+                const OPCODE op = OP(progi->regstclass);
+                /* don't bother with what can't match */
+                if (REGNODE_TYPE(op) != EXACT && REGNODE_TYPE(op) != TRIE) {
+                    strend = HOPc(strend, -(minlen - 1));
 
-                /* The earlier length check counts bytes, so a UTF-8
-                 * string can still have too few characters left. */
-                if (strend < s)
-                    goto phooey;
+                    /* The earlier length check counts bytes, so a UTF-8
+                     * string can still have too few characters left. */
+                    if (strend < s)
+                        goto phooey;
+                }
             }
+            DEBUG_EXECUTE_r({
+                SV * const prop = sv_newmortal();
+                regprop(prog, prop, c, reginfo, NULL);
+                {
+                    RE_PV_QUOTED_DECL(quoted,utf8_target,PERL_DEBUG_PAD_ZERO(1),
+                        s,strend-s,PL_dump_re_max_len);
+                    re_printf(
+                        "Matching stclass %.*s against %s (%d bytes)\n",
+                        (int)SvCUR(prop), SvPVX_const(prop),
+                         quoted, (int)(strend - s));
+                }
+            });
+            if (find_byclass(prog, c, s, strend, reginfo))
+                goto got_it;
+            DEBUG_EXECUTE_r(re_printf("Contradicts stclass... [regexec_flags]\n"));
+        } else { /* PREGf_FLOAT_CLASS */
+            /* The "start" class could appear between fmin .. fmax
+             * characters after the actual start of the match. */
+            const U8 fmin = progi->float_class_min;
+            const U8 fmax = progi->float_class_max;
+            char *untried = s; /* The first position where a match has
+                                * not yet been attempted. */
+            /* Hop forward if the class couldn't start at 's' */
+            char *from_w = HOP3c(s, fmin, strend);
+            char *w_end = strend;
+
+            /* As above, don't bother with what can't match */
+            if (minlen > fmax + 1) {
+                const OPCODE op = OP(c);
+                if (REGNODE_TYPE(op) != EXACT && REGNODE_TYPE(op) != TRIE)
+                    w_end = HOPc(strend, -(minlen - fmax - 1));
+            }
+            DEBUG_EXECUTE_r({
+                SV * const prop = sv_newmortal();
+                regprop(prog, prop, c, reginfo, NULL);
+                {
+                    RE_PV_QUOTED_DECL(quoted,utf8_target,PERL_DEBUG_PAD_ZERO(1),
+                        s,strend-s,PL_dump_re_max_len);
+                    re_printf(
+                        "Matching float class %.*s against %s (%d bytes)\n",
+                        (int)SvCUR(prop), SvPVX_const(prop),
+                         quoted, (int)(strend - s));
+                }
+            });
+            while (from_w < w_end) {
+                char *w, *p, *to;
+
+                /* S_find_byclass is used to hunt for the class, but not to
+                 * attempt the actual match (reginfo->intuit = 1). */
+                reginfo->intuit = 1;
+                w = find_byclass(prog, c, from_w, w_end, reginfo);
+                /* Matches are attempted within the fmin .. fmax window
+                 * in front of any position returned by S_find_byclass. */
+                reginfo->intuit = 0;
+                if (!w)
+                    break;
+                p = HOP3c(w, -fmax, strbeg);
+                to = HOP3c(w, -fmin, strbeg);
+                if (p < untried)
+                    p = untried;
+                while (p <= to) {
+                    if (regtry(reginfo, &p))
+                        goto got_it;
+                    p = utf8_target ? p + UTF8_SAFE_SKIP(p, reginfo->strend) : p + 1;
+                    untried = p;
+                }
+
+                from_w = HOP3c(w, 1, strend);
+                char * const next = HOP3c(untried, fmin, strend);
+                if (next > from_w)
+                    from_w = next;
+            }
+            DEBUG_EXECUTE_r(re_printf(
+                    "Contradicts float class... [regexec_flags]\n"));
         }
-        DEBUG_EXECUTE_r({
-            SV * const prop = sv_newmortal();
-            regprop(prog, prop, c, reginfo, NULL);
-            {
-                RE_PV_QUOTED_DECL(quoted,utf8_target,PERL_DEBUG_PAD_ZERO(1),
-                    s,strend-s,PL_dump_re_max_len);
-                re_printf(
-                    "Matching stclass %.*s against %s (%d bytes)\n",
-                    (int)SvCUR(prop), SvPVX_const(prop),
-                     quoted, (int)(strend - s));
-            }
-        });
-        if (find_byclass(prog, c, s, strend, reginfo))
-            goto got_it;
-        DEBUG_EXECUTE_r(re_printf("Contradicts stclass... [regexec_flags]\n"));
     }
     else {
         dontbother = 0;

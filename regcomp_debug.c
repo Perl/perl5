@@ -465,7 +465,14 @@ Perl_regdump(pTHX_ const regexp *r)
 
     if (ri->regstclass) {
         regprop(r, sv, ri->regstclass, NULL, NULL);
-        re_printf("stclass %s ", SvPVX_const(sv));
+        if (r->intflags & PREGf_FLOAT_CLASS)
+            re_printf("float class %s at %d..%d ",
+                      SvPVX_const(sv),
+                      ri->float_class_min,
+                      ri->float_class_max
+            );
+        else
+            re_printf("stclass %s ", SvPVX_const(sv));
     }
     if (r->intflags & PREGf_ANCH) {
         re_printf("anchored");
