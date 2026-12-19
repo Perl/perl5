@@ -619,6 +619,15 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
+=item *
+
+Under C<use re 'strict'>, an unescaped literal C<]> or C<}> now always
+gives an "Unescaped literal" warning.  Previously the warning was missed
+when the bracket came first in a run of literal characters, for example
+at the start of the pattern, after a C<|>, or after a group or bracketed
+character class, as in C</]/> or C</[a]]/>.
+[GH #23336]
+
 =back
 
 =head1 Known Problems
