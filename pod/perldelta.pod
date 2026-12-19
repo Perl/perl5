@@ -57,6 +57,25 @@ Scalar C</g> matches can borrow the subject when copy-on-write is
 unavailable.  Changing or destroying the subject makes borrowed captures
 undefined.  Use C</p> to preserve them.
 
+=head2 The debugger no longer sees the hidden sub of a run-time C<qr//>
+
+A run-time C<qr//> with code blocks evaluates the expressions
+interpolated into it in a hidden subroutine.  Under the debugger, that
+subroutine is no longer called through C<DB::sub> or C<DB::lsub>, so
+profilers and tracers built on them see one call fewer for each such
+C<qr//>.  [GH #15841]
+
+=head2 C<return> out of a C<qr//> interpolation is now fatal
+
+C<return> or C<goto &sub> in an expression interpolated into a run-time
+C<qr//> with code blocks, as in C<qr/@{[ return ]}(?{ ... })/>, now
+dies.  Perl evaluates such an expression inside a hidden subroutine, and
+leaving that subroutine this way handed the regex compiler whatever list
+it returned.  That could fail an assertion or crash perl, though it
+sometimes happened to work.  The error is fatal even then, and even when
+the C<(?{> that makes perl treat the pattern as having code blocks is a
+false positive, as in C<qr/[(?{]$x/>.  See L</New Errors>.  [GH #15841]
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.
@@ -301,7 +320,7 @@ and L</New Warnings>
 
 =item *
 
-XXX L<message|perldiag/"message">
+L<Can't "%s" out of an interpolation in a qrE<sol>E<sol> with code blocks|perldiag/"Can't "%s" out of an interpolation in a qr// with code blocks">
 
 =back
 
@@ -618,6 +637,28 @@ the array does not exist.  Only the scalars of these names are built in.
 The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
+
+=item *
+
+A regex code block that declares a lexical sub, as in
+C<(?{ my sub f { ... } ... })>, could fail an assertion or crash when it
+ran.  [GH #16867]
+
+=item *
+
+A lexical sub declared in a regex code block can now be called from that
+block, as in C<< /a(?{ my sub f { ... } f() })/ >>.  It used to die with
+"Undefined subroutine".  This does not yet work in the code blocks of a
+C<qr//>, or in code blocks compiled at run time under C<use re 'eval'>.
+[GH #25239]
+
+=item *
+
+Assigning to a C<qr//> object whose code blocks had been interpolated into
+another pattern, as in C<$q = qr/$qr-/; $$qr = 1>, made later matches
+against C<$q> fail an assertion or use freed memory.  The same happened
+when a match assigned to the C<qr//> object that a C<(??{ ... })> block
+had returned for it to match.  [GH #16878]
 
 =back
 

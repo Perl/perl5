@@ -3097,6 +3097,38 @@ static const char *S_defer_blockname(PERL_CONTEXT *cx)
     return (cx->cx_type & CXp_FINALLY) ? "finally" : "defer";
 }
 
+/* A run-time qr// with literal code blocks evaluates the expressions
+ * interpolated into it inside a hidden sub, whose return value is the
+ * list of pattern parts for the OP_REGCOMP that follows the call (see
+ * Perl_pmruntime). Leaving that sub with return or goto &sub would hand
+ * the regex compiler a list that no longer matches the pattern's ops.
+ * The sub is recognised by its return op, an OP_REGCOMP whose PMOP has
+ * PMf_HAS_CV, which the lexer sets for a pattern that looks as if it has
+ * a code block. pp_return() calls this for every return from a sub, so
+ * the common case should fail at the first test that can tell. */
+
+PERL_STATIC_INLINE bool
+S_cx_is_qr_parts_sub(const PERL_CONTEXT *cx)
+{
+    const OP *retop;
+
+    /* blk_sub.retop is only valid for a sub */
+    if (CxTYPE(cx) != CXt_SUB)
+        return false;
+
+    retop = cx->blk_sub.retop;
+    return UNLIKELY(retop && retop->op_type == OP_REGCOMP)
+        && (cPMOPx(cLOGOPx(retop)->op_other)->op_pmflags & PMf_HAS_CV);
+}
+
+#define DIE_IF_QR_PARTS_SUB(cx, what)                                   \
+    STMT_START {                                                        \
+        if (UNLIKELY(S_cx_is_qr_parts_sub(cx)))                         \
+            /* diag_listed_as: Can't "%s" out of an interpolation in a qr// with code blocks */ \
+            DIE(aTHX_ "Can't \"%s\" out of an interpolation in a qr// with code blocks", \
+                      what);                                            \
+    } STMT_END
+
 
 PP(pp_return)
 {
@@ -3151,6 +3183,8 @@ PP(pp_return)
             return 0;
         }
 
+        DIE_IF_QR_PARTS_SUB(&cxstack[cxix], "return");
+
         /* There are contexts that need popping. Doing this may free the
          * return value(s), so preserve them first: e.g. popping the plain
          * loop here would free $x:
@@ -3175,6 +3209,8 @@ PP(pp_return)
         cx = &cxstack[cxix]; /* CX stack may have been realloced */
     }
     else {
+        DIE_IF_QR_PARTS_SUB(&cxstack[cxix], "return");
+
         /* Like in the branch above, we need to handle any extra junk on
          * the stack. But because we're not also popping extra contexts, we
          * don't have to worry about prematurely freeing args. So we just
@@ -3536,6 +3572,8 @@ PP(pp_goto)
             }
             else if (CxMULTICALL(cx))
                 DIE(aTHX_ "Can't goto subroutine from a sort sub (or similar callback)");
+            else
+                DIE_IF_QR_PARTS_SUB(cx, "goto &sub");
 
             /* First do some returnish stuff. */
 

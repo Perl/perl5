@@ -7303,6 +7303,21 @@ S_run_code_block(pTHX_ regexp *rex, regmatch_info *reginfo,
             o = OpSIBLING(o);
         }
 
+        /* A block that declares lexical subs, wherever in the block,
+         * starts with a LINESEQ holding the ops that introduce them,
+         * ahead of its first nextstate. The LINESEQ always has a
+         * sibling: Perl_block_end() appends a nulled nextstate when the
+         * block ends with a sub declaration, as in (?{ my sub f }), and
+         * otherwise a later statement's nextstate follows. */
+        if (   (   o->op_type == OP_LINESEQ
+                || (o->op_type == OP_NULL && o->op_targ == OP_LINESEQ))
+            && (o->op_flags & OPf_KIDS)
+            && OP_TYPE_IS(cLISTOPo->op_first, OP_INTROCV))
+        {
+            o = OpSIBLING(o);
+            assert(o);
+        }
+
         if (o->op_type != OP_STUB) {
             assert(OP_TYPE_IS_COP_NN(o)
                     || (o->op_type == OP_NULL
@@ -9510,11 +9525,21 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                      * supports compiling code blocks and stuff */
                     assert(rex->engine && rex->engine->op_comp);
                     assert(!(EVAL_NODE_FLAGS(scan) & ~RXf_PMf_COMPILETIME));
+                    bool is_bare_re = false;
                     re_sv = rex->engine->op_comp(aTHX_ &ret, 1, NULL,
-                                rex->engine, NULL, NULL,
+                                rex->engine, NULL, &is_bare_re,
                                 /* copy /msixn etc to inner pattern */
                                 EVAL_COMPILE_FLAGS(scan),
                                 pm_flags);
+
+                    /* A bare qr// object comes back as it is. Match with
+                     * a copy, as above, rather than with an object that
+                     * the user can assign to during the match. */
+                    if (is_bare_re) {
+                        REGEXP *copy = reg_temp_copy(NULL, re_sv);
+                        ReREFCNT_dec(re_sv);
+                        re_sv = copy;
+                    }
 
                     if (!(SvFLAGS(ret)
                           & (SVs_TEMP | SVs_GMG | SVf_ROK))

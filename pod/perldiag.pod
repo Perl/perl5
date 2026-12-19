@@ -925,6 +925,19 @@ not permitted.
 (F) Similar to above, but involving a C<finally> block at the end of a
 C<try>/C<catch> construction rather than a C<defer> block.
 
+=item Can't "%s" out of an interpolation in a qr// with code blocks
+
+(F) An expression interpolated into a run-time C<qr//> that also contains
+literal code blocks, such as C<qr/$x@{[ return ]}(?{ ... })/>, used
+C<return> or C<goto &sub>.  Perl evaluates the interpolated parts of such
+a pattern inside a hidden subroutine, so neither can leave the
+subroutine that contains the C<qr//>.  Compute the value before the
+pattern instead.
+
+Perl looks for code blocks by scanning the text of the C<qr//> for
+C<(?{>, C<(??{>, C<(*{> or C<(**{>, wherever it appears, so a pattern
+such as C<qr/[(?{]@{[ return ]}/> counts as having one too.
+
 =item Can't assign reference to %s into a GLOB
 
 (F) An attempt was made to assign a reference to something into a GLOB, but
