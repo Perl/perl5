@@ -1543,8 +1543,9 @@ We then determine what the console should be on various systems:
 
 =cut
 
-    elsif ( $^O eq 'MSWin32' and -e "con" ) {
-        $console = "con";
+    elsif ( $^O eq 'MSWin32' and open( my $fh, '<', 'conin$' ) ) {
+        close $fh;
+        $console = 'conin$,conout$';
     }
 
 =item * AmigaOS - use C<CONSOLE:>.
