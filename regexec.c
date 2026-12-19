@@ -216,9 +216,17 @@ static void S_cleanup_regmatch_info_aux(pTHX_ void *arg);
 
 #define REGMATCH_TRAIL_STACK 32
 
-/* Make room for more capture trail entries. The trail starts in a
- * buffer on the C stack of Perl_regexec_flags(); the first call moves
- * it to the heap, where info_aux owns it so that a croak frees it. */
+/* The largest heap trail, in entries, that a match leaves in
+ * PL_regmatch_trail for the next one. Growing the trail copies it, and
+ * a pattern that needs a heap trail usually needs one on every match,
+ * so keeping it saves the copies. A rare huge match is not kept. */
+#define REGMATCH_TRAIL_KEEP 8192
+
+/* Make room for more capture trail entries. The trail starts in
+ * PL_regmatch_trail if an earlier match left one there, else in a buffer
+ * on the C stack of Perl_regexec_flags(), and the first call here moves
+ * it to the heap. Either way info_aux owns the heap trail, so that
+ * S_cleanup_regmatch_info_aux() releases it even after a croak. */
 static void
 S_trail_grow(pTHX_ regmatch_info *reginfo)
 {
@@ -236,6 +244,7 @@ S_trail_grow(pTHX_ regmatch_info *reginfo)
     }
     reginfo->trail = aux->trail;
     reginfo->trail_size = size;
+    aux->trail_size = size;
 }
 static regmatch_state * S_push_slab(pTHX);
 
@@ -4787,9 +4796,21 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
         reginfo->info_aux->old_regmatch_slab  = old_regmatch_slab;
         reginfo->info_aux->rexi = progi;
         reginfo->info_aux->offs_spare_prog = NULL;
-        reginfo->info_aux->trail = NULL;
-        reginfo->trail = trail_stack;
-        reginfo->trail_size = REGMATCH_TRAIL_STACK;
+        if (PL_regmatch_trail) {
+            /* take the trail an earlier match left */
+            reginfo->info_aux->trail = PL_regmatch_trail;
+            reginfo->info_aux->trail_size = PL_regmatch_trail_size;
+            PL_regmatch_trail = NULL;
+            PL_regmatch_trail_size = 0;
+            reginfo->trail = reginfo->info_aux->trail;
+            reginfo->trail_size = reginfo->info_aux->trail_size;
+        }
+        else {
+            reginfo->info_aux->trail = NULL;
+            reginfo->info_aux->trail_size = 0;
+            reginfo->trail = trail_stack;
+            reginfo->trail_size = REGMATCH_TRAIL_STACK;
+        }
         reginfo->trail_top = 0;
 
         SAVEDESTRUCTOR_X(S_cleanup_regmatch_info_aux, reginfo->info_aux);
@@ -12828,7 +12849,20 @@ S_cleanup_regmatch_info_aux(pTHX_ void *arg)
     assert(rexi->depth > 0);
     rexi->depth--;
 
-    Safefree(aux->trail);
+    /* Keep the heap trail for the next match, unless it is too big to
+     * keep. A nested match may have left a trail already, and then the
+     * larger of the two stays. */
+    if (aux->trail) {
+        if (aux->trail_size <= REGMATCH_TRAIL_KEEP
+            && aux->trail_size > PL_regmatch_trail_size)
+        {
+            Safefree(PL_regmatch_trail);
+            PL_regmatch_trail = aux->trail;
+            PL_regmatch_trail_size = aux->trail_size;
+        }
+        else
+            Safefree(aux->trail);
+    }
 
     /* the offs_spare allocation is available for reuse */
     if (aux->offs_spare_prog)

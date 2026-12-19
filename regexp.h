@@ -875,6 +875,7 @@ typedef struct {
     struct regexp *offs_spare_prog; /* prog is using the offs_spare */
     struct regmatch_trail *trail; /* heap capture trail, if it outgrew
                                    * the one on the C stack */
+    U32 trail_size;               /* number of entries in trail */
 } regmatch_info_aux;
 
 

@@ -3883,6 +3883,22 @@ PROG
         }
     }
 
+    SKIP: {
+        skip "no threads", 1 unless $Config{useithreads} && !is_miniperl();
+        fresh_perl_is(<<'PROG', "ab:ab:ab", {},
+use threads;
+sub capture {
+    # Grow the trail past the stack buffer so the next match reuses it.
+    ("ab" x 100) =~ /\A(?:(a)|(b))+\z/ or die "match failed";
+    return "$1$2";
+}
+my $before = capture();
+my $child = threads->create(\&capture)->join;
+print join ":", $before, $child, capture();
+PROG
+            'each thread keeps its own capture trail');
+    }
+
     done_testing();
 } # End of sub run_tests
 
