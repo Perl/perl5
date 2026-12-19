@@ -10898,6 +10898,13 @@ NULL
             ST.start = locinput;
             ST.end = loceol;
             ST.count = 1;
+
+            /* ifmatch_done restores match_end from this field, so an atomic
+             * group inside a lookbehind has to save it here too.  Otherwise
+             * whatever an earlier state left in this slot, possibly from a
+             * different pattern, becomes the end the lookbehind must
+             * reach. */
+            ST.prev_match_end = match_end;
             goto do_ifmatch;
 
         case UNLESSM:	/* -ve lookaround: (?!A), or with 'flags', (?<!A) */
