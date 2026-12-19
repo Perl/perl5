@@ -481,6 +481,11 @@ build files behind, and F<miniperl.exe> could be left behind as well.
 C<gmake test-reonly> and C<nmake test-reonly> in F<win32> now run the regex
 engine tests in F<t/re> and F<ext/re/t>.
 
+With F<win32/GNUmakefile>, C<gmake -j> now builds DynaLoader and the XS
+extensions, and runs F<mkppport>, only after the non-XS extensions have
+been copied into F<lib/>, and the dynamic extensions only after the static
+ones. Before, their builds could load a partly copied module from there.
+
 =back
 
 =head1 Internal Changes
