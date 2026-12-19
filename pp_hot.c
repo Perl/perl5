@@ -5796,7 +5796,7 @@ PP(pp_subst)
              * use by pp_substcont: here's a list of them in case you're
              * searching for places in this sub that uses a particular var:
              * iters maxiters r_flags oldsave rxtainted orig dstr targ
-             * s m strend rx once */
+             * s m strend rx pm once */
             CX_PUSHSUBST(cx);
             return cPMOP->op_pmreplrootu.op_pmreplroot;
         }
