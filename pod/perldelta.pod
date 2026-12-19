@@ -585,6 +585,13 @@ and keeps the classes of every alternative.
 
 =item *
 
+On a UTF-8 string, a C</g> match that starts with a boundary assertion
+such as C<\b> could match again at the end of the string after
+backtracking into C<(*COMMIT)>.  For example C<\b(*COMMIT)> matched
+twice in an upgraded C<"a">.  [GH #25212]
+
+=item *
+
 Various edge case regular expressions now give the expected results,
 including Unicode boundaries at the end of strings, matches with control
 verbs, and patterns with nested repeats or subpattern calls.  [GH #16625]

@@ -1290,6 +1290,36 @@ sub run_tests {
     }
 
     {
+        # Once a (*COMMIT) has been backtracked into, no later position
+        # may be tried, including the end of the string, which the
+        # boundary searches try last.  A UTF-8 target used to try it.
+
+        for my $test (
+            [ '\b(*COMMIT)',      "a",   0 ],
+            [ '\B(*COMMIT)',      "\n",  0 ],
+            [ '(?a)\b(*COMMIT)',  "a b", 0 ],
+            [ '(?a)\B(*COMMIT)',  "\n",  0 ],
+            [ '\b{lb}(*COMMIT)',  "a b", 2 ],
+            [ '\b{gcb}(*COMMIT)', "a b", 0 ],
+            [ '\b{sb}(*COMMIT)',  "a b", 0 ],
+            [ '\b{wb}(*COMMIT)',  "a b", 0 ],
+        ) {
+            my ($pat, $subject, $start) = @$test;
+            my (@bytes, @utf8);
+
+            my $str = $subject;
+            push @bytes, $-[0] while $str =~ /$pat/g;
+
+            $str = $subject;
+            utf8::upgrade($str);
+            push @utf8, $-[0] while $str =~ /$pat/g;
+
+            is("@bytes", $start, "/$pat/g on a byte string matches once at $start");
+            is("@utf8", $start, "/$pat/g on a UTF-8 string matches once at $start");
+        }
+    }
+
+    {
         # Test named commits and the $REGERROR var
         local $REGERROR;
         for my $name ('', ':foo') {
