@@ -71,6 +71,44 @@ CODE:
 OUTPUT:
     RETVAL
 
+ # SvRXOK(sv), and how many SVs the call left allocated
+
+void
+svrxok(SV *sv)
+    PPCODE:
+    {
+        const IV before = PL_sv_count;
+        const bool ok = SvRXOK(sv);
+        const IV allocated = PL_sv_count - before;
+        EXTEND(SP, 2);
+        PUSHs(boolSV(ok));
+        mPUSHi(allocated);
+    }
+
+ # SvRX(sv).  Returns nothing for NULL, otherwise whether the result is
+ # an SVt_REGEXP, whether it is the SV passed (or the one it references),
+ # whether it is mortal, its pattern, and how many SVs the call left
+ # allocated.
+
+void
+svrx(SV *sv)
+    PPCODE:
+    {
+        const IV before = PL_sv_count;
+        REGEXP *const rx = SvRX(sv);
+        const IV allocated = PL_sv_count - before;
+        SV *const target = SvROK(sv) ? SvRV(sv) : sv;
+        if (rx) {
+            EXTEND(SP, 5);
+            PUSHs(boolSV(SvTYPE(rx) == SVt_REGEXP));
+            PUSHs(boolSV((SV *)rx == target));
+            PUSHs(boolSV(SvTEMP(rx)));
+            mPUSHs(newSVpvn_flags(RX_WRAPPED(rx), RX_WRAPLEN(rx),
+                                  RX_UTF8(rx) ? SVf_UTF8 : 0));
+            mPUSHi(allocated);
+        }
+    }
+
 void
 lexical_import(SV *name, CV *cv)
     CODE:
