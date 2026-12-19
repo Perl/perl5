@@ -20,10 +20,9 @@ for (@statics) {
     push @extralibs, grep {!$extralibs{$_}++} grep {/\S/} split /\s+/, join '', <$fh>;
 }
 
-my @libnames = join " ",
-    map {s|/|\\|g;m|([^\\]+)$|;"..\\lib\\auto\\$_\\$1$Config{_a}"} @statics,
-    @extralibs;
-my $result = join " ", @libnames;
+my @libnames =
+    map {s|/|\\|g;m|([^\\]+)$|;"..\\lib\\auto\\$_\\$1$Config{_a}"} @statics;
+my $result = join " ", @libnames, @extralibs;
 
 if ($out) {
     my $do_update = 0;
