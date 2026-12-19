@@ -330,4 +330,8 @@ SKIP:
     unlink $tmpfile2, $tmpfile4, "$tmpfile1/file1";
     rmdir $tmpfile1;
 }
+# GH 25132 - debugger failing to see "con"
+for my $device (qw(con conin$ conout$)) {
+    ok(-e $device, "can see $device");
+}
 done_testing();

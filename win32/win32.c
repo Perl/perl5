@@ -1870,6 +1870,15 @@ win32_stat(const char *path, Stat_t *sbuf)
                     FILE_SHARE_DELETE | FILE_SHARE_READ | FILE_SHARE_WRITE,
                     NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
     if (handle == INVALID_HANDLE_VALUE) {
+        /* con, conin$ and conout$ won't open with FILE_READ_ATTRIBUTES
+           nor with 0 */
+        if (GetLastError() == ERROR_INVALID_PARAMETER) {
+            handle = CreateFileA(path, GENERIC_READ,
+                                 FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                 NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+            if (handle != INVALID_HANDLE_VALUE)
+                goto good;
+        }
         /* AF_UNIX sockets need to be opened as a reparse point, but
            that will also open symlinks rather than following them.
 
@@ -1882,6 +1891,7 @@ win32_stat(const char *path, Stat_t *sbuf)
             return -1;
         }
     }
+ good:
     if (handle != INVALID_HANDLE_VALUE) {
         result = win32_stat_low(handle, path, strlen(path), sbuf, reparse_type);
         CloseHandle(handle);
