@@ -2607,6 +2607,7 @@ Perl_study_chunk(pTHX_
             SSize_t mincount, maxcount, minnext, deltanext, pos_before = 0;
             I32 fl = 0;
             U32 f = flags;
+            U32 curlynm_flags = 0;
             regnode * const oscan = scan;
             regnode_ssc this_class;
             regnode_ssc *oclass = NULL;
@@ -2734,7 +2735,7 @@ Perl_study_chunk(pTHX_
                 if ((mincount > 1) || (maxcount > 1 && maxcount != REG_INFTY))
                     f &= ~SCF_WHILEM_VISITED_POS;
 
-                /* This leaves scan just past WHILEM, or NULL. */
+                /* This will finish on WHILEM, setting scan, or on NULL: */
                 /* recurse study_chunk() on loop bodies */
                 minnext = study_chunk(pRExC_state, &scan, minlenp, &deltanext,
                                   last, data, stopparen, recursed_depth, NULL,
@@ -2828,20 +2829,27 @@ Perl_study_chunk(pTHX_
                     DEBUG_STUDYDATA("after-whilem accept", data, depth, is_inf, min, stopmin, delta);
                 }
                 DEBUG_STUDYDATA("PRE CURLYX_TO_CURLYN", data, depth, is_inf, min, stopmin, delta);
-                /* Keep the general repeat when several buffers share a
-                 * number, or in clear capture mode. CURLYN and CURLYM do not clear
-                 * the capture before each iteration, so a condition or
-                 * reference in the body would see the previous value. */
-                const bool need_capture_state = OP(oscan) == CURLYX
+                /* A CURLYN or CURLYM that replaces a repeat in clear
+                 * capture mode carries the mode itself. The mode is on the
+                 * WHILEM, found as regexec.c does. */
+                if (OP(oscan) == CURLYX && CURLY_HAS_CAPTURES(oscan)) {
+                    regnode *whilem = oscan + NEXT_OFF(oscan);
+
+                    if (OP(REGNODE_BEFORE(whilem)) == NOTHING) /* LONGJMP */
+                        whilem += REGNODE_NEXT_OFFSET(whilem);
+                    whilem = REGNODE_BEFORE(whilem);
+                    assert(OP(whilem) == WHILEM);
+                    if (FLAGS(whilem) & WHILEM_CLEAR_CAPTURE_MODE)
+                        curlynm_flags = CURLYNM_CLEAR_CAPTURE_MODE;
+                }
+                /* CURLYN and CURLYM restore only their own capture, not
+                 * the other captures that share its number in a branch
+                 * reset group, so keep the general repeat there. */
+                const bool branch_reset_captures = OP(oscan) == CURLYX
                     && CURLY_HAS_CAPTURES(oscan)
-                    && (RExC_logical_total_parens != RExC_total_parens
-                        || (scan
-                            && OP(REGNODE_BEFORE(scan)) == WHILEM
-                            && (FLAGS(REGNODE_BEFORE(scan))
-                                & WHILEM_CLEAR_CAPTURE_MODE)));
+                    && RExC_logical_total_parens != RExC_total_parens;
                 /* Try powerful optimization CURLYX => CURLYN. */
                 if ( RE_OPTIMIZE_CURLYX_TO_CURLYN
-                     && !need_capture_state
                      && OP(oscan) == CURLYX
                      && data
                      && !(RExC_seen & REG_PESSIMIZE_SEEN) /* XXX: for now disable whenever a
@@ -2850,6 +2858,7 @@ Perl_study_chunk(pTHX_
                      && ( data->flags & SF_IN_PAR ) /* has parens */
                      && !deltanext
                      && minnext == 1
+                     && !branch_reset_captures
                      && mutate_ok
                 ) {
                     DEBUG_STUDYDATA("CURLYX_TO_CURLYN", data, depth, is_inf, min, stopmin, delta);
@@ -2882,6 +2891,7 @@ Perl_study_chunk(pTHX_
                     /* Now we know that nxt2 is the only contents: */
                     OP(oscan) = CURLYN;
                     CURLY_CAPTURE_PARENS_SET(oscan, (U8)PARNO(nxt));
+                    CURLYNM_FLAGS_SET(oscan, curlynm_flags);
                     OP(nxt1) = NOTHING; /* was OPEN. */
 
 #ifdef DEBUGGING
@@ -2899,7 +2909,6 @@ Perl_study_chunk(pTHX_
 
                 /* Try optimization CURLYX => CURLYM. */
                 if ( RE_OPTIMIZE_CURLYX_TO_CURLYM
-                     && !need_capture_state
                      && OP(oscan) == CURLYX
                      && data
                      && !(RExC_seen & REG_PESSIMIZE_SEEN) /* XXX: for now disable whenever a
@@ -2922,6 +2931,7 @@ Perl_study_chunk(pTHX_
                          /* Nor characters whose fold at run-time may be
                           * multi-character */
                      && !(RExC_seen & REG_UNFOLDED_MULTI_SEEN)
+                     && !branch_reset_captures
                      && mutate_ok
                 ) {
                     DEBUG_STUDYDATA("CURLYX_TO_CURLYM", data, depth, is_inf, min, stopmin, delta);
@@ -2931,6 +2941,7 @@ Perl_study_chunk(pTHX_
                     regnode *nxt2;
 
                     OP(oscan) = CURLYM;
+                    CURLYNM_FLAGS_SET(oscan, curlynm_flags);
                     while ( (nxt2 = regnext(nxt)) /* skip over embedded stuff*/
                             && (OP(nxt2) != WHILEM))
                         nxt = nxt2;

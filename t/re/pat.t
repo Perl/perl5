@@ -3733,6 +3733,32 @@ PROG
         }
     }
 
+    SKIP: {
+        skip "no re-debug under miniperl" if is_miniperl;
+        # The debug dump marks a CURLYN or CURLYM in clear capture mode.
+        my $dump = qr/ CURLYN\[1\]<clear>\{1,INFTY\} .*
+                       CURLYM\[1\]\{1,INFTY\} .*
+                       CURLYM\[1\]<clear>\{1,INFTY\} /sx;
+        fresh_perl_like(<<'PROG', $dump,
+use re qw(Debug DUMP);
+qr/\A(*clear_capture_mode:(a))+\z/;
+qr/\A(ab)+\z/;
+qr/\A(*clear_capture_mode:(ab))+\z/;
+PROG
+            {}, 'debug dump marks CURLYN and CURLYM in clear capture mode');
+    }
+
+    {
+        # In clear capture mode an iteration starts with its capture
+        # unset, so $^N falls back to the capture closed before it.
+        my @seen;
+        "xaabb" =~ m{\A(x)(*clear_capture_mode:((*{push @seen, $^N // "-"})..){2})\z};
+        is("@seen", "x x", '$^N in a clear capture mode CURLYM');
+        @seen = ();
+        "xaabb" =~ m{\A(x)(*clear_capture_mode:((?{push @seen, $^N // "-"})..){2})\z};
+        is("@seen", "x x", '... and in the general loop');
+    }
+
     {
         # Undoing captures across a deferred pattern and nested matches
         my $spans = sub {

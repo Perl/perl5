@@ -10464,6 +10464,15 @@ NULL
     RXp_LASTCLOSEPAREN(rex) = t_->lastcloseparen;                           \
 } STMT_END
 
+/* A repeat in clear capture mode that ends with no iterations leaves
+ * its capture unset, rather than with the value it had on entry. */
+#define CLEAR_CURLY_CAPTURE(ix) STMT_START {                                \
+    capture_clear(rex, (U16)(ix), (U16)(ix), "CURLY");                      \
+    if (RXp_LASTCLOSEPAREN(rex) == (ix))                                    \
+        RXp_LASTCLOSEPAREN(rex) = surviving_closeparen(rex, reginfo,        \
+                                      reginfo->trail_top, (ix), (ix));      \
+} STMT_END
+
         case CURLYM:	/* /A{m,n}B/ where A is fixed-length */
 
             /* This is an optimisation of CURLYX that enables us to push
@@ -10503,6 +10512,19 @@ NULL
                 goto curlym_do_B;
 
           curlym_do_A: /* execute the A in /A{m,n}B/  */
+            /* In clear capture mode each A starts with the capture unset,
+             * which a condition on it in A can see. The capture is set again
+             * from the last A before B is tried, and the trail entry
+             * from entry restores it on failure. */
+            if (UNLIKELY(CURLYNM_FLAGS(ST.me) & CURLYNM_CLEAR_CAPTURE_MODE)) {
+                U32 paren = (U32)CURLY_CAPTURE_PARENS(ST.me);
+                assert(paren);
+                RXp_OFFSp(rex)[paren].start = -1;
+                RXp_OFFSp(rex)[paren].end = -1;
+                if (RXp_LASTCLOSEPAREN(rex) == paren)
+                    RXp_LASTCLOSEPAREN(rex) = surviving_closeparen(rex, reginfo,
+                                                  reginfo->trail_top, paren, paren);
+            }
             PUSH_YES_STATE_GOTO(CURLYM_A, ST.A, locinput, loceol, /* match A */
                                 script_run_begin);
             NOT_REACHED; /* NOTREACHED */
@@ -10612,8 +10634,11 @@ NULL
                         HOPc(locinput, -ST.alen) - reginfo->strbeg,
                         locinput - reginfo->strbeg);
                 }
-                else
+                else {
                     RESTORE_CURLY_CAPTURE(paren);
+                    if (CURLYNM_FLAGS(ST.me) & CURLYNM_CLEAR_CAPTURE_MODE)
+                        CLEAR_CURLY_CAPTURE(paren);
+                }
 
                 if (EVAL_CLOSE_PAREN_IS_TRUE(cur_eval,(U32)CURLY_CAPTURE_PARENS(ST.me)))
                 {
@@ -10656,8 +10681,11 @@ NULL
                 HOPc(locinput, -1) - reginfo->strbeg,                       \
                 locinput - reginfo->strbeg);                                \
         }                                                                   \
-        else                                                                \
+        else {                                                              \
             RESTORE_CURLY_CAPTURE(paren);                                   \
+            if (ST.clear_capture_mode)                                      \
+                CLEAR_CURLY_CAPTURE(paren);                                 \
+        }                                                                   \
     }
 
         {
@@ -10679,6 +10707,8 @@ NULL
 
         case CURLYN:		/*  /(A){m,n}B/ where A is width 1 char */
             ST.paren = CURLY_CAPTURE_PARENS(scan);     /* Which paren to set */
+            ST.clear_capture_mode =
+                cBOOL(CURLYNM_FLAGS(scan) & CURLYNM_CLEAR_CAPTURE_MODE);
             if (ST.paren > maxopenparen)
                 maxopenparen = ST.paren;
             ST.min = CURLY_MIN_REPEAT(scan);

@@ -324,7 +324,8 @@ struct regnode_2 {
  * Currently used for the CURLY style regops used to represent quantifiers,
  * storing the repeat bounds via CURLY_MIN_REPEAT() and CURLY_MAX_REPEAT(),
  * along with CURLY_FIRST_CAPTURE() and CURLY_LAST_CAPTURE() which store the
- * range of captures inside the quantified expression. */
+ * range of captures inside the quantified expression. CURLYN and CURLYM
+ * use the extra field for CURLYNM_FLAGS() instead. */
 struct regnode_3 {
     union regnode_head head;
     union regnode_arg arg1;
@@ -671,6 +672,17 @@ struct regnode_ssc {
 #define CURLY_CAPTURE_PARENS_SET(p, val) STMT_START {                         \
     assert(OP(p) == CURLYN || OP(p) == CURLYM);                               \
     FLAGS(p) = (val);                                                         \
+} STMT_END
+
+/* CURLYN and CURLYM keep their capture number in FLAGS. The extra field,
+ * which held the capture range of the CURLYX they replace, holds their
+ * own flags instead. */
+#define CURLYNM_CLEAR_CAPTURE_MODE 0x1
+#define CURLYNM_FLAGS(p)                                                      \
+    (assert(OP(p) == CURLYN || OP(p) == CURLYM), PREVENT_LVALUE(ARG3u(p)))
+#define CURLYNM_FLAGS_SET(p, val) STMT_START {                                \
+    assert(OP(p) == CURLYN || OP(p) == CURLYM);                               \
+    ARG3u_SET((p), (val));                                                    \
 } STMT_END
 
 /* The number of captures opened before the CURLYX. The engine no longer

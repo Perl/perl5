@@ -1106,6 +1106,7 @@ typedef struct regmatch_state {
         struct {
             U32         paren;
             U32         trail_base; /* trail entry for the capture */
+            bool        clear_capture_mode; /* CURLYN in clear capture mode */
             CHECKPOINT  cp;         /* see note above "struct branchlike" */
             CHECKPOINT  lastcp;     /* see note above "struct branchlike" */
             char        *maxpos;    /* highest possible point in string to match */

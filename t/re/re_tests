@@ -2694,6 +2694,12 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 (*clear_capture_mode:(?{})\A(?:(a)*b)+\z)	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	inner star with zero repetitions
 (*clear_capture_mode:(?{})\A(?:(a){0,2}b)+\z)	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	bounded inner quantifier with zero repetitions
 (*clear_capture_mode:(?{})\A(?:(a)??b)+\z)	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	lazy optional capture
+\A(?:(*clear_capture_mode:(a))*b)+\z	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	single-character repeat with zero repetitions in clear capture mode
+\A(?:(*clear_capture_mode:(ab))*x)+\z	abxx	y	${\(defined($1) ? $1 : q(undef))}	undef	-	fixed-width repeat with zero repetitions in clear capture mode
+\A(?:(*clear_capture_mode:(ab))*x)+\z	abxabx	y	$1	ab	-	fixed-width repeat keeps the final iteration in clear capture mode
+\A(x)(*clear_capture_mode:(a))*(?(2)x|y)	xy	y	$1-$2-$^N	x--x	-	$^N after a single-character repeat with zero repetitions
+(*clear_capture_mode:(?:((?(1)c|[abc]))){2,3}?)c	bcac	y	$1	a	-	fixed-width repeat testing its own capture in clear capture mode
+^(?:(*clear_capture_mode:(?|(b)|x(a)*)))+z	bxz	y	$1	b	-	single-character repeat in clear capture mode in a branch reset
 (*clear_capture_mode:(?{})\A(?:(a)?b)+?\z)	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	lazy outer repeat
 (*clear_capture_mode:(?{})\A(?:(a)??b)+\z)	abab	y	$1	a	-	backtracking from zero into a matching optional group
 (*clear_capture_mode:(?{})\A(?:(a*)b)+\z)	abb	y	<${\(defined($1) ? q(defined) : q(undef))}=$1>	<defined=>	-	matched empty capture stays defined
