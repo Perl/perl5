@@ -7701,6 +7701,10 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
     U8 * script_run_begin = NULL;
     char *match_end= NULL; /* where a match MUST end to be considered successful */
     bool is_accepted = false; /* have we hit an ACCEPT opcode? */
+    /* A candidate before pos() can succeed only along a path through \G. */
+    const bool require_gpos = (rex->intflags & PREGf_GPOS_SEEN)
+                              && startpos < reginfo->ganch;
+    bool matched_gpos = false;
     re_fold_t folder = NULL;  /* used by various EXACTish regops */
     const U8 * fold_array = NULL; /* used by various EXACTish regops */
 
@@ -7776,8 +7780,10 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             sayNO;
 
         case GPOS: /*  \G  */
-            if (locinput == reginfo->ganch)
+            if (locinput == reginfo->ganch) {
+                matched_gpos = true;
                 break;
+            }
             sayNO;
 
         case KEEPS: /*   \K  */
@@ -9957,7 +9963,9 @@ NULL
 
             if (   WHILEM_CACHE_SLOT(scan)
                    /* not running a (??{...}) or (?N) sub-pattern */
-                && !cur_eval)
+                && !cur_eval
+                   /* Skip the cache while success still depends on \G. */
+                && (!require_gpos || matched_gpos))
             {
                 /* Super-linear cache (SLC) processing.
                  *
@@ -10867,6 +10875,13 @@ NULL
 
                 sayNO_SILENT;		/* Cannot match: too short. */
             }
+            if (require_gpos && !matched_gpos) {
+                if (is_accepted) {
+                    is_accepted = false;
+                    sv_yes_mark = mark_state ? mark_state->u.mark.mark_name : NULL;
+                }
+                sayNO_SILENT;
+            }
             sayYES;			/* Success! */
 
         case LOOKBEHIND_END: /* validate that *lookbehind* UNLESSM/IFMATCH
@@ -10981,6 +10996,8 @@ NULL
         case IFMATCH_A: /* body of (?...A) succeeded */
             matched = true;
           ifmatch_done:
+            if (!ST.wanted)
+                matched_gpos = st->matched_gpos;
             if (!ST.wanted && rex->nparens) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex, &maxopenparen);
@@ -11208,6 +11225,7 @@ NULL
                 DEBUG_STATE_pp(1, "")
             });
             depth++;
+            st->matched_gpos = matched_gpos;
             st->locinput = locinput;
             st->loceol = loceol;
             st->sr0 = script_run_begin;
@@ -11266,6 +11284,7 @@ NULL
         PL_regmatch_state = st;
 
         if (no_final) {
+            matched_gpos = st->matched_gpos;
             locinput = st->locinput;
             loceol = st->loceol;
             script_run_begin = st->sr0;
@@ -11319,6 +11338,7 @@ NULL
             st = SLAB_LAST(PL_regmatch_slab);
         }
         PL_regmatch_state = st;
+        matched_gpos = st->matched_gpos;
         locinput = st->locinput;
         loceol = st->loceol;
         script_run_begin = st->sr0;

@@ -908,6 +908,7 @@ typedef I32 CHECKPOINT;
 
 typedef struct regmatch_state {
     int resume_state;		/* where to jump to on return */
+    bool matched_gpos;          /* the path used \G before this choice */
     char *locinput;		/* where to backtrack in string on failure */
     char *loceol;
     U8 *sr0;                    /* position of start of script run, or NULL */

@@ -569,6 +569,13 @@ Core callers now refresh their context pointers after cleanup.
 
 =item *
 
+A regular expression alternative without C<\G> could match before
+C<pos()> when another alternative contained C<\G>. This could make
+C</g> return the same match repeatedly.
+[GH #25307]
+
+=item *
+
 XXX
 
 =item *
