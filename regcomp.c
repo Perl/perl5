@@ -898,10 +898,11 @@ S_has_runtime_code(pTHX_ RExC_state_t * const pRExC_state,
         }
         /* TODO ideally should handle [..], (#..), /#.../x to reduce false
          * positives here */
-        if (pat[s] == '(' && s+2 <= plen && pat[s+1] == '?' &&
-            (pat[s+2] == '{'
-                || (s + 2 <= plen && pat[s+2] == '?' && pat[s+3] == '{'))
-        )
+        if (pat[s] == '(' && s+2 < plen && (
+            (pat[s+1] == '?' && (pat[s+2] == '{'
+                || (s+3 < plen && pat[s+2] == '?' && pat[s+3] == '{')))
+           || (pat[s+1] == '*' && pat[s+2] == '{')
+        ) )
             return 1;
     }
     return 0;
@@ -981,9 +982,12 @@ S_compile_runtime_code(pTHX_ RExC_state_t * const pRExC_state,
                  * and
                  *     /(?(?{xyz}))/
                  *     /(?(?=====))/
+                 * and
+                 *     /(*{xyz})/
+                 *     /(?=====)/
                 */
                 assert(pat[s]   == '(');
-                assert(pat[s+1] == '?');
+                assert(pat[s+1] == '?' || pat[s+1] == '*');
                 *p++ = '(';
                 *p++ = '?';
                 s += 2;
