@@ -619,6 +619,14 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
+=item *
+
+Numbered capture conditions and numbered recursion conditions now use
+logical capture numbers across branch-reset alternatives. Named recursion
+conditions continue to distinguish the individual named definitions.
+For example, C<(?|(a)|(b))(?(2)Y|N)> now takes the C<N> branch even when
+C<b> matches, because the two alternatives share capture number 1.
+
 =back
 
 =head1 Known Problems
