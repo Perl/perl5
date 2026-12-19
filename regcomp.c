@@ -9838,8 +9838,12 @@ S_add_multi_match(pTHX_ AV* multi_char_matches, SV* multi_string, const STRLEN c
     AV* this_array;
     AV** this_array_ptr;
 
+    /* The list is mortal, as the class can croak or restart the parse
+     * before it is done with it.  Each string in it is mortal too, so the
+     * list takes a reference of its own, which its user frees when it
+     * takes the string out. */
     if (! multi_char_matches) {
-        multi_char_matches = newAV();
+        multi_char_matches = newAV_mortal();
     }
 
     if (av_exists(multi_char_matches, cp_count)) {
@@ -9851,7 +9855,7 @@ S_add_multi_match(pTHX_ AV* multi_char_matches, SV* multi_string, const STRLEN c
         av_store_simple(multi_char_matches, cp_count,
                  (SV*) this_array);
     }
-    av_push_simple(this_array, multi_string);
+    av_push_simple(this_array, SvREFCNT_inc_simple_NN(multi_string));
 
     return multi_char_matches;
 }
@@ -10295,8 +10299,12 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                                               process it */
                                 }
                                 else {
-                                    SV * multi_char_N = newSVpvn(backslash_N_beg,
-                                                 RExC_parse - backslash_N_beg);
+                                    /* Mortal, as add_multi_match() takes
+                                     * its own reference */
+                                    SV * multi_char_N = newSVpvn_flags(
+                                                 backslash_N_beg,
+                                                 RExC_parse - backslash_N_beg,
+                                                 SVs_TEMP);
                                     multi_char_matches
                                         = add_multi_match(multi_char_matches,
                                                           multi_char_N,
@@ -10423,6 +10431,10 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                     assert(prop_definition || strings);
 
                     if (strings) {
+                        /* Keep the strings and their code points together
+                         * so a parse failure or restart frees them all. */
+                        sv_2mortal((SV *) strings);
+
                         if (ret_invlist) {
                             if (! prop_definition) {
                                 RExC_parse_set(e + 1);
@@ -10441,28 +10453,30 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                                     " a multi-character sequence is illegal");
                             }
 
-                            /* For each multi-character string ... */
-                            while (av_count(strings) > 0) {
-                                /* ... Each entry is itself an array of code
-                                * points. */
-                                AV * this_string = (AV *) av_shift( strings);
-                                STRLEN cp_count = av_count(this_string);
-                                SV * final = newSV(cp_count ? cp_count * 4 : 1);
+                            const Size_t count = av_count(strings);
+                            for (Size_t i = 0; i < count; i++) {
+                                AV * const this_string = MUTABLE_AV(
+                                          *av_fetch_simple(strings, i, false));
+                                const STRLEN cp_count = av_count(this_string);
+
+                                /* Mortal, as REQUIRE_UTF8() can leave, and
+                                 * add_multi_match() takes its own
+                                 * reference */
+                                SV * const final = sv_2mortal(
+                                        newSV(cp_count ? cp_count * 4 : 1));
                                 SvPVCLEAR_FRESH(final);
 
-                                /* Create another string of sequences of \x{...} */
-                                while (av_count(this_string) > 0) {
-                                    SV * character = av_shift(this_string);
-                                    UV cp = SvUV(character);
+                                /* Write each code point as \x{...}. */
+                                for (Size_t j = 0; j < cp_count; j++) {
+                                    const UV cp = SvUV(*av_fetch_simple(
+                                                       this_string, j, false));
 
                                     if (cp > 255) {
                                         REQUIRE_UTF8(flagp);
                                     }
                                     sv_catpvf(final, "\\x{%" UVXf "}",
                                                                         cp);
-                                    SvREFCNT_dec_NN(character);
                                 }
-                                SvREFCNT_dec_NN(this_string);
 
                                 /* And add that to the list of such things */
                                 multi_char_matches
@@ -10471,7 +10485,6 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                                                             cp_count);
                             }
                         }
-                        SvREFCNT_dec_NN(strings);
                     }
 
                     if (! prop_definition) {    /* If we got only a string,
@@ -11237,6 +11250,7 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                     first_time = false;
 
                     sv_catpv(substitute_parse, SvPVX(this_sequence));
+                    SvREFCNT_dec_NN(this_sequence);
                 }
             }
         }
@@ -11290,7 +11304,6 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
         RExC_start = RExC_copy_start_in_constructed = RExC_copy_start_in_input = save_start;
         RExC_end = save_end;
         RExC_in_multi_char_class = false;
-        SvREFCNT_dec_NN(multi_char_matches);
         SvREFCNT_dec(properties);
         SvREFCNT_dec(cp_list);
         SvREFCNT_dec(simple_posixes);
@@ -15271,8 +15284,9 @@ S_parse_uniprop_string(pTHX_
     const bool runtime,         /* true if this is being called at run time */
     const bool deferrable,      /* true if it's ok for the definition to not be
                                    known at this call */
-    AV ** strings,              /* To return string property values, like named
-                                   sequences */
+    AV ** strings,              /* Each string is an array of code points.
+                                   The caller owns the returned array of
+                                   strings and must release it. */
     bool *user_defined_ptr,     /* Upon return from this function it will be
                                    set to true if any component is a
                                    user-defined property */
@@ -15520,24 +15534,32 @@ S_parse_uniprop_string(pTHX_
                     const char * error_msg;
                     const char * revised_name = name + i;
                     Size_t revised_name_len = name_len - (i + 1 + escaped);
+                    SV * const placeholder = newSVpvs("placeholder");
 
                     /* Currently, the only 'special_property' is name, which we
-                     * lookup in _charnames.pm */
+                     * lookup in _charnames.pm.  load_charnames() frees its
+                     * first argument only if it fails. */
 
-                    if (! load_charnames(newSVpvs("placeholder"),
+                    if (! load_charnames(placeholder,
                                          revised_name, revised_name_len,
                                          &error_msg))
                     {
                         sv_catpv(msg, error_msg);
                         goto append_name_to_msg;
                     }
+                    SvREFCNT_dec_NN(placeholder);
 
                     /* Farm this out to a function just to make the current
-                     * function less unwieldy */
+                     * function less unwieldy.  The list it makes is not
+                     * mortal; make it so, as the callers only copy from
+                     * it. */
                     if (handle_names_wildcard(revised_name, revised_name_len,
                                               &prop_definition,
                                               strings))
                     {
+                        if (prop_definition) {
+                            sv_2mortal(prop_definition);
+                        }
                         return prop_definition;
                     }
 
@@ -15600,7 +15622,8 @@ S_parse_uniprop_string(pTHX_
                 SvREFCNT_dec_NN(subpattern_re);
 
                 if (prop_definition) {
-                    return prop_definition;
+                    /* Mortal, as the callers only copy from it */
+                    return sv_2mortal(prop_definition);
                 }
 
                 sv_catpvs(msg, "No Unicode property value wildcard matches:");
@@ -15674,15 +15697,17 @@ S_parse_uniprop_string(pTHX_
             }
 
             /* Finished parsing, save the name into an SV */
-            character_name = newSVpvn(lookup_name + equals_pos, j - equals_pos);
+            character_name = newSVpvn(lookup_name + equals_pos,
+                                      j - equals_pos);
 
             /* Make sure _charnames is loaded.  (The parameters give context
-             * for any errors generated */
+             * for any errors generated.  It frees the name if it fails.) */
             table = load_charnames(character_name, name, name_len, &error_msg);
             if (table == NULL) {
                 sv_catpv(msg, error_msg);
                 goto append_name_to_msg;
             }
+            sv_2mortal(character_name);
 
             lookup_loose = get_cvs("_charnames::_loose_regcomp_lookup", 0);
             if (! lookup_loose) {
@@ -15710,13 +15735,15 @@ S_parse_uniprop_string(pTHX_
             LEAVE ;
             POPSTACK;
 
+            sv_2mortal(character);
             if (! SvOK(character)) {
                 goto failed;
             }
 
             cp = valid_utf8_to_uv((U8 *) SvPVX(character), &character_len);
             if (character_len == SvCUR(character)) {
-                prop_definition = add_cp_to_invlist(NULL, cp);
+                /* Mortal, as the callers only copy from it */
+                prop_definition = sv_2mortal(add_cp_to_invlist(NULL, cp));
             }
             else {
                 AV * this_string;
@@ -16758,11 +16785,12 @@ S_handle_names_wildcard(pTHX_ const char * wname, /* wildcard name to match */
         return false;
     }
 
-    names_string = sv_2mortal(SvRV(names_string));
+    /* Free the references when done, and with them what they refer to */
+    names_string = SvRV(sv_2mortal(names_string));
     all_names_start = SvPVX(names_string);
     cur_pos = all_names_start;
 
-    algorithmic_names = sv_2mortal(SvRV(algorithmic_names));
+    algorithmic_names = SvRV(sv_2mortal(algorithmic_names));
 
     /* Compile the subpattern consisting of the name being looked for */
     subpattern_re = compile_wildcard(wname, wname_len, false /* /-i */ );

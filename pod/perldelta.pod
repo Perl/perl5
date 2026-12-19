@@ -619,6 +619,15 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
+=item *
+
+Compiling C<\p{Name=...}>, a C<\p{name=/.../}> wildcard or a wildcard on
+another property, such as C<\p{gc=/^L/}>, no longer leaks, and neither
+does compiling a named sequence in a bracketed class, as in
+C<[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]>, or a pattern that
+dies after one of these or after a multi-character fold in a bracketed
+class, such as C<[\x{DF}]> under C</i>.
+
 =back
 
 =head1 Known Problems
