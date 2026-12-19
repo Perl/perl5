@@ -5,6 +5,8 @@ use warnings;
 
 use Getopt::Long qw< :config no_ignore_case >;
 use FindBin qw< $Bin >;
+use lib "$Bin/..";
+use Porting::release;
 
 sub pod {
     my $filename = shift;
@@ -39,33 +41,6 @@ the following arguments:
 _END_HELP
 
     exit;
-}
-
-sub _type_from_version {
-    my $version = shift;
-
-    # 5.26.0      = BLEAD-FINAL
-    # 5.26.0-RC1  = RC
-    # 5.26.1      = MAINT
-    # 5.27.0      = BLEAD-POINT
-    # 5.27.1      = BLEAD-POINT
-    $version =~ m{^ 5\. (\d{1,2}) \. (\d{1,2}) (?: -RC(\d) )? $}xms
-        or die "Version must be 5.x.y or 5.x.y-RC#\n";
-
-    my ( $major, $minor, $rc ) = ( $1, $2, $3 );
-
-    # Dev release
-    if ( $major % 2 != 0 ) {
-        defined $rc
-            and die "Cannot have BLEAD-POINT RC release\n";
-
-        return 'BLEAD-POINT';
-    }
-
-    defined $rc
-        and return 'RC';
-
-    return $minor == 0 ? 'BLEAD-FINAL' : 'MAINT';
 }
 
 sub iterate_items {
@@ -132,6 +107,7 @@ GetOptions(
 
 defined $version
     or _help('You must provide a version number');
+$version = Porting::release->new( $version );
 
 my $pod_output = '';
 if ($html) {
@@ -141,7 +117,7 @@ if ($html) {
     select $fh;
 }
 
-my $type = _type_from_version($version);
+my $type = $version->type;
 
 chomp( my @pod_lines = @{ pod("$Bin/release_managers_guide.pod") } );
 
@@ -152,15 +128,13 @@ my $passthru_headers = qr/^= (?: over | item | back | cut )/xms;
 # version used when generating diffs (acknowledgements, Module::CoreList etc)
 # 5.36.0 -> 5.34.0
 # 5.36.1 -> 5.36.0
-my ($major, $minor, $point_with_maybe_rc) = split(/\./, $version);
-my ($point) = split(/-/, $point_with_maybe_rc);
-my $last_version = join('.', $major, ($point == 0 ? ($minor - 2, 0) : ($minor, $point-1)));
-my $next_version = join('.', $major, ($point == 0 && $minor % 2 == 0 ? ($minor + 1, 0) : ($minor, $point+1)));
+my $last_version = $version->previous;
+my $next_version = $version->next;
 
 # Oldest version ("previous stable") that still has full support.
 # This is supposed to match the "Version Support Status" table in perlpolicy.pod
-my $old_support = join('.', $major, ($type eq 'BLEAD-POINT') ? $minor - 3 :
-                                    ($type eq 'MAINT') ? $minor - 2 : $minor - 4 );
+my $old_support = $version->old_support;
+my $base        = $version->base;
 
 foreach my $line (@pod_lines) {
     $line =~ $skip_headers
@@ -198,7 +172,7 @@ foreach my $line (@pod_lines) {
     $line =~ s/\Q5.X.Y\E/$version/g;
     $line =~ s/\Q5.LAST\E/$last_version/g;
     $line =~ s/\Q5.NEXT\E/$next_version/g;
-    $line =~ s/\Q5.X\E\b/$major.$minor/g;
+    $line =~ s/\Q5.X\E\b/$base/g;
     $line =~ s/\Q5.OLDSUPPORT\E/$old_support/g;
 
     $current_element->{'content'} .= "\n" . $line;
