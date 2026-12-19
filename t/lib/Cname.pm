@@ -28,6 +28,16 @@ sub translator {
        return 'A' x 256;
     }
 
+    # Two Latin-1 characters, without and with the UTF-8 flag
+    if ( $str eq 'LATIN1-SEQ') {
+        return "\xE0\xE1";
+    }
+    if ( $str eq 'LATIN1-SEQ-UTF8') {
+        my $s = "\xE0\xE1";
+        utf8::upgrade($s);
+        return $s;
+    }
+
     return $str;
 }
 
