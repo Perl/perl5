@@ -2684,6 +2684,20 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 \A(x)(?|(a)(b)|(c)(d))\g{-3}\z	xcdx	y	-	-	-	same from the last alternative
 \A(x)(?|(a)(b)|(c)(d))\g{-3}\z	xabb	n	-	-	-	same, so it does not count physical captures
 \A(?|(a)\g{-1}|(b)\g{-1})\z	bb	y	$&	bb	-	a relative backreference inside an alternative
+\A(x)(?|(a)|(b))(?-2)\z	xbx	Ty	-	-	-	relative recursion counts a branch reset group once
+\A(x)(?|(a)|(b))(?-2)\z	xaa	Tn	-	-	-	same, so it does not count each alternative
+\A(x)(?|(a)(b)|(c)(d))(?-3)\z	xcdx	Ty	-	-	-	same with two captures in each alternative
+\A(x)(?|(a)(b)|(c)(d))(?-3)\z	xabb	Tn	-	-	-	same, so (?-3) is not (b)
+\A(x)(?|(a)|(b))(?-1)\z	xba	Ty	-	-	-	after a branch reset (?-1) calls the first capture of the number, as (?2) does
+\A(x)(?|(a)|(b))(?-1)\z	xab	Tn	-	-	-	same, not the one in the last alternative
+\A(?|(a)|(b))(?|(c)|(?-1))\z	ba	Ty	-	-	-	same from an alternative of a later branch reset
+\A(?|(a)|(b))(?|(c)|(?-1))\z	bb	n	-	-	-	same, so it does not call (b)
+\A(?|(a)|(b)(?|(c)|(?-1)))\z	bb	Ty	-	-	-	inside a nested branch reset the call goes to the enclosing alternative
+\A(?|(a)(?+1)(b)|(c)(?+1)(d))\z	cdd	y	$&	cdd	-	a forward relative call stays in its own alternative
+\A(?|(a)(?+1)(b)|(c)(?+1)(d))\z	cbd	n	-	-	-	same, so it does not call the first alternative
+\A(?|(a)(b)|(c))(?-1)\z	cb	Ty	-	-	-	a number that only the first alternative has
+\A(x)(?|(a)|(?-1)b)\z	xxb	Ty	-	-	-	with no capture before it in its alternative (?-1) calls one before the group
+\A(?|(x)(?|(a)(b)|(c))(?-1)|(z))\z	xabb	Ty	-	-	-	(?-1) after a nested branch reset counts logical numbers, as 5.36 did
 (?:((?(1)c|[abc]))){2,3}?c	bcac	n	-	-	-	a lazy fixed-width repeat restores its capture before another try
 \A(?:(a+)y?)+ab\z	aaab	y	$1	aa	-	backtracking into an earlier iteration restores the start of an open group
 \A(?:(a+)y?)+?ab\z	aaab	y	$1	aa	-	same with a lazy repeat
