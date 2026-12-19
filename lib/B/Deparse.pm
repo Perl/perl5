@@ -6655,6 +6655,8 @@ sub re_dq {
 	return '\F' . $self->re_dq($op->first->sibling) . '\E';
     } elsif ($type eq "join") {
 	return $self->deparse($op->last, 26); # was join($", @ary)
+    } elsif (my $slice = pat_slice($op)) {
+	return $self->deparse($slice, 26);
     } else {
 	my $ret = $self->deparse($op, 26);
 	$ret =~ s/^\$([(|)])\z/\${$1}/ # $( $| $) need braces
@@ -6663,8 +6665,27 @@ sub re_dq {
     }
 }
 
+# pmruntime() turns a slice interpolated into a pattern into an array,
+# as if written @{[ @h{...} ]}, so that the regex engine joins it with
+# $" as it does /@a/. Return the slice op of such an array, or nothing.
+sub pat_slice {
+    my ($op) = @_;
+    return unless $op->name eq 'rv2av';
+    my $list = $op->first;
+    return unless $list->name eq 'anonlist';
+    my $kid = $list->first;
+    $kid = $kid->sibling if $kid->name eq 'pushmark';
+    return unless $kid->name =~ /^[ah]slice$/ && null $kid->sibling;
+    return $kid;
+}
+
+# $in_re is true for the top level of a pattern, where a join written
+# out in the source differs from the interpolated array: the regex
+# engine sees each element of /@a/, and qr// objects among them keep
+# their code blocks. Inside \Q and the other case modifiers the result
+# is a string either way.
 sub pure_string {
-    my ($self, $op) = @_;
+    my ($self, $op, $in_re) = @_;
     return 0 if null $op;
     my $type = $op->name;
 
@@ -6684,10 +6705,12 @@ sub pure_string {
 
 	return 0 unless ${$join_op->sibling} eq ${$op->last};
 	return 0 unless $op->last->name =~ /^(?:[ah]slice|(?:rv2|pad)av)$/;
+	return 0 if $in_re;
+	return 1;
     }
     elsif ($type eq 'concat') {
-	return $self->pure_string($op->first)
-            && $self->pure_string($op->last);
+	return $self->pure_string($op->first, $in_re)
+            && $self->pure_string($op->last, $in_re);
     }
     elsif ($type eq 'multiconcat') {
         my ($kid, @kids);
@@ -6710,7 +6733,7 @@ sub pure_string {
             }
         }
         for (@kids) {
-            return 0 unless $self->pure_string($_);
+            return 0 unless $self->pure_string($_, $in_re);
         }
         return 1;
     }
@@ -6790,7 +6813,7 @@ sub regcomp {
     }
 
     return ($self->re_dq($kid), 1)
-	if $kname =~ /^(?:rv2|pad)av/ or $self->pure_string($kid);
+	if $kname =~ /^(?:rv2|pad)av/ or $self->pure_string($kid, 1);
     return ($self->deparse($kid, $cx), 0);
 }
 

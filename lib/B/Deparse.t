@@ -1225,6 +1225,35 @@ else { x(); }
 my($y, $t);
 /x${y}z$t/;
 ####
+# slices interpolated into regexps, and arrays and slices inside \Q
+my($i, $j, $s, @a, %h, @k);
+/x@a[$i, $j]z/;
+s/@h{@k}/x/;
+split(/@h{@k}/, $s, 0);
+/\Q@a[$i, $j]\E/;
+/\Q@a\E/;
+####
+# a slice interpolated into a regexp with code blocks
+my(%h, @k);
+/x@h{@k}(?{ 1; })y/;
+####
+# arrays and slices interpolated into backticks
+my($i, $j, @a);
+`cmd @a`;
+`cmd @a[$i, $j]`;
+####
+# a join of $" written out in a pattern stays a join
+my($x, $i, $j, @a);
+$x =~ join($", @a);
+$x =~ join($", @a[$i, $j]);
+####
+# a join of $" written out in backticks is the same as interpolation
+my @a;
+readpipe join($", @a);
+>>>>
+my @a;
+`@a`;
+####
 # TODO new undocumented cpan-bug #33708
 # cpan-bug #33708
 %{$_ || {}}

@@ -10384,7 +10384,8 @@ Perl_yylex(pTHX)
         });
         PL_expect = XTERM;
         /* for /@a/, we leave the joining for the regex engine to do
-         * (unless we're within \Q etc) */
+         * (unless we're within \Q etc). A slice such as /@h{@k}/ is
+         * turned into an array later, by Perl_pmruntime() in op.c */
         PL_lex_dojoin = (*PL_bufptr == '@'
                             && (!PL_lex_inpat || PL_lex_casemods));
         PL_lex_state = LEX_INTERPNORMAL;

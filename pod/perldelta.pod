@@ -57,6 +57,17 @@ Scalar C</g> matches can borrow the subject when copy-on-write is
 unavailable.  Changing or destroying the subject makes borrowed captures
 undefined.  Use C</p> to preserve them.
 
+=head2 Slices interpolated into patterns are joined with C<$">
+
+Since Perl 5.18 an array or hash slice interpolated into a pattern, as
+in C</x@h{@k}y/> or C</x@{$r}{@k}y/>, has used only the last element of
+the slice.  In a pattern with code blocks, the elements were instead
+concatenated with no separator.  A slice is now handled like a whole
+array interpolated as C</@a/>: its elements are joined with C<$">, as in
+a string and as L<perlop> documents, and C<qr//> objects among them keep
+their compiled code blocks.  Code that relied on the old behaviour
+should name the element it wants.  [GH #15051]
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.
@@ -174,6 +185,13 @@ XXX Remove this section if F<Porting/corelist-perldelta.pl> did not add any cont
 =head2 Updated Modules and Pragmata
 
 =over 4
+
+=item *
+
+L<B::Deparse> has been upgraded from version 1.92 to 1.93.  It shows an
+array or slice interpolated into a pattern or backticks as written,
+where before it could show a call to C<join> or C<quotemeta>, or lose the
+backticks' argument altogether, as in C<readpipe ;>.
 
 =item *
 
@@ -618,6 +636,13 @@ the array does not exist.  Only the scalars of these names are built in.
 The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
+
+=item *
+
+An array or hash slice interpolated into a pattern with code blocks could
+make perl fail an assertion, or reject a literal code block with
+"Eval-group not allowed at runtime".  Such a slice is now joined with
+C<$">; see L</Incompatible Changes>.  [GH #15051]
 
 =back
 
