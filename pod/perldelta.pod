@@ -619,6 +619,12 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
+=item *
+
+Setting C<$REGERROR> or C<$REGMARK> from the name of a verb in a pattern
+that C<(??{...})> built at run time no longer reads freed memory, which
+could panic with "attempt to copy freed scalar".
+
 =back
 
 =head1 Known Problems
