@@ -829,6 +829,16 @@ typedef struct {
     struct regmatch_slab  *old_regmatch_slab;  /* saved PL_regmatch_slab */
     struct slc_cache_item *slc; /* current super-liner cache array */
     struct regexp *offs_spare_prog; /* prog is using the offs_spare */
+    /* Names of backtracking verbs, which S_regmatch() borrows from the
+     * patterns holding the verbs. They are kept here rather than in
+     * S_regmatch() so that S_release_eval_rx() can reach them. */
+    SV *sv_commit;   /* last mark name seen in failure */
+    SV *sv_yes_mark; /* last mark name seen during a successful match */
+    SV *popmark;     /* mark that (*SKIP:NAME) is looking for */
+    SV *name_copy[3]; /* each of the above, once its pattern is freed */
+    AV *eval_rx;     /* (??{}) patterns with verb arguments, innermost last */
+    SV *last_commit; /* $REGERROR name from an earlier failed start
+                        position, for verbs in a later one to replace */
 } regmatch_info_aux;
 
 
@@ -987,6 +997,7 @@ typedef struct regmatch_state {
             U16         after_paren;
 
             regnode *next_branch;   /* next branch node */
+            SV      *prev_yes_mark; /* $REGMARK name before the branch */
         } branch;
 
         struct {
@@ -1009,6 +1020,7 @@ typedef struct regmatch_state {
             U32         firstchars; /* len in chars of firstpos from start */
             U32         nextword;   /* next word to try */
             U32         topword;    /* longest accepted word */
+            SV          *prev_yes_mark; /* $REGMARK name before the trie */
         } trie;
 
         /* special types - these members are used to store state for special
@@ -1037,6 +1049,7 @@ typedef struct regmatch_state {
             char    *end;
             regnode *me;        /* the IFMATCH/SUSPEND/UNLESSM node  */
             char    *prev_match_end;
+            SV      *prev_yes_mark; /* $REGMARK name before the body ran */
         } ifmatch;              /* and SUSPEND/UNLESSM */
 
         struct {
@@ -1045,6 +1058,7 @@ typedef struct regmatch_state {
             struct regmatch_state *prev_mark;
             SV      *mark_name;
             char    *mark_loc;
+            SV      *prev_yes_mark; /* $REGMARK name to restore on failure */
         } mark;
 
         struct {

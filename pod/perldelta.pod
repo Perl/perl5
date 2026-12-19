@@ -619,6 +619,30 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
+=item *
+
+Setting C<$REGERROR> or C<$REGMARK> from the name of a verb in a pattern
+that C<(??{...})> built at run time no longer reads freed memory, which
+could panic with "attempt to copy freed scalar".
+
+=item *
+
+After a failed match, C<$REGERROR> could be set to 1 instead of the name
+of the verb that caused the failure, depending on which start positions
+the optimizer let the engine skip.  It now holds the name from the last
+attempt that recorded one.  [GH #16630]
+
+=item *
+
+After a successful match, C<$REGMARK> could be set to 1, or to the name
+of a mark that was not on the successful path.  It now names the last
+mark on the path that matched.  A mark inside an atomic group or a
+lookaround was lost when a later mark failed, and a mark remained after
+backtracking left the group that set it.  A mark in the body of a
+negative lookahead was kept when the lookahead failed, as was the name
+of a C<(*THEN:NAME)> whose branch failed, and an unnamed C<(*THEN)>
+cleared the name.  [GH #16634]
+
 =back
 
 =head1 Known Problems

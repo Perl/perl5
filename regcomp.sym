@@ -1818,7 +1818,7 @@ return {
       {
         "TYPE" => "IFMATCH",
         "line" => __LINE__,
-        "transitions" => "A:FAIL",
+        "transitions" => "A,B:FAIL",
       },
       #################################
       {

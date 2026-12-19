@@ -1348,7 +1348,6 @@ sub run_tests {
         "axy" =~ /(??{""})a(*PRUNE:X)bc|qq/;
         my $unoptimized = $REGERROR;
 
-        local $::TODO = "GH #16630";
         is($optimized, $unoptimized,
            'GH #16630: $REGERROR after a failed match does not depend on optimization');
     }
@@ -1422,6 +1421,157 @@ sub run_tests {
         unlike('foofoo', qr/foo (*MARK:foo) (*FAIL) /x, $message);
         is($REGMARK, '', $message);
         is($REGERROR, 'foo', $message);
+    }
+
+    {
+        # GH #16630: a failed match sets $REGERROR from the last verb
+        # executed in any attempt. A leading (??{""}) stops the optimizer
+        # from skipping start positions, so later attempts run no verb at
+        # all and must not reset $REGERROR to 1.
+        use re 'eval';
+        local $REGMARK;
+        local $REGERROR;
+        my @tests = (
+            # pattern, expected $REGERROR
+            [ 'a(*PRUNE:X)bc|qq',           'X' ],
+            [ '(??{""})a(*PRUNE:X)bc|qq',   'X' ],
+            [ 'a(*THEN:X)bc|qq',            'X' ],
+            [ '(??{""})a(*THEN:X)bc|qq',    'X' ],
+            [ 'a(*:M)bc|qq',                'M' ],
+            [ '(??{""})a(*:M)bc|qq',        'M' ],
+            [ 'a(*:M)(*SKIP)bc|qq',         'M' ],
+            [ '(??{""})a(*:M)(*SKIP)bc|qq', 'M' ],
+            [ 'a(*FAIL:F)|qq',              'F' ],
+            [ '(??{""})a(*FAIL:F)|qq',      'F' ],
+            [ '(??{""})a(*COMMIT:C)bc|qq',  'C' ],
+
+            # the last verb executed wins
+            [ '(?:a(*PRUNE:X)bc|y(*PRUNE:Y)z)',         'Y' ],
+            [ '(??{""})(?:a(*PRUNE:X)bc|y(*PRUNE:Y)z)', 'Y' ],
+        );
+        for my $test (@tests) {
+            my ($pat, $want) = @$test;
+            $REGERROR = "unset";
+            ok(!("axy" =~ /$pat/), "/$pat/ does not match 'axy'");
+            is($REGERROR, $want, "\$REGERROR after /$pat/ fails");
+            is($REGMARK, '', "\$REGMARK after /$pat/ fails");
+        }
+
+        # Nothing carries over from an earlier match, and a later
+        # successful attempt clears $REGERROR.
+        ok(!("zzz" =~ /(??{""})a(*PRUNE:X)bc|qq/),
+           "no verb runs against 'zzz'");
+        is($REGERROR, 1, '$REGERROR is true when no verb ran');
+        ok("axy" =~ /(??{""})a(*PRUNE:X)bc|y/,
+           "match after a pruned attempt");
+        is($REGERROR, '', '$REGERROR is false after a match');
+        is($REGMARK, 1, '$REGMARK is true when no mark is on the path');
+
+        # A mark in a (??{}) pattern stays on the successful path.
+        ok("ab" =~ /\A(??{"(*:A)a"})((*:B)x|)/, "mark in (??{})");
+        is($REGMARK, 'A', '$REGMARK from a mark in (??{})');
+    }
+
+    {
+        # A pattern built at run time by (??{}) is freed when matching
+        # backtracks out of it, but $REGERROR and $REGMARK may still need
+        # the names of the verbs it ran. Each case runs in its own perl
+        # because reading a freed name panics.
+        my @tests = (
+            [ '"a" =~ /\A(?:(??{"a(*PRUNE:$n)bc"})|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+            [ '"a" =~ /(??{"a(*COMMIT:$n)x"})|q(*:Q)q/; print $REGERROR',
+              'X' ],
+            [ '"a" =~ /\A(?:(??{"a(*:$n)x"})|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+            [ '"ab" =~ /\A(?:(??{"a(*THEN:$n)x"})|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+            [ '"ab" =~ /\A(??{"a(*:$n)"})b|(*:Q)q/; print $REGMARK',
+              'X' ],
+
+            # the name from the first start position outlives its pattern
+            [ '"axy" =~ /(??{"a(*PRUNE:$n)bc"})|q(*:Q)q/; print $REGERROR',
+              'X' ],
+            [ '"axy" =~ /(??{"a(*:$n)bc"})|q(*:Q)q/; print $REGERROR',
+              'X' ],
+            [ '"axy" =~ /(?>(??{"a(*:$n)"}))bc|q(*:Q)q/; print $REGERROR',
+              'X' ],
+            [ '"axy" =~ /(?=(??{"a(*:$n)"}))ab|q(*:Q)q/; print $REGERROR',
+              'X' ],
+
+            # (*COMMIT) fails the body of the negative lookahead, so the
+            # assertion holds and its name is not on the successful path
+            [ '"ab" =~ /\A(?:(?!(??{"a(*COMMIT:$n)x"}))a|(*:Q)z)/; print $REGMARK',
+              '1' ],
+
+            # the (??{}) body matches, then an atomic group or lookaround
+            # around it finishes and later backtracking frees it
+            [ '"axy" =~ /\A(?:(?>(??{"a(*:$n)"}))bc|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+            [ '"axy" =~ /\A(?:(?=(??{"a(*:$n)"}))ab|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+            [ '"ab" =~ /\A(?:(?!(??{"a(*:$n)"}))|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+            [ '"ab" =~ /\A(?!(??{"a(*:$n)"}))|ab|(*:Q)z/; print $REGMARK',
+              '1' ],
+            [ '"axy" =~ /\A(?:(?>(??{"a(?<=(*:$n)a)"}))bc|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+
+            # a qr// built at run time, and a (*SKIP:NAME) from (??{})
+            # that finds an outer mark
+            [ '"a" =~ /\A(?:(??{qr{a(*PRUNE:$n)bc}})|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+            [ '"axy" =~ /\A(?:(?>(??{qr{a(*:$n)}}))bc|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+            [ '"aab" =~ /\A(?:(*:X)a(??{"a(*SKIP:$n)"})c|(*:Q)z)/; print $REGERROR',
+              'X' ],
+
+            # the pattern is cached on $p until the code block assigns to it
+            [ 'my $p = "a(*:$n)"; "axy" =~ /\A(?:(?>(??{$p}))(?{$p=""})bc|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+
+            # ... or assigns to it only after matching has backtracked
+            # out of the pattern, which then frees it
+            [ 'my $p = "a(*:$n)"; "axy" =~ /\A(?:(?>(??{$p}))bc|(?{$p=""})q(*:Q)q)/; print $REGERROR',
+              'X' ],
+
+            # a code block sets $REGMARK before it runs, here from a
+            # pattern that has been freed
+            [ 'my $p = "a(*:$n)"; "axy" =~ /\A(?:(?>(??{$p}))bc|(?{$p=""})(?{print "ok"})q)/',
+              'ok' ],
+            [ '"axy" =~ /\A(?:(?>(??{"a(*:$n)"}))bc|(?{1})(?{print "ok"})q)/',
+              'ok' ],
+
+            # $REGMARK is copied when the match ends, so freeing the
+            # pattern afterwards does not matter
+            [ 'my $p = "a(*:$n)"; "ab" =~ /\A(??{$p})b|(*:Q)q/; $p = ""; print $REGMARK',
+              'X' ],
+
+            # (*FAIL:NAME) sets $REGERROR too
+            [ '"a" =~ /\A(?:(??{"a(*FAIL:$n)"})|q(*:Q)q)/; print $REGERROR',
+              'X' ],
+
+            # a code block dies, either after matching has backtracked out
+            # of the pattern and freed it, or while the pattern is still on
+            # the savestack, which then frees it while unwinding the die
+            [ 'eval { "axy" =~ /\A(?:(?>(??{"a(*:$n)"}))bc|(?{die "died\n"})q)/ };'
+              . ' print $@ eq "died\n" ? "ok" : $@',
+              'ok' ],
+            [ 'eval { "axy" =~ /\A(??{"a(*:$n)"})(?{die "died\n"})/ };'
+              . ' print $@ eq "died\n" ? "ok" : $@',
+              'ok' ],
+
+            # an (*ACCEPT:NAME) in the pattern is backtracked past
+            [ '"ab" =~ /\A(*:A)(?:(??{"a(*ACCEPT:$n)"})c|ab)/; print $REGMARK',
+              'A' ],
+            [ '"abd" =~ /\A(*:A)(?:(??{"a(*ACCEPT:$n)"})c|(??{"a(*ACCEPT:$n$n)"})x|abd)/; print $REGMARK',
+              'A' ],
+        );
+        for my $test (@tests) {
+            my ($code, $want) = @$test;
+            fresh_perl_is('our ($REGMARK, $REGERROR); my $n = "X"; ' . $code,
+                          $want, {}, "verb name from (??{}): $code");
+        }
     }
 
     {

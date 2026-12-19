@@ -213,6 +213,7 @@ static const char non_utf8_target_but_utf8_required[]
 
 static void S_setup_eval_state(pTHX_ regmatch_info *const reginfo);
 static void S_cleanup_regmatch_info_aux(pTHX_ void *arg);
+static void S_release_eval_rx(pTHX_ void *arg);
 static regmatch_state * S_push_slab(pTHX);
 
 enum {
@@ -4550,6 +4551,11 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
         reginfo->info_aux->old_regmatch_slab  = old_regmatch_slab;
         reginfo->info_aux->rexi = progi;
         reginfo->info_aux->offs_spare_prog = NULL;
+        reginfo->info_aux->name_copy[0] = NULL;
+        reginfo->info_aux->name_copy[1] = NULL;
+        reginfo->info_aux->name_copy[2] = NULL;
+        reginfo->info_aux->eval_rx = NULL;
+        reginfo->info_aux->last_commit = NULL;
 
         SAVEDESTRUCTOR_X(S_cleanup_regmatch_info_aux, reginfo->info_aux);
 
@@ -7668,10 +7674,12 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
     bool no_final = 0;      /* prevent failure from backtracking? */
     bool do_cutgroup = 0;   /* no_final only until next branch/trie entry */
     char *startpoint = locinput;
-    SV *popmark = NULL;     /* are we looking for a mark? */
-    SV *sv_commit = NULL;   /* last mark name seen in failure */
-    SV *sv_yes_mark = NULL; /* last mark name we have seen
-                               during a successful match */
+    /* The names of backtracking verbs are kept in the aux struct, where
+     * S_release_eval_rx() can reach them; see there */
+#define popmark     (reginfo->info_aux->popmark)     /* are we looking for a mark? */
+#define sv_commit   (reginfo->info_aux->sv_commit)   /* last mark name seen in failure */
+#define sv_yes_mark (reginfo->info_aux->sv_yes_mark) /* last mark name we have seen
+                                                        during a successful match */
     U32 lastopen = 0;       /* last open we saw */
     bool has_cutgroup = RXp_HAS_CUTGROUP(rex) ? 1 : 0;
     /* these three flags are set by various ops to signal information to
@@ -7714,6 +7722,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
 #ifdef DEBUGGING
     DECLARE_AND_GET_RE_DEBUG_FLAGS;
 #endif
+    popmark = sv_commit = sv_yes_mark = NULL;
+
     /* some state used by (?{...}) and friends */
     reginfo->last_pushed_cv = NULL;
     reginfo->caller_cv      = NULL;
@@ -7896,6 +7906,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     sayNO;
                 }
 
+                ST.prev_yes_mark = sv_yes_mark;
                 ST.before_paren = trie->before_paren;
                 ST.after_paren = trie->after_paren;
                 assert(ST.before_paren <= rex->nparens);
@@ -8107,6 +8118,11 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
         case TRIE_next_fail: /* we failed - try next alternative */
         {
             U8 *uc;
+            /* Restore the name the alternation started with, as
+             * BRANCH_next_fail does. An (*ACCEPT:NAME) in a recursion from
+             * the tail of a word leaves no state to restore it. A (*THEN)
+             * cut does not stop here, as the trie is not a yes state. */
+            sv_yes_mark = ST.prev_yes_mark;
             if (RE_PESSIMISTIC_PARENS) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex,&maxopenparen);
@@ -9526,8 +9542,21 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     }
                 }
 
-                SAVEFREESV(re_sv);
                 regexp *re = ReANY(re_sv);
+
+                /* Free the pattern on backtracking, as usual, except that
+                 * the engine may still hold the names of its verbs then,
+                 * to set $REGERROR and $REGMARK. S_release_eval_rx() takes
+                 * copies of those before the pattern goes. */
+                if (re->intflags & PREGf_VERBARG_SEEN) {
+                    regmatch_info_aux *aux = reginfo->info_aux;
+                    if (!aux->eval_rx)
+                        aux->eval_rx = newAV();
+                    av_push(aux->eval_rx, MUTABLE_SV(re_sv));
+                    SAVEDESTRUCTOR_X(S_release_eval_rx, aux);
+                }
+                else
+                    SAVEFREESV(re_sv);
 
                 RXp_MATCH_COPIED_off(re);
                 SvREFCNT_dec(re->subvalid);
@@ -10209,6 +10238,7 @@ NULL
             ST.lastparen = RXp_LASTPAREN(rex);
             ST.lastcloseparen = RXp_LASTCLOSEPAREN(rex);
             ST.next_branch = next;
+            ST.prev_yes_mark = sv_yes_mark;
             REGCP_SET(ST.cp);
             if (RE_PESSIMISTIC_PARENS) {
                 regcppush(rex, 0, maxopenparen);
@@ -10226,9 +10256,12 @@ NULL
             NOT_REACHED; /* NOTREACHED */
 
         case CUTGROUP:  /*  /(*THEN)/  */
-            sv_yes_mark = st->u.mark.mark_name = VERB_HAS_ARG(scan)
+            st->u.mark.prev_yes_mark = sv_yes_mark;
+            st->u.mark.mark_name = VERB_HAS_ARG(scan)
                 ? MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ])
                 : NULL;
+            if (st->u.mark.mark_name)
+                sv_yes_mark = st->u.mark.mark_name;
             PUSH_STATE_GOTO(CUTGROUP_next, next, locinput, loceol,
                             script_run_begin);
             NOT_REACHED; /* NOTREACHED */
@@ -10236,6 +10269,7 @@ NULL
         case CUTGROUP_next_fail:
             do_cutgroup = 1;
             no_final = 1;
+            sv_yes_mark = st->u.mark.prev_yes_mark;
             if (st->u.mark.mark_name)
                 sv_commit = st->u.mark.mark_name;
             sayNO;
@@ -10250,6 +10284,10 @@ NULL
                 do_cutgroup = 0;
                 no_final = 0;
             }
+            /* A (*THEN) cut skips the states of earlier verbs in the failed
+             * branch, such as (*PRUNE:NAME) or (*THEN:NAME), so nothing
+             * there restores the name. */
+            sv_yes_mark = ST.prev_yes_mark;
             if (RE_PESSIMISTIC_PARENS) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex,&maxopenparen);
@@ -10956,6 +10994,7 @@ NULL
           do_ifmatch:
             ST.me = scan;
             ST.logical = logical;
+            ST.prev_yes_mark = sv_yes_mark;
             logical = 0; /* XXX: reset state of logical once it has been saved into ST */
 
             /* A negative assertion never contributes captures to the match.
@@ -10981,6 +11020,12 @@ NULL
         case IFMATCH_A: /* body of (?...A) succeeded */
             matched = true;
           ifmatch_done:
+            /* A mark in the body of a failed or negative assertion is not
+             * on the successful path. Restore the name before the unwind
+             * below, which may free the (??{...}) pattern that owns it. */
+            if (!matched || !ST.wanted)
+                sv_yes_mark = ST.prev_yes_mark;
+
             if (!ST.wanted && rex->nparens) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex, &maxopenparen);
@@ -11012,8 +11057,28 @@ NULL
             scan = ST.me + SUBPATTERN_CONTINUE_OFFSET(ST.me);
             if (scan == ST.me)
                 scan = NULL;
+
+            /* The body left a new mark name, but its states are gone from
+             * the stack, so nothing would restore the old name if B
+             * backtracks past this point. Push a state to do that. */
+            if (sv_yes_mark != ST.prev_yes_mark) {
+                PUSH_YES_STATE_GOTO(IFMATCH_B, scan, locinput, loceol,
+                                    script_run_begin);
+                NOT_REACHED; /* NOTREACHED */
+            }
             continue; /* execute B */
         }
+
+        case IFMATCH_B: /* B succeeded */
+            sayYES;
+            NOT_REACHED; /* NOTREACHED */
+
+        case IFMATCH_B_fail: /* B failed; drop the names set in the body */
+            /* A cut also stops here, as this is a yes state. no_final
+             * is still set then, so the sayNO carries the cut on. */
+            sv_yes_mark = ST.prev_yes_mark;
+            sayNO;
+            NOT_REACHED; /* NOTREACHED */
 
 #undef ST
 
@@ -11058,6 +11123,7 @@ NULL
 #define ST st->u.mark
         case MARKPOINT: /*  (*MARK:foo)  */
             ST.prev_mark = mark_state;
+            ST.prev_yes_mark = sv_yes_mark;
             ST.mark_name = sv_commit = sv_yes_mark
                 = MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ]);
             mark_state = st;
@@ -11086,8 +11152,10 @@ NULL
                 });
             }
             mark_state = ST.prev_mark;
-            sv_yes_mark = mark_state ?
-                mark_state->u.mark.mark_name : NULL;
+            /* Restore the name from before this mark rather than the one
+             * on the previous mark state: a mark that ran in an atomic
+             * group or lookaround has no state left on the stack. */
+            sv_yes_mark = ST.prev_yes_mark;
             sayNO;
             NOT_REACHED; /* NOTREACHED */
 
@@ -11343,7 +11411,24 @@ NULL
             if (!sv_yes_mark)
                 sv_yes_mark = &PL_sv_yes;
         } else {
-            if (!sv_commit)
+            /* Each failed start position ends here, but $REGERROR
+             * describes the match as a whole. An attempt that executed
+             * no verb leaves the name from an earlier attempt in place,
+             * so the result doesn't depend on which start positions the
+             * optimizer skipped. */
+            if (sv_commit) {
+                /* Copy the name: it may belong to a pattern from (??{...})
+                 * or be a copy that S_release_eval_rx() reuses, so a
+                 * later attempt may free or overwrite it */
+                regmatch_info_aux * const aux = reginfo->info_aux;
+                if (aux->last_commit)
+                    sv_setsv(aux->last_commit, sv_commit);
+                else
+                    aux->last_commit = newSVsv(sv_commit);
+            }
+            else if (reginfo->info_aux->last_commit)
+                sv_commit = reginfo->info_aux->last_commit;
+            else
                 sv_commit = &PL_sv_yes;
             sv_yes_mark = &PL_sv_no;
         }
@@ -11380,6 +11465,10 @@ NULL
     assert(!result ||  locinput - reginfo->strbeg >= 0);
     return result ?  locinput - reginfo->strbeg : -1;
 }
+
+#undef popmark
+#undef sv_commit
+#undef sv_yes_mark
 
 /*
  - regrepeat - repeatedly match something simple, report how many
@@ -12515,6 +12604,55 @@ S_setup_eval_state(pTHX_ regmatch_info *const reginfo)
 }
 
 
+/* Savestack destructor that releases a pattern compiled by (??{...})
+ * when matching leaves it, in place of SAVEFREESV(). S_regmatch() sets
+ * $REGERROR and $REGMARK from verb names that it borrows from the
+ * pattern, and can still hold one once the pattern has gone: after
+ * backtracking out of it, or once an atomic group or lookaround around
+ * it has finished and later backtracking unwinds past it. So copy any
+ * name still held into storage of its own. Do this even when the
+ * pattern survives the release, as a variable that caches it can be
+ * assigned to by a later code block, which frees it while the name is
+ * still held. Each name has a single copy. States save sv_yes_mark to
+ * restore it later, but S_regmatch() restores it before unwinding past
+ * the pattern that set it, so they do not save a copy. The exception is
+ * the name of (*ACCEPT:NAME), which is not always restored. Only states
+ * entered after the pattern started can have saved that name, and
+ * backtracking pops them before it releases the pattern, so the name
+ * is copied here like any other: it can be stale, but never freed. */
+
+static void
+S_release_eval_rx(pTHX_ void *arg)
+{
+    regmatch_info_aux * const aux = (regmatch_info_aux *)arg;
+    SV * const rx_sv = av_pop(aux->eval_rx);
+
+    assert(rx_sv && SvTYPE(rx_sv) == SVt_REGEXP);
+
+    const regexp_internal * const rxi = RXi_GET(ReANY((REGEXP *)rx_sv));
+    SV ** const held[3] = { &aux->sv_commit, &aux->sv_yes_mark,
+                            &aux->popmark };
+    U32 i;
+    int j;
+
+    for (i = 0; rxi->data && i < rxi->data->count; i++) {
+        if (rxi->data->what[i] != 'S')
+            continue;
+
+        for (j = 0; j < 3; j++) {
+            if (*held[j] == (SV *)rxi->data->data[i]) {
+                if (!aux->name_copy[j])
+                    aux->name_copy[j] = newSV(0);
+                sv_setsv(aux->name_copy[j], *held[j]);
+                *held[j] = aux->name_copy[j];
+            }
+        }
+    }
+
+    SvREFCNT_dec_NN(rx_sv);
+}
+
+
 /* destructor to clear up regmatch_info_aux and regmatch_info_aux_eval */
 
 static void
@@ -12527,6 +12665,12 @@ S_cleanup_regmatch_info_aux(pTHX_ void *arg)
 
     assert(rexi->depth > 0);
     rexi->depth--;
+
+    SvREFCNT_dec(aux->name_copy[0]);
+    SvREFCNT_dec(aux->name_copy[1]);
+    SvREFCNT_dec(aux->name_copy[2]);
+    SvREFCNT_dec(aux->eval_rx);
+    SvREFCNT_dec(aux->last_commit);
 
     /* the offs_spare allocation is available for reuse */
     if (aux->offs_spare_prog)
