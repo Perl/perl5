@@ -3719,6 +3719,106 @@ PP(pp_qr)
     return NORMAL;
 }
 
+/* The matcher keeps the subject available for $1, $& and so on by
+ * sharing its buffer copy-on-write. If the buffer cannot be shared it
+ * copies the whole string instead, on every successful match, which
+ * makes a scalar //g loop over a long string quadratic.
+ *
+ * Two things that prevent sharing are only accidents of how the buffer
+ * is laid out: an offset left by removing a prefix (as
+ * substr($s, 0, $n, "") does), and a buffer with no spare byte for the
+ * share count. Remove those from 'sv' before matching, so that this
+ * match and the following ones can share, and return true if the
+ * buffer may have moved. Leave a scalar with get-magic alone, since
+ * fetching its value again can replace the buffer anyway.
+ *
+ * This can move the buffer, so it must not be done while another match
+ * is in progress: a match on the same scalar could be running the code
+ * block that got us here. Every match in progress has reserved slots in
+ * PL_regmatch_state. */
+
+static bool
+S_make_subject_cowable(pTHX_ SV *sv)
+{
+    PERL_ARGS_ASSERT_MAKE_SUBJECT_COWABLE;
+
+#ifdef PERL_ANY_COW
+    if (   SvPOK(sv)
+        && !SvIsCOW(sv)
+        && !SvGMAGICAL(sv)
+        && SvLEN(sv)
+        && (SvFLAGS(sv) & (CAN_COW_MASK & ~SVf_OOK)) == CAN_COW_FLAGS
+        && (SvOOK(sv) || SvCUR(sv) + 1 >= SvLEN(sv))
+        && (   !PL_regmatch_slab
+            || (   !PL_regmatch_slab->prev
+                && PL_regmatch_state == &PL_regmatch_slab->states[0])))
+    {
+        if (SvOOK(sv))
+            sv_backoff(sv);
+        if (SvCUR(sv) + 1 >= SvLEN(sv))
+            SvGROW(sv, SvCUR(sv) + 2);
+        return TRUE;
+    }
+#else
+    PERL_UNUSED_CONTEXT;
+    PERL_UNUSED_ARG(sv);
+#endif
+
+    return FALSE;
+}
+
+/* A code block can run any Perl code while its match is in progress. It
+ * can assign to the string being matched or free it, and get-magic run
+ * by a nested match can give the scalar a new buffer, while the engine
+ * and the calling op still hold pointers into the old one. Keep the
+ * string at 's' valid until the save stack is unwound to where it was
+ * before this call, and return where it now starts. pp_match, pp_subst
+ * and pp_split unwind to their entry level before they return, and the
+ * context s///e pushes for its replacement code unwinds to the same
+ * level when it ends, so the string is kept for the op's run.
+ *
+ * Usually the scalar's buffer is shared copy-on-write with an SV freed
+ * when the save stack is unwound, after giving it a layout that can be
+ * shared where that is possible. Otherwise the op matches a private copy
+ * of the string: for a string supplied by overloading, for a buffer that
+ * cannot be shared and is not laid out again (the scalar has get-magic,
+ * or an outer match could be reading the buffer), and on a perl without
+ * copy-on-write.
+ *
+ * Both cost something, but only for patterns with code blocks. A shared
+ * buffer means s/// can no longer substitute in place. A private copy is
+ * made on every match, and since the matcher cannot share a copy for
+ * $1 and $& it copies the string again, so a scalar //g loop over such
+ * a subject copies it twice per match.
+ *
+ * This keeps the string alive, not the scalar. Without PERL_RC_STACK a
+ * code block can still free the scalar itself, for example by deleting
+ * the hash element being matched (GH #25234). */
+
+const char *
+Perl_pin_match_subject(pTHX_ SV *targ, const char *s, STRLEN len)
+{
+    PERL_ARGS_ASSERT_PIN_MATCH_SUBJECT;
+
+#ifdef PERL_ANY_COW
+    if (SvPOK(targ) && SvPVX_const(targ) == s) {
+        if (!SvCANCOW(targ) && make_subject_cowable(targ))
+            s = SvPVX_const(targ);
+
+        if (SvCANCOW(targ)) {
+            SAVEFREESV(sv_setsv_cow(NULL, targ));
+            return s;
+        }
+    }
+#else
+    PERL_UNUSED_ARG(targ);
+#endif
+
+    SV * const copy = newSVpvn(s, len);
+    SAVEFREESV(copy);
+    return SvPVX_const(copy);
+}
+
 static bool
 S_are_we_in_Debug_EXECUTE_r(pTHX)
 {
@@ -3781,6 +3881,7 @@ PP(pp_match)
     I32 had_zerolen = 0;
     MAGIC *mg = NULL;
     SSize_t sp_base;
+    bool subject_do_utf8;
 
     if (PL_op->op_flags & OPf_STACKED) {
         targ = PL_stack_sp[0];
@@ -3905,41 +4006,25 @@ PP(pp_match)
         r_flags &= ~(REXEC_COPY_SKIP_PRE|REXEC_COPY_SKIP_POST);
 #endif
 
-#ifdef PERL_ANY_COW
-    /* The matcher keeps the subject available for $1, $& and so on by
-     * sharing its buffer copy-on-write.  If the buffer cannot be shared it
-     * copies the whole string instead, on every successful match, which
-     * makes a scalar //g loop over a long string quadratic.
-     *
-     * Two things that prevent sharing are only accidents of how the
-     * buffer is laid out: an offset left by removing a prefix (as
-     * substr($s, 0, $n, "") does), and a buffer with no spare byte for
-     * the share count.  Remove those now, once, so that this match and
-     * the following ones can share.
-     *
-     * This can move the buffer, so it must not be done while another
-     * match is in progress: a match on the same scalar could be running
-     * the code block that got us here.  Every match in progress has
-     * reserved slots in PL_regmatch_state. */
-    if (   (r_flags & REXEC_COPY_STR)
-        && SvPOK(TARG)
-        && !SvIsCOW(TARG)
-        && !SvGMAGICAL(TARG)
-        && SvLEN(TARG)
-        && (SvFLAGS(TARG) & (CAN_COW_MASK & ~SVf_OOK)) == CAN_COW_FLAGS
-        && (SvOOK(TARG) || SvCUR(TARG) + 1 >= SvLEN(TARG))
-        && (   !PL_regmatch_slab
-            || (   !PL_regmatch_slab->prev
-                && PL_regmatch_state == &PL_regmatch_slab->states[0])))
-    {
-        if (SvOOK(TARG))
-            sv_backoff(TARG);
-        if (SvCUR(TARG) + 1 >= SvLEN(TARG))
-            SvGROW(TARG, SvCUR(TARG) + 2);
+    /* Let the matcher share the subject for $1, $& and so on, rather
+     * than copy it on every successful match */
+    if ((r_flags & REXEC_COPY_STR) && make_subject_cowable(TARG)) {
         truebase = SvPVX_const(TARG);
         strend = truebase + len;
     }
-#endif
+
+    if (RXp_EXTFLAGS(prog) & RXf_EVAL_SEEN) {
+        truebase = pin_match_subject(TARG, truebase, len);
+        strend = truebase + len;
+    }
+
+    /* A code block can assign a string of the other encoding to TARG,
+     * so remember the encoding of the string we match, and keep the
+     * engine matching it in that encoding on later passes of //g. The
+     * engine applies 'use bytes' to REXEC_UTF8 itself, as it would to
+     * SvUTF8(). */
+    subject_do_utf8 = cBOOL(DO_UTF8(TARG));
+    r_flags |= REXEC_UTF8_KNOWN | (SvUTF8(TARG) ? REXEC_UTF8 : 0);
 
     /* Copying a non-COW subject on every scalar /g match makes a linear
      * scan quadratic.  Unless /p requests preservation, borrow the string
@@ -3953,6 +4038,8 @@ PP(pp_match)
         && !SvTEMP(TARG) && !SvAMAGIC(TARG)
         && !SvPADTMP(TARG) && !SvGMAGICAL(TARG)
         && !SvROK(TARG) && !SvOBJECT(TARG) && SvPOK(TARG)
+        /* not a private copy made for a code block */
+        && SvPVX_const(TARG) == truebase
 #ifdef PERL_RC_STACK
         && (!(PL_op->op_flags & OPf_STACKED) || SvREFCNT(TARG) > 1)
 #endif
@@ -4080,7 +4167,7 @@ PP(pp_match)
                             phys_paren, offs_start, offs_end, s, strend, len);
                     }
                     SV *retsv = newSVpvn_flags(s, len,
-                        (DO_UTF8(TARG))
+                        subject_do_utf8
                         ? SVf_UTF8|SVs_TEMP
                         : SVs_TEMP);
                     if (targ_has_valuemagic)
@@ -5504,6 +5591,9 @@ PP(pp_subst)
     int force_on_match = 0;
     const I32 oldsave = PL_savestack_ix;
     bool do_utf8 = false; /* whether replacement is in utf8 */
+    bool subject_utf8;    /* SvUTF8() of the string we match */
+    bool subject_do_utf8; /* and DO_UTF8() */
+    U32 utf8_flags;       /* and as REXEC_* flags */
     SSize_t sp_offset = 0; /* number of items left on stack */
     SV *dstr;
     SV *retval;
@@ -5607,6 +5697,16 @@ PP(pp_subst)
   force_it:
     assert(pm || orig); /* pm should always be non-NULL here anyway. */
 
+    if (RXp_EXTFLAGS(prog) & RXf_EVAL_SEEN)
+        orig = (char *)pin_match_subject(TARG, orig, len);
+
+    /* A code block can assign a string of the other encoding to TARG,
+     * so remember the encoding of the string we match, and keep the
+     * engine matching it in that encoding. */
+    subject_utf8 = cBOOL(SvUTF8(TARG));
+    subject_do_utf8 = subject_utf8 && !IN_BYTES;
+    utf8_flags = REXEC_UTF8_KNOWN | (subject_utf8 ? REXEC_UTF8 : 0);
+
     strend = orig + len;
     /* We can match twice at each position, once with zero-length,
      * second time with non-zero.
@@ -5615,7 +5715,7 @@ PP(pp_subst)
      * computing a tighter bound. */
     maxiters = 2 * len + 10;
 
-    if (!CALLREGEXEC(rx, orig, strend, orig, 0, TARG, NULL, r_flags))
+    if (!CALLREGEXEC(rx, orig, strend, orig, 0, TARG, NULL, r_flags|utf8_flags))
     {
         SV *ret = rpm->op_pmflags & PMf_NONDESTRUCT ? TARG : &PL_sv_no;
         if (dstr)
@@ -5635,7 +5735,7 @@ PP(pp_subst)
         c = SvPV_const(dstr, clen);
         do_utf8 = DO_UTF8(dstr);
 
-        if (DO_UTF8(TARG) && !do_utf8) {
+        if (subject_do_utf8 && !do_utf8) {
             c = (const char *)bytes_to_utf8_temp_pv((const U8 *)c, &clen);
             do_utf8 = true;
         }
@@ -5658,8 +5758,12 @@ PP(pp_subst)
            || (!SvGMAGICAL(dstr) && !(RXp_EXTFLAGS(prog) & RXf_EVAL_SEEN))
            )
         && !(RXp_EXTFLAGS(prog) & RXf_NO_INPLACE_SUBST)
-        && (!do_utf8 || SvUTF8(TARG))
-        && !(rpm->op_pmflags & PMf_NONDESTRUCT))
+        && (!do_utf8 || subject_utf8)
+        && !(rpm->op_pmflags & PMf_NONDESTRUCT)
+        /* A code block may have given TARG a new buffer, or orig may be a
+         * private copy. A copy-on-write share of the same buffer passes
+         * this test and is handled by the SvIsCOW() check below. */
+        && SvPVX_const(TARG) == orig)
     {
         /* known replacement string and can do in-place substitution */
 
@@ -5731,7 +5835,8 @@ PP(pp_subst)
             } while (CALLREGEXEC(rx, s, strend, orig,
                                  s == m, /* don't match same null twice */
                                  TARG, NULL,
-                     REXEC_NOT_FIRST|REXEC_IGNOREPOS|REXEC_FAIL_ON_UNDERFLOW));
+                     REXEC_NOT_FIRST|REXEC_IGNOREPOS|REXEC_FAIL_ON_UNDERFLOW
+                     |utf8_flags));
             if (s != d) {
                 SSize_t i = strend - s;
                 SvCUR_set(TARG, d - SvPVX_const(TARG) + i);
@@ -5770,7 +5875,7 @@ PP(pp_subst)
         s = RXp_OFFS_START(prog,0) + orig;
 
         dstr = sv_2mortal(newSV(
-            (once && c && cBOOL(DO_UTF8(TARG) == do_utf8))
+            (once && c && subject_do_utf8 == do_utf8)
                 /* We can exactly size this buffer */
                 ? len - (RXp_OFFS_END(prog,0) - RXp_OFFS_START(prog,0))
                   + clen + 1 /* +1 for COW byte */
@@ -5785,7 +5890,7 @@ PP(pp_subst)
         ));
         SvCUR_set(dstr, s-orig);
         *SvEND(dstr) = '\0';
-        SvFLAGS(dstr) |= SVf_POK|SVp_POK|(DO_UTF8(TARG) ? SVf_UTF8 : 0);
+        SvFLAGS(dstr) |= SVf_POK|SVp_POK|(subject_do_utf8 ? SVf_UTF8 : 0);
         Copy(orig, SvPVX(dstr), s-orig, char);
 
         if (!c) {
@@ -5796,7 +5901,7 @@ PP(pp_subst)
              * use by pp_substcont: here's a list of them in case you're
              * searching for places in this sub that uses a particular var:
              * iters maxiters r_flags oldsave rxtainted orig dstr targ
-             * s m strend rx once */
+             * s m strend rx once subject_utf8 */
             CX_PUSHSUBST(cx);
             return cPMOP->op_pmreplrootu.op_pmreplroot;
         }
@@ -5820,7 +5925,7 @@ PP(pp_subst)
 
         if ( ( repl_flags == SVf_READONLY
                || (!repl_flags && !(RXp_EXTFLAGS(prog) & RXf_NO_INPLACE_SUBST)))
-             && cBOOL(DO_UTF8(TARG)) == do_utf8
+             && subject_do_utf8 == do_utf8
         ) {
             /* The replacement SV definitely:
              *  -  has no GET magic
@@ -5857,7 +5962,7 @@ PP(pp_subst)
                                  s == m,
                                  TARG, NULL,
                                  REXEC_NOT_FIRST|REXEC_IGNOREPOS
-                                 |REXEC_FAIL_ON_UNDERFLOW))
+                                 |REXEC_FAIL_ON_UNDERFLOW|utf8_flags))
             {
                 if (UNLIKELY(iters++ > maxiters))
                     DIE(aTHX_ "Substitution loop");
@@ -5902,7 +6007,8 @@ PP(pp_subst)
             while (CALLREGEXEC(rx, s, strend, orig,
                              s == m,    /* Yields minend of 0 or 1 */
                              TARG, NULL,
-                    REXEC_NOT_FIRST|REXEC_IGNOREPOS|REXEC_FAIL_ON_UNDERFLOW))
+                    REXEC_NOT_FIRST|REXEC_IGNOREPOS|REXEC_FAIL_ON_UNDERFLOW
+                    |utf8_flags))
             {
                 if (UNLIKELY(iters++ > maxiters))
                     DIE(aTHX_ "Substitution loop");
@@ -5916,13 +6022,13 @@ PP(pp_subst)
                     strend = s + (strend - old_s);
                 }
                 m = RXp_OFFS_START(prog,0) + orig;
-                sv_catpvn_nomg_maybeutf8(dstr, s, m - s, DO_UTF8(TARG));
+                sv_catpvn_nomg_maybeutf8(dstr, s, m - s, subject_do_utf8);
                 s = RXp_OFFS_END(prog,0) + orig;
                 sv_catsv(dstr, repl);
             }
             }
             assert(strend >= s);
-            sv_catpvn_nomg_maybeutf8(dstr, s, strend - s, DO_UTF8(TARG));
+            sv_catpvn_nomg_maybeutf8(dstr, s, strend - s, subject_do_utf8);
         }
 
         SvPV_shrink_to_cur(dstr);
@@ -5952,7 +6058,9 @@ PP(pp_subst)
             SvPV_set(TARG, SvPVX(dstr));
             SvCUR_set(TARG, SvCUR(dstr));
             SvLEN_set(TARG, SvLEN(dstr));
-            SvFLAGS(TARG) |= SvUTF8(dstr);
+            /* A code block may have changed TARG's encoding */
+            SvUTF8_off(TARG);
+            SvFLAGS(TARG) |= SvUTF8(dstr) | (subject_utf8 ? SVf_UTF8 : 0);
             if (SvVMAGICAL(dstr))
                 mg_propagate(dstr, TARG);
             SvPV_set(dstr, NULL);

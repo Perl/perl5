@@ -248,10 +248,15 @@ PP(pp_substcont)
         rpp_popfree_1_NN();
         if (UNLIKELY(TAINT_get))
             cx->sb_rxtainted |= SUBST_TAINT_REPL;
+        /* The replacement or a code block may have given the target a
+         * string of the other encoding, so tell the engine the encoding
+         * of the string we are matching */
         if (CxONCE(cx) || s < orig ||
                 !CALLREGEXEC(rx, s, cx->sb_strend, orig,
                              (s == m), cx->sb_targ, NULL,
-                    (REXEC_IGNOREPOS|REXEC_NOT_FIRST|REXEC_FAIL_ON_UNDERFLOW)))
+                    (REXEC_IGNOREPOS|REXEC_NOT_FIRST|REXEC_FAIL_ON_UNDERFLOW
+                     |REXEC_UTF8_KNOWN
+                     |(cx->sb_subject_utf8 ? REXEC_UTF8 : 0))))
         {
             /* no more iterations. Push return value etc */
             SV *targ = cx->sb_targ;
@@ -259,7 +264,7 @@ PP(pp_substcont)
 
             assert(cx->sb_strend >= s);
             if(cx->sb_strend > s) {
-                 if (DO_UTF8(dstr) && !SvUTF8(targ))
+                 if (DO_UTF8(dstr) && !cx->sb_subject_utf8)
                       sv_catpvn_nomg_utf8_upgrade(dstr, s, cx->sb_strend - s, nsv);
                  else
                       sv_catpvn_nomg(dstr, s, cx->sb_strend - s);
@@ -278,8 +283,11 @@ PP(pp_substcont)
                 SvPV_set(targ, SvPVX(dstr));
                 SvCUR_set(targ, SvCUR(dstr));
                 SvLEN_set(targ, SvLEN(dstr));
-                if (DO_UTF8(dstr))
+                /* A code block may have changed targ's encoding */
+                if (DO_UTF8(dstr) || cx->sb_subject_utf8)
                     SvUTF8_on(targ);
+                else
+                    SvUTF8_off(targ);
                 SvPV_set(dstr, NULL);
                 if (sv_has_valuemagic(dstr))
                     mg_propagate(dstr, targ);
@@ -367,7 +375,7 @@ PP(pp_substcont)
     }
     cx->sb_m = m = RX_OFFS_START(rx,0) + orig;
     if (m > s) {
-        if (DO_UTF8(dstr) && !SvUTF8(cx->sb_targ))
+        if (DO_UTF8(dstr) && !cx->sb_subject_utf8)
             sv_catpvn_nomg_utf8_upgrade(dstr, s, m - s, nsv);
         else
             sv_catpvn_nomg(dstr, s, m-s);
