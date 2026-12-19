@@ -12823,8 +12823,6 @@ S_process_special_blocks(pTHX_ I32 floor, const char *const fullname,
 
     if (*name == 'B') {
         if (strEQ(name, "BEGIN")) {
-            /* can't goto a declaration, but a null statement is fine */
-            module_install_hack: ;
             const I32 oldscope = PL_scopestack_ix;
             SV *max_nest_sv = NULL;
             IV max_nest_iv;
@@ -12959,28 +12957,6 @@ S_process_special_blocks(pTHX_ I32 floor, const char *const fullname,
                 return FALSE;
         } else if (*name == 'I') {
             if (strEQ(name, "INIT")) {
-#ifdef MI_INIT_WORKAROUND_PACK
-                {
-                    HV *hv = CvSTASH(cv);
-                    STRLEN len = hv ? HvNAMELEN(hv) : 0;
-                    char *pv = (len == sizeof(MI_INIT_WORKAROUND_PACK)-1)
-                            ? HvNAME_get(hv) : NULL;
-                    if ( pv && strEQ(pv, MI_INIT_WORKAROUND_PACK) ) {
-                        /* old versions of Module::Install::DSL contain code
-                         * that creates an INIT in eval, which expects to run
-                         * after an exit(0) in BEGIN. This unfortunately
-                         * breaks a lot of code in the CPAN river. So we magically
-                         * convert INIT blocks from Module::Install::DSL to
-                         * be BEGIN blocks. Which works out, since the INIT
-                         * blocks it creates are eval'ed and so are late.
-                         */
-                        warn("Treating %s::INIT block as BEGIN block as workaround",
-                                MI_INIT_WORKAROUND_PACK);
-                        goto module_install_hack;
-                    }
-
-                }
-#endif
                 if (PL_main_start) {
                     /* diag_listed_as: Too late to run %s block */
                     ck_warner(packWARN(WARN_VOID),
