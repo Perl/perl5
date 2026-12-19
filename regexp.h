@@ -1037,6 +1037,7 @@ typedef struct regmatch_state {
             char    *end;
             regnode *me;        /* the IFMATCH/SUSPEND/UNLESSM node  */
             char    *prev_match_end;
+            char    *prev_cutpoint; /* cutpoint before the assertion */
         } ifmatch;              /* and SUSPEND/UNLESSM */
 
         struct {
