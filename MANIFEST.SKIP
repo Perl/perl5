@@ -4,8 +4,5 @@
 \.git_patch
 ^\.git\b
 ^\.github/
-^\.agents/
-^AGENTS\.md$
-^CLAUDE\.md$
 ^\.done_test_prep$
 ^Porting/check-ws-only-change
