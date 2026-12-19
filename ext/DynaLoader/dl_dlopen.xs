@@ -1,5 +1,5 @@
 /* dl_dlopen.xs
- * 
+ *
  * Platform:	SunOS/Solaris, possibly others which use dlopen.
  * Author:	Paul Marquess (Paul.Marquess@btinternet.com)
  * Created:	10th July 1994
@@ -29,7 +29,7 @@
    ------
      void *
      dlopen(path, mode)
-     char * path; 
+     char * path;
      int    mode;
 
      This function takes the name of a dynamic object file and returns
@@ -55,7 +55,7 @@
    ------
      void *
      dlsym(handle, symbol)
-     void * handle; 
+     void * handle;
      char * symbol;
 
      Takes the handle returned from dlopen and the name of a symbol to
@@ -92,15 +92,15 @@
 
    If void * is not appropriate for your architecture, you will have to
    change the void * to whatever you require. If you are not certain of
-   how Perl handles C data types, I suggest you start by consulting	
-   Dean Roerich's Perl 5 API document. Also, have a look in the typemap 
-   file (in the ext directory) for a fairly comprehensive list of types 
+   how Perl handles C data types, I suggest you start by consulting
+   Dean Roerich's Perl 5 API document. Also, have a look in the typemap
+   file (in the ext directory) for a fairly comprehensive list of types
    that are already supported. If you are completely stuck, I suggest you
    post a message to perl5-porters.
 
-   Remember when you are making any changes that the return value from 
-   dl_load_file is used as a parameter in the dl_find_symbol 
-   function. Also the return value from find_symbol is used as a parameter 
+   Remember when you are making any changes that the return value from
+   dl_load_file is used as a parameter in the dl_find_symbol
+   function. Also the return value from find_symbol is used as a parameter
    to install_xsub.
 
 
@@ -110,14 +110,14 @@
    possible you should store any error messages associated with your
    implementation with the SaveError function.
 
-   In the case of SunOS the function dlerror returns the error message 
-   associated with the last dynamic link error. As the SunOS dynamic 
-   linker functions dlopen & dlsym both return NULL on error every call 
+   In the case of SunOS the function dlerror returns the error message
+   associated with the last dynamic link error. As the SunOS dynamic
+   linker functions dlopen & dlsym both return NULL on error every call
    to a SunOS dynamic link routine is coded like this
 
-	RETVAL = dlopen(filename, 1) ;
-	if (RETVAL == NULL)
-	    SaveError("%s",dlerror()) ;
+        RETVAL = dlopen(filename, 1) ;
+        if (RETVAL == NULL)
+            SaveError("%s",dlerror()) ;
 
    Note that SaveError() takes a printf format string. Use a "%s" as
    the first parameter if the error may contain any % characters.
@@ -188,30 +188,30 @@ dl_load_file(filename, flags=0)
             const size_t path_len = strlen(pathbuf);
             pathbuf[path_len] = '/';
             filename = (char *) memcpy(pathbuf + path_len + 1, filename, filename_len + 1);
-	}
+        }
     }
 #endif
 #ifdef RTLD_NOW
     {
-	dMY_CXT;
-	if (dl_nonlazy)
-	    mode = RTLD_NOW;
+        dMY_CXT;
+        if (dl_nonlazy)
+            mode = RTLD_NOW;
     }
 #endif
     if (flags & 0x01)
 #ifdef RTLD_GLOBAL
-	mode |= RTLD_GLOBAL;
+        mode |= RTLD_GLOBAL;
 #else
-	Perl_warn(aTHX_ "Can't make loaded symbols global on this platform while loading %s",filename);
+        Perl_warn(aTHX_ "Can't make loaded symbols global on this platform while loading %s",filename);
 #endif
     DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dl_load_file(%s,%x):\n", filename,flags));
     handle = dlopen(filename, mode) ;
     DLDEBUG(2,PerlIO_printf(Perl_debug_log, " libref=%lx\n", (unsigned long) handle));
     RETVAL = newSV_type(SVt_IV);
     if (handle == NULL)
-	SaveError(aTHX_ "%s",dlerror()) ;
+        SaveError(aTHX_ "%s",dlerror()) ;
     else
-	sv_setiv(RETVAL, PTR2IV(handle));
+        sv_setiv(RETVAL, PTR2IV(handle));
 }
 
   OUTPUT:
@@ -243,17 +243,17 @@ dl_find_symbol(libhandle, symbolname, ign_err=0)
     symbolname = Perl_form_nocontext("_%s", symbolname);
 #endif
     DLDEBUG(2, PerlIO_printf(Perl_debug_log,
-			     "dl_find_symbol(handle=%lx, symbol=%s)\n",
-			     (unsigned long) libhandle, symbolname));
+                             "dl_find_symbol(handle=%lx, symbol=%s)\n",
+                             (unsigned long) libhandle, symbolname));
     sym = dlsym(libhandle, symbolname);
     DLDEBUG(2, PerlIO_printf(Perl_debug_log,
-			     "  symbolref = %lx\n", (unsigned long) sym));
+                             "  symbolref = %lx\n", (unsigned long) sym));
     RETVAL = newSV_type(SVt_IV);
     if (sym == NULL) {
         if (!ign_err)
-	    SaveError(aTHX_ "%s", dlerror());
+            SaveError(aTHX_ "%s", dlerror());
     } else
-	sv_setiv(RETVAL, PTR2IV(sym));
+        sv_setiv(RETVAL, PTR2IV(sym));
 
     OUTPUT:
         RETVAL
@@ -270,15 +270,15 @@ dl_undef_symbols()
 SV *
 dl_install_xsub(perl_name, symref, filename="$Package")
     char *		perl_name
-    void *		symref 
+    void *		symref
     const char *	filename
     CODE:
     DLDEBUG(2,PerlIO_printf(Perl_debug_log, "dl_install_xsub(name=%s, symref=%" UVxf ")\n",
-		perl_name, PTR2UV(symref)));
+                perl_name, PTR2UV(symref)));
     RETVAL = newRV((SV*)newXS_flags(perl_name,
-					      DPTR2FPTR(XSUBADDR_t, symref),
-					      filename, NULL,
-					      XS_DYNAMIC_FILENAME));
+                                              DPTR2FPTR(XSUBADDR_t, symref),
+                                              filename, NULL,
+                                              XS_DYNAMIC_FILENAME));
     OUTPUT:
         RETVAL
 
@@ -301,7 +301,7 @@ CLONE(...)
     PERL_UNUSED_VAR(items);
 
     /* MY_CXT_CLONE just does a memcpy on the whole structure, so to avoid
-     * using Perl variables that belong to another thread, we create our 
+     * using Perl variables that belong to another thread, we create our
      * own for this thread.
      */
     MY_CXT.x_dl_last_error = newSVpvs("");

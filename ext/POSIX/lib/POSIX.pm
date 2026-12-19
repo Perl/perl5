@@ -4,7 +4,7 @@ use warnings;
 
 our ($AUTOLOAD, %SIGRT);
 
-our $VERSION = '2.27';
+our $VERSION = '2.28';
 
 require XSLoader;
 

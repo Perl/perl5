@@ -60,9 +60,9 @@ if ($Config{usedl}) {
     }
 } else {
     foreach my $symbol (qw(dl_find_symbol dl_install_sub dl_load_file
-			   dl_undef_symbols dl_unload_file)) {
-	is(DynaLoader->can($symbol), undef,
-	   "Without dynamic loading, DynaLoader should not have $symbol");
+                           dl_undef_symbols dl_unload_file)) {
+        is(DynaLoader->can($symbol), undef,
+           "Without dynamic loading, DynaLoader should not have $symbol");
     }
 }
 
@@ -119,11 +119,11 @@ SKIP: {
     # (not at least by that name) that the dl_findfile()
     # could find.
     skip( "dl_findfile test not appropriate on $^O", 1 )
-	if $^O =~ /(win32|vms|openbsd|bitrig|cygwin|vos|os390)/i;
+        if $^O =~ /(win32|vms|openbsd|bitrig|cygwin|vos|os390)/i;
     # Play safe and only try this test if this system
     # looks pretty much Unix-like.
     skip( "dl_findfile test not appropriate on $^O", 1 )
-	unless -d '/usr' && -f '/bin/ls';
+        unless -d '/usr' && -f '/bin/ls';
     skip( "dl_findfile test not always appropriate when cross-compiling", 1 )
         if $Config{usecrosscompile};
     cmp_ok( scalar @files, '>=', 1, "array should contain one result or more: libc => (@files)" );
