@@ -3808,6 +3808,25 @@ PROG
     }
 
     {
+        # A repeated branch reset leaves several of a number's captures
+        # set. The number refers to the one set last.
+        my @list = "ab" =~ /\A(?|(a)|(b))+\z/;
+        is("@list", "b", 'list context returns the alias set last');
+
+        "ab" =~ /\A(?|(a)|(b))+\z/;
+        is("@{^CAPTURE}", "b", '@{^CAPTURE} gives the alias set last');
+
+        "ab" =~ /\A(?|(?<x>a)|(?<x>b))+\z/;
+        {
+            local $::TODO = "%- lists physical buffers";
+            is(join(",", @{$-{x}}), "b", '%- lists a shared number once');
+        }
+
+        (my $subst = "ab ba") =~ s/(?|(a)|(b))+/<$1>/g;
+        is($subst, "<b> <a>", 's///g sees the alias set last');
+    }
+
+    {
         # A deferred pattern starts with none of its captures set, even
         # when the pattern was matched before, so a capture that a repeat
         # skips is unset.

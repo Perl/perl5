@@ -2648,8 +2648,37 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 ^(?:(?|x(a)*|(b)))+z	xaz	y	$1	a	-	CURLYN alias in a repeated branch reset
 ^(?:(?|(b)|x(a){0,1}c?))+z	bxaz	y	$1	a	-	CURLYN alias replaces one from an earlier iteration
 ^(?|(a)|(b))+(?|(a)|x(b)*)z	abxz	y	$1-$2	b-	-	CURLYN in a later branch reset
-\A(?|(?<x>a)|(?<y>b))+\z	ba	TyM	$+{x}-$+{y}-$1	a-b-a	miniperl cannot load Tie::Hash::NamedCapture	each name of a repeated branch reset keeps its own value
-\A(?|(?<x>a)|(?<y>b))+:\k<y>\z	ba:b	Ty	-	-	-	a name refers to its own capture
+\A(?|(?<x>a)|(?<y>b))+\z	ba	TyM	$+{x}-$+{y}-$1	a-a-a	miniperl cannot load Tie::Hash::NamedCapture	both names alias the shared number
+\A(?|(?<x>a)|(?<y>b))+\z	ab	TyM	$+{x}-$+{y}-$1	b-b-b	miniperl cannot load Tie::Hash::NamedCapture	same with the other order
+\A(*clear_capture_mode:(?|(?<x>a)|(?<y>b))+)\z	ba	TyM	$+{x}-$+{y}-$1	a-a-a	miniperl cannot load Tie::Hash::NamedCapture	both names alias the shared number in clear capture mode
+\A(*clear_capture_mode:(?|(?<x>a)|(?<y>b))+)\z	ab	TyM	$+{x}-$+{y}-$1	b-b-b	miniperl cannot load Tie::Hash::NamedCapture	same with the other order
+(?|(?<x>\d+)|(?<y>\D+))	12	TyM	$+{x}-$+{y}	12-12	miniperl cannot load Tie::Hash::NamedCapture	both names refer to the number even without a repeat
+\A(?|(?<x>a)|(?<y>b))+:\k<y>\z	ba:a	Ty	-	-	-	a named backreference follows the shared number
+\A(?|(?<x>a)|(?<y>b))+:\k<x>\z	ab:a	Tn	-	-	-	the name cannot retrieve an earlier value
+\A(?|(?<x>a)|(?<y>b))+(?(<x>)Y|N)\z	bY	Ty	-	-	-	a condition sees the other name's capture
+\A(?|(a)(?<x>b)|(?<x>a)(c))\k<x>\z	acc	Ty	-	-	-	a backreference uses the first defined number in name order
+\A(?|(a)(?<x>b)|(?<x>a)(c))(?&x)\z	acb	Ty	-	-	-	a subpattern call uses the first physical group named x
+\A(?|(a)(?<x>b)|(?<x>a)(c))(?&x)\z	aca	Tn	-	-	-	the called group need not have the lowest number
+\A(?|(?<x>a)|(?<y>b))+:\1\z	ab:b	y	$&	ab:b	-	the number refers to the alias set last
+\A(?|(?<x>a)|(?<y>b))+:\1\z	ba:b	n	-	-	-	same, not an alias set earlier
+\A(?|(?<x>a)|(?<x>b))+:\k<x>\z	ab:b	y	$&	ab:b	-	a name used in every alternative follows the number
+\A(?|(?<x>a)|(?<x>b))+:\k<x>\z	ab:a	n	-	-	-	same, not the leftmost alias that is set
+\A(?|(a)|(b))+\z	ab	y	$-[1]-$+[1]	1-2	-	@- and @+ give the alias set last
+\A(?|(a)|(b))\g{-1}\z	aa	Ty	-	-	-	a relative backreference refers to the alternative that matched
+\A(?|(a)|(b))\g{-1}\z	bb	y	$&	bb	-	same for the last alternative
+\A(?<x>a)(?|(?<x>b)|(?<x>c))\z	ab	yM	$+{x}	a	miniperl cannot load Tie::Hash::NamedCapture	a name on several numbers refers to the leftmost set
+\A(?<x>a)(?|(?<x>b)|(?<x>c))\k<x>\z	aba	y	$&	aba	-	same for a named backreference
+\A(?<x>a)(?|(?<x>b)|(?<x>c))\k<x>\z	abb	n	-	-	-	same, so the later number does not win
+(?|(?<x>a)|(b))	b	TyM	$+{x}-$1	b-b	miniperl cannot load Tie::Hash::NamedCapture	a name refers to its number, even when a capture without a name matched
+(?|(?<x>a)|(b))	b	TyM	@{[scalar keys %+]}	1	miniperl cannot load Tie::Hash::NamedCapture	same for the keys of %+
+^(?|(?<x>a)|(b)):\k<x>$	b:b	Ty	-	-	-	same for a named backreference
+^(?|(?<x>a)|(b)):(?(<x>)Y|N)$	b:Y	Ty	-	-	-	same for a named condition
+\A(?|(?<x>a)|(?<x>b)|(c))+\z	abc	TyM	$+{x}-$1	c-c	miniperl cannot load Tie::Hash::NamedCapture	same in a repeat
+\A(?|(?<x>a)|(?<x>b)|(c))+:\k<x>\z	abc:c	Ty	-	-	-	same for a named backreference in a repeat
+\A(x)(?|(a)(b)|(c)(d))\g{-3}\z	xabx	Ty	-	-	-	a relative backreference counts a branch reset group once
+\A(x)(?|(a)(b)|(c)(d))\g{-3}\z	xcdx	Ty	-	-	-	same from the last alternative
+\A(x)(?|(a)(b)|(c)(d))\g{-3}\z	xabb	Tn	-	-	-	same, so it does not count physical captures
+\A(?|(a)\g{-1}|(b)\g{-1})\z	bb	y	$&	bb	-	a relative backreference inside an alternative
 (?:((?(1)c|[abc]))){2,3}?c	bcac	n	-	-	-	a lazy fixed-width repeat restores its capture before another try
 \A(?:(a+)y?)+ab\z	aaab	y	$1	aa	-	backtracking into an earlier iteration restores the start of an open group
 \A(?:(a+)y?)+?ab\z	aaab	y	$1	aa	-	same with a lazy repeat
