@@ -987,6 +987,10 @@ typedef struct regmatch_state {
             U16         after_paren;
 
             regnode *next_branch;   /* next branch node */
+            /* The node that ends this alternation, used to decide whether a
+             * failing (*THEN) is inside the alternative being tried.  Only
+             * set when the pattern has a (*THEN); NULL if not known. */
+            regnode *alt_end;
         } branch;
 
         struct {
@@ -1045,6 +1049,7 @@ typedef struct regmatch_state {
             struct regmatch_state *prev_mark;
             SV      *mark_name;
             char    *mark_loc;
+            const regnode *cutgroup; /* CUTGROUP: the (*THEN) node */
         } mark;
 
         struct {

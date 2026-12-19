@@ -573,6 +573,28 @@ XXX
 
 =item *
 
+In a pattern that contains C<(*THEN)>, backtracking into C<(*PRUNE)>,
+C<(*SKIP)> or C<(*COMMIT)> could try the next alternative of an earlier
+alternation, as if the verb had been a C<(*THEN)>.  Code blocks could run
+when they should not, and a quantified group could run out of memory, as
+in C<< "bzx" =~ /(?:b|(*PRUNE))+x(*THEN)/ >>.  [GH #21755]
+
+=item *
+
+A C<(*THEN)> that follows an alternation, rather than being inside one,
+could backtrack into it.  It now moves on to the next alternative of the
+alternation that encloses it, and acts like C<(*PRUNE)> when there is
+none, as L<perlre> describes.  So C<< "abc" =~ /\A(?:.|..)(*THEN)c/ >> no
+longer matches.  [GH #17069] [GH #21531] [GH #22193]
+
+=item *
+
+A C<(*THEN)> in an alternation that was optimized into a trie failed the
+whole match instead of trying the next alternative, so
+C<< "abd" =~ /a(*THEN)bc|abd/ >> did not match.  [GH #12737]
+
+=item *
+
 Under C</l>, a match could be missed when the pattern could start with a
 class such as C<\w> or C<\d> and the optimizer had to work out the set of
 possible first characters.  For example C<"\x{661}x" =~ /(?l)\w?\dx/>

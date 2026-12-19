@@ -7674,6 +7674,10 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                                during a successful match */
     U32 lastopen = 0;       /* last open we saw */
     bool has_cutgroup = RXp_HAS_CUTGROUP(rex) ? 1 : 0;
+    /* The (*THEN) whose failure is being unwound, and the end of an
+     * alternation that a failed BRANCH hands on to its next alternative. */
+    const regnode *cutgroup_node = NULL;
+    regnode *branch_alt_end = NULL;
     /* these three flags are set by various ops to signal information to
      * the very next op. They have a useful lifetime of exactly one loop
      * iteration, and are not preserved or restored by state pushes/pops
@@ -8104,6 +8108,11 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             }}
             NOT_REACHED; /* NOTREACHED */
 
+        case TRIE_next:
+            /* only reached as a yes state, see has_cutgroup below */
+            sayYES;
+            NOT_REACHED; /* NOTREACHED */
+
         case TRIE_next_fail: /* we failed - try next alternative */
         {
             U8 *uc;
@@ -8124,6 +8133,19 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     CAPTURE_CLEAR(ST.before_paren+1, ST.after_paren, "TRIE_next_fail");
                 }
             }
+            /* As in BRANCH_next_fail, a (*THEN) inside the current word
+             * moves on to the next word, while a no_final from a (*THEN)
+             * after the trie, or from (*PRUNE), (*SKIP) or (*COMMIT), keeps
+             * unwinding.  The tails of the words lie between the trie and
+             * the node after it.  Clear the (*THEN) before the check for a
+             * last word, so that running out of words is an ordinary
+             * failure. */
+            if (do_cutgroup && cutgroup_node < ST.me + TRIE_NEXT(ST.me)) {
+                do_cutgroup = 0;
+                no_final = 0;
+            }
+            else if (no_final)
+                sayNO_SILENT;
           trie_next_word:
             if (!--ST.accepted) {
                 DEBUG_EXECUTE_r({
@@ -8247,8 +8269,16 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     (void)regcppush(rex, 0, maxopenparen);
                     REGCP_SET(ST.lastcp);
                 }
-                PUSH_STATE_GOTO(TRIE_next, scan, (char*)uc, loceol,
-                                script_run_begin);
+                /* As with BRANCH, a (*THEN) that fails must come back
+                 * here to try the next word, so the state must be a yes
+                 * state for the no_final unwinding to stop at. */
+                if (has_cutgroup) {
+                    PUSH_YES_STATE_GOTO(TRIE_next, scan, (char*)uc, loceol,
+                                        script_run_begin);
+                } else {
+                    PUSH_STATE_GOTO(TRIE_next, scan, (char*)uc, loceol,
+                                    script_run_begin);
+                }
                 NOT_REACHED; /* NOTREACHED */
             }
             /* only one choice left - just continue */
@@ -10209,6 +10239,28 @@ NULL
             ST.lastparen = RXp_LASTPAREN(rex);
             ST.lastcloseparen = RXp_LASTCLOSEPAREN(rex);
             ST.next_branch = next;
+            if (has_cutgroup) {
+                if (branch_alt_end) {
+                    ST.alt_end = branch_alt_end;
+                    branch_alt_end = NULL;
+                }
+                else {
+                    /* An alternative other than the last lies before the
+                     * next BRANCH, and its last node jumps to the end of the
+                     * alternation.  The last alternative is given the end by
+                     * the one before it. */
+                    regnode *body = scan;
+                    regnode *after = NULL;
+
+                    if (next && (OP(next) == BRANCH || OP(next) == BRANCHJ)
+                        && body < next)
+                    {
+                        while ((after = regnext(body)) && after < next)
+                            body = after;
+                    }
+                    ST.alt_end = after;
+                }
+            }
             REGCP_SET(ST.cp);
             if (RE_PESSIMISTIC_PARENS) {
                 regcppush(rex, 0, maxopenparen);
@@ -10226,6 +10278,7 @@ NULL
             NOT_REACHED; /* NOTREACHED */
 
         case CUTGROUP:  /*  /(*THEN)/  */
+            st->u.mark.cutgroup = scan;
             sv_yes_mark = st->u.mark.mark_name = VERB_HAS_ARG(scan)
                 ? MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ])
                 : NULL;
@@ -10235,6 +10288,7 @@ NULL
 
         case CUTGROUP_next_fail:
             do_cutgroup = 1;
+            cutgroup_node = st->u.mark.cutgroup;
             no_final = 1;
             if (st->u.mark.mark_name)
                 sv_commit = st->u.mark.mark_name;
@@ -10247,8 +10301,22 @@ NULL
 
         case BRANCH_next_fail: /* that branch failed; try the next, if any */
             if (do_cutgroup) {
-                do_cutgroup = 0;
-                no_final = 0;
+                /* A (*THEN) moves on to the next alternative of the
+                 * innermost alternation that encloses it.  This branch
+                 * is still on the stack after its alternation has been
+                 * left, so check that the (*THEN) lies inside the
+                 * alternative being tried, and otherwise keep unwinding. */
+                const regnode * const alt_limit =
+                    (   ST.next_branch
+                     && (   OP(ST.next_branch) == BRANCH
+                         || OP(ST.next_branch) == BRANCHJ))
+                    ? ST.next_branch
+                    : ST.alt_end;
+
+                if (!alt_limit || cutgroup_node < alt_limit) {
+                    do_cutgroup = 0;
+                    no_final = 0;
+                }
             }
             if (RE_PESSIMISTIC_PARENS) {
                 REGCP_UNWIND(ST.lastcp);
@@ -10258,8 +10326,12 @@ NULL
             UNWIND_PAREN(ST.lastparen, ST.lastcloseparen);
             CAPTURE_CLEAR(ST.before_paren+1, ST.after_paren, "BRANCH_next_fail");
             scan = ST.next_branch;
-            /* no more branches? */
-            if (!scan || (OP(scan) != BRANCH && OP(scan) != BRANCHJ)) {
+            /* No more branches? A no_final left set here was not from a
+             * (*THEN), but from a (*PRUNE), (*SKIP) or (*COMMIT) whose
+             * unwind stopped at this branch only because a (*THEN)
+             * elsewhere made it a yes state. Those verbs end the whole
+             * attempt, so this branch must not try its next alternative. */
+            if (no_final || !scan || (OP(scan) != BRANCH && OP(scan) != BRANCHJ)) {
                 DEBUG_EXECUTE_r({
                     re_exec_indentf("%sBRANCH failed...%s\n",
                         depth,
@@ -10268,6 +10340,8 @@ NULL
                 });
                 sayNO_SILENT;
             }
+            if (has_cutgroup)
+                branch_alt_end = ST.alt_end;
             continue; /* execute next BRANCH[J] op */
             /* NOTREACHED */
 
