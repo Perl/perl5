@@ -3409,9 +3409,10 @@ construct.)
 However any other combinations of C<\> followed by a character
 are not substituted but only skipped, in order to parse them
 as regular expressions at the following step.
-As C<\c> is skipped at this step, C<@> of C<\c@> in RE is possibly
-treated as an array symbol (for example C<@foo>),
-even though the same text in C<qq//> gives interpolation of C<\c@>.
+C<\c> and the character after it are kept together at this step, as
+they are in C<qq//>, so that character never starts interpolation or
+another escape.  For example, the C<@> of C<\c@> is not taken as an
+array symbol, and the C<\E> of C<\c\E> does not end C<\Q>.
 
 Code blocks such as C<(?{BLOCK})> are handled by temporarily passing control
 back to the perl parser, in a similar way that an interpolated array

@@ -3761,3 +3761,21 @@ my $count_one = () = $str =~ /$pat/;
 # caller with complex arg, multiple subscript lslice optimised away
 my $x;
 (caller $x->[3]{'apples'})[1,2,3];
+####
+# \c and its operand stay together in a pattern
+# CONTEXT no warnings "syntax";
+our(@a, $x);
+/\c\@a/;
+/\c\\@a/;
+/\c@a/;
+/\c$x/;
+/\c\$x/;
+/\c\\$x/;
+/a\c#b/x;
+####
+# \c\ followed by Q or E is not a quote or case-change escape
+/a\c\Q.b/;
+/\Qa.b\c\E.c/;
+>>>>
+/a\c\Q.b/;
+/a\.b\\c\\E\.c/;
