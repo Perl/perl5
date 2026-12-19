@@ -2408,6 +2408,21 @@ Note that the counting for relative recursion differs from that of
 relative backreferences, in that with recursion unclosed groups B<are>
 included.
 
+Both kinds of relative reference count the capture numbers of a
+L<branch reset|/"(?|pattern)"> group once, so in
+C</(x)(?|(a)|(b))(?-2)/> the C<(?-2)> calls C<(x)>.  Several groups of
+a branch reset share each number, and a relative recursion back calls
+the first group with the number counted in its own alternative, so in
+C</(?|(a)(?-1)|(b)(?-1))/> each alternative calls its own group.  If
+its alternative has no group with that number, the call goes to the
+first group with the number in the enclosing alternative, or else in the
+pattern, as an absolute C<(?I<NUMBER>)> does.  So in
+C</(x)(?|(a)|(?-1)b)/> the C<(?-1)> calls C<(x)>, and after a branch
+reset group, as in C</(?|(a)|(b))(?-1)/>, C<(?-1)> calls C<(a)>, as
+C<(?1)> does.  A relative recursion forward calls the next group with
+the number counted.  A relative backreference refers to whichever group
+of its number was set most recently.
+
 The following pattern matches a function C<foo()> which may contain
 balanced parentheses as the argument.
 

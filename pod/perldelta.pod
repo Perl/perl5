@@ -528,6 +528,19 @@ did, and refers to the capture of whichever alternative matched.
 
 =item *
 
+Relative recursion such as C<(?-2)> after a branch reset group also
+counted the captures of every alternative since Perl 5.38, so in
+C</(x)(?|(a)|(b))(?-2)/> it called C<(a)> where Perl 5.36 called C<(x)>.
+It now counts the group's capture numbers once again.  A relative
+recursion back calls the first group with the number counted in its own
+alternative, so each C<(?-1)> in C</(?|(a)(?-1)|(b)(?-1))/> still calls
+the group of its own alternative, as it has since Perl 5.38.  Otherwise
+it calls the first group with the number, as C<(?I<NUMBER>)> and PCRE2
+do, so after the group C<(?-1)> in C</(?|(a)|(b))(?-1)/> calls C<(a)>,
+as Perl 5.36 did, where Perl 5.38 to 5.44 called C<(b)>.
+
+=item *
+
 When a pattern ran again while its previous match was still in scope,
 as in the last iteration of a C<//g> loop, and the new match failed,
 C<$+> and C<$^N> were left unset, although C<$1> and C<$&> still showed

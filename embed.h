@@ -2117,6 +2117,7 @@
 #     define handle_user_defined_property(a,b,c,d,e,f,g,h,i,j) S_handle_user_defined_property(aTHX_ a,b,c,d,e,f,g,h,i,j)
 #     define has_runtime_code(a,b,c)            S_has_runtime_code(aTHX_ a,b,c)
 #     define is_ssc_worth_it                    S_is_ssc_worth_it
+#     define keep_logical_first(a,b,c)          S_keep_logical_first(aTHX_ a,b,c)
 #     define nextchar(a)                        S_nextchar(aTHX_ a)
 #     define optimize_regclass(a,b,c,d,e,f,g,h,i,j) S_optimize_regclass(aTHX_ a,b,c,d,e,f,g,h,i,j)
 #     define output_posix_warnings(a,b)         S_output_posix_warnings(aTHX_ a,b)

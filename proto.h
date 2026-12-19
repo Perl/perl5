@@ -15385,6 +15385,11 @@ Perl_invlist_clone(pTHX_ SV * const invlist, SV *newlist)
 # define PERL_ARGS_ASSERT_IS_SSC_WORTH_IT       \
      STMT_START { assert(pRExC_state); assert(ssc); } STMT_END
 
+# define PERL_ARGS_ASSERT_KEEP_LOGICAL_FIRST    \
+     STMT_START { Perl_assert_aTHX; assert(pRExC_state); assert(saved);  \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                   \
+    } STMT_END
+
 # define PERL_ARGS_ASSERT_NEXTCHAR              \
      STMT_START { Perl_assert_aTHX; assert(pRExC_state);  \
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;    \
@@ -15623,6 +15628,11 @@ static bool
 S_is_ssc_worth_it(const RExC_state_t *pRExC_state, const regnode_ssc *ssc)
         Perl_attribute_nonnull(1)
         Perl_attribute_nonnull(2);
+static void
+S_keep_logical_first(pTHX_ RExC_state_t *pRExC_state, SV **saved, const I32 freeze_paren)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2);
 static void
 S_nextchar(pTHX_ RExC_state_t *pRExC_state)
         Perl_attribute_nonnull_aTHX

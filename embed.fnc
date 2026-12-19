@@ -5927,6 +5927,10 @@ ES	|bool	|has_runtime_code					\
 				|STRLEN plen
 EST	|bool	|is_ssc_worth_it|NN const RExC_state_t *pRExC_state	\
 				|NN const regnode_ssc *ssc
+ES	|void	|keep_logical_first					\
+				|NN RExC_state_t *pRExC_state		\
+				|NN SV **saved				\
+				|const I32 freeze_paren
 ES	|void	|nextchar	|NN RExC_state_t *pRExC_state
 ES	|U8	|optimize_regclass						\
 				|NN RExC_state_t *pRExC_state			\
