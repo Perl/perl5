@@ -619,6 +619,12 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [GH #19286]
 
+=item *
+
+A C<goto> out of a nested block could discard the last successful
+match in the block containing the label.  This affected capture
+variables such as C<$1> and the pattern reused by C<//>.  [GH #21605]
+
 =back
 
 =head1 Known Problems
