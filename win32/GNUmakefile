@@ -1842,13 +1842,20 @@ test_porting : test-prep
 	set PERL_STATIC_EXT=$(STATIC_EXT) && \
 	    cd ..\t && perl.exe harness $(TEST_ARGS) $(TEST_SWITCHES) porting\*.t ..\lib\diagnostics.t
 
+# Set MAKEFLAGS for these two sub-makes explicitly.  MAKEFLAGS holds the
+# options and variables given on the gmake command line, and this makefile
+# hides MAKEFLAGS from sub-makes (see "unexport MAKEFLAGS").  These two
+# need the options and variables, to build with the same settings and to
+# honor -n.  As the sub-makes load this makefile too, the makes they start
+# still don't see MAKEFLAGS.
+
 # Prepare the full test environment once between cleans.
 ..\.done_test_prep :
-	$(MAKE) test-prep
+	set "MAKEFLAGS=$(MAKEFLAGS)" && $(MAKE) test-prep
 
 .PHONY: test-reonly
 test-reonly : ..\.done_test_prep
-	$(MAKE) reonly utils
+	set "MAKEFLAGS=$(MAKEFLAGS)" && $(MAKE) reonly utils
 	$(XCOPY) $(PERLEXE) ..\t\$(NULL)
 	$(XCOPY) $(PERLDLL) ..\t\$(NULL)
 	$(XCOPY) $(GLOBEXE) ..\t\$(NULL)
