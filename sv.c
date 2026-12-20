@@ -3864,23 +3864,59 @@ Perl_sv_utf8_downgrade_flags(pTHX_ SV *const sv, const bool fail_ok, const U32 f
             U8 *s;
             STRLEN len;
             U32 mg_flags = flags & SV_GMAGIC;
+            MAGIC * pos_mg = NULL;
+            SSize_t new_pos = 0;
 
             if (SvIsCOW(sv)) {
                 S_sv_uncow(aTHX_ sv, 0);
             }
             if (SvTYPE(sv) >= SVt_PVMG && SvMAGIC(sv)) {
-                /* update pos */
+                /* A byte offset in pos() has to become a character offset,
+                 * which is the byte offset in the downgraded string.  Work
+                 * it out while the string is still UTF-8, but store it only
+                 * once the downgrade has succeeded. */
                 MAGIC * mg = mg_find(sv, PERL_MAGIC_regex_global);
                 if (mg && mg->mg_len > 0 && mg->mg_flags & MGf_BYTES) {
-                        mg->mg_len = sv_pos_b2u_flags(sv, mg->mg_len,
-                                                mg_flags|SV_CONST_RETURN);
-                        mg_flags = 0; /* sv_pos_b2u does get magic */
-                }
-                if ((mg = mg_find(sv, PERL_MAGIC_utf8)))
-                    magic_setutf8(sv,mg); /* clear UTF8 cache */
+                    STRLEN plen;
+                    const U8 * const p = (const U8 *)SvPV_flags_const(sv,
+                                            plen, mg_flags|SV_CONST_RETURN);
+                    mg_flags = 0; /* get magic is done */
+                    pos_mg = mg;
 
+                    /* A byte offset inside a character, which 'use bytes'
+                     * for example can record, has no position in
+                     * characters.  An offset at or past the end, possible
+                     * if magic made the string shorter, is clipped to it.
+                     * Get magic can also return a byte string, as MgPOS()
+                     * allows for, where the byte offset is the position. */
+                    if (! SvUTF8(sv))
+                        new_pos = (STRLEN)mg->mg_len < plen
+                                  ? mg->mg_len
+                                  : (SSize_t)plen;
+                    else if ((STRLEN)mg->mg_len >= plen)
+                        new_pos = sv_or_pv_len_utf8(sv, (const char *)p,
+                                                    plen);
+                    else if (MgPOS_midchar(p, plen, (STRLEN)mg->mg_len))
+                        new_pos = -1;
+                    /* Count on the buffer just fetched for a magical or
+                     * overloaded target, as MgPOS() does, whose value can
+                     * change without clearing the UTF-8 cache */
+                    else if (SvGAMAGIC(sv))
+                        new_pos = utf8_length(p, p + mg->mg_len);
+                    else
+                        new_pos = sv_pos_b2u_flags(sv, mg->mg_len,
+                                                   SV_CONST_RETURN);
+                }
             }
             s = (U8 *) SvPV_flags(sv, len, mg_flags);
+
+            /* Get magic can return a byte string, which has nothing to
+             * downgrade */
+            if (! SvUTF8(sv)) {
+                if (pos_mg)
+                    pos_mg->mg_len = new_pos;
+                return TRUE;
+            }
 
             if (!utf8_to_bytes_overwrite(&s, &len)) {
                 if (fail_ok)
@@ -3894,6 +3930,13 @@ Perl_sv_utf8_downgrade_flags(pTHX_ SV *const sv, const bool fail_ok, const U32 f
                 }
             }
             SvCUR_set(sv, len);
+            if (pos_mg)
+                pos_mg->mg_len = new_pos;
+            if (SvTYPE(sv) >= SVt_PVMG && SvMAGIC(sv)) {
+                MAGIC * const mg = mg_find(sv, PERL_MAGIC_utf8);
+                if (mg)
+                    magic_setutf8(sv,mg); /* clear UTF8 cache */
+            }
         }
     }
     if (SvUTF8(sv) && SvRMAGICAL(sv))
@@ -19416,11 +19459,18 @@ S_croak_sv_setsv_flags(pTHX_ SV * const dsv, SV * const ssv)
 
 If the given SV has regexp global match position magic, sets the STRLEN
 pointed to by C<posp> to the current value of the position and returns true.
-If not, returns false.
+If not, returns false.  False can also mean that characters were asked
+for and the position is a byte offset inside a character, as described
+below.
 
 If flags is zero, the return value will count in units of characters.  If
 the C<SV_POSBYTES> flag is present, this will count instead in units of bytes,
 which may be different if the SV has the C<SvUTF8> flag set.
+
+A position stored in bytes can fall inside a character, for example one
+set with C<SV_POSBYTES> or by C<pos()> in the scope of C<use bytes>.
+Such a position has no value in characters, so if flags is zero this
+returns false for it.
 
 =cut
 */
@@ -19434,12 +19484,7 @@ Perl_sv_regex_global_pos_get(pTHX_ SV *sv, STRLEN *posp, U32 flags)
     if(!mg || mg->mg_len == -1)
         return false;
 
-    STRLEN pos = mg->mg_len;
-    if(!(flags & SV_POSBYTES) && (mg->mg_flags & MGf_BYTES) && DO_UTF8(sv))
-        pos = sv_pos_b2u_flags(sv, pos, SV_GMAGIC|SV_CONST_RETURN);
-
-    *posp = pos;
-    return true;
+    return MgPOS(mg, sv, cBOOL(flags & SV_POSBYTES), posp);
 }
 
 /*
@@ -19451,9 +19496,13 @@ from the end of the string.
 
 If flags is zero, C<pos> will count in units of characters.  If the
 C<SV_POSBYTES> flag is present, this will count instead in units of bytes,
-which may be different if the SV has the C<SvUTF8> flag set.  In that case, it
-will be the caller's responsibility to ensure that C<pos> only lands on the
-boundary between characters, and not in the middle of a multi-byte character.
+which may be different if the SV has the C<SvUTF8> flag set.
+
+A position given in bytes can fall inside a multi-byte character.  It is
+stored as given, and reads back as that offset in bytes, but it has no
+position in characters: L</sv_regex_global_pos_get> returns false for it
+when asked for characters, and C<pos()> outside C<use bytes> returns
+C<undef>.
 
 =cut
 */
@@ -19472,7 +19521,7 @@ Perl_sv_regex_global_pos_set(pTHX_ SV *sv, STRLEN pos, U32 flags)
     const char *pv = SvPV_const(sv, len);
 
     /* Convert length to chars, not bytes */
-    if(!countbytes && DO_UTF8(sv)) {
+    if(!countbytes && SvUTF8(sv)) {
         const STRLEN ulen = sv_or_pv_len_utf8(sv, pv, len);
         if(ulen)
             len = ulen;
