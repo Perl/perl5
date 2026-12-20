@@ -2401,6 +2401,7 @@ ABCF|BCD[Ee]|C[Gg]	ABCDE	y	$&	BCDE	-	# GH 22892 - AHO-CORASICK bug
 (?!a(*THEN)b|ac)a	ac	n	-	-	-	(*THEN) in a trie inside a negative lookahead
 (?>a(*THEN)b|ac)	ac	y	$-[0]-$+[0]	0-2	-	(*THEN) in a trie inside an atomic group
 (?:a(*PRUNE)b|ac)	ac	n	-	-	-	(*PRUNE) in a trie alternative
+(?:(*PRUNE)(?:a(*THEN)|b)T|)	a	n	-	-	-	(*THEN) in a trie does not cancel an enclosing (*PRUNE)
 (?:a(*SKIP)b|ac)	aac	n	-	-	-	(*SKIP) in a trie alternative
 ^(?:a(x)?(*THEN)b|a(c))	ac	y	$&:$1-$2	ac:-c	-	(*THEN) in a trie word undoes its captures
 ^(?:a(x)(*THEN)b|a(x)c)	axc	y	$1-$2	-x	-	(*THEN) in a trie word, captures in both words
