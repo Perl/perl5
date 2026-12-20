@@ -2401,6 +2401,45 @@ EOF
         is "$1" || $@, "foo", 'multichar \N{...} stringified and retoked';
     }
 
+    {   # GH #25251: a named sequence compiled at run time from a pattern
+        # string that isn't UTF-8 must still match its characters.
+        my $seq = "\x{100}\x{300}";
+        my $p = '\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}';
+        my $pu = $p;
+        utf8::upgrade($pu);
+
+        # Cname returns these two characters as a sequence, once without
+        # and once with the UTF-8 flag.  \x{100}? makes the pattern UTF-8.
+        my $l1 = "\xE0\xE1";
+
+        ok($seq =~ /^$pu\z/, 'run-time named sequence, pattern UTF-8');
+        ok(eval q{use Cname; $l1 =~ m'^\N{LATIN1-SEQ}\z'},
+           'non-UTF-8 sequence from a translator, pattern not UTF-8');
+        ok(eval q{use Cname; $l1 =~ m'^\N{LATIN1-SEQ-UTF8}\x{100}?\z'},
+           'UTF-8 sequence from a translator, pattern UTF-8');
+
+        ok($seq =~ /^$p\z/, 'run-time named sequence, pattern not UTF-8');
+        ok("\x{101}\x{300}" =~ /^$p\z/i, 'run-time named sequence under /i');
+        ok("a${seq}b" =~ /^a${p}b\z/,
+           'run-time named sequence between literal characters');
+        ok("$seq$seq" =~ /^$p+\z/, 'quantified run-time named sequence');
+        ok("$seq\xE0" =~ /^$p\xE0\z/,
+           'run-time named sequence followed by a Latin-1 character');
+
+        my $qr = qr/$p/;
+        ok("x$seq" =~ /^x$qr\z/, 'run-time named sequence in a qr//');
+        ok($seq =~ m'^\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}\z',
+           'named sequence in a single-quoted pattern');
+
+        ok(eval q{use Cname; $l1 =~ m'^\N{LATIN1-SEQ-UTF8}\z'},
+           'UTF-8 sequence from a translator, pattern not UTF-8');
+
+        # A failure here also warns about malformed UTF-8
+        local $SIG{__WARN__} = sub {};
+        ok(eval q{use Cname; $l1 =~ m'^\N{LATIN1-SEQ}\x{100}?\z'},
+           'non-UTF-8 sequence from a translator, pattern UTF-8');
+    }
+
     is (scalar split(/\b{sb}/, "Don't think twice.  It's all right."),
         2, '\b{wb} splits sentences correctly');
 
