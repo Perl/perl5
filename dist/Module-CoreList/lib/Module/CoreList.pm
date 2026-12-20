@@ -468,6 +468,7 @@ sub changes_between {
     5.045004 => '2026-10-22',
     5.045005 => '2026-11-19',
     5.045006 => '2026-12-20',
+    5.045007 => '2027-01-20',
   );
 
 for my $version ( sort { $a <=> $b } keys %released ) {
@@ -25790,6 +25791,17 @@ for my $version ( sort { $a <=> $b } keys %released ) {
         removed => {
         }
     },
+    5.045007 => {
+        delta_from => 5.045006,
+        changed => {
+            'B::Op_private'         => '5.045007',
+            'Config'                => '5.045007',
+            'Module::CoreList'      => '5.20261220',
+            'Module::CoreList::Utils'=> '5.20261220',
+        },
+        removed => {
+        }
+    },
 );
 
 sub is_core
@@ -27613,6 +27625,13 @@ sub is_core
     },
     5.045006 => {
         delta_from => 5.045005,
+        changed => {
+        },
+        removed => {
+        }
+    },
+    5.045007 => {
+        delta_from => 5.045006,
         changed => {
         },
         removed => {
