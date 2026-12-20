@@ -1399,7 +1399,6 @@ char *tzname[] = { "" , "" };
 #if defined (WIN32)
 #  undef mkfifo
 #  define mkfifo(a,b) not_here("mkfifo")
-#  define ttyname(a) (not_here("ttyname"), (char *)NULL)
 #  define sigset_t long
 #  define pid_t long
 #  ifdef _MSC_VER
@@ -1549,6 +1548,9 @@ END_EXTERN_C
 #endif
 #ifndef HAS_TIMES
 #define times(a) not_here("times")
+#endif
+#ifndef HAS_TTYNAME
+#define ttyname(a) (not_here("ttyname"), (char *) NULL)
 #endif
 #ifndef HAS_UNAME
 #define uname(a) not_here("uname")
