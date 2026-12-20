@@ -366,6 +366,16 @@ manager will later use a regex to expand these into links.
 
 =item *
 
+C<split> no longer panics with "sv_setpvn_fresh called with negative
+strlen" on some patterns with C<\G> in one branch of an alternation, such
+as C<split /00|0\G/, "000">.  A separator could be found starting before
+the end of the previous one.  In the same way, C<s///g> could stop too
+early, so that C<s/aa|x\G/X/g> changed C<"aaaab"> to C<"Xaab"> rather
+than C<"XXb">.
+[GH #16971]
+
+=item *
+
 XXX
 
 =back

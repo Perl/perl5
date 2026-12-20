@@ -752,7 +752,10 @@ and check for NULL.
 #define REXEC_COPY_SKIP_POST 0x40    /* ...the $' part of the string */
 #define REXEC_FAIL_ON_UNDERFLOW 0x80 /* fail the match if $& would start before
                                         the start pos (so s/.\G// would fail
-                                        on second iteration */
+                                        on second iteration). An anchored
+                                        \G that needs an earlier start fails
+                                        at once, and an unanchored \G
+                                        doesn't search before it. */
 #define REXEC_BORROW_STR 0x100 /* track the ordinary scalar /g borrowed subject */
 
 #if defined(PERL_USE_GCC_BRACE_GROUPS)
