@@ -1106,7 +1106,6 @@ sub run_tests {
     }
 
     {
-        local $::TODO = "GH #25081";
         # GH #25081: an atomic group inside a lookbehind must restore the
         # lookbehind's end, not a value left in the reused state slot by
         # an earlier match. A fresh process gives a known earlier match.

@@ -388,6 +388,12 @@ the previous match.  They now show the previous match as well.
 
 =item *
 
+A lookbehind containing an atomic group or a possessive quantifier
+could fail to match depending on which pattern ran before it.
+[GH #25081] [GH #21787]
+
+=item *
+
 XXX
 
 =back
