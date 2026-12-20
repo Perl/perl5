@@ -398,4 +398,20 @@ foreach my $charset (@charsets) {
     } # End of utf8 upgraded or not
 }
 
+{
+    # GH #25314.  The literal preceding the name also needs Unicode folding.
+    my $lower = chr utf8::unicode_to_native(0xe9);
+    my $upper = chr utf8::unicode_to_native(0xc9);
+    my $pattern = $lower . '\N{U+41.42}*';
+    my $bare = $lower . '\N*';
+    ok($upper !~ /$bare/id, 'bare \N leaves /d in effect');
+
+    {
+        local $::TODO = 'GH #25314';
+        ok($upper =~ /$pattern/id, 'named sequence selects Unicode folding');
+    }
+    utf8::upgrade($upper);
+    ok($upper =~ /$pattern/id, 'same match on an upgraded subject');
+}
+
 plan(curr_test() - 1);
