@@ -4618,7 +4618,7 @@ S_softref2xv_lite(pTHX_ SV *const sv, const char *const what,
     if (PL_op->op_private & HINT_STRICT_REFS) {
         if (SvOK(sv))
             die(PL_no_symref_sv, sv,
-                     (SvPOKp(sv) && SvCUR(sv)>32 ? "..." : ""), what);
+                     SYMREF_ELLIPSIS(sv), what);
         else
             die(PL_no_usym, what);
     }
@@ -6664,7 +6664,9 @@ PP(pp_entersub)
 
                 sym = SvPV_nomg_const(sv, len);
                 if (PL_op->op_private & HINT_STRICT_REFS)
-                    DIE(aTHX_ "Can't use string (\"%" SVf32 "\"%s) as a subroutine ref while \"strict refs\" in use", sv, len>32 ? "..." : "");
+                    DIE(aTHX_ "Can't use string (\"%" SVf32 "\"%s) as a subroutine ref while \"strict refs\" in use",
+                        sv,
+                        SYMREF_ELLIPSIS_PVN(sym, len, DO_UTF8(sv)));
                 cv = get_cvn_flags(sym, len, GV_ADD|SvUTF8(sv));
                 break;
             }
