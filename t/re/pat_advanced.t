@@ -1361,6 +1361,60 @@ sub run_tests {
     }
 
     {
+        # Backtracking into (*PRUNE) ends the attempt at this start
+        # position, even when a (*THEN) elsewhere in the pattern gives
+        # the alternations something to stop at.  GH #21755
+
+        my @seen;
+        my $then_prune = qr/
+            ^
+            (?: a++ (?{ push @seen, 'a++' }) (*THEN) | aaa (?{ push @seen, 'aaa' }) )
+            (?: A++ (?{ push @seen, 'A++' }) (*PRUNE) | AAA (?{ push @seen, 'AAA' }) )
+            $ (*FAIL)
+        /x;
+        "aaaAAA" =~ $then_prune;
+        is("@seen", "a++ A++", "(*PRUNE) after (*THEN) ends the attempt");
+
+        @seen = ();
+        my $prune_then = qr/
+            ^
+            (?: a++ (?{ push @seen, 'a++' }) (*PRUNE) | aaa (?{ push @seen, 'aaa' }) )
+            (?: A++ (?{ push @seen, 'A++' }) (*THEN) | AAA (?{ push @seen, 'AAA' }) )
+            $ (*FAIL)
+        /x;
+        "aaaAAA" =~ $prune_then;
+        is("@seen", "a++ A++ AAA", "(*PRUNE) before (*THEN) ends the attempt");
+
+        my $seen_b = 0;
+        "abx" =~ /(?:a(*PRUNE)x|.b(?{ $seen_b++ }))(*THEN)/;
+        is($seen_b, 0, "(*PRUNE) does not let the next alternative run");
+    }
+
+    {
+        # A (*THEN) that follows an alternation does not backtrack into
+        # it.  It moves on to the next alternative of an alternation
+        # around it, or ends the attempt if there is none.  GH #22193
+
+        my @seen;
+        "abcde" =~ m{
+                \A (?{ push @seen, '1.1' })
+                a ( b (?{ push @seen, '2.1' }) | . (?{ push @seen, '2.2' }) )
+                (*THEN) (*FAIL)
+            |
+                \A (?{ push @seen, '1.2' }) a
+        }x;
+        is("@seen", "1.1 2.1 1.2", "(*THEN) goes to the enclosing alternation");
+
+        @seen = ();
+        "abcde" =~ m{
+            \A (?{ push @seen, 'start' })
+            a ( b (?{ push @seen, '2.1' }) | . (?{ push @seen, '2.2' }) )
+            (*THEN) (*FAIL)
+        }x;
+        is("@seen", "start 2.1", "(*THEN) outside any alternation acts like (*PRUNE)");
+    }
+
+    {
         my $message = "Relative Recursion";
         my $parens = qr/(\((?:[^()]++|(?-1))*+\))/;
         local $_ = 'foo((2*3)+4-3) + bar(2*(3+4)-1*(2-3))';
