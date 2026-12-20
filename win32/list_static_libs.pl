@@ -4,6 +4,7 @@ use strict;
 # prints libraries for static linking and exits
 
 use Config;
+use Text::ParseWords 'quotewords';
 
 my $out;
 if (@ARGV > 1 && $ARGV[0] eq "-o") {
@@ -17,7 +18,7 @@ my (@extralibs, %extralibs); # collect extralibs, preserving their order
 for (@statics) {
     my $file = "..\\lib\\auto\\$_\\extralibs.ld";
     open my $fh, '<', $file or die "can't open $file for reading: $!";
-    push @extralibs, grep {!$extralibs{$_}++} grep {/\S/} split /\s+/, join '', <$fh>;
+    push @extralibs, grep {!$extralibs{$_}++} grep {length} quotewords('\s+', 1, join '', <$fh>);
 }
 
 my @libnames = join " ",
