@@ -10287,6 +10287,27 @@ NULL
                         sayNO;
                     }
 
+                    /* An enclosing clear-mode repeat can reject an
+                     * empty iteration here and accept it on retry, when
+                     * the iteration is required or started earlier.
+                     * Don't cache that failure against the inner WHILEM.
+                     * Check the enclosing modes even if this one retains
+                     * captures or the enclosing repeat has none. */
+                    for (const regmatch_state *outer =
+                                    cur_curlyx->u.curlyx.prev_curlyx;
+                         outer; outer = outer->u.curlyx.prev_curlyx)
+                    {
+                        if (outer->u.curlyx.lastloc == locinput
+                            && (FLAGS(REGNODE_BEFORE(outer->u.curlyx.B))
+                                & WHILEM_CLEAR_CAPTURE_MODE)
+                            && outer->u.curlyx.count
+                                >= CURLY_MIN_REPEAT(outer->u.curlyx.me))
+                        {
+                            mask = 0;
+                            break;
+                        }
+                    }
+
                     /* Make cache index available to CACHEsayNO */
                     ST.slc_byte = bytep;
                     ST.slc_mask = mask;
