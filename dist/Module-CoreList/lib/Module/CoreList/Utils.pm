@@ -4,7 +4,7 @@ use strict;
 use warnings;
 use Module::CoreList;
 
-our $VERSION = '5.20261119';
+our $VERSION = '5.20261220';
 our %utilities;
 
 sub utilities {

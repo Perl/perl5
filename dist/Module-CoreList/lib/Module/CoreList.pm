@@ -4,7 +4,7 @@ use strict;
 our ( %released, %version, %families, %upstream, %bug_tracker, %deprecated, %delta );
 
 use version;
-our $VERSION = '5.20261119';
+our $VERSION = '5.20261220';
 
 sub PKG_PATTERN () { q#\A[a-zA-Z_][0-9a-zA-Z_]*(?:(::|')[0-9a-zA-Z_]+)*\z# }
 sub _looks_like_invocant ($) { local $@; !!eval { $_[0]->isa(__PACKAGE__) } }
@@ -25743,8 +25743,49 @@ for my $version ( sort { $a <=> $b } keys %released ) {
     5.045006 => {
         delta_from => 5.045005,
         changed => {
+            'B'                     => '1.94',
+            'B::Deparse'            => '1.93',
             'B::Op_private'         => '5.045006',
+            'CPAN'                  => '2.43',
+            'CPAN::Distribution'    => '2.43',
+            'CPAN::FirstTime'       => '5.5322',
+            'CPAN::HandleConfig'    => '5.5015',
+            'CPAN::Meta::YAML'      => '0.022',
+            'CPAN::Module'          => '5.5005',
+            'CPAN::Tarzip'          => '5.5015',
+            'Compress::Raw::Zlib'   => '2.226',
             'Config'                => '5.045006',
+            'Data::Dumper'          => '2.194',
+            'Fcntl'                 => '1.22',
+            'File::Path'            => '2.24',
+            'Filter::Util::Call'    => '1.66',
+            'JSON::PP'              => '4.19',
+            'JSON::PP::Boolean'     => '4.19',
+            'List::Util'            => '1.71',
+            'List::Util::XS'        => '1.71',
+            'Module::Load'          => '0.40',
+            'Net::Cmd'              => '3.18',
+            'Net::Config'           => '3.18',
+            'Net::Domain'           => '3.18',
+            'Net::FTP'              => '3.18',
+            'Net::FTP::A'           => '3.18',
+            'Net::FTP::E'           => '3.18',
+            'Net::FTP::I'           => '3.18',
+            'Net::FTP::L'           => '3.18',
+            'Net::FTP::dataconn'    => '3.18',
+            'Net::NNTP'             => '3.18',
+            'Net::Netrc'            => '3.18',
+            'Net::POP3'             => '3.18',
+            'Net::SMTP'             => '3.18',
+            'Net::Time'             => '3.18',
+            'Scalar::List::Utils'   => '1.71',
+            'Scalar::Util'          => '1.71',
+            'Sub::Util'             => '1.71',
+            'Term::ReadLine'        => '1.18',
+            'Text::Balanced'        => '2.08',
+            'Tie::File'             => '1.11',
+            'XS::APItest'           => '1.54',
+            're'                    => '0.49',
         },
         removed => {
         }
@@ -28283,7 +28324,7 @@ sub is_core
     'Fatal'                 => 'https://github.com/pjf/autodie/issues',
     'File::Fetch'           => undef,
     'File::GlobMapper'      => 'https://github.com/pmqs/IO-Compress/issues',
-    'File::Path'            => undef,
+    'File::Path'            => 'https://github.com/jkeenan/File-Path/issues',
     'File::Temp'            => 'https://rt.cpan.org/Public/Dist/Display.html?Name=File-Temp',
     'Filter::Util::Call'    => undef,
     'Getopt::Long'          => 'https://github.com/sciurius/perl-Getopt-Long/issues',
