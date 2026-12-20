@@ -44,7 +44,7 @@ you should reset the version numbers to the next blead series.
   2026-09-24  5.45.3  ✓       Philippe Bruhat
   2026-10-22  5.45.4  ✓       Eric Herman
   2026-11-19  5.45.5  ✓       Eric Herman
-  2026-12-20  5.45.6          Max Maischein
+  2026-12-20  5.45.6  ✓       Max Maischein
   2027-01-20  5.45.7          Richard Leach
   2027-02-20  5.45.8                            Contentious changes freeze
   2027-03-20  5.45.9                            User-visible changes
