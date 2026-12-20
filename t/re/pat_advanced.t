@@ -2417,6 +2417,98 @@ EOF
            '... and after one in a bracketed class');
     }
 
+    {   # GH #21787: an atomic group or possessive quantifier inside a
+        # lookbehind must not let the result of one match depend on
+        # patterns that ran before it.
+        my $target = 'abba';
+        my %expect = (
+            '(?<=)a{1}+'       => '[a][a]',
+            '(?<=)(?>a)'       => '[a][a]',
+            '(?<=)(?>a{1})'    => '[a][a]',
+            '(?<=)(?>a|ab)'    => '[a][a]',
+            '(?<=)a?'          => '[a][][][a][]',
+            '(?>a|)'           => '[a][][][a][]',
+            '(?<=b{1}+)b'      => '[b]',
+            '(?<=a(?>b))b{1}+' => '[b]',
+        );
+        my $gmatch = sub {
+            my $re = shift;
+            my $got = '';
+            $got .= "[$&]" while $target =~ m/$re/g;
+            return $got;
+        };
+
+        # Only patterns with an atomic group or possessive quantifier
+        # inside a lookbehind were affected.
+        my @lookbehind = ('(?<=b{1}+)b', '(?<=a(?>b))b{1}+');
+        my $check = sub {
+            my ($loop, $re, $prev) = @_;
+            is($gmatch->($re), $expect{$re},
+               "GH #21787 $loop: /$re/g on '$target' after /$prev/g");
+        };
+
+        # The sequence from the ticket, each pattern checked after the
+        # one before it has run.
+        my @sequence = (
+            '(?<=)a{1}+',    '(?<=b{1}+)b',      '(?<=)a{1}+',
+            '(?<=)(?>a|ab)', '(?<=b{1}+)b',      '(?<=)a{1}+',
+            '(?<=)(?>a)',    '(?<=b{1}+)b',      '(?<=)a{1}+',
+            '(?<=)a?',       '(?<=b{1}+)b',      '(?<=)(?>a|ab)',
+            '(?<=b{1}+)b',   '(?<=)(?>a)',       '(?<=b{1}+)b',
+            '(?<=)(?>a{1})', '(?<=b{1}+)b',      '(?>a|)',
+            '(?<=a(?>b))b{1}+', '(?<=a(?>b))b{1}+',
+        );
+        # Numbered as in the ticket, since some pairs occur more than once.
+        my $prev = '(none)';
+        for my $i (0 .. $#sequence) {
+            my $re = $sequence[$i];
+            $check->('sequence line ' . ($i + 1), $re, $prev);
+            $prev = $re;
+        }
+
+        # Each lookbehind pattern after each other pattern, in both
+        # orders.  Two lookbehind patterns are paired only once.
+        my %paired;
+        for my $lb (@lookbehind) {
+            $paired{$lb} = 1;
+            for my $other (sort keys %expect) {
+                next if $paired{$other};
+
+                $gmatch->($other);
+                $check->('pairwise', $lb, $other);
+
+                $gmatch->($lb);
+                $check->('pairwise', $other, $lb);
+            }
+        }
+
+        # An atomic group in a variable length lookbehind still has to
+        # end where the lookbehind does, and it cannot backtrack into
+        # a longer alternative to get there.  The same lost end
+        # position let this one match.
+        ok("abc" !~ /(?<=(?>a|ab))c/,
+           "Atomic group in a lookbehind must end at the lookbehind end");
+        ok("abc" =~ /(?<=(?>ab|a))c/,
+           "Atomic group in a lookbehind matching up to its end");
+        ok("bac" =~ /(?<=(?>ab|a))c/,
+           "Atomic group in a lookbehind, shorter start position");
+        ok("abc" !~ /(?<!(?>ab|a))c/,
+           "Atomic group in a negative lookbehind");
+        ok("xbc" =~ /(?<!(?>ab|a))c/,
+           "Atomic group in a negative lookbehind that fails to match");
+        ok("abbc" =~ /(?<=a(?>b{1,2}))c/,
+           "Atomic quantifier in a lookbehind");
+        ok("aac" !~ /(?<=a(?>b{1,2}))c/,
+           "Atomic quantifier in a lookbehind that cannot match");
+    }
+
+    {   # GH #25081: the same lost end position, after a match of an
+        # unrelated pattern.
+        "" =~ /x?y?/;
+        ok("a" =~ /(?<=(?>a))/,
+           "GH #25081: atomic group in a lookbehind after an unrelated match");
+    }
+
 
     # !!! NOTE!  Keep the following tests last -- they may crash perl
 

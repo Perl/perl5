@@ -339,6 +339,14 @@ compatibility.
 
 =item *
 
+A lookbehind containing an atomic group or a possessive quantifier, such
+as C<(?<=b{1}+)>, lost track of where the lookbehind had to end. It could
+then fail to match, or match where it should not, and the result could
+depend on which patterns had been matched before it.
+[GH #21787] [GH #25081]
+
+=item *
+
 Regex patterns could have been unnecessarily recompiled at runtime due to a
 mismatched comparison of old and new flags.
 [L<GH #25126|https://github.com/Perl/perl5/issues/25126>]
