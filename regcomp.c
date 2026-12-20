@@ -795,12 +795,28 @@ S_concat_pat(pTHX_ RExC_state_t * const pRExC_state,
                 STRLEN dlen;
                 char *dst = SvPV_force_nomg(pat, dlen);
                 orig_patlen = dlen;
-                if (SvUTF8(msv) && !SvUTF8(pat)) {
-                    S_pat_upgrade_to_utf8(aTHX_ pRExC_state, &dst, &dlen);
-                    sv_setpvn(pat, dst, dlen);
-                    SvUTF8_on(pat);
+                if (IN_BYTES) {
+                    /* Under 'use bytes' the pattern is compiled as octets,
+                     * so each element contributes the bytes of its buffer
+                     * whatever its UTF-8 flag and that of pat.
+                     * sv_catsv_nomg() would encode a UTF-8 element a
+                     * second time once pat has the flag, as it can after
+                     * an overloaded concatenation.  Turn the flag off, so
+                     * that pat never holds octets marked as UTF-8 that may
+                     * not be valid UTF-8. */
+                    STRLEN slen;
+                    const char *s = SvPV_nomg_const(msv, slen);
+                    SvUTF8_off(pat);
+                    sv_catpvn_nomg(pat, s, slen);
                 }
-                sv_catsv_nomg(pat, msv);
+                else {
+                    if (SvUTF8(msv) && !SvUTF8(pat)) {
+                        S_pat_upgrade_to_utf8(aTHX_ pRExC_state, &dst, &dlen);
+                        sv_setpvn(pat, dst, dlen);
+                        SvUTF8_on(pat);
+                    }
+                    sv_catsv_nomg(pat, msv);
+                }
                 rx = msv;
             }
             else {
@@ -1715,6 +1731,7 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     RExC_seen_zerolen = *exp == '^' ? -1 : 0;
     RExC_recode_x_to_native = false;
     RExC_in_multi_char_class = false;
+    RExC_in_generated_class = false;
 
     RExC_start = RExC_copy_start_in_constructed = RExC_copy_start_in_input = RExC_precomp = exp;
     RExC_precomp_end = RExC_end = exp + plen;
@@ -5567,8 +5584,12 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
     }
 
     /* Here, we have decided it should be a named character or sequence.  These
-     * imply Unicode semantics */
-    REQUIRE_UNI_RULES(flagp, false);
+     * imply Unicode semantics.  Under 'use bytes' a code point above 0xFF
+     * stands for its UTF-8 octets, as \x{...} does, and must not change how
+     * the rest of the pattern matches, so there the code points decide. */
+    if (! IN_BYTES) {
+        REQUIRE_UNI_RULES(flagp, false);
+    }
 
     /* \N{_} is what toke.c returns to us to indicate a name that evaluates to
      * nothing at all (not allowed under strict) */
@@ -5611,6 +5632,7 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
         SV ** value_svp;
         const U8 * value;   /* string of name's value */
         STRLEN value_len;   /* and its length */
+        UV wide_cp = 0;     /* Its first code point above 0xFF, if any */
 
         /*  RExC_unlexed_names is a hash of names that weren't evaluated by
          *  toke.c, and their values. Make sure is initialized */
@@ -5653,6 +5675,25 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
         /* Here, we have the value the name evaluates to in 'value_sv' */
         value = (U8 *) SvPV(value_sv, value_len);
 
+        /* As for \N{U+...} below, under 'use bytes' a value with a code
+         * point above 0xFF stands for the UTF-8 octets of all of it, and
+         * so, like the octets written out, does not switch to Unicode
+         * rules.  A value within Latin-1 does, as it does elsewhere. */
+        if (IN_BYTES) {
+            if (SvUTF8(value_sv)) {
+                const U8 * v = value;
+                for (; v < value + value_len; v += UTF8SKIP(v)) {
+                    if (UTF8_IS_ABOVE_LATIN1(*v)) {
+                        wide_cp = valid_utf8_to_uv(v, NULL);
+                        break;
+                    }
+                }
+            }
+            if (! wide_cp) {
+                REQUIRE_UNI_RULES(flagp, false);
+            }
+        }
+
         /* See if the result is one code point vs 0 or multiple */
         if (inRANGE(value_len, 1, ((UV) SvUTF8(value_sv)
                                   ? UTF8SKIP(value)
@@ -5676,6 +5717,13 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
             nextchar(pRExC_state);
             return true;
         } /* End of is a single code point */
+
+        /* A bracketed class, the only caller that asks for a count, matches
+         * one octet under 'use bytes' */
+        if (cp_count && UNLIKELY(wide_cp)) {
+            RExC_parse_set(endbrace + 1);
+            vFAIL_WIDE_UNDER_BYTES(wide_cp);
+        }
 
         /* Count the code points, if caller desires.  The API says to do this
          * even if we will later return false */
@@ -5704,7 +5752,37 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
          * points may have. */
 
         substitute_parse = newSVpvs("?:");
-        sv_catsv(substitute_parse, value_sv);
+        if (IN_BYTES) {
+            /* The pattern is octets, so spell the value out as escapes,
+             * which also keeps an octet such as 0x85 from being taken as
+             * white space under /x.  With a code point above 0xFF it is
+             * the UTF-8 octets of the whole value, as in a string literal
+             * under the pragma; otherwise its Latin-1 characters. */
+            const U8 * v = value;
+            const U8 * const v_end = value + value_len;
+
+            if (wide_cp) {
+                for (; v < v_end; v++) {
+                    sv_catpvf(substitute_parse, "\\x%02X", (unsigned) *v);
+                }
+            }
+            else {
+                while (v < v_end) {
+                    UV cp;
+                    if (SvUTF8(value_sv)) {
+                        cp = valid_utf8_to_uv(v, NULL);
+                        v += UTF8SKIP(v);
+                    }
+                    else {
+                        cp = *v++;
+                    }
+                    sv_catpvf(substitute_parse, "\\x{%" UVXf "}", cp);
+                }
+            }
+        }
+        else {
+            sv_catsv(substitute_parse, value_sv);
+        }
         sv_catpv(substitute_parse, ")");
 
         /* The value should already be native, so no need to convert on EBCDIC
@@ -5714,6 +5792,9 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
     }
     else {   /* \N{U+...} */
         Size_t count = 0;   /* code point count kept internally */
+        UV wide_cp = 0;     /* The first code point above 0xFF, if any */
+        SV * octets = NULL; /* Under 'use bytes', the UTF-8 of the
+                               sequence */
 
         /* We can get to here when the input is \N{U+...} or when toke.c has
          * converted a name to the \N{U+...} form.  This include changing a
@@ -5746,10 +5827,17 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
             if (cp > MAX_LEGAL_CP) {
                 vFAIL(form_cp_too_large_msg(16, start_digit, len, 0));
             }
+            if (cp > 255 && ! wide_cp) {
+                wide_cp = cp;
+            }
 
             if (RExC_parse >= e) { /* Got to the closing '}' */
                 if (count) {
                     goto do_concat;
+                }
+
+                if (IN_BYTES && ! wide_cp) {
+                    REQUIRE_UNI_RULES(flagp, false);
                 }
 
                 /* Here, is a single code point; fail if doesn't want that */
@@ -5795,8 +5883,10 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
              * but go through the motions of code point counting and error
              * checking, if the caller doesn't want a node returned. */
 
+            /* Mortal, as under 'use bytes' REQUIRE_UNI_RULES() below can
+             * return to restart the parse after this is allocated */
             if (node_p && ! substitute_parse) {
-                substitute_parse = newSVpvs("?:");
+                substitute_parse = newSVpvs_flags("?:", SVs_TEMP);
             }
 
           do_concat:
@@ -5807,6 +5897,16 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
                 sv_catpvn(substitute_parse, start_digit,
                                             RExC_parse - start_digit);
                 sv_catpvs(substitute_parse, "}");
+
+                if (IN_BYTES) {
+                    U8 buf[UTF8_MAXBYTES + 1];
+                    const U8 * const buf_end
+                                        = uv_to_utf8(buf, UNI_TO_NATIVE(cp));
+                    if (! octets) {
+                        octets = newSVpvs_flags("", SVs_TEMP);
+                    }
+                    sv_catpvn(octets, (char *) buf, buf_end - buf);
+                }
             }
 
             /* Move to after the dot (or ending brace the final time through.)
@@ -5816,6 +5916,23 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
 
         } while (RExC_parse < e);
 
+        if (IN_BYTES) {
+            if (wide_cp && cp_count) {
+                /* A bracketed class, the only caller that asks for a count,
+                 * matches one octet under 'use bytes' */
+                RExC_parse_set(endbrace + 1);
+                vFAIL_WIDE_UNDER_BYTES(wide_cp);
+            }
+
+            /* With a code point above 0xFF the sequence stands for its
+             * UTF-8 octets, which, like the octets written out, do not
+             * switch to Unicode rules.  Within Latin-1 it is characters,
+             * which do, as they do elsewhere. */
+            if (! wide_cp) {
+                REQUIRE_UNI_RULES(flagp, false);
+            }
+        }
+
         if (! node_p) { /* Doesn't want the node */
             assert (cp_count);
 
@@ -5823,11 +5940,26 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
             return false;
         }
 
-        sv_catpvs(substitute_parse, ")");
+        if (IN_BYTES && wide_cp) {
+            /* Under 'use bytes' a sequence with a code point above 0xFF
+             * means the UTF-8 octets of all of it, as it would in a string
+             * literal.  They are native already. */
+            const U8 * o = (const U8 *) SvPVX(octets);
+            const U8 * const o_end = o + SvCUR(octets);
 
-        /* The values are Unicode, and therefore have to be converted to native
-         * on a non-Unicode (meaning non-ASCII) platform. */
-        SET_recode_x_to_native(true);
+            SvCUR_set(substitute_parse, 2);     /* Keep the "?:" */
+            for (; o < o_end; o++) {
+                sv_catpvf(substitute_parse, "\\x%02X", (unsigned) *o);
+            }
+            sv_catpvs(substitute_parse, ")");
+        }
+        else {
+            sv_catpvs(substitute_parse, ")");
+
+            /* The values are Unicode, and therefore have to be converted to
+             * native on a non-Unicode (meaning non-ASCII) platform. */
+            SET_recode_x_to_native(true);
+        }
     }
 
     /* Here, we have the string the name evaluates to, ready to be parsed,
@@ -5856,7 +5988,9 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
     /* Recoding is only for the substitute parse of \N{U+...} */
     SET_recode_x_to_native(false);
 
-    SvREFCNT_dec_NN(substitute_parse);
+    if (! SvTEMP(substitute_parse)) {
+        SvREFCNT_dec_NN(substitute_parse);
+    }
 
     if (! *node_p) {
         RETURN_FAIL_ON_RESTART(flags, flagp);
@@ -6852,8 +6986,11 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
 
                         /* The \N{} means the pattern, if previously /d,
                          * becomes /u.  That means it can't be an EXACTF node,
-                         * but an EXACTFU */
-                        if (node_type == EXACTF) {
+                         * but an EXACTFU.  Not so under 'use bytes' for a code
+                         * point above 0xFF, which stands for its octets */
+                        if (   node_type == EXACTF
+                            && ! (IN_BYTES && ender > 255))
+                        {
                             node_type = EXACTFU;
 
                             /* If the node already contains something that
@@ -7086,6 +7223,84 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
                  * */
 
                 if (ender > 255) {
+                    /* Under 'use bytes' the pattern is octets, and an escape
+                     * above 0xFF means the octets of its UTF-8 encoding, as
+                     * it does in a string literal.  Parse them as if written
+                     * as (?:\xHH...), so that they make one atom for a
+                     * quantifier and otherwise behave exactly as the
+                     * spelled-out octets would.  Close any node in progress
+                     * first, and give back the one allocated for this.
+                     * Setting RExC_copy_start_in_constructed to NULL for
+                     * the sub-parse turns warnings off there, as
+                     * TURN_OFF_WARNINGS_IN_SUBSTITUTE_PARSE does.  That
+                     * loses nothing, since an \xHH escape can neither warn
+                     * nor fail, and any message about the escape itself is
+                     * given here, against the user's text. */
+                    if (UNLIKELY(IN_BYTES)) {
+                        U8 octets[UTF8_MAXBYTES + 1];
+                        const U8 * const e = uv_to_utf8(octets, ender);
+                        const U8 *o;
+                        SV * const sub = newSVpvs_flags("?:", SVs_TEMP);
+                        char * const save_start = RExC_start;
+                        char * const save_end = RExC_end;
+                        char * const save_copy =
+                                            RExC_copy_start_in_constructed;
+                        I32 sub_flags;
+#ifdef EBCDIC
+                        const bool save_recode = RExC_recode_x_to_native;
+#endif
+
+                        if (len) {
+                            /* Close the node in progress.  The code after
+                             * 'loopdone' looks at 'ender' as the node's
+                             * final character, and the pattern is not
+                             * UTF-8 here */
+                            assert(! UTF);
+                            ender = (U8) *(s - 1);
+                            p = oldp;
+                            goto loopdone;
+                        }
+
+                        if (   UNICODE_IS_PERL_EXTENDED(ender)
+                            && TO_OUTPUT_WARNINGS(p))
+                        {
+                            ckWARN2_non_literal_string(p,
+                                                packWARN(WARN_PORTABLE),
+                                                PL_extended_cp_format,
+                                                ender);
+                        }
+
+                        change_engine_size(pRExC_state,
+                                    - (ptrdiff_t) (1 + current_string_nodes));
+                        RExC_emit = ret;
+
+                        for (o = octets; o < e; o++) {
+                            sv_catpvf(sub, "\\x%02X", (unsigned) *o);
+                        }
+                        sv_catpvs(sub, ")");
+
+                        RExC_start = SvPVX(sub);
+                        RExC_parse_set(RExC_start);
+                        RExC_end = RExC_parse + SvCUR(sub);
+                        RExC_copy_start_in_constructed = NULL;
+                        SET_recode_x_to_native(false);
+
+                        ret = reg(pRExC_state, 1, &sub_flags, depth + 1);
+
+                        SET_recode_x_to_native(save_recode);
+                        RExC_copy_start_in_constructed = save_copy;
+                        RExC_start = save_start;
+                        RExC_end = save_end;
+                        RExC_parse_set(p);
+
+                        if (! ret) {
+                            RETURN_FAIL_ON_RESTART(sub_flags, flagp);
+                            FAIL2("panic: reg returned failure to regatom,"
+                                  " flags: %#" UVxf, (UV) sub_flags);
+                        }
+                        *flagp |= sub_flags & (HASWIDTH|SIMPLE|POSTPONED);
+                        goto defchar_done;
+                    }
                     REQUIRE_UTF8(flagp);
                     if (   UNICODE_IS_PERL_EXTENDED(ender)
                         && TO_OUTPUT_WARNINGS(p))
@@ -7987,6 +8202,7 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
             }
 
         } /* End of label 'defchar:' */
+      defchar_done:
         break;
     } /* End of giant switch on input character */
 
@@ -9544,6 +9760,7 @@ redo_curchar:
          * constructed already has all folding taken into consideration, and we
          * don't want regclass() to add to that */
         RExC_flags &= ~RXf_PMf_FOLD;
+        RExC_in_generated_class = true;
         /* regclass() can only return RESTART_PARSE and NEED_UTF8 if multi-char
          * folds are allowed.  */
         node = regclass(pRExC_state, flagp, depth+1,
@@ -9561,6 +9778,7 @@ redo_curchar:
                         NULL
                     );
 
+        RExC_in_generated_class = false;
         RESTORE_WARNINGS;
         RExC_parse_set(save_parse + 1);
         RExC_end = save_end;
@@ -9914,6 +10132,69 @@ S_skip_bracketed_white_space(pTHX_ RExC_state_t *pRExC_state,
     }
 }
 
+/* Under 'use bytes', returns as \xHH escapes the UTF-8 octets of what
+ * \p{Name=...} resolved to, a single code point in 'prop_definition' or a
+ * named sequence in 'strings', setting '*wide_cp' to its first code point
+ * above 0xFF.  Returns NULL, with '*wide_cp' zero, if it has none. */
+
+static SV *
+S_bytes_name_escapes(pTHX_ SV * prop_definition, AV * strings, UV * wide_cp)
+{
+    PERL_ARGS_ASSERT_BYTES_NAME_ESCAPES;
+
+    SV * octets;
+    SV * escapes;
+    const U8 * o;
+    const U8 * o_end;
+
+    /* A name gives one code point or one sequence */
+    assert(! prop_definition
+           || invlist_highest(prop_definition)
+                                        == invlist_lowest(prop_definition));
+    assert(prop_definition || av_count(strings) == 1);
+
+    *wide_cp = 0;
+    octets = newSVpvs_flags("", SVs_TEMP);
+
+    if (prop_definition) {
+        const UV cp = invlist_lowest(prop_definition);
+        U8 buf[UTF8_MAXBYTES + 1];
+        const U8 * const end = uv_to_utf8(buf, cp);
+
+        if (cp > 255) {
+            *wide_cp = cp;
+        }
+        sv_catpvn(octets, (char *) buf, end - buf);
+    }
+    else {
+        AV * const this_string = (AV *) *av_fetch_simple(strings, 0, false);
+        SSize_t i;
+
+        for (i = 0; i <= av_top_index(this_string); i++) {
+            const UV cp = SvUV(*av_fetch_simple(this_string, i, false));
+            U8 buf[UTF8_MAXBYTES + 1];
+            const U8 * const end = uv_to_utf8(buf, cp);
+
+            if (cp > 255 && ! *wide_cp) {
+                *wide_cp = cp;
+            }
+            sv_catpvn(octets, (char *) buf, end - buf);
+        }
+    }
+
+    if (! *wide_cp) {
+        return NULL;
+    }
+
+    /* Mortal, as add_multi_match() takes its own reference */
+    escapes = newSVpvs_flags("", SVs_TEMP);
+    o_end = (const U8 *) SvEND(octets);
+    for (o = (const U8 *) SvPVX(octets); o < o_end; o++) {
+        sv_catpvf(escapes, "\\x%02X", (unsigned) *o);
+    }
+    return escapes;
+}
+
 static regnode_offset
 S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                  const bool stop_at_1,  /* Just parse the next thing, don't
@@ -9990,6 +10271,8 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                                Optimizations may be possible if this is tiny */
     AV * multi_char_matches = NULL; /* Code points that fold to more than one
                                        character; used under /i */
+    bool native_multi_char = false; /* 'multi_char_matches' has octets, not
+                                       Unicode code points */
     UV n;
     char * stop_ptr = RExC_end;    /* where to stop parsing */
 
@@ -10283,6 +10566,10 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                         }
                         else { /* cp_count > 1 */
                             assert(cp_count > 1);
+                            /* (Under 'use bytes' grok_bslash_N() has already
+                             * failed a sequence with a code point above
+                             * 0xFF, whether all of it would be used or just
+                             * its first character.) */
                             if (! RExC_in_multi_char_class) {
                                 if ( ! allow_mutiple_chars
                                     || invert
@@ -10338,9 +10625,6 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                     vFAIL3("Use of '\\%c%c' is not allowed in Unicode property"
                            " wildcard subpatterns", (char) value, *(RExC_parse - 1));
                 }
-
-                /* \p means they want Unicode semantics */
-                REQUIRE_UNI_RULES(flagp, 0);
 
                 if (RExC_parse >= RExC_end)
                     vFAIL2("Empty \\%c", (U8)value);
@@ -10402,7 +10686,38 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                     bool user_defined = false;
                     AV * strings = NULL;
 
-                    SV * prop_definition = parse_uniprop_string(
+                    /* Set true if it names a character or sequence, as in
+                     * \p{Name=...} */
+                    bool name_prop = false;
+                    bool bytes_name;
+                    SV * prop_definition;
+
+                    /* \p means they want Unicode semantics.  Under 'use
+                     * bytes', \p{Name=...} above 0xFF stands for its octets
+                     * instead, as \N{} does, so there this waits until the
+                     * lookup has said whether it is a name.  If switching
+                     * rules would restart the parse, ask first whether it
+                     * is one, so that the lookup, and any warning it gives,
+                     * happens once. */
+                    if (LIKELY(! IN_BYTES)) {
+                        REQUIRE_UNI_RULES(flagp, 0);
+                    }
+                    else if (   DEPENDS_SEMANTICS
+                             && RExC_seen_d_op
+                             && ! IN_PARENS_PASS)
+                    {
+                        bool is_name;
+                        (void) parse_uniprop_string(name, n, UTF, FOLD,
+                                            false, false, NULL,
+                                            &user_defined, &is_name,
+                                            true, /* Only that */
+                                            msg, 0);
+                        if (! is_name) {
+                            REQUIRE_UNI_RULES(flagp, 0);
+                        }
+                    }
+
+                    prop_definition = parse_uniprop_string(
                                             name, n, UTF, FOLD,
                                             false, /* This is compile-time */
 
@@ -10413,6 +10728,8 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
 
                                             &strings,
                                             &user_defined,
+                                            &name_prop,
+                                            false,
                                             msg,
                                             0 /* Base level */
                                            );
@@ -10434,7 +10751,52 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                         /* Keep the strings and their code points together
                          * so a parse failure or restart frees them all. */
                         sv_2mortal((SV *) strings);
+                    }
 
+                    bytes_name = UNLIKELY(IN_BYTES) && name_prop;
+                    if (UNLIKELY(IN_BYTES) && ! bytes_name) {
+                        REQUIRE_UNI_RULES(flagp, 0);
+                    }
+
+                    if (UNLIKELY(bytes_name)) {
+                        UV wide_cp;
+                        SV * const escapes = bytes_name_escapes(
+                                                            prop_definition,
+                                                            strings,
+                                                            &wide_cp);
+
+                        if (! wide_cp) {
+                            /* Latin-1 characters, which switch to Unicode
+                             * rules, as they do in \N{} */
+                            REQUIRE_UNI_RULES(flagp, 0);
+                        }
+                        else {
+                            /* Its octets outside a bracketed class, as \N{}
+                             * gives.  A class matches one octet, so above
+                             * 0xFF it is an error there, as \x{} is, and so
+                             * is its complement */
+                            if (! stop_at_1 || ret_invlist || value == 'P') {
+                                RExC_parse_set(e + 1);
+                                vFAIL_WIDE_UNDER_BYTES(wide_cp);
+                            }
+
+                            /* Here this \p is the whole of what 'stop_at_1'
+                             * parses, so nothing else, a fold under /i
+                             * included, is added to the list, and the
+                             * octets can tell how to read all of it */
+                            assert(! multi_char_matches);
+                            multi_char_matches = add_multi_match(
+                                                        multi_char_matches,
+                                                        escapes,
+                                                        /* Each is \xHH */
+                                                        SvCUR(escapes) / 4);
+                            native_multi_char = true;
+                            prop_definition = NULL;
+                            strings = NULL;
+                        }
+                    }
+
+                    if (strings) {
                         if (ret_invlist) {
                             if (! prop_definition) {
                                 RExC_parse_set(e + 1);
@@ -10458,6 +10820,25 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                                 AV * const this_string = MUTABLE_AV(
                                           *av_fetch_simple(strings, i, false));
                                 const STRLEN cp_count = av_count(this_string);
+
+                                /* Under 'use bytes' a property, such as a
+                                 * \p{name=/.../} wildcard, matches octets
+                                 * as Latin-1 characters, so a string with
+                                 * a code point above 0xFF never matches */
+                                if (UNLIKELY(IN_BYTES)) {
+                                    SSize_t i;
+                                    for (i = 0; i < (SSize_t) cp_count; i++) {
+                                        if (SvUV(*av_fetch_simple(this_string,
+                                                                  i, false))
+                                            > 255)
+                                        {
+                                            break;
+                                        }
+                                    }
+                                    if (i < (SSize_t) cp_count) {
+                                        continue;
+                                    }
+                                }
 
                                 /* Mortal, as REQUIRE_UTF8() can leave, and
                                  * add_multi_match() takes its own
@@ -10947,6 +11328,18 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
             {
                 vFAIL(form_cp_too_large_msg(16, NULL, 0, value));
             }
+
+            /* Under 'use bytes' the target is octets and a class matches
+             * one of them, so a code point above 0xFF written in it has no
+             * place there, even in a negated class or a range, or when it
+             * has a multi-character fold.  (An escape outside a class means
+             * its octets.)  A character below 0x100 whose fold is above
+             * 0xFF is fine: the class still holds its byte.  The class that
+             * (?[ ]) builds from its result is not checked, as the user did
+             * not write it. */
+            if (UNLIKELY(IN_BYTES) && ! RExC_in_generated_class) {
+                vFAIL_WIDE_UNDER_BYTES(prevvalue > 255 ? prevvalue : value);
+            }
             REQUIRE_UNI_RULES(flagp, 0);
             if (  ! silence_non_portable
                 &&  UNICODE_IS_PERL_EXTENDED(value)
@@ -11295,7 +11688,21 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
         RExC_end = RExC_parse + len;
         RExC_in_multi_char_class = true;
 
-        ret = reg(pRExC_state, 1, &reg_flags, depth+1);
+        {
+#ifdef EBCDIC
+            const bool save_recode = RExC_recode_x_to_native;
+#endif
+            /* \xHH octets from \p{Name=...} under 'use bytes' are native */
+            if (native_multi_char) {
+                SET_recode_x_to_native(false);
+            }
+
+            ret = reg(pRExC_state, 1, &reg_flags, depth+1);
+
+            if (native_multi_char) {
+                SET_recode_x_to_native(save_recode);
+            }
+        }
 
         *flagp |= reg_flags & (HASWIDTH|SIMPLE|POSTPONED|RESTART_PARSE|NEED_UTF8);
 
@@ -12430,6 +12837,15 @@ S_optimize_regclass(pTHX_
                     SvREFCNT_dec(all_cp_list);
                 }
             }
+        }
+
+        /* Under 'use bytes' the pattern is octets and must not become UTF-8,
+         * so a class whose only match is above 0xFF, as a user-defined
+         * property or a wildcard can give, stays a class.  Like any member
+         * above 0xFF of a property there, it never matches. */
+        if (op != END && value > 255 && UNLIKELY(IN_BYTES)) {
+            assert(! UTF);
+            op = END;
         }
 
         if (op != END) {
@@ -15099,7 +15515,8 @@ S_handle_user_defined_property(pTHX_
                                                is_utf8, to_fold, runtime,
                                                deferrable,
                                                NULL,
-                                               user_defined_ptr, msg,
+                                               user_defined_ptr, NULL,
+                                               false, msg,
                                                (name_len == 0)
                                                 ? level /* Don't increase level
                                                            if input is empty */
@@ -15290,11 +15707,23 @@ S_parse_uniprop_string(pTHX_
     bool *user_defined_ptr,     /* Upon return from this function it will be
                                    set to true if any component is a
                                    user-defined property */
+    bool *is_name_ptr,          /* If not NULL, set to whether the result
+                                   names a character or sequence, as
+                                   \p{Name=...} does, and so is made for
+                                   this call */
+    const bool only_is_name,    /* If true, only set *is_name_ptr, which
+                                   must not be NULL, and return NULL without
+                                   looking anything up or warning */
     SV * msg,                   /* Any error or warning msg(s) are appended to
                                    this */
     const STRLEN level)         /* Recursion level of this call */
 {
     PERL_ARGS_ASSERT_PARSE_UNIPROP_STRING;
+
+    assert(is_name_ptr || ! only_is_name);
+    if (is_name_ptr) {
+        *is_name_ptr = false;
+    }
 
     char* lookup_name;          /* normalized name for lookup in our tables */
     unsigned lookup_len;        /* Its length */
@@ -15462,6 +15891,10 @@ S_parse_uniprop_string(pTHX_
      * cross its initialization */
     bool cloned = false;
 
+    if (UNLIKELY(only_is_name) && equals_pos < 0) {
+        return NULL;
+    }
+
     if (equals_pos >= 0) {
         assert(stricter == Not_Strict); /* We shouldn't have set this yet */
 
@@ -15486,6 +15919,14 @@ S_parse_uniprop_string(pTHX_
         {
             bool special_property = memEQs(lookup_name, j - 1, "name")
                                  || memEQs(lookup_name, j - 1, "na");
+
+            /* Nothing so far has looked anything up.  A name followed by
+             * this is a wildcard, not the Name branch below. */
+            if (UNLIKELY(only_is_name)) {
+                *is_name_ptr = false;
+                return NULL;
+            }
+
             if (! special_property) {
                 /* Find the property.  The table includes the equals sign, so
                  * we use 'j' as-is */
@@ -15609,6 +16050,8 @@ S_parse_uniprop_string(pTHX_
                                                            deferrable,
                                                            NULL,
                                                            user_defined_ptr,
+                                                           NULL,
+                                                           false,
                                                            msg,
                                                            level + 1);
                         invlist_union_(prop_definition, sub_invlist,
@@ -15663,7 +16106,13 @@ S_parse_uniprop_string(pTHX_
          * doesn't get loaded unless necessary.  The legal syntax for names is
          * somewhat different than other properties due both to the vagaries of
          * a few outlier official names, and the fact that only a few ASCII
-         * characters are permitted in them */
+         * characters are permitted in them.  The caller learns through
+         * 'is_name_ptr' that this branch was taken. */
+        if (UNLIKELY(only_is_name)) {
+            *is_name_ptr = memEQs(lookup_name, j - 1, "name")
+                        || memEQs(lookup_name, j - 1, "na");
+            return NULL;
+        }
         if (   memEQs(lookup_name, j - 1, "name")
             || memEQs(lookup_name, j - 1, "na"))
         {
@@ -15740,6 +16189,13 @@ S_parse_uniprop_string(pTHX_
                 goto failed;
             }
 
+            /* Under 'use bytes' charnames returns a value within Latin-1
+             * as a byte string, which the code below would read as UTF-8 */
+            if (! SvUTF8(character)) {
+                character = sv_mortalcopy(character);
+                sv_utf8_upgrade(character);
+            }
+
             cp = valid_utf8_to_uv((U8 *) SvPVX(character), &character_len);
             if (character_len == SvCUR(character)) {
                 /* Mortal, as the callers only copy from it */
@@ -15772,6 +16228,9 @@ S_parse_uniprop_string(pTHX_
                 av_push_simple(*strings, (SV *) this_string);
             }
 
+            if (is_name_ptr) {
+                *is_name_ptr = true;
+            }
             return prop_definition;
         }
 

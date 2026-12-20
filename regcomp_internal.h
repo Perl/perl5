@@ -143,6 +143,7 @@ struct RExC_state_t {
     bool        contains_locale;
     bool        recode_x_to_native;
     bool        in_multi_char_class;
+    bool        in_generated_class;     /* Parsing the class (?[ ]) built */
     I32         recurse_count;          /* Number of recurse regops we have generated */
     regnode     **recurse;              /* Recurse regops */
     U8          *study_chunk_recursed;  /* bitmap of which subs we have moved
@@ -253,6 +254,7 @@ struct RExC_state_t {
 #endif
 
 #define RExC_in_multi_char_class (pRExC_state->in_multi_char_class)
+#define RExC_in_generated_class (pRExC_state->in_generated_class)
 #define RExC_frame_head (pRExC_state->frame_head)
 #define RExC_frame_last (pRExC_state->frame_last)
 #define RExC_frame_count (pRExC_state->frame_count)
@@ -492,8 +494,10 @@ struct RExC_state_t {
 #define PAREN_UNSET(depth, paren) \
     (PBYTE(PAREN_OFFSET(depth), paren) &= ~PBITVAL(paren))
 
+/* A pattern compiled under 'use bytes' is octets, so it never becomes UTF-8 */
 #define REQUIRE_UTF8(flagp) STMT_START {                                   \
                                      if (!UTF) {                           \
+                                         assert(! IN_BYTES);               \
                                          *flagp = RESTART_PARSE|NEED_UTF8; \
                                          return 0;                         \
                                      }                                     \
@@ -950,6 +954,12 @@ static const scan_data_t zero_scan_data = {
 #define vFAIL3(m,a1,a2) Simple_vFAILn(m, a1, a2)
 
 #define vFAIL4(m,a1,a2,a3) Simple_vFAILn(m, a1, a2, a3)
+
+/* Under 'use bytes' a pattern is octets, so code point 'cp' above 0xFF
+ * cannot be a single character of it, as in a bracketed class */
+#define vFAIL_WIDE_UNDER_BYTES(cp)                                      \
+    vFAIL2("Use of code point 0x%" UVXf " out of range under \"use bytes\"", \
+           (UV) (cp))
 
 /* A specialized version of vFAIL2 that works with UTF8f */
 #define vFAIL2utf8f(m, a1) STMT_START {             \

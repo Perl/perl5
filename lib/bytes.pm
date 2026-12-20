@@ -1,4 +1,4 @@
-package bytes 1.09;
+package bytes 1.10;
 
 use v5.38;
 
@@ -92,6 +92,66 @@ up the UTF8 encoding - and C<length $x> returns C<2>:
 
 C<chr()>, C<ord()>, C<substr()>, C<index()> and C<rindex()> behave similarly.
 
+Pattern matching works on the bytes too, which again is useful only for
+debugging.  In the scope of the pragma, a match, substitution or
+C<split> takes the bytes of a string as the characters to match, and
+gives the same result as matching the encoded string outside the pragma.
+C<@-> and C<@+> count bytes, and C<$&>, C<$1> and the other captures are
+byte strings.  Two cases still differ.  A UTF-8 string interpolated into
+a pattern before an object with overloaded concatenation is encoded a
+second time, because the overload runs outside the pragma.  And
+C<pos()> does not keep its unit across the scope of the pragma: a
+position set outside it is used as a byte offset inside it, so a C<\G>
+match there can start in the middle of a character.
+
+Where a pattern was compiled decides how its text is read.  A pattern
+compiled in the scope, including one built by interpolating variables,
+is taken as bytes, and an escape above 0xFF in it, such as C<\x{100}>,
+means the octets of its UTF-8 encoding, as it does in a string literal.
+A pattern compiled outside the pragma, such as a C<qr//> object used in
+its scope, keeps its characters, so it does not match the encoded
+string in the scope, just as it does not match it outside:
+
+ $x = chr(400);
+ $re = qr/^\x{190}\z/;            # compiled outside: one character
+ {
+     use bytes;
+     print "yes\n" if $x =~ /^\xC6\x90\z/;  # the octets, on ASCII
+     print "yes\n" if $x =~ /^\x{190}\z/;   # the same octets
+     print "yes\n" if $x =~ /^..\z/s;       # two bytes
+     print "no\n" unless $x =~ $re;         # not one character
+ }
+
+Any escape above 0xFF counts, such as C<\x{...}>, C<\o{...}>,
+C<\N{U+...}> or a legacy octal escape like C<\777>, and so does a
+C<\N{NAME}> in a pattern interpolated at run time.  A sequence, written
+as C<\N{U+...}> or named, that contains a code point above 0xFF means
+the octets of all of it, its Latin-1 members included, as in a string
+literal.  A C<\N{NAME}> above 0xFF written literally in the pattern is
+still a compile-time error under the pragma.
+
+A C<qr//> object interpolated with other text is compiled again where
+it is joined, so it is read by that scope, in either direction.
+
+A bracketed character class matches a single octet, so it cannot contain
+a code point above 0xFF, though a character interpolated into it, as in
+C<[$c]>, adds each of its octets.
+
+A property such as C<\p{L}> matches one octet, taken as the Latin-1
+character it would be, so no code point above 0xFF can match it.
+C<\p{Name=...}> is the exception: it names a character or sequence as
+C<\N{}> does, and means the same, so above 0xFF it is the octets outside
+a bracketed class and an error inside one, as is C<\P{Name=...}>.  A
+wildcard, C<\p{name=/.../}>, is a set of code points like any other
+property.
+
+Case-insensitive matching is reliable only for ASCII: C</i> folds ASCII
+letters only, unless the pattern contains something that requires
+Unicode rules, such as a property like C<\p{L}>, or C<\N{}> or
+C<\p{Name=...}> for a character below 0x100; above 0xFF those two are
+octets and do not.  With Unicode rules, as with C</u> and C</a>, each
+byte folds as a Latin-1 character.  C</l> folds it as the locale says.
+
 For more on the implications, see L<perluniintro> and L<perlunicode>.
 
 C<bytes::length()> is admittedly handy if you need to know the
@@ -103,6 +163,10 @@ B<byte length> of a Perl scalar.  But a more modern way is:
 =head1 LIMITATIONS
 
 C<bytes::substr()> does not work as an I<lvalue()>.
+
+Changing a string in place under the pragma, with an lvalue C<substr()> or
+with C<s///>, can split a character.  The string keeps its UTF-8 flag, so
+the result is malformed.
 
 =head1 SEE ALSO
 

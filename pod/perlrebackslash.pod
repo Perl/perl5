@@ -145,6 +145,12 @@ as C<Not in [].>
 
 =head2 Character Escapes
 
+In a pattern compiled in the scope of C<use bytes>, any escape for a
+code point above 0xFF, such as C<\x{}>, C<\o{}>, C<\N{U+...}> or a
+legacy octal escape like C<\777>, stands for the octets of its UTF-8
+encoding, and a sequence that contains one for the octets of all of it;
+see L<bytes>.
+
 =head3  Fixed characters
 
 A handful of characters have a dedicated I<character escape>. The following

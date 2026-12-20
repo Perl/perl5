@@ -616,7 +616,7 @@ EOF
 
 
 # \p{Name=...} looks the name up through charnames when the pattern is
-# compiled
+# compiled.  Under 'use bytes' a name above 0xFF is its octets.
 
 {
     my $i = 0;
@@ -627,6 +627,23 @@ EOF
         ::leak(5, 0, sub { my $x = $i++; my $r = qr/x$x\p{Name=$name}/ },
                "\\p{Name=$name}");
     }
+    for my $name ('LATIN CAPITAL LETTER A WITH MACRON',
+                  'LATIN CAPITAL LETTER A WITH MACRON AND GRAVE')
+    {
+        ::leak(5, 0, sub {
+            use bytes;
+            my $x = $i++;
+            my $r = qr/x$x\p{Name=$name}/;
+        }, "\\p{Name=$name} under 'use bytes'");
+    }
+
+    # Within Latin-1 it switches to Unicode rules after the lookup, which
+    # after \w restarts the parse
+    ::leak(5, 0, sub {
+        use bytes;
+        my $x = $i++;
+        my $r = qr/x$x\w\p{Name=LATIN SMALL LETTER E WITH ACUTE}/;
+    }, "... restarting the parse under 'use bytes'");
 }
 
 # A named sequence in a bracketed class is matched as an alternation
@@ -653,7 +670,8 @@ EOF
            'a multi-character fold in a class');
 }
 
-# A \p{name=/.../} wildcard matches against every name charnames knows
+# A \p{name=/.../} wildcard matches against every name charnames knows.
+# Under 'use bytes' the lookup comes before a restart of the parse.
 
 {
     no warnings 'experimental::uniprop_wildcards';
@@ -661,6 +679,8 @@ EOF
     my $wild = '\p{name=/^LATIN SMALL LETTER [AE] WITH MACRON\z/}';
     ::leak(5, 0, sub { my $x = $i++; my $r = qr/x$x$wild/ },
            '\p{name=/.../}');
+    ::leak(5, 0, sub { use bytes; my $x = $i++; my $r = qr/x$x\w$wild/ },
+           "... restarting the parse under 'use bytes'");
 }
 
 # A wildcard on another property matches against that property's values
@@ -717,6 +737,19 @@ EOF
         eval { /$r$c/ }
     }
     ::leak(2, 0, \&codeblocks, q{leaking embedded qr codeblocks});
+}
+
+# Under 'use bytes' a \N{U+...} sequence can switch the pattern to Unicode
+# rules and restart the parse after its substitute pattern is built
+
+{
+    my $i = 0;
+    my sub restart {
+        use bytes;
+        my $x = $i++;
+        my $r = qr/x$x\xE9\N{U+E9.E8}/i;
+    }
+    ::leak(5, 0, \&restart, q{\N{U+...} sequence restarting the parse});
 }
 
 {
