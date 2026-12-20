@@ -230,6 +230,8 @@ static void S_cleanup_regmatch_info_aux(pTHX_ void *arg);
 static void
 S_trail_grow(pTHX_ regmatch_info *reginfo)
 {
+    PERL_ARGS_ASSERT_TRAIL_GROW;
+
     regmatch_info_aux * const aux = reginfo->info_aux;
     const U32 size = reginfo->trail_size * 2;
     if (size <= reginfo->trail_size)
@@ -403,7 +405,7 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
 #define TRAIL_PUSH_FLAGGED(r, ix, flags) STMT_START {                       \
     regmatch_trail *t_;                                                     \
     if (UNLIKELY(reginfo->trail_top >= reginfo->trail_size))                \
-        S_trail_grow(aTHX_ reginfo);                                        \
+        trail_grow(reginfo);                                                \
     t_ = reginfo->trail + reginfo->trail_top++;                             \
     t_->rex = (r);                                                          \
     t_->start = RXp_OFFSp(r)[ix].start;                                     \
@@ -425,7 +427,7 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
 #define TRAIL_PUSH_START(r, ix) STMT_START {                                \
     regmatch_trail *t_;                                                     \
     if (UNLIKELY(reginfo->trail_top >= reginfo->trail_size))                \
-        S_trail_grow(aTHX_ reginfo);                                        \
+        trail_grow(reginfo);                                                \
     t_ = reginfo->trail + reginfo->trail_top++;                             \
     t_->rex = (r);                                                          \
     t_->start = RXp_OFFSp(r)[ix].start_tmp;                                 \
@@ -444,7 +446,7 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
 #define TRAIL_PUSH_SKIP(r, base) STMT_START {                               \
     regmatch_trail *t_;                                                     \
     if (UNLIKELY(reginfo->trail_top >= reginfo->trail_size))                \
-        S_trail_grow(aTHX_ reginfo);                                        \
+        trail_grow(reginfo);                                                \
     t_ = reginfo->trail + reginfo->trail_top++;                             \
     t_->rex = (r);                                                          \
     t_->start = (base);                                                     \
@@ -609,6 +611,8 @@ static void
 S_clear_body_captures(pTHX_ regexp *rex, regmatch_info *reginfo,
                       U16 from_ix, U16 to_ix, const char *str comma_pDEPTH)
 {
+    PERL_ARGS_ASSERT_CLEAR_BODY_CAPTURES;
+
     const bool lcp_in_range = inRANGE(RXp_LASTCLOSEPAREN(rex), from_ix, to_ix);
     const U32 trail_from = reginfo->trail_top;
     U32 trail_ix;
@@ -10177,8 +10181,8 @@ NULL
 #define CLEAR_BODY(what) STMT_START {                                        \
     const regnode * const body = cur_curlyx->u.curlyx.me;                    \
     ST.clear_mark = reginfo->trail_top;                                      \
-    S_clear_body_captures(aTHX_ rex, reginfo, CURLY_FIRST_CAPTURE(body),     \
-                          CURLY_LAST_CAPTURE(body), what comma_aDEPTH);      \
+    clear_body_captures(rex, reginfo, CURLY_FIRST_CAPTURE(body),             \
+                        CURLY_LAST_CAPTURE(body), what);                     \
 } STMT_END
 #define SAVE_ITERATION() STMT_START {                                        \
     REGCP_SET(ST.lastcp);                                                    \

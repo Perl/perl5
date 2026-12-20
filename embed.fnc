@@ -6222,6 +6222,12 @@ EWi	|void	|capture_clear	|NN regexp *rex 			\
 				|U16 from_ix				\
 				|U16 to_ix				\
 				|NN const char *str
+ESW	|void	|clear_body_captures					\
+				|NN regexp *rex 			\
+				|NN regmatch_info *reginfo		\
+				|U16 from_ix				\
+				|U16 to_ix				\
+				|NN const char *str
 ERS	|char * |find_byclass	|NN regexp *prog			\
 				|NN const regnode *c			\
 				|SPTR char *s				\
@@ -6328,6 +6334,7 @@ ERST	|U32	|surviving_closeparen					\
 				|U32 to_ix
 ES	|bool	|to_byte_substr |NN regexp *prog
 ES	|void	|to_utf8_substr |NN regexp *prog
+ES	|void	|trail_grow	|NN regmatch_info *reginfo
 # if defined(DEBUGGING)
 ES	|void	|debug_start_match					\
 				|NN const REGEXP *prog			\

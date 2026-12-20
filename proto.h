@@ -16172,6 +16172,11 @@ S_study_add_repeat(const SSize_t base, const SSize_t width, const SSize_t count)
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                         \
     } STMT_END
 
+# define PERL_ARGS_ASSERT_CLEAR_BODY_CAPTURES   \
+     STMT_START { Perl_assert_aTHX; assert(rex); assert(reginfo);    \
+                  assert(str); PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
 # define PERL_ARGS_ASSERT_FIND_BYCLASS          \
      STMT_START { Perl_assert_aTHX; assert(prog); assert(c); assert(s);  \
                   assert(strend); assert(s <= strend);                   \
@@ -16290,6 +16295,11 @@ S_study_add_repeat(const SSize_t base, const SSize_t width, const SSize_t count)
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
     } STMT_END
 
+# define PERL_ARGS_ASSERT_TRAIL_GROW            \
+     STMT_START { Perl_assert_aTHX; assert(reginfo);    \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
 # if defined(DEBUGGING)
 #   define PERL_ARGS_ASSERT_DEBUG_START_MATCH   \
        STMT_START { Perl_assert_aTHX; assert(prog); assert(start);     \
@@ -16354,6 +16364,12 @@ S_backup_one_WB_but_over_Extend_FO(pTHX_ WB_enum *previous, const U8 * const str
         Perl_attribute_nonnull(pTHX_2)
         Perl_attribute_nonnull(pTHX_3)
         __attribute__warn_unused_result__;
+static void
+S_clear_body_captures(pTHX_ regexp *rex, regmatch_info *reginfo, U16 from_ix, U16 to_ix, const char *str comma_pDEPTH)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2)
+        Perl_attribute_nonnull(pTHX_5);
 static char *
 S_find_byclass(pTHX_ regexp *prog, const regnode *c, char *s, const char *strend, regmatch_info *reginfo)
         Perl_attribute_nonnull_aTHX
@@ -16496,6 +16512,10 @@ S_to_byte_substr(pTHX_ regexp *prog)
         Perl_attribute_nonnull(pTHX_1);
 static void
 S_to_utf8_substr(pTHX_ regexp *prog)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1);
+static void
+S_trail_grow(pTHX_ regmatch_info *reginfo)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1);
 #   if defined(DEBUGGING)
