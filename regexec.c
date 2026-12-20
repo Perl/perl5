@@ -398,8 +398,7 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
     RXp_OFFSp(rex)[(ix)].end = (e)
 
 /* Record capture ix of r in the trail, so that backtracking restores
- * it along with lastparen and lastcloseparen. Only for use in
- * S_regmatch(). */
+ * it along with lastparen and lastcloseparen. The caller supplies reginfo. */
 #define TRAIL_PUSH(r, ix) TRAIL_PUSH_FLAGGED(r, ix, 0)
 #define TRAIL_PUSH_FLAGGED(r, ix, flags) STMT_START {                       \
     regmatch_trail *t_;                                                     \
@@ -601,59 +600,60 @@ S_surviving_alias(const regexp *rex, const regmatch_info *reginfo,
     return 0;
 }
 
-/* Clearing a range of captures that holds the latest alias of a shared
- * number moves that number's latest back to a surviving alias. The trail
- * records the move, so backtracking undoes it. When the range holds every
- * alias of the number, none survives, and the entry can stay: lookups
- * check that the capture it names is set. */
-#define CAPTURE_CLEAR_LATEST(from_ix, to_ix) STMT_START {                   \
-    U32 alias_ix;                                                           \
-    if (UNLIKELY(rex->logical_to_parno)) {                                  \
-        for (alias_ix = (from_ix); alias_ix <= (U32)(to_ix); alias_ix++) {  \
-            U32 latest_ix;                                                  \
-            I32 other_ix;                                                   \
-            if (!IS_ALIASED(rex, alias_ix))                                 \
-                continue;                                                   \
-            latest_ix = LATEST_IX(rex, alias_ix);                           \
-            if (RXp_OFFSp(rex)[latest_ix].start != (SSize_t)alias_ix)       \
-                continue;                                                   \
-            other_ix =                                                      \
-                rex->logical_to_parno[rex->parno_to_logical[alias_ix]];     \
-            while (other_ix && inRANGE(other_ix, (from_ix), (to_ix)))       \
-                other_ix = rex->parno_to_logical_next[other_ix];            \
-            if (!other_ix)                                                  \
-                continue;                                                   \
-            TRAIL_PUSH(rex, latest_ix);                                     \
-            RXp_OFFSp(rex)[latest_ix].start =                               \
-                surviving_alias(rex, reginfo, reginfo->trail_top,           \
-                                latest_ix, (from_ix), (to_ix));             \
-        }                                                                   \
-    }                                                                       \
-} STMT_END
-
 /* Unset the captures in a repeat in clear capture mode. The trail records each
  * capture that was set, and the first entry also keeps lastparen and
  * lastcloseparen. If no capture was set, one entry still records a
  * lastcloseparen that is about to change. The clear leaves start_tmp
  * alone, since a recursive call can leave a group in the body open. */
-#define CAPTURE_CLEAR(from_ix, to_ix, str) STMT_START {                     \
-    const bool lcp_in_range =                                               \
-        inRANGE(RXp_LASTCLOSEPAREN(rex), (from_ix), (to_ix));               \
-    const U32 trail_from = reginfo->trail_top;                              \
-    U32 trail_ix;                                                           \
-    for (trail_ix = (from_ix); trail_ix <= (U32)(to_ix); trail_ix++)        \
-        if (RXp_OFFSp(rex)[trail_ix].end != -1)                             \
-            TRAIL_PUSH(rex, trail_ix);                                      \
-    CAPTURE_CLEAR_LATEST(from_ix, to_ix);                                   \
-    if (lcp_in_range) {                                                     \
-        const U32 prev = surviving_closeparen(rex, reginfo, trail_from,     \
-                                              from_ix, to_ix);              \
-        if (reginfo->trail_top == trail_from)                               \
-            TRAIL_PUSH(rex, (U32)(from_ix));                                \
-        RXp_LASTCLOSEPAREN(rex) = prev;                                     \
-    }                                                                       \
-    capture_clear(rex, from_ix, to_ix, str);                                \
-} STMT_END
+static void
+S_clear_body_captures(pTHX_ regexp *rex, regmatch_info *reginfo,
+                      U16 from_ix, U16 to_ix, const char *str comma_pDEPTH)
+{
+    const bool lcp_in_range = inRANGE(RXp_LASTCLOSEPAREN(rex), from_ix, to_ix);
+    const U32 trail_from = reginfo->trail_top;
+    U32 trail_ix;
+
+    for (trail_ix = from_ix; trail_ix <= to_ix; trail_ix++)
+        if (RXp_OFFSp(rex)[trail_ix].end != -1)
+            TRAIL_PUSH(rex, trail_ix);
+
+    /* If the latest alias of a shared number is being cleared, fall
+     * back to the most recently closed alias that survives. When the
+     * range covers every alias, the latest entry can stay because
+     * lookups check whether the capture it names is set. */
+    if (UNLIKELY(rex->logical_to_parno)) {
+        U32 alias_ix;
+        for (alias_ix = from_ix; alias_ix <= to_ix; alias_ix++) {
+            U32 latest_ix;
+            I32 other_ix;
+
+            if (!IS_ALIASED(rex, alias_ix))
+                continue;
+            latest_ix = LATEST_IX(rex, alias_ix);
+            if (RXp_OFFSp(rex)[latest_ix].start != (SSize_t)alias_ix)
+                continue;
+            other_ix =
+                rex->logical_to_parno[rex->parno_to_logical[alias_ix]];
+            while (other_ix && inRANGE(other_ix, from_ix, to_ix))
+                other_ix = rex->parno_to_logical_next[other_ix];
+            if (!other_ix)
+                continue;
+            TRAIL_PUSH(rex, latest_ix);
+            RXp_OFFSp(rex)[latest_ix].start =
+                surviving_alias(rex, reginfo, reginfo->trail_top,
+                                latest_ix, from_ix, to_ix);
+        }
+    }
+
+    if (lcp_in_range) {
+        const U32 prev = surviving_closeparen(rex, reginfo, trail_from,
+                                              from_ix, to_ix);
+        if (reginfo->trail_top == trail_from)
+            TRAIL_PUSH(rex, from_ix);
+        RXp_LASTCLOSEPAREN(rex) = prev;
+    }
+    capture_clear(rex, from_ix, to_ix, str);
+}
 
 
 static void
@@ -10176,7 +10176,8 @@ NULL
 #define CLEAR_BODY(what) STMT_START {                                        \
     const regnode * const body = cur_curlyx->u.curlyx.me;                    \
     ST.clear_mark = reginfo->trail_top;                                      \
-    CAPTURE_CLEAR(CURLY_FIRST_CAPTURE(body), CURLY_LAST_CAPTURE(body), what);\
+    S_clear_body_captures(aTHX_ rex, reginfo, CURLY_FIRST_CAPTURE(body),     \
+                          CURLY_LAST_CAPTURE(body), what comma_aDEPTH);      \
 } STMT_END
 #define SAVE_ITERATION() STMT_START {                                        \
     REGCP_SET(ST.lastcp);                                                    \
@@ -10659,18 +10660,16 @@ NULL
 
             /* emulate CLOSE: mark current A as captured, unless only B
              * can see it, in which case curlym_close_B sets it */
-            if (CURLY_CAPTURE_PARENS(ST.me)
-                && !(CURLYNM_FLAGS(ST.me) & CURLYM_CLOSE_AT_B))
-            {
+            if (CURLY_CAPTURE_PARENS(ST.me)) {
                 U32 paren = (U32)CURLY_CAPTURE_PARENS(ST.me);
-                CLOSE_CAPTURE_UNTRAILED(rex, paren,
-                    HOPc(locinput, -ST.alen) - reginfo->strbeg,
-                    locinput - reginfo->strbeg);
+                if (!(CURLYNM_FLAGS(ST.me) & CURLYM_CLOSE_AT_B)) {
+                    CLOSE_CAPTURE_UNTRAILED(rex, paren,
+                        HOPc(locinput, -ST.alen) - reginfo->strbeg,
+                        locinput - reginfo->strbeg);
+                }
+                if (EVAL_CLOSE_PAREN_IS_TRUE(cur_eval, paren))
+                    goto fake_end;
             }
-
-            if (EVAL_CLOSE_PAREN_IS_TRUE(cur_eval,(U32)CURLY_CAPTURE_PARENS(ST.me)))
-                goto fake_end;
-
 
             if (!is_accepted) {
                 I32 max = (ST.minmod ? CURLY_MIN_REPEAT(ST.me)
