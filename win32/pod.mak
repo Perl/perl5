@@ -95,6 +95,7 @@ POD = perl.pod	\
 	perl5454delta.pod	\
 	perl5455delta.pod	\
 	perl5456delta.pod	\
+	perl5457delta.pod	\
 	perl561delta.pod	\
 	perl56delta.pod	\
 	perl581delta.pod	\
@@ -290,6 +291,7 @@ MAN = perl.man	\
 	perl5454delta.man	\
 	perl5455delta.man	\
 	perl5456delta.man	\
+	perl5457delta.man	\
 	perl561delta.man	\
 	perl56delta.man	\
 	perl581delta.man	\
@@ -485,6 +487,7 @@ HTML = perl.html	\
 	perl5454delta.html	\
 	perl5455delta.html	\
 	perl5456delta.html	\
+	perl5457delta.html	\
 	perl561delta.html	\
 	perl56delta.html	\
 	perl581delta.html	\
@@ -680,6 +683,7 @@ TEX = perl.tex	\
 	perl5454delta.tex	\
 	perl5455delta.tex	\
 	perl5456delta.tex	\
+	perl5457delta.tex	\
 	perl561delta.tex	\
 	perl56delta.tex	\
 	perl581delta.tex	\

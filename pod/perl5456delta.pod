@@ -1,0 +1,485 @@
+=encoding utf8
+
+=head1 NAME
+
+perl5456delta - what is new for perl v5.45.6
+
+=head1 DESCRIPTION
+
+This document describes differences between the 5.45.5 release and the 5.45.6
+release.
+
+If you are upgrading from an earlier release such as 5.45.4, first read
+L<perl5455delta>, which describes differences between 5.45.4 and 5.45.5.
+
+=head1 Security
+
+=head2 Overflow on 32-bit multiple string concatenation
+
+On 32-bit systems, a string concatenation, where the same large string
+appears multiple times, could cause an integer overflow when calculating
+the result's length; e.g. C<$long .= "$long$long$long$long....";>.
+
+CVE-2026-144431.
+
+=head1 Incompatible Changes
+
+=head2 Capture values after scalar C</g> matches
+
+Scalar C</g> matches can borrow the subject when copy-on-write is
+unavailable.  Changing or destroying the subject makes borrowed captures
+undefined.  Use C</p> to preserve them.
+
+=head1 Performance Enhancements
+
+=over 4
+
+=item *
+
+The I<class> feature's C<:reader> and C<:writer> accessors are now
+implemented in XS for better performance.
+[L<GH #24187|https://github.com/Perl/perl5/issues/24187>]
+
+=item *
+
+Perl can now complete a regular expression match merely by finding the
+start position for a greater set of simple patterns.
+
+Now eligible are patterns consisting of a single class or escape,
+such as C</[ab]/>, C</\w/>, or C</\R/>; case-insensitive literals
+(such as C</foo/i>); and case-sensitive literal alternations (such as
+C</cat|dog|fish/>) where no word is the prefix of another.
+
+Locale-dependent patterns are not eligible.
+[L<GH #25156|https://github.com/Perl/perl5/issues/25156>]
+
+=item *
+
+Patterns such as C</(?:abx|aby)\d|efgcd/> lost the filter that identifies
+possible starting characters.  The matcher should know that a match must
+start with C<a> or C<e>, so it can skip other characters.
+
+The optimizer now combines the starting characters from each alternative
+to restore that filter.  The earlier fix for nested trie merging remains
+in place.  [L<GH #25059|https://github.com/Perl/perl5/issues/25059>]
+
+=item *
+
+When a pattern such as C</^a.*long_string/m> or C</.*bar\s+long_string/>
+fails on successive lines, Perl can reuse the position of C<long_string>
+instead of searching for it again from each line.  [L<GH #17427|https://github.com/Perl/perl5/issues/17427>] [L<GH #16094|https://github.com/Perl/perl5/issues/16094>]
+
+=item *
+
+Reading UTF-8 capture offsets and iterating over a string with scalar
+C</g> can do less repeated work.
+
+=back
+
+=head1 Modules and Pragmata
+
+The list of new and updated modules is modified automatically as part of
+preparing a Perl release, so the only reason to manually add entries here is if
+you're summarising the important changes in the module update. (Also, if the
+manually-added details don't match the automatically-generated ones, the
+release manager will have to investigate the situation carefully.)
+
+=head2 Updated Modules and Pragmata
+
+=over 4
+
+=item *
+
+L<B> has been upgraded from version 1.93 to 1.94.
+
+=item *
+
+L<B::Deparse> has been upgraded from version 1.92 to 1.93.
+
+=item *
+
+L<Compress::Raw::Zlib> has been upgraded from version 2.225 to 2.226.
+
+=item *
+
+L<CPAN> has been upgraded from version 2.41 to 2.43.
+
+=item *
+
+L<CPAN::Meta::YAML> has been upgraded from version 0.020 to 0.022.
+
+=item *
+
+L<Data::Dumper> has been upgraded from version 2.192 to 2.194. Regexp dumps
+now escape sigils and following opening brackets together, so the dumped
+C<qr//> expression can be evaluated without unintended dereferences. For
+example, dumping C<qr'${[1]}'> no longer produces C<Not a HASH reference>
+when the dump is evaluated.
+
+The documentation clarifies that evaluating Data::Dumper output is useful
+in controlled development work but unsupported for production serialization.
+It describes safety and fidelity limits and recommends dedicated data
+formats such as JSON or Sereal for over-the-wire exchange.
+
+=item *
+
+L<Fcntl> has been upgraded from version 1.21 to 1.22.
+
+It now provides access to C<O_PATH> on Linux and FreeBSD.
+
+=item *
+
+L<File::Path> has been upgraded from version 2.18 to 2.24.
+
+=item *
+
+L<Filter::Util::Call> has been upgraded from version 1.65 to 1.66.
+
+=item *
+
+L<JSON::PP> has been upgraded from version 4.18 to 4.19.
+
+=item *
+
+C<libnet> has been upgraded from version 3.16 to 3.18.
+
+=item *
+
+L<Module::Load> has been upgraded from version 0.36 to 0.40.
+
+=item *
+
+L<re> has been upgraded from version 0.48 to 0.49.
+
+=item *
+
+L<Scalar::Util> has been upgraded from version 1.70 to 1.71.
+
+=item *
+
+L<Term::ReadLine> has been upgraded from version 1.17 to 1.18.
+
+=item *
+
+L<Text::Balanced> has been upgraded from version 2.07 to 2.08.
+
+=item *
+
+L<Tie::File> has been upgraded from version 1.10 to 1.11.
+
+=item *
+
+L<XS::APItest> has been upgraded from version 1.53 to 1.54.
+
+=back
+
+=head1 Documentation
+
+=head2 Changes to Existing Documentation
+
+We have attempted to update the documentation to reflect the changes
+listed in this document. If you find any we have missed, open an issue
+at L<https://github.com/Perl/perl5/issues>.
+
+=head3 L<perlop>
+
+=over 4
+
+=item *
+
+The description of the C</o> modifier no longer says that it is only
+worth using for very long patterns. Checking whether an interpolated
+pattern has changed costs about the same whatever its length, and can
+take longer than a short match, so C</o> can make a real difference
+where the interpolated variables never change. The description now also
+explains that a C</o> pattern is fixed once for each place it appears in
+the program, not once for each call.
+
+=back
+
+=head3 L<perlre>, L<perlop>, L<perlretut>, L<perlvar>, L<perlreapi>
+
+=over 4
+
+=item *
+
+The documentation for the regular expression C</p> modifier has been
+corrected.  Some older Perl releases, including versions from Perl 5.20
+through Perl 5.42, incorrectly stated that C</p> was ignored after
+Perl 5.20 because of copy-on-write.  News of its demise was somewhat
+premature.  In fact, C</p> still controls
+whether C<${^PREMATCH}>, C<${^MATCH}>, and C<${^POSTMATCH}> are
+guaranteed to be defined, and it remains relevant for operations such as
+scalar matches with C</g>, which avoid copying the target string by
+default.
+
+=back
+
+=head1 Diagnostics
+
+The following additions or changes have been made to diagnostic output,
+including warnings and fatal error messages. For the complete list of
+diagnostic messages, see L<perldiag>.
+
+=head2 Changes to Existing Diagnostics
+
+=over 4
+
+=item *
+
+The L<error for code blocks supplied to a regex at run time|perldiag/"Eval-group not allowed at runtime by default (see perlre) in regex m/%s/">
+now explains that the restriction applies by default and refers to L<perlre>.
+
+[L<GH #9893|https://github.com/Perl/perl5/issues/9893>]
+
+=back
+
+=head1 Configuration and Compilation
+
+=over 4
+
+=item *
+
+Parallel Unix builds can start C<mktables> as soon as C<miniperl> and
+F<Config.pm> are available. This allows Unicode table generation to
+overlap extension builds.
+
+=back
+
+=head1 Testing
+
+Tests were added and changed to reflect the other additions and changes
+in this release.
+
+=head1 Platform Support
+
+
+=head2 Platform-specific Notes
+
+=over 4
+
+=item MidnightBSD
+
+F<Configure> now recognises MidnightBSD, so F<hints/midnightbsd.sh> is
+read, and a perl built with C<-Duseshrplib> finds its own F<libperl.so>
+when installed.
+[L<GH #25169|https://github.com/Perl/perl5/issues/25169>]
+
+=item macOS (Darwin)
+
+Support for attempting to replace built-in perl via C<-Ddarwin_distribution>
+was removed as it requires "Filesystem Protections" in L<System Integrity Protection (SIP)|https://support.apple.com/en-gb/guide/security/secb7ea06b49/web>
+to be disabled on any system where it is deployed, since its introduction in
+Mac OS X 10.11 El Capitan (Darwin 15).
+
+Use of L<finite(3)> re-enabled on Mac OS X 10.5 Leopard (Darwin 9) to
+Mac OS X 10.8 Mountain Lion (Darwin 12). It was deprecated in
+Mac OS X 10.9 Mavericks (Darwin 13) but the range in F<hints/darwin.sh> had
+switched over to L<isfinite(3)> from Darwin 9 onwards, rather than Mac OS X 10.9.
+
+=item Windows
+
+C<gmake -j clean> and C<gmake -j realclean> in F<win32> now remove the same
+files as a serial run. Previously they deleted F<perlglob.exe> while the
+extensions were still being cleaned, which left some of the extensions'
+build files behind, and F<miniperl.exe> could be left behind as well.
+
+C<gmake test-reonly> and C<nmake test-reonly> in F<win32> now run the regex
+engine tests in F<t/re> and F<ext/re/t>.
+
+=back
+
+=head1 Internal Changes
+
+=over 4
+
+=item *
+
+Optional Git merge drivers can resolve neighbouring edits in F<MANIFEST>
+and F<Porting/Maintainers.pl>, such as two branches each adding a file.
+Enable both drivers for the clone with Git 2.31 or later:
+
+    perl Porting/merge_manifest --install
+
+See C<perldoc Porting/merge_manifest> for an example and uninstall
+instructions.
+
+=item *
+
+The new C<PREGf_STCLASS_MATCH> flag on a (very simple) compiled pattern
+indicates that when the start class has identified a valid start for the
+match, it has also effectively completed the match.
+
+Whether the optimization has taken effect can be determined by checking
+for the C<STCLASS_MATCH> tag in C<-Dr> and other debugging output, or via
+the C<stclass_match> key added to C<re::optimization>.
+
+The variable C<${^RE_NO_STCLASS_MATCH}> has been added to allow this
+functionality to be disabled during compilation. (This is intended for
+testing and debugging purposes.)
+[L<GH #25156|https://github.com/Perl/perl5/issues/25156>]
+
+=item *
+
+The SV body allocation table now uses wider size fields.  XS code using
+the old table layout must be rebuilt against the updated headers.
+
+=item *
+
+C<PERL_IF_DEBUGGING()> and C<PERL_IF_DEBUGGING_ELSE()> select code at
+compile time based on whether Perl was built with C<DEBUGGING>.  The old
+names, C<PERL_DEB()> and C<PERL_DEB2()>, remain available to XS code for
+compatibility.
+
+=back
+
+=head1 Selected Bug Fixes
+
+=over 4
+
+=item *
+
+Regex patterns could have been unnecessarily recompiled at runtime due to a
+mismatched comparison of old and new flags.
+[L<GH #25126|https://github.com/Perl/perl5/issues/25126>]
+
+=item *
+
+Exiting a list loop with C<last> could fail an assertion when a deferred
+block ran after the loop's stack items had been discarded. The loop's saved
+stack boundary is now adjusted before cleanup.
+
+=item *
+
+Recursive calls from C<defer> or C<finally> blocks could relocate the context
+stack during scope cleanup, leaving scope-exit code with a stale pointer.
+Core callers now refresh their context pointers after cleanup.
+
+=item *
+
+Under C</l>, a match could be missed when the pattern could start with a
+class such as C<\w> or C<\d> and the optimizer had to work out the set of
+possible first characters.  For example C<"\x{661}x" =~ /(?l)\w?\dx/>
+failed, because the set omitted the code points above Latin-1 that these
+classes match by Unicode rules.  Combining the sets of several alternatives
+could also drop the classes of all but one alternative.
+
+The optimizer now keeps the code points above Latin-1 for these classes,
+and keeps the classes of every alternative.
+
+=item *
+
+Various edge case regular expressions now give the expected results,
+including Unicode boundaries at the end of strings, matches with control
+verbs, and patterns with nested repeats or subpattern calls.  [L<GH #16625|https://github.com/Perl/perl5/issues/16625>]
+
+=item *
+
+Calling a capture group that has a C<{0}> quantifier, as in
+C<< "ab" =~ /(?<n>ab){0}(?&n)/ >>, could fail to match if the group always
+matches the same number of characters.
+
+=item *
+
+On EBCDIC platforms, a C<\x> escape for a character below 0x100 outside
+a bracketed character class, such as C<\xC1> or C<\x{C1}>, was
+translated as if it were a Unicode code point when it came after a
+C<\N{}> that gives more than one character, such as C<\N{U+41.42}> or a
+named sequence.  This was a regression in Perl 5.44.0.
+
+=item *
+
+Calling C<re::is_regexp>, C<re::regexp_pattern> or C<re::regmust> from a tied
+variable's C<STORE> method on the value being stored no longer calls C<FETCH>.
+Since Perl 5.20 such a call ran C<FETCH>, so C<STORE> saw, and usually saved,
+the value C<FETCH> returned instead of the one being assigned.  The same applied
+
+=item *
+
+Interpolating an array such as C<@$>, C<@:> or C<@1> into a string or
+pattern again gives the "Possible unintended interpolation" warning when
+the array does not exist.  Only the scalars of these names are built in.
+The warning had been lost since Perl 5.26, so a pattern such as
+C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
+leaves C</^@@.*@/>, went unreported.  [L<GH #19286|https://github.com/Perl/perl5/issues/19286>]
+
+=back
+
+=head1 Acknowledgements
+
+Perl 5.45.6 represents approximately 5 weeks of development since Perl
+5.45.5 and contains approximately 18,000 lines of changes across 310 files
+from 24 authors.
+
+Excluding auto-generated files, documentation and release tools, there were
+approximately 13,000 lines of changes to 220 .pm, .t, .c and .h files.
+
+Perl continues to flourish into its fourth decade thanks to a vibrant
+community of users and developers. The following people are known to have
+contributed the improvements that became Perl 5.45.6:
+
+Chris 'BinGOs' Williams, Christian Walde (Mithaldu), David Mitchell, Eric
+Herman, Fabrizio Gennari, Florian Schmaus, Graham Knop, James E Keenan,
+Karen Etheridge, Karl Williamson, Kenichi Ishigaki, Leon Timmermans, Lukas
+Mai, Max Maischein, Paul Evans, Paul Marquess, Philippe Bruhat (BooK), Reini
+Urban, Richard Leach, Sevan Janiyan, Showta Ishizaki, Steve Hay, Tony Cook,
+Yves Orton.
+
+The list above is almost certainly incomplete as it is automatically
+generated from version control history. In particular, it does not include
+the names of the (very much appreciated) contributors who reported issues to
+the Perl bug tracker.
+
+During the development cycle leading up to Perl 5.46, the following
+organizations each contributed the equivalent of one or more months of
+full-time core developer work to the Perl Core Development Fund:
+
+L<DuckDuckGo|https://duckduckgo.com/>,
+L<Geizhals|https://geizhals.at/>.
+
+We would like to thank them here for their support to the continued
+development of Perl.
+
+Many of the changes included in this version originated in the CPAN modules
+included in Perl's core. We're grateful to the entire CPAN community for
+helping Perl to flourish.
+
+For a more complete list of all of Perl's historical contributors, please
+see the F<AUTHORS> file in the Perl source distribution.
+
+=head1 Reporting Bugs
+
+If you find what you think is a bug, you might check the perl bug database
+at L<https://github.com/Perl/perl5/issues>. There may also be information at
+L<https://www.perl.org/>, the Perl Home Page.
+
+If you believe you have an unreported bug, please open an issue at
+L<https://github.com/Perl/perl5/issues>. Be sure to trim your bug down to a
+tiny but sufficient test case.
+
+If the bug you are reporting has security implications which make it
+inappropriate to send to a public issue tracker, then see
+L<perlsec/SECURITY VULNERABILITY CONTACT INFORMATION>
+for details of how to report the issue.
+
+=head1 Give Thanks
+
+If you wish to thank the Perl 5 Porters for the work we had done in Perl 5,
+you can do so by running the C<perlthanks> program:
+
+    perlthanks
+
+This will send an email to the Perl 5 Porters list with your show of thanks.
+
+=head1 SEE ALSO
+
+The F<Changes> file for an explanation of how to view exhaustive details on
+what changed.
+
+The F<INSTALL> file for how to build Perl.
+
+The F<README> file for general stuff.
+
+The F<Artistic> and F<Copying> files for copyright information.
+
+=cut
