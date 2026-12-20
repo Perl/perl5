@@ -8470,12 +8470,19 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
             child->op_next = NULL; /* undo temporary hack from above */
             scalar(child);
             LINKLIST(child);
+
+            OP *first; /* the first kid after ENTER, or of SCOPE */
             if (cLISTOPx(child)->op_first->op_type == OP_LEAVE) {
                 LISTOP *leaveop = cLISTOPx(cLISTOPx(child)->op_first);
-                /* skip ENTER */
+                /* skip ENTER, starting at the op it would run next.
+                 * Its sibling is not always that op: a block that
+                 * declares a lexical sub starts with a LINESEQ of
+                 * INTROCV and CLONECV ops, and the LINESEQ runs after
+                 * them. */
                 assert(leaveop->op_first->op_type == OP_ENTER);
                 assert(OpHAS_SIBLING(leaveop->op_first));
-                child->op_next = OpSIBLING(leaveop->op_first);
+                child->op_next = leaveop->op_first->op_next;
+                first = OpSIBLING(leaveop->op_first);
                 /* skip leave */
                 assert(leaveop->op_flags & OPf_KIDS);
                 assert(leaveop->op_last->op_next == (OP*)leaveop);
@@ -8489,6 +8496,19 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
                 assert(scope->op_flags & OPf_KIDS);
                 scope->op_next = NULL; /* stop on last op */
                 op_null(scope);
+                first = cLISTOPx(scope)->op_first;
+            }
+
+            /* A qr// code block runs in the qr//'s own CV, which
+             * find_runcv() does not return, so pp_clonecv would find
+             * no prototype for a lexical sub declared in the block
+             * (GH #25240). Skip the ops that introduce the sub there,
+             * leaving it undefined. */
+            if (   o->op_type == OP_QR
+                && first->op_type == OP_LINESEQ
+                && OP_TYPE_IS(cLISTOPx(first)->op_first, OP_INTROCV))
+            {
+                child->op_next = first->op_next;
             }
 
             /* XXX optimize_optree() must be called on o before
@@ -8688,7 +8708,15 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
                     MUTABLE_SV(newATTRSUB(floor, 0, NULL, NULL, expr)));
             cv_targ = expr->op_targ;
 
-            expr = list(op_force_list(newUNOP(OP_ENTERSUB, 0, scalar(expr))));
+            /* S_cx_is_qr_parts_sub() in pp_ctl.c recognises this sub by
+             * its context's retop being the OP_REGCOMP built below, so
+             * the call must return there directly. Don't route it
+             * through DB::sub, whose own frame would return there
+             * instead; the sub is an implementation detail anyway. */
+            expr = newUNOP(OP_ENTERSUB, 0, scalar(expr));
+            expr->op_private &= ~OPpENTERSUB_DB;
+
+            expr = list(op_force_list(expr));
         }
 
         rcop = alloc_LOGOP(OP_REGCOMP, scalar(expr), o);
