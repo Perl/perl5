@@ -7,6 +7,21 @@ use Config ();
 
 use XS::APItest;
 
+ok(XS::APItest::regex_match_must_advance(1, 2, 0, 2),
+   'a nonempty match that ends at the cursor requires progress');
+ok(XS::APItest::regex_match_must_advance(2, 2, 0, 0),
+   'an empty match found farther ahead requires progress');
+ok(XS::APItest::regex_match_must_advance(1, 2, 1, 2),
+   'a match ending at its G anchor requires progress');
+ok(XS::APItest::regex_match_must_advance(0, 3, 1, 3),
+   'a wide character before G still ends at the cursor');
+ok(XS::APItest::regex_match_must_advance(1, 2, 0, 3),
+   'a match ending before the cursor requires progress');
+ok(!XS::APItest::regex_match_must_advance(1, 2, 1, 1),
+   'a match advancing past the cursor makes progress even if its length equals gofs');
+ok(!XS::APItest::regex_match_must_advance(1, 3, 1, 2),
+   'a match moving the cursor forward may be followed by an empty match');
+
 # get
 {
     my $sv = "hello";
