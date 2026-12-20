@@ -7667,6 +7667,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
     U32 state_num;
     bool no_final = 0;      /* prevent failure from backtracking? */
     bool do_cutgroup = 0;   /* no_final only until next branch/trie entry */
+    regnode *cutgroup_node = NULL; /* the (*THEN) that set do_cutgroup */
+    regexp *cutgroup_rex = NULL;   /* ... and the pattern it is in */
     char *startpoint = locinput;
     SV *popmark = NULL;     /* are we looking for a mark? */
     SV *sv_commit = NULL;   /* last mark name seen in failure */
@@ -8104,9 +8106,36 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             }}
             NOT_REACHED; /* NOTREACHED */
 
+        case TRIE_next:
+            /* only reached as a yes state, when the pattern has (*THEN) */
+            sayYES;
+            NOT_REACHED; /* NOTREACHED */
+
         case TRIE_next_fail: /* we failed - try next alternative */
         {
             U8 *uc;
+            if (do_cutgroup) {
+                /* The words' tails lie between the trie node and the node
+                 * after it. A (*THEN) outside that range comes after the
+                 * trie, so the trie does not enclose it; keep unwinding.
+                 * A (*THEN) in another pattern, run by (??{...}), is not in
+                 * the range either. A (*THEN) in a group that a recursion
+                 * calls from outside the trie counts as inside it, as it
+                 * does for an ordinary alternation. */
+                if (cutgroup_rex != rex
+                    || cutgroup_node < ST.me
+                    || cutgroup_node >= ST.me + TRIE_NEXT(ST.me))
+                    sayNO;
+
+                /* a (*THEN) in this word: try the next word */
+                do_cutgroup = 0;
+                no_final = 0;
+            }
+            else if (no_final) {
+                /* A (*PRUNE), (*SKIP) or (*COMMIT) was backtracked into.
+                 * Keep unwinding, as if this were not a yes state. */
+                sayNO;
+            }
             if (RE_PESSIMISTIC_PARENS) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex,&maxopenparen);
@@ -8247,8 +8276,16 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     (void)regcppush(rex, 0, maxopenparen);
                     REGCP_SET(ST.lastcp);
                 }
-                PUSH_STATE_GOTO(TRIE_next, scan, (char*)uc, loceol,
-                                script_run_begin);
+                /* A (*THEN) unwinds to the nearest yes state, so the trie
+                 * must be one for (*THEN) to reach its next word. */
+                if (has_cutgroup) {
+                    PUSH_YES_STATE_GOTO(TRIE_next, scan, (char*)uc, loceol,
+                                        script_run_begin);
+                }
+                else {
+                    PUSH_STATE_GOTO(TRIE_next, scan, (char*)uc, loceol,
+                                    script_run_begin);
+                }
                 NOT_REACHED; /* NOTREACHED */
             }
             /* only one choice left - just continue */
@@ -10229,12 +10266,15 @@ NULL
             sv_yes_mark = st->u.mark.mark_name = VERB_HAS_ARG(scan)
                 ? MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ])
                 : NULL;
+            st->u.mark.then_node = scan;
             PUSH_STATE_GOTO(CUTGROUP_next, next, locinput, loceol,
                             script_run_begin);
             NOT_REACHED; /* NOTREACHED */
 
         case CUTGROUP_next_fail:
             do_cutgroup = 1;
+            cutgroup_node = st->u.mark.then_node;
+            cutgroup_rex = rex;
             no_final = 1;
             if (st->u.mark.mark_name)
                 sv_commit = st->u.mark.mark_name;
@@ -10895,6 +10935,7 @@ NULL
 
         case SUSPEND:	/* (?>A) */
             ST.wanted = 1;
+            ST.prev_cutpoint = reginfo->cutpoint;
             ST.start = locinput;
             ST.end = loceol;
             ST.count = 1;
@@ -10908,6 +10949,7 @@ NULL
             ST.wanted = 1;
           ifmatch_trivial_fail_test:
             ST.prev_match_end= match_end;
+            ST.prev_cutpoint = reginfo->cutpoint;
             ST.count = LOOKBEHIND_EXTRA_STARTS(scan) + 1; /* next_off repurposed to be
                                               lookbehind count, requires
                                               non-zero flags */
@@ -10986,10 +11028,15 @@ NULL
                 regcppop(rex, &maxopenparen);
             }
 
-            if (!matched && ! ST.logical && ST.count > 1) {
+            if (!matched && ! ST.logical && ST.count > 1
+                && ! no_final)
+            {
 
                 /* It isn't a real failure until we've tried all starting
-                 * positions.  Move to the next starting position and retry */
+                 * positions.  Move to the next starting position and retry.
+                 * But a verb backtracked into in the body, which sets
+                 * no_final, decides the whole assertion, as in PCRE2.
+                 * Retrying would also run code blocks in the body again. */
                 ST.count--;
                 ST.start = HOPc(ST.start, 1);
                 scan = ST.me;
@@ -10999,8 +11046,32 @@ NULL
 
             sw = matched == ST.wanted;
             match_end = ST.prev_match_end;
+
+            /* A (*COMMIT) sets the cutpoint as soon as it is reached. Once
+             * the body has matched, its states are gone and the verb can
+             * no longer be backtracked into, so as in PCRE2 it must not
+             * stop the scan at later start positions. */
+            if (matched)
+                reginfo->cutpoint = ST.prev_cutpoint;
+
             if (! ST.logical && !sw) {
                 sayNO;
+            }
+
+            if (!matched) {
+                /* A (*SKIP:NAME) whose (*MARK:NAME) lies outside the
+                 * assertion is still unwinding to that mark. PCRE2 lets
+                 * such a skip leave the assertion, so keep unwinding. */
+                if (no_final && popmark)
+                    sayNO;
+
+                /* The body failed, yet matching goes on, because this is a
+                 * negative assertion or a condition.  A verb backtracked
+                 * into in the body decided only the assertion, as in PCRE2,
+                 * so drop what it left for the rest of the match. */
+                no_final = 0;
+                do_cutgroup = 0;
+                reginfo->cutpoint = ST.prev_cutpoint;
             }
 
             if (OP(ST.me) != SUSPEND) {
