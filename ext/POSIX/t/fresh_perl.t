@@ -151,8 +151,6 @@ SKIP: {
     skip "requires threaded perl", 1 unless $Config{useithreads};
     watchdog(15);   # Fail safe don't hang
 
-    local $::TODO = "Fails if ttyname() not present", 1
-                                                    unless $Config{d_ttyname};
     fresh_perl_is <<~'EOT', "Finished", {}, "Doesn't hang if platform has no ttyname()";
         use v5.44;
         use POSIX qw(ttyname);

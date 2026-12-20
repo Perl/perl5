@@ -51,6 +51,18 @@ my $preprocessor = "";   # Preprocessor conditional in effect
 my %categories = ( LC_ALL => 1 );   # Accumulated list of all the locale
                                     # categories referred to in the input
 
+# Find out what symbols Configure thinks might not always be defined
+my %HAS;
+my $config_SH = "./config_h.SH";
+open my $config, "<", $config_SH or die "Can't open $config_SH: $!";
+while (<$config>) {
+    while (/ \b ( HAS_ ( \w+ )) \b/gx) {
+        my $lc = lc $2;
+        $HAS{$lc} = $1;
+    }
+}
+close $config or die "Can't close $config_SH: $!";
+
 # We use the data for the reentrant alternative functions that are
 # automatically subtsituted when that feature is active.
 my $reentr_pl = "./regen/reentr.pl";
@@ -1074,6 +1086,25 @@ foreach my $use (sort name_order keys %uses) {
                 $dindent .= $extra;
             }
 
+            # We trust that Configure (from which %HAS has been populated)
+            # knows all the functions that might not exist on some platforms.
+            # Add a check so that the locks are no-ops on platforms lacking
+            # such functions.  But a platform that supplies the function via,
+            # say, a wrapper, and uses the locks we generate would get no-ops
+            # too.  It could #define an appropriate HAS_foo to get our actual
+            # locking locks, or define its own.
+            my $optional = $HAS{$use};
+
+            if ($optional) {
+                print $l "#${dindent}ifndef $optional\n";
+                print $l <<~EOT;
+                   #$dindent${extra}define ${USE}_LOCK    NOOP
+                   #$dindent${extra}define ${USE}_UNLOCK  NOOP
+                   #${dindent}else
+                   EOT
+                $dindent .= $extra;
+            }
+
             if (! $locale_lock && ! $entry->{categories}) {
 
                 # Here, doesn't have locale issues
@@ -1111,6 +1142,11 @@ foreach my $use (sort name_order keys %uses) {
                 print $l "#${dindent}endif\n";
             }
 
+            if ($optional) {
+                $dindent = substr $dindent, 0,
+                                  length($dindent) - length($extra);
+                print $l "#${dindent}endif\n";
+            }
         }
 
         if ($entry->{needs_back_compat}) {

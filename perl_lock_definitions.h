@@ -222,8 +222,13 @@
 #ifndef PERL_ASCTIME_R_LOCK
 
    /* asctime_r() Obsolete; use Perl_sv_strftime_tm() instead */
-#  define PERL_ASCTIME_R_LOCK    PERL_LCr_LOCK(  PERL_LC_TIMEb)
-#  define PERL_ASCTIME_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_TIMEb)
+#  ifndef HAS_ASCTIME_R
+#    define PERL_ASCTIME_R_LOCK    NOOP
+#    define PERL_ASCTIME_R_UNLOCK  NOOP
+#  else
+#    define PERL_ASCTIME_R_LOCK    PERL_LCr_LOCK(  PERL_LC_TIMEb)
+#    define PERL_ASCTIME_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_TIMEb)
+#  endif
 #endif
 
 #ifndef PERL_ASPRINTF_LOCK
@@ -250,8 +255,13 @@
 #endif
 
 #ifndef PERL_ATOLL_LOCK
-#  define PERL_ATOLL_LOCK    PERL_LCr_LOCK(  PERL_LC_NUMERICb)
-#  define PERL_ATOLL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_NUMERICb)
+#  ifndef HAS_ATOLL
+#    define PERL_ATOLL_LOCK    NOOP
+#    define PERL_ATOLL_UNLOCK  NOOP
+#  else
+#    define PERL_ATOLL_LOCK    PERL_LCr_LOCK(  PERL_LC_NUMERICb)
+#    define PERL_ATOLL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_ATOMIC_INIT_LOCK
@@ -337,8 +347,13 @@
 #endif
 
 #ifndef PERL_CLEARENV_LOCK
-#  define PERL_CLEARENV_LOCK    PERL_ENVx_LOCK
-#  define PERL_CLEARENV_UNLOCK  PERL_ENVx_UNLOCK
+#  ifndef HAS_CLEARENV
+#    define PERL_CLEARENV_LOCK    NOOP
+#    define PERL_CLEARENV_UNLOCK  NOOP
+#  else
+#    define PERL_CLEARENV_LOCK    PERL_ENVx_LOCK
+#    define PERL_CLEARENV_UNLOCK  PERL_ENVx_UNLOCK
+#  endif
 #endif
 
 #ifndef PERL_CLEARERR_UNLOCKED_LOCK
@@ -371,8 +386,13 @@
 #    define PERL_CRYPT_LOCK    PERL_CRYPT_R_LOCK
 #    define PERL_CRYPT_UNLOCK  PERL_CRYPT_R_UNLOCK
 #  else
-#    define PERL_CRYPT_LOCK    PERL_GENx_LOCK
-#    define PERL_CRYPT_UNLOCK  PERL_GENx_UNLOCK
+#    ifndef HAS_CRYPT
+#      define PERL_CRYPT_LOCK    NOOP
+#      define PERL_CRYPT_UNLOCK  NOOP
+#    else
+#      define PERL_CRYPT_LOCK    PERL_GENx_LOCK
+#      define PERL_CRYPT_UNLOCK  PERL_GENx_UNLOCK
+#    endif
 #  endif
 #endif
 
@@ -438,8 +458,13 @@
     * ctime_r() has potential races with other threads concurrently using any
     *           of: itself, ctime(), daylight, localtime(), localtime_r(),
     *           mktime(), strftime(), timezone, tzname, or tzset(). */
-#  define PERL_CTIME_R_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_TIMEb)
-#  define PERL_CTIME_R_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_TIMEb)
+#  ifndef HAS_CTIME_R
+#    define PERL_CTIME_R_LOCK    NOOP
+#    define PERL_CTIME_R_UNLOCK  NOOP
+#  else
+#    define PERL_CTIME_R_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_TIMEb)
+#    define PERL_CTIME_R_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_TIMEb)
+#  endif
 #endif
 
 #ifndef PERL_CUSERID_LOCK
@@ -448,8 +473,13 @@
     * cuserid() either was never in the POSIX Standard, or was removed as of
     *           POSIX 2001.
     * cuserid() locking macros are only valid if '!string' */
-#  define PERL_CUSERID_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_CUSERID_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_CUSERID
+#    define PERL_CUSERID_LOCK    NOOP
+#    define PERL_CUSERID_UNLOCK  NOOP
+#  else
+#    define PERL_CUSERID_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_CUSERID_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_DAYLIGHT_LOCK
@@ -618,8 +648,13 @@
 
 #ifndef PERL_DLERROR_LOCK
 #  ifndef __GLIBC__
-#    define PERL_DLERROR_LOCK    PERL_GENx_LOCK
-#    define PERL_DLERROR_UNLOCK  PERL_GENx_UNLOCK
+#    ifndef HAS_DLERROR
+#      define PERL_DLERROR_LOCK    NOOP
+#      define PERL_DLERROR_UNLOCK  NOOP
+#    else
+#      define PERL_DLERROR_LOCK    PERL_GENx_LOCK
+#      define PERL_DLERROR_UNLOCK  PERL_GENx_UNLOCK
+#    endif
 #  else
 #    define PERL_DLERROR_LOCK    NOOP
 #    define PERL_DLERROR_UNLOCK  NOOP
@@ -648,8 +683,13 @@
     *             any of: itself, erand48_r(), jrand48_r(), lcong48_r(),
     *             lrand48_r(), mrand48_r(), nrand48_r(), seed48_r(), or
     *             srand48_r(). */
-#  define PERL_DRAND48_R_LOCK    PERL_GENx_LOCK
-#  define PERL_DRAND48_R_UNLOCK  PERL_GENx_UNLOCK
+#  ifndef HAS_DRAND48_R
+#    define PERL_DRAND48_R_LOCK    NOOP
+#    define PERL_DRAND48_R_UNLOCK  NOOP
+#  else
+#    define PERL_DRAND48_R_LOCK    PERL_GENx_LOCK
+#    define PERL_DRAND48_R_UNLOCK  PERL_GENx_UNLOCK
+#  endif
 #endif
 
 #ifndef PERL_ECVT_LOCK
@@ -1562,8 +1602,13 @@
 #endif
 
 #ifndef PERL_GETADDRINFO_LOCK
-#  define PERL_GETADDRINFO_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETADDRINFO_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETADDRINFO
+#    define PERL_GETADDRINFO_LOCK    NOOP
+#    define PERL_GETADDRINFO_UNLOCK  NOOP
+#  else
+#    define PERL_GETADDRINFO_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETADDRINFO_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETALIASBYNAME_LOCK
@@ -1780,8 +1825,13 @@
 #endif
 
 #ifndef PERL_GETGRGID_R_LOCK
-#  define PERL_GETGRGID_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETGRGID_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETGRGID_R
+#    define PERL_GETGRGID_R_LOCK    NOOP
+#    define PERL_GETGRGID_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETGRGID_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETGRGID_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETGRNAM_LOCK
@@ -1795,8 +1845,13 @@
 #endif
 
 #ifndef PERL_GETGRNAM_R_LOCK
-#  define PERL_GETGRNAM_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETGRNAM_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETGRNAM_R
+#    define PERL_GETGRNAM_R_LOCK    NOOP
+#    define PERL_GETGRNAM_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETGRNAM_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETGRNAM_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETGROUPLIST_LOCK
@@ -1815,8 +1870,13 @@
 #    define PERL_GETHOSTBYADDR_LOCK    PERL_GETHOSTBYADDR_R_LOCK
 #    define PERL_GETHOSTBYADDR_UNLOCK  PERL_GETHOSTBYADDR_R_UNLOCK
 #  else
-#    define PERL_GETHOSTBYADDR_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_GETHOSTBYADDR_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_GETHOSTBYADDR
+#      define PERL_GETHOSTBYADDR_LOCK    NOOP
+#      define PERL_GETHOSTBYADDR_UNLOCK  NOOP
+#    else
+#      define PERL_GETHOSTBYADDR_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_GETHOSTBYADDR_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #  ifndef GETHOSTBYADDR_LOCK
 #    define GETHOSTBYADDR_LOCK    PERL_GETHOSTBYADDR_LOCK
@@ -1829,8 +1889,13 @@
    /* gethostbyaddr_r() Obsolete; use getnameinfo() instead
     * gethostbyaddr_r() either was never in the POSIX Standard, or was removed
     *                   as of POSIX 2001. */
-#  define PERL_GETHOSTBYADDR_R_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETHOSTBYADDR_R_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETHOSTBYADDR_R
+#    define PERL_GETHOSTBYADDR_R_LOCK    NOOP
+#    define PERL_GETHOSTBYADDR_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETHOSTBYADDR_R_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETHOSTBYADDR_R_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETHOSTBYNAME_LOCK
@@ -1841,8 +1906,13 @@
 #    define PERL_GETHOSTBYNAME_LOCK    PERL_GETHOSTBYNAME_R_LOCK
 #    define PERL_GETHOSTBYNAME_UNLOCK  PERL_GETHOSTBYNAME_R_UNLOCK
 #  else
-#    define PERL_GETHOSTBYNAME_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_GETHOSTBYNAME_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_GETHOSTBYNAME
+#      define PERL_GETHOSTBYNAME_LOCK    NOOP
+#      define PERL_GETHOSTBYNAME_UNLOCK  NOOP
+#    else
+#      define PERL_GETHOSTBYNAME_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_GETHOSTBYNAME_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #  ifndef GETHOSTBYNAME_LOCK
 #    define GETHOSTBYNAME_LOCK    PERL_GETHOSTBYNAME_LOCK
@@ -1872,8 +1942,13 @@
    /* gethostbyname_r() Obsolete; use getaddrinfo() instead
     * gethostbyname_r() either was never in the POSIX Standard, or was removed
     *                   as of POSIX 2001. */
-#  define PERL_GETHOSTBYNAME_R_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETHOSTBYNAME_R_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETHOSTBYNAME_R
+#    define PERL_GETHOSTBYNAME_R_LOCK    NOOP
+#    define PERL_GETHOSTBYNAME_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETHOSTBYNAME_R_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETHOSTBYNAME_R_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETHOSTENT_LOCK
@@ -1926,8 +2001,13 @@
 #    define PERL_GETLOGIN_LOCK    PERL_GETLOGIN_R_LOCK
 #    define PERL_GETLOGIN_UNLOCK  PERL_GETLOGIN_R_UNLOCK
 #  else
-#    define PERL_GETLOGIN_LOCK    PERL_ENVx_LCr_LOCK(  PERL_LC_ALLb)
-#    define PERL_GETLOGIN_UNLOCK  PERL_ENVx_LCr_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_GETLOGIN
+#      define PERL_GETLOGIN_LOCK    NOOP
+#      define PERL_GETLOGIN_UNLOCK  NOOP
+#    else
+#      define PERL_GETLOGIN_LOCK    PERL_ENVx_LCr_LOCK(  PERL_LC_ALLb)
+#      define PERL_GETLOGIN_UNLOCK  PERL_ENVx_LCr_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #endif
 
@@ -1940,8 +2020,13 @@
     *              getutxid(), getutxline(), glob(), login(), logout(),
     *              pututline(), pututxline(), setutent(), setutxent(),
     *              utmpname(), or wordexp(). */
-#  define PERL_GETLOGIN_R_LOCK    PERL_ENVx_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETLOGIN_R_UNLOCK  PERL_ENVx_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETLOGIN_R
+#    define PERL_GETLOGIN_R_LOCK    NOOP
+#    define PERL_GETLOGIN_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETLOGIN_R_LOCK    PERL_ENVx_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETLOGIN_R_UNLOCK  PERL_ENVx_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETMNTENT_LOCK
@@ -1973,8 +2058,13 @@
 #endif
 
 #ifndef PERL_GETNAMEINFO_LOCK
-#  define PERL_GETNAMEINFO_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETNAMEINFO_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETNAMEINFO
+#    define PERL_GETNAMEINFO_LOCK    NOOP
+#    define PERL_GETNAMEINFO_UNLOCK  NOOP
+#  else
+#    define PERL_GETNAMEINFO_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETNAMEINFO_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETNETBYADDR_LOCK
@@ -1982,8 +2072,13 @@
 #    define PERL_GETNETBYADDR_LOCK    PERL_GETNETBYADDR_R_LOCK
 #    define PERL_GETNETBYADDR_UNLOCK  PERL_GETNETBYADDR_R_UNLOCK
 #  else
-#    define PERL_GETNETBYADDR_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_GETNETBYADDR_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_GETNETBYADDR
+#      define PERL_GETNETBYADDR_LOCK    NOOP
+#      define PERL_GETNETBYADDR_UNLOCK  NOOP
+#    else
+#      define PERL_GETNETBYADDR_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_GETNETBYADDR_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #  ifndef GETNETBYADDR_LOCK
 #    define GETNETBYADDR_LOCK    PERL_GETNETBYADDR_LOCK
@@ -1995,8 +2090,13 @@
 
    /* getnetbyaddr_r() either was never in the POSIX Standard, or was removed
     *                  as of POSIX 2001. */
-#  define PERL_GETNETBYADDR_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETNETBYADDR_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETNETBYADDR_R
+#    define PERL_GETNETBYADDR_R_LOCK    NOOP
+#    define PERL_GETNETBYADDR_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETNETBYADDR_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETNETBYADDR_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETNETBYNAME_LOCK
@@ -2004,8 +2104,13 @@
 #    define PERL_GETNETBYNAME_LOCK    PERL_GETNETBYNAME_R_LOCK
 #    define PERL_GETNETBYNAME_UNLOCK  PERL_GETNETBYNAME_R_UNLOCK
 #  else
-#    define PERL_GETNETBYNAME_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_GETNETBYNAME_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_GETNETBYNAME
+#      define PERL_GETNETBYNAME_LOCK    NOOP
+#      define PERL_GETNETBYNAME_UNLOCK  NOOP
+#    else
+#      define PERL_GETNETBYNAME_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_GETNETBYNAME_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #  ifndef GETNETBYNAME_LOCK
 #    define GETNETBYNAME_LOCK    PERL_GETNETBYNAME_LOCK
@@ -2017,8 +2122,13 @@
 
    /* getnetbyname_r() either was never in the POSIX Standard, or was removed
     *                  as of POSIX 2001. */
-#  define PERL_GETNETBYNAME_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETNETBYNAME_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETNETBYNAME_R
+#    define PERL_GETNETBYNAME_R_LOCK    NOOP
+#    define PERL_GETNETBYNAME_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETNETBYNAME_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETNETBYNAME_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETNETENT_LOCK
@@ -2126,8 +2236,13 @@
 #    define PERL_GETPROTOBYNAME_LOCK    PERL_GETPROTOBYNAME_R_LOCK
 #    define PERL_GETPROTOBYNAME_UNLOCK  PERL_GETPROTOBYNAME_R_UNLOCK
 #  else
-#    define PERL_GETPROTOBYNAME_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_GETPROTOBYNAME_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_GETPROTOBYNAME
+#      define PERL_GETPROTOBYNAME_LOCK    NOOP
+#      define PERL_GETPROTOBYNAME_UNLOCK  NOOP
+#    else
+#      define PERL_GETPROTOBYNAME_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_GETPROTOBYNAME_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #  ifndef GETPROTOBYNAME_LOCK
 #    define GETPROTOBYNAME_LOCK    PERL_GETPROTOBYNAME_LOCK
@@ -2139,8 +2254,13 @@
 
    /* getprotobyname_r() either was never in the POSIX Standard, or was
     *                    removed as of POSIX 2001. */
-#  define PERL_GETPROTOBYNAME_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETPROTOBYNAME_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETPROTOBYNAME_R
+#    define PERL_GETPROTOBYNAME_R_LOCK    NOOP
+#    define PERL_GETPROTOBYNAME_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETPROTOBYNAME_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETPROTOBYNAME_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETPROTOBYNUMBER_LOCK
@@ -2148,8 +2268,13 @@
 #    define PERL_GETPROTOBYNUMBER_LOCK    PERL_GETPROTOBYNUMBER_R_LOCK
 #    define PERL_GETPROTOBYNUMBER_UNLOCK  PERL_GETPROTOBYNUMBER_R_UNLOCK
 #  else
-#    define PERL_GETPROTOBYNUMBER_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_GETPROTOBYNUMBER_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_GETPROTOBYNUMBER
+#      define PERL_GETPROTOBYNUMBER_LOCK    NOOP
+#      define PERL_GETPROTOBYNUMBER_UNLOCK  NOOP
+#    else
+#      define PERL_GETPROTOBYNUMBER_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_GETPROTOBYNUMBER_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #  ifndef GETPROTOBYNUMBER_LOCK
 #    define GETPROTOBYNUMBER_LOCK    PERL_GETPROTOBYNUMBER_LOCK
@@ -2161,8 +2286,13 @@
 
    /* getprotobynumber_r() either was never in the POSIX Standard, or was
     *                      removed as of POSIX 2001. */
-#  define PERL_GETPROTOBYNUMBER_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETPROTOBYNUMBER_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETPROTOBYNUMBER_R
+#    define PERL_GETPROTOBYNUMBER_R_LOCK    NOOP
+#    define PERL_GETPROTOBYNUMBER_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETPROTOBYNUMBER_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETPROTOBYNUMBER_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETPROTOENT_LOCK
@@ -2250,8 +2380,13 @@
 #endif
 
 #ifndef PERL_GETPWNAM_R_LOCK
-#  define PERL_GETPWNAM_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETPWNAM_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETPWNAM_R
+#    define PERL_GETPWNAM_R_LOCK    NOOP
+#    define PERL_GETPWNAM_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETPWNAM_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETPWNAM_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETPWUID_LOCK
@@ -2269,8 +2404,13 @@
 #endif
 
 #ifndef PERL_GETPWUID_R_LOCK
-#  define PERL_GETPWUID_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETPWUID_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETPWUID_R
+#    define PERL_GETPWUID_R_LOCK    NOOP
+#    define PERL_GETPWUID_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETPWUID_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETPWUID_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETRPCBYNAME_LOCK
@@ -2351,8 +2491,13 @@
 #    define PERL_GETSERVBYNAME_LOCK    PERL_GETSERVBYNAME_R_LOCK
 #    define PERL_GETSERVBYNAME_UNLOCK  PERL_GETSERVBYNAME_R_UNLOCK
 #  else
-#    define PERL_GETSERVBYNAME_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_GETSERVBYNAME_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_GETSERVBYNAME
+#      define PERL_GETSERVBYNAME_LOCK    NOOP
+#      define PERL_GETSERVBYNAME_UNLOCK  NOOP
+#    else
+#      define PERL_GETSERVBYNAME_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_GETSERVBYNAME_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #  ifndef GETSERVBYNAME_LOCK
 #    define GETSERVBYNAME_LOCK    PERL_GETSERVBYNAME_LOCK
@@ -2365,8 +2510,13 @@
    /* getservbyname_r() Obsolete; use getaddrinfo() instead
     * getservbyname_r() either was never in the POSIX Standard, or was removed
     *                   as of POSIX 2001. */
-#  define PERL_GETSERVBYNAME_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETSERVBYNAME_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETSERVBYNAME_R
+#    define PERL_GETSERVBYNAME_R_LOCK    NOOP
+#    define PERL_GETSERVBYNAME_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETSERVBYNAME_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETSERVBYNAME_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETSERVBYPORT_LOCK
@@ -2376,8 +2526,13 @@
 #    define PERL_GETSERVBYPORT_LOCK    PERL_GETSERVBYPORT_R_LOCK
 #    define PERL_GETSERVBYPORT_UNLOCK  PERL_GETSERVBYPORT_R_UNLOCK
 #  else
-#    define PERL_GETSERVBYPORT_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_GETSERVBYPORT_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_GETSERVBYPORT
+#      define PERL_GETSERVBYPORT_LOCK    NOOP
+#      define PERL_GETSERVBYPORT_UNLOCK  NOOP
+#    else
+#      define PERL_GETSERVBYPORT_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_GETSERVBYPORT_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #  ifndef GETSERVBYPORT_LOCK
 #    define GETSERVBYPORT_LOCK    PERL_GETSERVBYPORT_LOCK
@@ -2390,8 +2545,13 @@
    /* getservbyport_r() Obsolete; use getnameinfo() instead
     * getservbyport_r() either was never in the POSIX Standard, or was removed
     *                   as of POSIX 2001. */
-#  define PERL_GETSERVBYPORT_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETSERVBYPORT_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETSERVBYPORT_R
+#    define PERL_GETSERVBYPORT_R_LOCK    NOOP
+#    define PERL_GETSERVBYPORT_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETSERVBYPORT_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETSERVBYPORT_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETSERVENT_LOCK
@@ -2463,8 +2623,13 @@
 #    define PERL_GETSPNAM_LOCK    PERL_GETSPNAM_R_LOCK
 #    define PERL_GETSPNAM_UNLOCK  PERL_GETSPNAM_R_UNLOCK
 #  else
-#    define PERL_GETSPNAM_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_GETSPNAM_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_GETSPNAM
+#      define PERL_GETSPNAM_LOCK    NOOP
+#      define PERL_GETSPNAM_UNLOCK  NOOP
+#    else
+#      define PERL_GETSPNAM_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_GETSPNAM_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #  ifndef GETSPNAM_LOCK
 #    define GETSPNAM_LOCK    PERL_GETSPNAM_LOCK
@@ -2476,8 +2641,13 @@
 
    /* getspnam_r() either was never in the POSIX Standard, or was removed as
     *              of POSIX 2001. */
-#  define PERL_GETSPNAM_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_GETSPNAM_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_GETSPNAM_R
+#    define PERL_GETSPNAM_R_LOCK    NOOP
+#    define PERL_GETSPNAM_R_UNLOCK  NOOP
+#  else
+#    define PERL_GETSPNAM_R_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_GETSPNAM_R_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_GETTTYENT_LOCK
@@ -2738,8 +2908,13 @@
 #endif
 
 #ifndef PERL_GMTIME_R_LOCK
-#  define PERL_GMTIME_R_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_TIMEb)
-#  define PERL_GMTIME_R_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_TIMEb)
+#  ifndef HAS_GMTIME_R
+#    define PERL_GMTIME_R_LOCK    NOOP
+#    define PERL_GMTIME_R_UNLOCK  NOOP
+#  else
+#    define PERL_GMTIME_R_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_TIMEb)
+#    define PERL_GMTIME_R_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_TIMEb)
+#  endif
 #endif
 
 #ifndef PERL_GRANTPT_LOCK
@@ -2820,8 +2995,13 @@
 
    /* inet_aton() either was never in the POSIX Standard, or was removed as of
     *             POSIX 2001. */
-#  define PERL_INET_ATON_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_INET_ATON_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_INET_ATON
+#    define PERL_INET_ATON_LOCK    NOOP
+#    define PERL_INET_ATON_UNLOCK  NOOP
+#  else
+#    define PERL_INET_ATON_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_INET_ATON_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_INET_NETWORK_LOCK
@@ -2928,8 +3108,13 @@
    /* isascii() Use a Perl isASCII-family macro instead
     * isascii() Considered obsolete as being non-portable, but Perl makes it
     *           portable when using a macro */
-#  define PERL_ISASCII_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
-#  define PERL_ISASCII_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  ifndef HAS_ISASCII
+#    define PERL_ISASCII_LOCK    NOOP
+#    define PERL_ISASCII_UNLOCK  NOOP
+#  else
+#    define PERL_ISASCII_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
+#    define PERL_ISASCII_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  endif
 #endif
 
 #ifndef PERL_ISASCII_L_LOCK
@@ -2943,8 +3128,13 @@
 #ifndef PERL_ISBLANK_LOCK
 
    /* isblank() Use a Perl isBLANK-family macro instead */
-#  define PERL_ISBLANK_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
-#  define PERL_ISBLANK_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  ifndef HAS_ISBLANK
+#    define PERL_ISBLANK_LOCK    NOOP
+#    define PERL_ISBLANK_UNLOCK  NOOP
+#  else
+#    define PERL_ISBLANK_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
+#    define PERL_ISBLANK_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  endif
 #endif
 
 #ifndef PERL_ISBLANK_L_LOCK
@@ -3256,8 +3446,13 @@
    /* lgamma() has potential races with other threads concurrently using any
     *          of: itself, gamma(), gammaf(), gammal(), lgammaf(), or
     *          lgammal(). */
-#  define PERL_LGAMMA_LOCK    PERL_GENx_LOCK
-#  define PERL_LGAMMA_UNLOCK  PERL_GENx_UNLOCK
+#  ifndef HAS_LGAMMA
+#    define PERL_LGAMMA_LOCK    NOOP
+#    define PERL_LGAMMA_UNLOCK  NOOP
+#  else
+#    define PERL_LGAMMA_LOCK    PERL_GENx_LOCK
+#    define PERL_LGAMMA_UNLOCK  PERL_GENx_UNLOCK
+#  endif
 #endif
 
 #ifndef PERL_LGAMMAF_LOCK
@@ -3287,8 +3482,13 @@
       *              built with a modern MS C runtime (UCRT as of this
       *              writing), also is; we dont know about other MingW builds
       */
-#    define PERL_LOCALECONV_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_NUMERICb|PERL_LC_MONETARYb)
-#    define PERL_LOCALECONV_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_NUMERICb|PERL_LC_MONETARYb)
+#    ifndef HAS_LOCALECONV
+#      define PERL_LOCALECONV_LOCK    NOOP
+#      define PERL_LOCALECONV_UNLOCK  NOOP
+#    else
+#      define PERL_LOCALECONV_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_NUMERICb|PERL_LC_MONETARYb)
+#      define PERL_LOCALECONV_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_NUMERICb|PERL_LC_MONETARYb)
+#    endif
 #  else
 
      /* localeconv() Use Perl_localeconv() instead
@@ -3300,8 +3500,13 @@
       *              derivatives, but khw knows of none, and hasnt really
       *              investigated, in part because of the past unreliability
       *              of vendor thread-safety claims. */
-#    define PERL_LOCALECONV_LOCK    PERL_LCx_LOCK(  PERL_LC_NUMERICb|PERL_LC_MONETARYb)
-#    define PERL_LOCALECONV_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_NUMERICb|PERL_LC_MONETARYb)
+#    ifndef HAS_LOCALECONV
+#      define PERL_LOCALECONV_LOCK    NOOP
+#      define PERL_LOCALECONV_UNLOCK  NOOP
+#    else
+#      define PERL_LOCALECONV_LOCK    PERL_LCx_LOCK(  PERL_LC_NUMERICb|PERL_LC_MONETARYb)
+#      define PERL_LOCALECONV_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_NUMERICb|PERL_LC_MONETARYb)
+#    endif
 #  endif
 #endif
 
@@ -3329,8 +3534,13 @@
    /* localtime_r() has potential races with other threads concurrently using
     *               any of: itself, ctime(), ctime_r(), daylight, localtime(),
     *               mktime(), strftime(), timezone, tzname, or tzset(). */
-#  define PERL_LOCALTIME_R_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_TIMEb)
-#  define PERL_LOCALTIME_R_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_TIMEb)
+#  ifndef HAS_LOCALTIME_R
+#    define PERL_LOCALTIME_R_LOCK    NOOP
+#    define PERL_LOCALTIME_R_UNLOCK  NOOP
+#  else
+#    define PERL_LOCALTIME_R_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_TIMEb)
+#    define PERL_LOCALTIME_R_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_TIMEb)
+#  endif
 #endif
 
 #ifndef PERL_LOGIN_LOCK
@@ -3432,8 +3642,13 @@
 #ifndef PERL_MBLEN_LOCK
 
    /* mblen() Use mbrlen() instead */
-#  define PERL_MBLEN_LOCK    PERL_LCx_LOCK(  PERL_LC_CTYPEb)
-#  define PERL_MBLEN_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_CTYPEb)
+#  ifndef HAS_MBLEN
+#    define PERL_MBLEN_LOCK    NOOP
+#    define PERL_MBLEN_UNLOCK  NOOP
+#  else
+#    define PERL_MBLEN_LOCK    PERL_LCx_LOCK(  PERL_LC_CTYPEb)
+#    define PERL_MBLEN_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_CTYPEb)
+#  endif
 #  ifndef MBLEN_LOCK_
 #    define MBLEN_LOCK_    PERL_MBLEN_LOCK
 #    define MBLEN_UNLOCK_  PERL_MBLEN_UNLOCK
@@ -3443,8 +3658,13 @@
 #ifndef PERL_MBRLEN_LOCK
 
    /* mbrlen() locking macros are only valid if '!ps' */
-#  define PERL_MBRLEN_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
-#  define PERL_MBRLEN_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  ifndef HAS_MBRLEN
+#    define PERL_MBRLEN_LOCK    NOOP
+#    define PERL_MBRLEN_UNLOCK  NOOP
+#  else
+#    define PERL_MBRLEN_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
+#    define PERL_MBRLEN_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  endif
 #  ifndef MBRLEN_LOCK_
 #    define MBRLEN_LOCK_    PERL_MBRLEN_LOCK
 #    define MBRLEN_UNLOCK_  PERL_MBRLEN_UNLOCK
@@ -3468,8 +3688,13 @@
 #ifndef PERL_MBRTOWC_LOCK
 
    /* mbrtowc() locking macros are only valid if '!ps' */
-#  define PERL_MBRTOWC_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
-#  define PERL_MBRTOWC_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  ifndef HAS_MBRTOWC
+#    define PERL_MBRTOWC_LOCK    NOOP
+#    define PERL_MBRTOWC_UNLOCK  NOOP
+#  else
+#    define PERL_MBRTOWC_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
+#    define PERL_MBRTOWC_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  endif
 #  ifndef MBRTOWC_LOCK_
 #    define MBRTOWC_LOCK_    PERL_MBRTOWC_LOCK
 #    define MBRTOWC_UNLOCK_  PERL_MBRTOWC_UNLOCK
@@ -3496,15 +3721,25 @@
 #endif
 
 #ifndef PERL_MBSTOWCS_LOCK
-#  define PERL_MBSTOWCS_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
-#  define PERL_MBSTOWCS_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  ifndef HAS_MBSTOWCS
+#    define PERL_MBSTOWCS_LOCK    NOOP
+#    define PERL_MBSTOWCS_UNLOCK  NOOP
+#  else
+#    define PERL_MBSTOWCS_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
+#    define PERL_MBSTOWCS_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  endif
 #endif
 
 #ifndef PERL_MBTOWC_LOCK
 
    /* mbtowc() Use mbrtowc() instead */
-#  define PERL_MBTOWC_LOCK    PERL_LCx_LOCK(  PERL_LC_CTYPEb)
-#  define PERL_MBTOWC_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_CTYPEb)
+#  ifndef HAS_MBTOWC
+#    define PERL_MBTOWC_LOCK    NOOP
+#    define PERL_MBTOWC_UNLOCK  NOOP
+#  else
+#    define PERL_MBTOWC_LOCK    PERL_LCx_LOCK(  PERL_LC_CTYPEb)
+#    define PERL_MBTOWC_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_CTYPEb)
+#  endif
 #  ifndef MBTOWC_LOCK_
 #    define MBTOWC_LOCK_    PERL_MBTOWC_LOCK
 #    define MBTOWC_UNLOCK_  PERL_MBTOWC_UNLOCK
@@ -3549,8 +3784,13 @@
    /* mktime() has potential races with other threads concurrently using any
     *          of: itself, ctime(), ctime_r(), daylight, localtime(),
     *          localtime_r(), strftime(), timezone, tzname, or tzset(). */
-#  define PERL_MKTIME_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_TIMEb)
-#  define PERL_MKTIME_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_TIMEb)
+#  ifndef HAS_MKTIME
+#    define PERL_MKTIME_LOCK    NOOP
+#    define PERL_MKTIME_UNLOCK  NOOP
+#  else
+#    define PERL_MKTIME_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_TIMEb)
+#    define PERL_MKTIME_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_TIMEb)
+#  endif
 #  ifndef MKTIME_LOCK
 #    define MKTIME_LOCK    PERL_MKTIME_LOCK
 #    define MKTIME_UNLOCK  PERL_MKTIME_UNLOCK
@@ -3606,8 +3846,13 @@
 #endif
 
 #ifndef PERL_NAN_LOCK
-#  define PERL_NAN_LOCK    PERL_LCr_LOCK(  PERL_LC_NUMERICb)
-#  define PERL_NAN_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_NUMERICb)
+#  ifndef HAS_NAN
+#    define PERL_NAN_LOCK    NOOP
+#    define PERL_NAN_UNLOCK  NOOP
+#  else
+#    define PERL_NAN_LOCK    PERL_LCr_LOCK(  PERL_LC_NUMERICb)
+#    define PERL_NAN_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_NANF_LOCK
@@ -3621,8 +3866,13 @@
 #endif
 
 #ifndef PERL_NEWLOCALE_LOCK
-#  define PERL_NEWLOCALE_LOCK    PERL_ENVr_LOCK
-#  define PERL_NEWLOCALE_UNLOCK  PERL_ENVr_UNLOCK
+#  ifndef HAS_NEWLOCALE
+#    define PERL_NEWLOCALE_LOCK    NOOP
+#    define PERL_NEWLOCALE_UNLOCK  NOOP
+#  else
+#    define PERL_NEWLOCALE_LOCK    PERL_ENVr_LOCK
+#    define PERL_NEWLOCALE_UNLOCK  PERL_ENVr_UNLOCK
+#  endif
 #endif
 
 #ifndef PERL_NFTW_LOCK
@@ -3633,8 +3883,13 @@
 #endif
 
 #ifndef PERL_NL_LANGINFO_LOCK
-#  define PERL_NL_LANGINFO_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
-#  define PERL_NL_LANGINFO_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_NL_LANGINFO
+#    define PERL_NL_LANGINFO_LOCK    NOOP
+#    define PERL_NL_LANGINFO_UNLOCK  NOOP
+#  else
+#    define PERL_NL_LANGINFO_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
+#    define PERL_NL_LANGINFO_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_NRAND48_LOCK
@@ -3896,8 +4151,13 @@
       *               in Configure.  What we do instead is to assume that it
       *               is thread-safe, unless overriden by, say, a hints file
       *               specifying -Accflags='-DNO_THREAD_SAFE_QUERYLOCALE */
-#    define PERL_QUERYLOCALE_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_QUERYLOCALE_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_QUERYLOCALE
+#      define PERL_QUERYLOCALE_LOCK    NOOP
+#      define PERL_QUERYLOCALE_UNLOCK  NOOP
+#    else
+#      define PERL_QUERYLOCALE_LOCK    PERL_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_QUERYLOCALE_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  else
 
      /* querylocale() Use Perl_setlocale() instead
@@ -3909,8 +4169,13 @@
       *               replacement for this, but you should be using
       *               Perl_setlocale() which copes with the deficiencies in
       *               this. */
-#    define PERL_QUERYLOCALE_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#    define PERL_QUERYLOCALE_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_QUERYLOCALE
+#      define PERL_QUERYLOCALE_LOCK    NOOP
+#      define PERL_QUERYLOCALE_UNLOCK  NOOP
+#    else
+#      define PERL_QUERYLOCALE_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#      define PERL_QUERYLOCALE_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #endif
 
@@ -3932,8 +4197,13 @@
     *            POSIX 2001.
     * random_r() has potential races with other threads concurrently using any
     *            of: itself, initstate_r(), setstate_r(), or srandom_r(). */
-#  define PERL_RANDOM_R_LOCK    PERL_GENx_LOCK
-#  define PERL_RANDOM_R_UNLOCK  PERL_GENx_UNLOCK
+#  ifndef HAS_RANDOM_R
+#    define PERL_RANDOM_R_LOCK    NOOP
+#    define PERL_RANDOM_R_UNLOCK  NOOP
+#  else
+#    define PERL_RANDOM_R_LOCK    PERL_GENx_LOCK
+#    define PERL_RANDOM_R_UNLOCK  PERL_GENx_UNLOCK
+#  endif
 #endif
 
 #ifndef PERL_RCMD_LOCK
@@ -3962,8 +4232,13 @@
 #    define PERL_READDIR_LOCK    PERL_READDIR_R_LOCK
 #    define PERL_READDIR_UNLOCK  PERL_READDIR_R_UNLOCK
 #  else
-#    define PERL_READDIR_LOCK    PERL_GENx_LOCK
-#    define PERL_READDIR_UNLOCK  PERL_GENx_UNLOCK
+#    ifndef HAS_READDIR
+#      define PERL_READDIR_LOCK    NOOP
+#      define PERL_READDIR_UNLOCK  NOOP
+#    else
+#      define PERL_READDIR_LOCK    PERL_GENx_LOCK
+#      define PERL_READDIR_UNLOCK  PERL_GENx_UNLOCK
+#    endif
 #  endif
 #endif
 
@@ -4021,8 +4296,13 @@
 #endif
 
 #ifndef PERL_REGCOMP_LOCK
-#  define PERL_REGCOMP_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
-#  define PERL_REGCOMP_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  ifndef HAS_REGCOMP
+#    define PERL_REGCOMP_LOCK    NOOP
+#    define PERL_REGCOMP_UNLOCK  NOOP
+#  else
+#    define PERL_REGCOMP_LOCK    PERL_LCr_LOCK(  PERL_LC_ALLb)
+#    define PERL_REGCOMP_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_ALLb)
+#  endif
 #endif
 
 #ifndef PERL_REGERROR_LOCK
@@ -4196,8 +4476,13 @@
 #endif
 
 #ifndef PERL_SETENV_LOCK
-#  define PERL_SETENV_LOCK    PERL_ENVx_LOCK
-#  define PERL_SETENV_UNLOCK  PERL_ENVx_UNLOCK
+#  ifndef HAS_SETENV
+#    define PERL_SETENV_LOCK    NOOP
+#    define PERL_SETENV_UNLOCK  NOOP
+#  else
+#    define PERL_SETENV_LOCK    PERL_ENVx_LOCK
+#    define PERL_SETENV_UNLOCK  PERL_ENVx_UNLOCK
+#  endif
 #endif
 
 #ifndef PERL_SETFSENT_LOCK
@@ -4303,8 +4588,13 @@
 #    define PERL_SETLOCALE_LOCK    PERL_SETLOCALE_R_LOCK
 #    define PERL_SETLOCALE_UNLOCK  PERL_SETLOCALE_R_UNLOCK
 #  else
-#    define PERL_SETLOCALE_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_SETLOCALE_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_SETLOCALE
+#      define PERL_SETLOCALE_LOCK    NOOP
+#      define PERL_SETLOCALE_UNLOCK  NOOP
+#    else
+#      define PERL_SETLOCALE_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_SETLOCALE_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  endif
 #endif
 
@@ -4315,8 +4605,13 @@
       * setlocale_r() Use Perl_setlocale() instead
       * setlocale_r() either was never in the POSIX Standard, or was removed
       *               as of POSIX 2001. */
-#    define PERL_SETLOCALE_R_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_ALLb)
-#    define PERL_SETLOCALE_R_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_ALLb)
+#    ifndef HAS_SETLOCALE_R
+#      define PERL_SETLOCALE_R_LOCK    NOOP
+#      define PERL_SETLOCALE_R_UNLOCK  NOOP
+#    else
+#      define PERL_SETLOCALE_R_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_ALLb)
+#      define PERL_SETLOCALE_R_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_ALLb)
+#    endif
 #  else
 #    define PERL_SETLOCALE_R_LOCK    NOOP
 #    define PERL_SETLOCALE_R_UNLOCK  NOOP
@@ -4635,8 +4930,13 @@
 #endif
 
 #ifndef PERL_SNPRINTF_LOCK
-#  define PERL_SNPRINTF_LOCK    PERL_LCr_LOCK(  PERL_LC_NUMERICb)
-#  define PERL_SNPRINTF_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_NUMERICb)
+#  ifndef HAS_SNPRINTF
+#    define PERL_SNPRINTF_LOCK    NOOP
+#    define PERL_SNPRINTF_UNLOCK  NOOP
+#  else
+#    define PERL_SNPRINTF_LOCK    PERL_LCr_LOCK(  PERL_LC_NUMERICb)
+#    define PERL_SNPRINTF_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_SPRINTF_LOCK
@@ -4661,8 +4961,13 @@
     *             any of: itself, drand48_r(), erand48_r(), jrand48_r(),
     *             lcong48_r(), lrand48_r(), mrand48_r(), nrand48_r(), or
     *             seed48_r(). */
-#  define PERL_SRAND48_R_LOCK    PERL_GENx_LOCK
-#  define PERL_SRAND48_R_UNLOCK  PERL_GENx_UNLOCK
+#  ifndef HAS_SRAND48_R
+#    define PERL_SRAND48_R_LOCK    NOOP
+#    define PERL_SRAND48_R_UNLOCK  NOOP
+#  else
+#    define PERL_SRAND48_R_LOCK    PERL_GENx_LOCK
+#    define PERL_SRAND48_R_UNLOCK  PERL_GENx_UNLOCK
+#  endif
 #endif
 
 #ifndef PERL_SRANDOM_R_LOCK
@@ -4672,8 +4977,13 @@
     * srandom_r() has potential races with other threads concurrently using
     *             any of: itself, initstate_r(), random_r(), or setstate_r().
     */
-#  define PERL_SRANDOM_R_LOCK    PERL_GENx_LOCK
-#  define PERL_SRANDOM_R_UNLOCK  PERL_GENx_UNLOCK
+#  ifndef HAS_SRANDOM_R
+#    define PERL_SRANDOM_R_LOCK    NOOP
+#    define PERL_SRANDOM_R_UNLOCK  NOOP
+#  else
+#    define PERL_SRANDOM_R_LOCK    PERL_GENx_LOCK
+#    define PERL_SRANDOM_R_UNLOCK  PERL_GENx_UNLOCK
+#  endif
 #endif
 
 #ifndef PERL_SSCANF_LOCK
@@ -4707,8 +5017,13 @@
 #endif
 
 #ifndef PERL_STRCOLL_LOCK
-#  define PERL_STRCOLL_LOCK    PERL_LCr_LOCK(  PERL_LC_COLLATEb)
-#  define PERL_STRCOLL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_COLLATEb)
+#  ifndef HAS_STRCOLL
+#    define PERL_STRCOLL_LOCK    NOOP
+#    define PERL_STRCOLL_UNLOCK  NOOP
+#  else
+#    define PERL_STRCOLL_LOCK    PERL_LCr_LOCK(  PERL_LC_COLLATEb)
+#    define PERL_STRCOLL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_COLLATEb)
+#  endif
 #endif
 
 #ifndef PERL_STRERROR_LOCK
@@ -4725,13 +5040,23 @@
 #endif
 
 #ifndef PERL_STRERROR_L_LOCK
-#  define PERL_STRERROR_L_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_MESSAGESb)
-#  define PERL_STRERROR_L_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_MESSAGESb)
+#  ifndef HAS_STRERROR_L
+#    define PERL_STRERROR_L_LOCK    NOOP
+#    define PERL_STRERROR_L_UNLOCK  NOOP
+#  else
+#    define PERL_STRERROR_L_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_MESSAGESb)
+#    define PERL_STRERROR_L_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_MESSAGESb)
+#  endif
 #endif
 
 #ifndef PERL_STRERROR_R_LOCK
-#  define PERL_STRERROR_R_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_MESSAGESb)
-#  define PERL_STRERROR_R_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_MESSAGESb)
+#  ifndef HAS_STRERROR_R
+#    define PERL_STRERROR_R_LOCK    NOOP
+#    define PERL_STRERROR_R_UNLOCK  NOOP
+#  else
+#    define PERL_STRERROR_R_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_MESSAGESb)
+#    define PERL_STRERROR_R_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_MESSAGESb)
+#  endif
 #endif
 
 #ifndef PERL_STRFMON_LOCK
@@ -4775,8 +5100,13 @@
     * strftime() has potential races with other threads concurrently using any
     *            of: itself, ctime(), ctime_r(), daylight, localtime(),
     *            localtime_r(), mktime(), timezone, tzname, or tzset(). */
-#  define PERL_STRFTIME_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_TIMEb)
-#  define PERL_STRFTIME_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_TIMEb)
+#  ifndef HAS_STRFTIME
+#    define PERL_STRFTIME_LOCK    NOOP
+#    define PERL_STRFTIME_UNLOCK  NOOP
+#  else
+#    define PERL_STRFTIME_LOCK    PERL_ENVr_LCx_LOCK(  PERL_LC_TIMEb)
+#    define PERL_STRFTIME_UNLOCK  PERL_ENVr_LCx_UNLOCK(PERL_LC_TIMEb)
+#  endif
 #  ifndef STRFTIME_LOCK
 #    define STRFTIME_LOCK    PERL_STRFTIME_LOCK
 #    define STRFTIME_UNLOCK  PERL_STRFTIME_UNLOCK
@@ -4807,8 +5137,13 @@
 #endif
 
 #ifndef PERL_STRTOD_LOCK
-#  define PERL_STRTOD_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
-#  define PERL_STRTOD_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  ifndef HAS_STRTOD
+#    define PERL_STRTOD_LOCK    NOOP
+#    define PERL_STRTOD_UNLOCK  NOOP
+#  else
+#    define PERL_STRTOD_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#    define PERL_STRTOD_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_STRTOF_LOCK
@@ -4829,36 +5164,66 @@
 #endif
 
 #ifndef PERL_STRTOL_LOCK
-#  define PERL_STRTOL_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
-#  define PERL_STRTOL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  ifndef HAS_STRTOL
+#    define PERL_STRTOL_LOCK    NOOP
+#    define PERL_STRTOL_UNLOCK  NOOP
+#  else
+#    define PERL_STRTOL_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#    define PERL_STRTOL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_STRTOLD_LOCK
-#  define PERL_STRTOLD_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
-#  define PERL_STRTOLD_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  ifndef HAS_STRTOLD
+#    define PERL_STRTOLD_LOCK    NOOP
+#    define PERL_STRTOLD_UNLOCK  NOOP
+#  else
+#    define PERL_STRTOLD_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#    define PERL_STRTOLD_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_STRTOLL_LOCK
-#  define PERL_STRTOLL_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
-#  define PERL_STRTOLL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  ifndef HAS_STRTOLL
+#    define PERL_STRTOLL_LOCK    NOOP
+#    define PERL_STRTOLL_UNLOCK  NOOP
+#  else
+#    define PERL_STRTOLL_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#    define PERL_STRTOLL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_STRTOQ_LOCK
 
    /* strtoq() either was never in the POSIX Standard, or was removed as of
     *          POSIX 2001. */
-#  define PERL_STRTOQ_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
-#  define PERL_STRTOQ_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  ifndef HAS_STRTOQ
+#    define PERL_STRTOQ_LOCK    NOOP
+#    define PERL_STRTOQ_UNLOCK  NOOP
+#  else
+#    define PERL_STRTOQ_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#    define PERL_STRTOQ_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_STRTOUL_LOCK
-#  define PERL_STRTOUL_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
-#  define PERL_STRTOUL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  ifndef HAS_STRTOUL
+#    define PERL_STRTOUL_LOCK    NOOP
+#    define PERL_STRTOUL_UNLOCK  NOOP
+#  else
+#    define PERL_STRTOUL_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#    define PERL_STRTOUL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_STRTOULL_LOCK
-#  define PERL_STRTOULL_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
-#  define PERL_STRTOULL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  ifndef HAS_STRTOULL
+#    define PERL_STRTOULL_LOCK    NOOP
+#    define PERL_STRTOULL_UNLOCK  NOOP
+#  else
+#    define PERL_STRTOULL_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#    define PERL_STRTOULL_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_STRTOUMAX_LOCK
@@ -4870,8 +5235,13 @@
 
    /* strtouq() either was never in the POSIX Standard, or was removed as of
     *           POSIX 2001. */
-#  define PERL_STRTOUQ_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
-#  define PERL_STRTOUQ_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  ifndef HAS_STRTOUQ
+#    define PERL_STRTOUQ_LOCK    NOOP
+#    define PERL_STRTOUQ_UNLOCK  NOOP
+#  else
+#    define PERL_STRTOUQ_LOCK    PERL_LCr_LOCK(  PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#    define PERL_STRTOUQ_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_CTYPEb|PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_STRVERSCMP_LOCK
@@ -4883,8 +5253,13 @@
 #endif
 
 #ifndef PERL_STRXFRM_LOCK
-#  define PERL_STRXFRM_LOCK    PERL_LCr_LOCK(  PERL_LC_COLLATEb|PERL_LC_CTYPEb)
-#  define PERL_STRXFRM_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_COLLATEb|PERL_LC_CTYPEb)
+#  ifndef HAS_STRXFRM
+#    define PERL_STRXFRM_LOCK    NOOP
+#    define PERL_STRXFRM_UNLOCK  NOOP
+#  else
+#    define PERL_STRXFRM_LOCK    PERL_LCr_LOCK(  PERL_LC_COLLATEb|PERL_LC_CTYPEb)
+#    define PERL_STRXFRM_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_COLLATEb|PERL_LC_CTYPEb)
+#  endif
 #endif
 
 #ifndef PERL_SWAPCONTEXT_LOCK
@@ -4907,8 +5282,13 @@
 #endif
 
 #ifndef PERL_SYSCONF_LOCK
-#  define PERL_SYSCONF_LOCK    PERL_ENVr_LOCK
-#  define PERL_SYSCONF_UNLOCK  PERL_ENVr_UNLOCK
+#  ifndef HAS_SYSCONF
+#    define PERL_SYSCONF_LOCK    NOOP
+#    define PERL_SYSCONF_UNLOCK  NOOP
+#  else
+#    define PERL_SYSCONF_LOCK    PERL_ENVr_LOCK
+#    define PERL_SYSCONF_UNLOCK  PERL_ENVr_UNLOCK
+#  endif
 #endif
 
 #ifndef PERL_SYSLOG_LOCK
@@ -4956,8 +5336,13 @@
 
    /* timegm() either was never in the POSIX Standard, or was removed as of
     *          POSIX 2001. */
-#  define PERL_TIMEGM_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_TIMEb)
-#  define PERL_TIMEGM_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_TIMEb)
+#  ifndef HAS_TIMEGM
+#    define PERL_TIMEGM_LOCK    NOOP
+#    define PERL_TIMEGM_UNLOCK  NOOP
+#  else
+#    define PERL_TIMEGM_LOCK    PERL_ENVr_LCr_LOCK(  PERL_LC_TIMEb)
+#    define PERL_TIMEGM_UNLOCK  PERL_ENVr_LCr_UNLOCK(PERL_LC_TIMEb)
+#  endif
 #endif
 
 #ifndef PERL_TIMELOCAL_LOCK
@@ -5031,8 +5416,13 @@
 #ifndef PERL_TOWLOWER_LOCK
 
    /* towlower() Use a Perl toLOWER-family macro instead */
-#  define PERL_TOWLOWER_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
-#  define PERL_TOWLOWER_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  ifndef HAS_TOWLOWER
+#    define PERL_TOWLOWER_LOCK    NOOP
+#    define PERL_TOWLOWER_UNLOCK  NOOP
+#  else
+#    define PERL_TOWLOWER_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
+#    define PERL_TOWLOWER_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  endif
 #endif
 
 #ifndef PERL_TOWLOWER_L_LOCK
@@ -5045,8 +5435,13 @@
 #ifndef PERL_TOWUPPER_LOCK
 
    /* towupper() Use a Perl toUPPER-family macro instead */
-#  define PERL_TOWUPPER_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
-#  define PERL_TOWUPPER_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  ifndef HAS_TOWUPPER
+#    define PERL_TOWUPPER_LOCK    NOOP
+#    define PERL_TOWUPPER_UNLOCK  NOOP
+#  else
+#    define PERL_TOWUPPER_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
+#    define PERL_TOWUPPER_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  endif
 #endif
 
 #ifndef PERL_TOWUPPER_L_LOCK
@@ -5073,8 +5468,13 @@
 #    define PERL_TTYNAME_LOCK    PERL_TTYNAME_R_LOCK
 #    define PERL_TTYNAME_UNLOCK  PERL_TTYNAME_R_UNLOCK
 #  else
-#    define PERL_TTYNAME_LOCK    PERL_GENx_LOCK
-#    define PERL_TTYNAME_UNLOCK  PERL_GENx_UNLOCK
+#    ifndef HAS_TTYNAME
+#      define PERL_TTYNAME_LOCK    NOOP
+#      define PERL_TTYNAME_UNLOCK  NOOP
+#    else
+#      define PERL_TTYNAME_LOCK    PERL_GENx_LOCK
+#      define PERL_TTYNAME_UNLOCK  PERL_GENx_UNLOCK
+#    endif
 #  endif
 #endif
 
@@ -5115,8 +5515,13 @@
     *        itself, ctime(), ctime_r(), daylight, localtime(), localtime_r(),
     *        mktime(), strftime(), timezone, or tzset().
     * tzname locking macros are only valid if its value is used read-only */
-#  define PERL_TZNAME_LOCK    PERL_LCx_LOCK(  PERL_LC_TIMEb)
-#  define PERL_TZNAME_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_TIMEb)
+#  ifndef HAS_TZNAME
+#    define PERL_TZNAME_LOCK    NOOP
+#    define PERL_TZNAME_UNLOCK  NOOP
+#  else
+#    define PERL_TZNAME_LOCK    PERL_LCx_LOCK(  PERL_LC_TIMEb)
+#    define PERL_TZNAME_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_TIMEb)
+#  endif
 #endif
 
 #ifndef PERL_TZSET_LOCK
@@ -5138,8 +5543,13 @@
 #endif
 
 #ifndef PERL_UNSETENV_LOCK
-#  define PERL_UNSETENV_LOCK    PERL_ENVx_LOCK
-#  define PERL_UNSETENV_UNLOCK  PERL_ENVx_UNLOCK
+#  ifndef HAS_UNSETENV
+#    define PERL_UNSETENV_LOCK    NOOP
+#    define PERL_UNSETENV_UNLOCK  NOOP
+#  else
+#    define PERL_UNSETENV_LOCK    PERL_ENVx_LOCK
+#    define PERL_UNSETENV_UNLOCK  PERL_ENVx_UNLOCK
+#  endif
 #endif
 
 #ifndef PERL_UPDWTMP_LOCK
@@ -5247,8 +5657,13 @@
 #endif
 
 #ifndef PERL_VSNPRINTF_LOCK
-#  define PERL_VSNPRINTF_LOCK    PERL_LCr_LOCK(  PERL_LC_NUMERICb)
-#  define PERL_VSNPRINTF_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_NUMERICb)
+#  ifndef HAS_VSNPRINTF
+#    define PERL_VSNPRINTF_LOCK    NOOP
+#    define PERL_VSNPRINTF_UNLOCK  NOOP
+#  else
+#    define PERL_VSNPRINTF_LOCK    PERL_LCr_LOCK(  PERL_LC_NUMERICb)
+#    define PERL_VSNPRINTF_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_NUMERICb)
+#  endif
 #endif
 
 #ifndef PERL_VSPRINTF_LOCK
@@ -5314,8 +5729,13 @@
 #ifndef PERL_WCRTOMB_LOCK
 
    /* wcrtomb() locking macros are only valid if '!ps' */
-#  define PERL_WCRTOMB_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
-#  define PERL_WCRTOMB_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  ifndef HAS_WCRTOMB
+#    define PERL_WCRTOMB_LOCK    NOOP
+#    define PERL_WCRTOMB_UNLOCK  NOOP
+#  else
+#    define PERL_WCRTOMB_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
+#    define PERL_WCRTOMB_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  endif
 #  ifndef WCRTOMB_LOCK_
 #    define WCRTOMB_LOCK_    PERL_WCRTOMB_LOCK
 #    define WCRTOMB_UNLOCK_  PERL_WCRTOMB_UNLOCK
@@ -5387,8 +5807,13 @@
 #endif
 
 #ifndef PERL_WCSTOMBS_LOCK
-#  define PERL_WCSTOMBS_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
-#  define PERL_WCSTOMBS_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  ifndef HAS_WCSTOMBS
+#    define PERL_WCSTOMBS_LOCK    NOOP
+#    define PERL_WCSTOMBS_UNLOCK  NOOP
+#  else
+#    define PERL_WCSTOMBS_LOCK    PERL_ETSL_TOGGLE(  PERL_LC_CTYPEb)
+#    define PERL_WCSTOMBS_UNLOCK  PERL_ETSL_UNTOGGLE(PERL_LC_CTYPEb)
+#  endif
 #endif
 
 #ifndef PERL_WCSTOUMAX_LOCK
@@ -5402,8 +5827,13 @@
 #endif
 
 #ifndef PERL_WCSXFRM_LOCK
-#  define PERL_WCSXFRM_LOCK    PERL_LCr_LOCK(  PERL_LC_COLLATEb|PERL_LC_CTYPEb)
-#  define PERL_WCSXFRM_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_COLLATEb|PERL_LC_CTYPEb)
+#  ifndef HAS_WCSXFRM
+#    define PERL_WCSXFRM_LOCK    NOOP
+#    define PERL_WCSXFRM_UNLOCK  NOOP
+#  else
+#    define PERL_WCSXFRM_LOCK    PERL_LCr_LOCK(  PERL_LC_COLLATEb|PERL_LC_CTYPEb)
+#    define PERL_WCSXFRM_UNLOCK  PERL_LCr_UNLOCK(PERL_LC_COLLATEb|PERL_LC_CTYPEb)
+#  endif
 #endif
 
 #ifndef PERL_WCTOB_LOCK
@@ -5416,8 +5846,13 @@
 #ifndef PERL_WCTOMB_LOCK
 
    /* wctomb() Use wcrtomb() instead */
-#  define PERL_WCTOMB_LOCK    PERL_LCx_LOCK(  PERL_LC_CTYPEb)
-#  define PERL_WCTOMB_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_CTYPEb)
+#  ifndef HAS_WCTOMB
+#    define PERL_WCTOMB_LOCK    NOOP
+#    define PERL_WCTOMB_UNLOCK  NOOP
+#  else
+#    define PERL_WCTOMB_LOCK    PERL_LCx_LOCK(  PERL_LC_CTYPEb)
+#    define PERL_WCTOMB_UNLOCK  PERL_LCx_UNLOCK(PERL_LC_CTYPEb)
+#  endif
 #  ifndef WCTOMB_LOCK_
 #    define WCTOMB_LOCK_    PERL_WCTOMB_LOCK
 #    define WCTOMB_UNLOCK_  PERL_WCTOMB_UNLOCK
