@@ -850,7 +850,7 @@ our %Modules = (
     },
 
     'Module::CoreList' => {
-        'DISTRIBUTION' => 'BINGOS/Module-CoreList-5.20261022.tar.gz',
+        'DISTRIBUTION' => 'BINGOS/Module-CoreList-5.20261220.tar.gz',
         'FILES'        => q[dist/Module-CoreList],
     },
 
