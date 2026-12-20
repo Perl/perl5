@@ -4437,6 +4437,7 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                         SvREFCNT_inc_simple_void_NN(sv_dat);
                     }
                     ret = reg1node(pRExC_state, GROUPPN, num);
+                    RExC_seen |= REG_GROUPP_SEEN;
                     goto insert_if_check_paren;
                 }
                 else if (memBEGINs(RExC_parse,
@@ -4495,6 +4496,7 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                         vFAIL("panic: grok_atoUV returned false");
                     }
                     ret = reg1node(pRExC_state, GROUPP, parno);
+                    RExC_seen |= REG_GROUPP_SEEN;
 
                  insert_if_check_paren:
                     if (UCHARAT(RExC_parse) != ')') {

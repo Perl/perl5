@@ -678,6 +678,10 @@ struct regnode_ssc {
  * which held the capture range of the CURLYX they replace, holds their
  * own flags instead. */
 #define CURLYNM_CLEAR_CAPTURE_MODE 0x1
+/* Nothing in the pattern can read the capture of this CURLYM while its
+ * body repeats, so the engine sets it once, before B, rather than after
+ * every iteration of A. */
+#define CURLYM_CLOSE_AT_B 0x2
 #define CURLYNM_FLAGS(p)                                                      \
     (assert(OP(p) == CURLYN || OP(p) == CURLYM), PREVENT_LVALUE(ARG3u(p)))
 #define CURLYNM_FLAGS_SET(p, val) STMT_START {                                \
@@ -1430,7 +1434,7 @@ ARGp_SET_inline(struct regnode *node, SV *ptr) {
 /* add a short form alias to keep the line length police happy */
 #define REG_LB_SEEN                         REG_LOOKBEHIND_SEEN
 #define REG_GPOS_SEEN                       0x00000004
-/* spare */
+#define REG_GROUPP_SEEN                     0x00000008
 #define REG_RECURSE_SEEN                    0x00000020
 #define REG_TOP_LEVEL_BRANCHES_SEEN         0x00000040
 #define REG_VERBARG_SEEN                    0x00000080

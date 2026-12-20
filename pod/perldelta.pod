@@ -147,9 +147,10 @@ the default retain capture mode.  The regex engine no longer saves every
 capture in the group at the start of each iteration.  It records a
 capture's previous value only when the capture is about to change, and
 restores those values when it backtracks.  A simple repeat of a single
-capture group, such as C<(a)+>, is about 5% slower, since it now records
-its capture too.  Repeated branch reset groups and patterns in clear
-capture mode can also be slower than before.
+capture group, such as C<(a)+> or C<(ab)+>, takes about as long as
+before.  It records its capture once when it starts, which adds a small
+fixed cost to each match.  Repeated branch reset groups and patterns in
+clear capture mode can also be slower than before.
 
 =item *
 

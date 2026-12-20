@@ -2933,6 +2933,18 @@ Perl_study_chunk(pTHX_
                     regnode *nxt2;
 
                     OP(oscan) = CURLYM;
+
+                    /* Only a backreference, which can be in a lookaround
+                     * in the body, a conditional, a code block or a
+                     * recursion can read the capture while the body
+                     * repeats. */
+                    if (!RExC_sawback
+                        && !(RExC_seen & (REG_GROUPP_SEEN | REG_RECURSE_SEEN))
+                        && !(pRExC_state->code_blocks
+                             && pRExC_state->code_blocks->count))
+                    {
+                        curlynm_flags |= CURLYM_CLOSE_AT_B;
+                    }
                     CURLYNM_FLAGS_SET(oscan, curlynm_flags);
                     while ( (nxt2 = regnext(nxt)) /* skip over embedded stuff*/
                             && (OP(nxt2) != WHILEM))

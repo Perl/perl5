@@ -10657,8 +10657,11 @@ NULL
                           depth, (IV) ST.count, (IV)ST.alen)
             );
 
-            if (CURLY_CAPTURE_PARENS(ST.me)) {
-                /* emulate CLOSE: mark current A as captured */
+            /* emulate CLOSE: mark current A as captured, unless only B
+             * can see it, in which case curlym_close_B sets it */
+            if (CURLY_CAPTURE_PARENS(ST.me)
+                && !(CURLYNM_FLAGS(ST.me) & CURLYM_CLOSE_AT_B))
+            {
                 U32 paren = (U32)CURLY_CAPTURE_PARENS(ST.me);
                 CLOSE_CAPTURE_UNTRAILED(rex, paren,
                     HOPc(locinput, -ST.alen) - reginfo->strbeg,

@@ -3760,6 +3760,24 @@ PROG
     }
 
     {
+        # A CURLYM sets its capture once, before the rest of the pattern,
+        # unless something in the pattern can read it while the body
+        # repeats. These bodies read the previous iteration's value.
+        my $seen = '';
+        ok("aaa" =~ m{^(a(*{ $seen .= defined $1 ? $1 : "u" }))+}
+               && $seen eq "uaa",
+           'a code block in a fixed-width repeat sees the last iteration');
+        ok("aabb" =~ /^((?(1)b|a)[ab])+$/ && $1 eq "bb",
+           'a conditional in a fixed-width repeat sees the last iteration');
+        ok("abb" !~ /^((?!\1)[ab])+$/ && "aba" =~ /^((?!\1)[ab])+$/,
+           'a backreference in a lookahead in the repeat sees it too');
+        ok("ababab" =~ /^(ab)+$/ && $1 eq "ab" && $-[1] == 4,
+           'a fixed-width repeat sets its capture from the last iteration');
+        ok("abab" =~ /^(ab)+ab$/ && $-[1] == 0,
+           'same after backtracking an iteration');
+    }
+
+    {
         # Undoing captures across a deferred pattern and nested matches
         my $spans = sub {
             my ($subject, $rx) = @_;
