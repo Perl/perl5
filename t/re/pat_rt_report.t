@@ -1173,6 +1173,215 @@ EOP
         ok(1, "GH #24229 - non-ascii variable in brackets doesn't crash S_intuit_more()");
     }
 
+    {
+        # GH #13257: under /x the lexer took a "#" between \Q and \E as
+        # the start of a comment.  It copied the rest of the line into
+        # the quoted text unprocessed, so the \E and everything after it
+        # became literal text to match.
+        ok("a#b" =~ /^\Qa#b\E$/x, 'GH #13257 - "#" inside \Q...\E under /x');
+        ok("a# " =~ /^\Qa# \E$/x, 'GH #13257 - "# " inside \Q...\E under /x');
+        ok("a#bc" =~ /^\Qa#b\Ec$/x,
+            'GH #13257 - the pattern continues after \E');
+        ok("a#b" =~ /^\Qa#b\E$/xx, 'GH #13257 - "#" inside \Q...\E under /xx');
+        is(qr/\Qa#b\E/x, '(?^x:a\#b)', 'GH #13257 - qr// stringification');
+
+        # The case from a later report that was merged into this ticket
+        ok("#" =~ / \Q#\E \z/x, 'GH #13257 - \z after \Q#\E under /x');
+        ok("#\\E \\z" !~ / \Q#\E \z/x,
+            'GH #13257 - the \E and \z are not matched as literal text');
+
+        # Other case modifiers nested inside or around \Q
+        ok("A#B" =~ /^\U\Qa#b\E\E$/x, 'GH #13257 - \Q nested inside \U');
+        ok("A#B" =~ /^\Q\Ua#b\E\E$/x, 'GH #13257 - \U nested inside \Q');
+
+        my $v = "b";
+        ok("a#b" =~ /^\Qa#$v\E$/x,
+            'GH #13257 - a variable after "#" inside \Q is interpolated');
+
+        # This one failed to compile, so delay it to run time
+        my $r = eval q{ "a#b" =~ /^a[\Q#\E]b$/x };
+        ok($r && $@ eq "",
+            'GH #13257 - \Q#\E inside a bracketed character class')
+            or diag("\$@ = $@");
+
+        $r = eval q{ "a#b" =~ m#^\Qa\#b\E$#x };
+        ok($r && $@ eq "",
+            'GH #13257 - "#" inside \Q...\E with "#" as the delimiter')
+            or diag("\$@ = $@");
+        is(join("|", split /\Q#\E/x, "a#b#c"), "a|b|c",
+            'GH #13257 - split on \Q#\E under /x');
+
+        # "(?#" inside \Q is quoted text, not a comment, with or without /x
+        ok("a(?#b" =~ /^\Qa(?#b\E$/, 'GH #13257 - "(?#" inside \Q...\E');
+        ok("a(?#b" =~ /^\Qa(?#b\E$/x,
+            'GH #13257 - "(?#" inside \Q...\E under /x');
+        ok("a(?#bc" =~ /^\Qa(?#b\Ec$/,
+            'GH #13257 - the pattern continues after \E following "(?#"');
+    }
+
+    {
+        # Regression guards: these pass with and without the fix.
+
+        # A "#" comment under /x outside \Q is still copied unprocessed,
+        # so a \Q inside the comment has no effect.
+        ok("ab" =~ /^a # \Qc
+                    b$/x,
+            'GH #13257 - \Q inside a /x comment is ignored (regression guard)');
+        ok("AB" =~ /^\N{U+41.42}$/,
+            'GH #13257 - dotted \N{U+...} outside \Q is accepted'
+            . ' (regression guard)');
+
+        # A "#" in a \Q with no closing \E under /x
+        ok("a#b" =~ /^\Qa#b/x,
+            'GH #13257 - "#" in \Q with no \E under /x (regression guard)');
+
+        # Other escapes inside \Q stay literal text, as perlop documents
+        ok('\x41' =~ /^\Q\x41\E$/,
+            'GH #13257 - \x41 inside \Q is literal text (regression guard)');
+        ok('\s\t' =~ /\Q\s\t/,
+            'GH #13257 - \s\t inside \Q is literal text (regression guard)');
+
+        ok("A" =~ /^\N{U+4_1}$/,
+            'GH #13257 - \N{U+...} with an underscore outside \Q'
+            . ' (regression guard)');
+
+        # A malformed \N{U+...} gives the same error inside \Q as outside
+        for my $hex ('41.', '.41', '41..42', '4G',
+                     '_41', '41_', '4__1', '41._42', '41_.42')
+        {
+            for my $quote ('', '\\Q') {
+                eval qq{ qr/$quote\\N{U+$hex}/ };
+                like($@, qr/^Invalid hexadecimal number in \\N\{U\+\.\.\.\}/,
+                    "GH #13257 - $quote\\N{U+$hex} is an error"
+                    . " (regression guard)");
+            }
+        }
+    }
+
+    {
+        # GH #13257: in a pattern the lexer turns \N{...} into the
+        # \N{U+...} form for the regex compiler.  Inside \Q, quotemeta()
+        # then made that text literal, so the pattern matched the
+        # characters "\N{U+3A}" rather than ":".
+        ok(":" =~ /^\Q\N{COLON}\E$/, 'GH #13257 - \N{NAME} inside \Q');
+        ok('\N{U+3A}' !~ /\Q\N{COLON}\E/,
+            'GH #13257 - \N{NAME} inside \Q is not literal text');
+        ok(":" =~ /^\Q\N{U+3A}\E$/, 'GH #13257 - \N{U+...} inside \Q');
+        ok("." =~ /^\Q\N{FULL STOP}\E$/ && "x" !~ /^\Q\N{FULL STOP}\E$/,
+            'GH #13257 - a metacharacter from \N{} inside \Q is quoted');
+        ok("\N{LATIN CAPITAL LETTER E WITH ACUTE}"
+                =~ /^\Q\N{LATIN SMALL LETTER E WITH ACUTE}\E$/i,
+            'GH #13257 - \N{} inside \Q under /i with a UTF-8 target');
+        ok("\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}"
+                =~ /^\Q\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}\E$/,
+            'GH #13257 - named sequence inside \Q');
+        ok("." =~ /^[\Q\N{FULL STOP}\E]$/ && "x" !~ /^[\Q\N{FULL STOP}\E]$/,
+            'GH #13257 - \N{} inside \Q inside a bracketed character class');
+
+        # Patterns also accept a dotted \N{U+...} sequence
+        ok("AB" =~ /^\Q\N{U+41.42}\E$/,
+            'GH #13257 - dotted \N{U+...} inside \Q');
+        ok("A.B" =~ /^\Q\N{U+41.2E.42}\E$/ && "AxB" !~ /^\Q\N{U+41.2E.42}\E$/,
+            'GH #13257 - a metacharacter in a dotted \N{U+...} is quoted');
+        ok("A" =~ /^\Q\N{U+4_1}\E$/,
+            'GH #13257 - \N{U+...} with an underscore inside \Q');
+
+        # A qr constant handler sees the character, not \N{U+...} text
+        my @seen;
+        eval q{
+            BEGIN {
+                require overload;
+                overload::constant(qr => sub { push @seen, $_[1]; $_[1] });
+            }
+            qr/\Q\N{COLON}\E/;
+            1;
+        } or diag("\$@ = $@");
+        is(join("|", @seen), ":",
+            'GH #13257 - a qr constant handler gets the \N{} character');
+
+        # A case modifier around or inside the \Q sees the character
+        ok("A" =~ /^\U\Q\N{LATIN SMALL LETTER A}\E\E$/
+                && "a" !~ /^\U\Q\N{LATIN SMALL LETTER A}\E\E$/,
+            'GH #13257 - \U applies to \N{} inside \Q');
+        ok("A" =~ /^\Q\U\N{LATIN SMALL LETTER A}\E\E$/,
+            'GH #13257 - \U inside \Q applies to \N{}');
+
+        # A multi-character \N{} inside \Q in a class gives a class of
+        # all its characters, the same as [\QAB\E]
+        ok("A" =~ /^[\Q\N{U+41.42}\E]$/ && "B" =~ /^[\Q\N{U+41.42}\E]$/
+                && "C" !~ /^[\Q\N{U+41.42}\E]$/,
+            'GH #13257 - dotted \N{U+...} inside \Q inside a class');
+        ok("\N{U+300}" =~
+             /^[\Q\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}\E]$/,
+            'GH #13257 - named sequence inside \Q inside a class');
+
+        # A variable after "(?#" inside \Q is interpolated
+        my $c = "x";
+        ok('(?#x)' =~ /^\Q(?#$c)\E$/,
+            'GH #13257 - a variable after "(?#" inside \Q is interpolated');
+
+        # Under no utf8: a dotted \N{U+...}, and \N{NAME} after a
+        # Latin-1 byte, inside \Q
+        {
+            no utf8;
+            my $e9 = chr utf8::unicode_to_native(0xE9);
+            my $q = eval "qr/^\\Q\\N{U+41.42}\\E\$/";
+            ok(defined $q && "AB" =~ $q,
+                'GH #13257 - dotted \N{U+...} inside \Q under no utf8')
+                or diag("\$@ = $@");
+            $q = eval "qr/^\\Q$e9\\N{LATIN SMALL LETTER A}\\E\$/";
+            ok(defined $q && "${e9}a" =~ $q,
+                'GH #13257 - \N{NAME} after a Latin-1 byte inside \Q')
+                or diag("\$@ = $@");
+        }
+
+        # \N{} implies Unicode rules, inside \Q as well as outside it
+        is(qr/\Q\N{COLON}/, '(?^u:\:)',
+            'GH #13257 - \N{} inside \Q makes the pattern /u');
+        my $e_acute = "\N{LATIN CAPITAL LETTER E WITH ACUTE}";
+        utf8::downgrade($e_acute);
+        ok($e_acute =~ /^\Q\N{LATIN SMALL LETTER E WITH ACUTE}\E$/i,
+            'GH #13257 - \N{} inside \Q folds a non-UTF-8 Latin-1 target');
+
+        # Code points above Latin-1, alone and after a Latin-1 one
+        ok("\x{263D}" =~ /^\Q\N{U+263D}\E$/,
+            'GH #13257 - \N{U+...} above Latin-1 inside \Q');
+        ok("\N{U+E9}\x{263D}" =~ /^\Q\N{U+E9.263D}\E$/,
+            'GH #13257 - dotted \N{U+...} mixing Latin-1 and above');
+
+        # A Latin-1 byte before the \N{} in the same \Q span, so the
+        # constant has to be upgraded to UTF-8 part way through
+        my $byte = chr utf8::unicode_to_native(0xE9);
+        my $qr = do { no utf8; eval "qr/^\\Q$byte\\N{U+263D}\\E\$/" };
+        ok(defined $qr && "$byte\x{263D}" =~ $qr,
+            'GH #13257 - a Latin-1 byte followed by \N{} inside \Q')
+            or diag("\$@ = $@");
+
+        # A character that /x would skip as whitespace is quoted too
+        ok(" " =~ /^\Q\N{SPACE}\E$/x,
+            'GH #13257 - \N{SPACE} inside \Q under /x');
+        ok("\x{2028}" =~ /^\Q\N{U+2028}\E$/x,
+            'GH #13257 - \N{U+2028} inside \Q under /x');
+    }
+
+    {
+        # Not fixed yet: S_scan_const() tracks a bracketed class in
+        # in_charclass, but that is reset on every call, and a new call
+        # starts after each interpolated variable and case modifier.  So
+        # a "#" in a class after one of those is still taken as a /x
+        # comment, which swallows the rest of the line unprocessed.
+        local $::TODO = "GH #25232";
+
+        # The bug leaves a "\E" in the class, which warns
+        no warnings 'regexp';
+
+        my ($v, $w) = ("a", "b");
+        ok("b" =~ /^[$v#$w]$/x,
+            'a variable after "#" in a class under /x is interpolated');
+        ok("a#b" =~ /^a[\U#\E]b$/x,
+            '\E after "#" in a class under /x ends the \U');
+    }
+
     done_testing();
 } # End of sub run_tests
 
