@@ -366,7 +366,9 @@ manager will later use a regex to expand these into links.
 
 =item *
 
-XXX
+Backtracking out of a repetition containing C<\K> now restores the
+previous match start.  A skipped optional group could leave C<$-[0]>
+greater than C<$+[0]>.  [GH #25313]
 
 =back
 

@@ -1871,7 +1871,7 @@ Perl_study_chunk(pTHX_
                             data->flags |= SCF_SEEN_ACCEPT;
                     }
                     if (data) {
-                        data->flags |= data_fake.flags & (SF_HAS_EVAL|SF_HAS_VERB);
+                        data->flags |= data_fake.flags & SF_SUBPATTERN_FLAGS;
                     }
                     if (flags & SCF_DO_STCLASS) {
                         /* Seed ordinary alternations from their first branch.
@@ -2709,7 +2709,7 @@ Perl_study_chunk(pTHX_
                 }
                 if (data) {
                     fl = data->flags;
-                    data->flags &= ~(SF_HAS_PAR|SF_IN_PAR|SF_HAS_EVAL|SF_HAS_VERB);
+                    data->flags &= ~(SF_HAS_PAR|SF_IN_PAR|SF_SUBPATTERN_FLAGS);
                     if (is_inf)
                         data->flags |= SF_IS_INF;
                 }
@@ -2893,8 +2893,8 @@ Perl_study_chunk(pTHX_
                                                             non optimistic eval is seen
                                                             anywhere.*/
                      /* CURLYM does not preserve the backtracking state of
-                      * control verbs across its separate body matches. */
-                     && !(data->flags & (SF_HAS_PAR|SF_HAS_VERB))
+                      * control verbs or \K across iterations. */
+                     && !(data->flags & (SF_HAS_PAR|SF_HAS_VERB|SF_HAS_KEEPS))
                      /* CURLYM can emulate a capture around its whole body,
                       * but cannot restore captures inside a nested quantifier
                       * when an iteration fails or is backtracked. */
@@ -3102,7 +3102,7 @@ Perl_study_chunk(pTHX_
                     SvREFCNT_dec(last_str);
                 }
                 if (data)
-                    data->flags |= fl & (SF_HAS_EVAL|SF_HAS_VERB);
+                    data->flags |= fl & SF_SUBPATTERN_FLAGS;
               optimize_curly_tail:
                 rck_elide_nothing(oscan);
                 continue;
@@ -3505,7 +3505,7 @@ Perl_study_chunk(pTHX_
                 if (data) {
                     if (data_fake.flags & (SF_HAS_PAR|SF_IN_PAR))
                         pars++;
-                    data->flags |= data_fake.flags & (SF_HAS_EVAL|SF_HAS_VERB);
+                    data->flags |= data_fake.flags & SF_SUBPATTERN_FLAGS;
                 }
                 if (f & SCF_DO_STCLASS_AND) {
                     if (flags & SCF_DO_STCLASS_OR) {
@@ -3614,7 +3614,7 @@ Perl_study_chunk(pTHX_
                 if (data) {
                     if (data_fake.flags & (SF_HAS_PAR|SF_IN_PAR))
                         pars++;
-                    data->flags |= data_fake.flags & (SF_HAS_EVAL|SF_HAS_VERB);
+                    data->flags |= data_fake.flags & SF_SUBPATTERN_FLAGS;
                     if ((flags & SCF_DO_SUBSTR) && data_fake.last_found) {
                         int i;
                         if (RExC_rx->minlen < *minnextp)
@@ -3656,6 +3656,10 @@ Perl_study_chunk(pTHX_
                 *(data->last_closep) = PARNO(scan);
                 *(data->last_close_opp) = scan;
             }
+        }
+        else if (OP(scan) == KEEPS) {
+            if (data)
+                data->flags |= SF_HAS_KEEPS;
         }
         else if (OP(scan) == EVAL) {
             if (data && !(EVAL_IS_OPTIMISTIC(scan)) )
@@ -3804,7 +3808,7 @@ Perl_study_chunk(pTHX_
                             data->flags |= SCF_SEEN_ACCEPT;
                     }
                     if (data) {
-                        data->flags |= data_fake.flags & (SF_HAS_EVAL|SF_HAS_VERB);
+                        data->flags |= data_fake.flags & SF_SUBPATTERN_FLAGS;
                     }
                     if (flags & SCF_DO_STCLASS)
                         ssc_or(pRExC_state, &accum, (regnode_charclass *) &this_class);

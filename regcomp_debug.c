@@ -72,6 +72,7 @@ Perl_debug_show_study_flags(pTHX_ U32 flags, const char *open_str,
     DEBUG_SHOW_STUDY_FLAG(flags, SF_HAS_PAR);
     DEBUG_SHOW_STUDY_FLAG(flags, SF_IN_PAR);
     DEBUG_SHOW_STUDY_FLAG(flags, SF_HAS_EVAL);
+    DEBUG_SHOW_STUDY_FLAG(flags, SF_HAS_KEEPS);
     DEBUG_SHOW_STUDY_FLAG(flags, SCF_DO_SUBSTR);
     DEBUG_SHOW_STUDY_FLAG(flags, SCF_DO_STCLASS_AND);
     DEBUG_SHOW_STUDY_FLAG(flags, SCF_DO_STCLASS_OR);
