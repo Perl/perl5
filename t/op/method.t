@@ -13,7 +13,7 @@ BEGIN {
 use strict;
 no warnings 'once';
 
-plan(tests => 163);
+plan(tests => 165);
 
 {
     # RT #126042 &{1==1} * &{1==1} would crash
@@ -241,6 +241,20 @@ eval 'UNIVERSAL->E::F::foo()';
 like ($@, qr/^\QCan't locate object method "foo" via package "E::F" at/);
 eval '$e = bless {}, "UNIVERSAL"; $e->E::F::foo()';
 like ($@, qr/^\QCan't locate object method "foo" via package "E::F" at/);
+
+# A name of up to 256 characters is shown whole.  A longer one shows
+# its first and last 128 characters.
+{
+    my $long = join '', map { chr(ord('a') + $_ % 26) } 0 .. 299;
+    my $name = substr $long, 0, 129;
+    eval { E::F->$name() };
+    like ($@, qr/^\QCan't locate object method "$name" via package "E::F" at/,
+          "129 character method name is shown whole");
+    eval { E::F->$long() };
+    my ($head, $tail) = (substr($long, 0, 128), substr($long, -128));
+    like ($@, qr/^\QCan't locate object method "$head"..."$tail" via package "E::F" at/,
+          "300 character method name shows both ends");
+}
 
 # SUPER:: pseudoclass
 @Saab::ISA = "Souper";
