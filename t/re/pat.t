@@ -1106,6 +1106,19 @@ sub run_tests {
     }
 
     {
+        local $::TODO = "GH #25081";
+        # GH #25081: an atomic group inside a lookbehind must restore the
+        # lookbehind's end, not a value left in the reused state slot by
+        # an earlier match. A fresh process gives a known earlier match.
+        fresh_perl_is(<<'PROG', "match\n", {},
+my $s = "ab";
+$s =~ /(?<=a(?=b))b/;
+print(($s =~ /(?<=(?>b))/) ? "match\n" : "no match\n");
+PROG
+            'GH #25081: atomic group in a lookbehind after an earlier match');
+    }
+
+    {
         my $message = "REG_INFTY tests";
         # Tests which depend on REG_INFTY
 
