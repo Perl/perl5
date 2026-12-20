@@ -547,6 +547,14 @@ struct thread_intern {
 };
 
 #define HAVE_INTERP_INTERN
+
+/* Limit both the children from system(1, ...) and the pseudo-processes from
+ * fork() to 63, one less than MAXIMUM_WAIT_OBJECTS (64), because wait()
+ * passes the handles of all of them to MsgWaitForMultipleObjects(), which
+ * fails with more than MAXIMUM_WAIT_OBJECTS - 1 handles.
+ */
+#define WIN32_MAX_CHILDREN	(MAXIMUM_WAIT_OBJECTS - 1)
+
 typedef struct {
     long	num;
     DWORD	pids[MAXIMUM_WAIT_OBJECTS];
