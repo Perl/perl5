@@ -17,6 +17,18 @@ Consult your favorite dictionary for details.
 
 =head1 EPIGRAPHS
 
+=head2 v5.45.6 - John Scalzi - Starter Villain, 2023
+
+  "So we're like Spotify, but for evil?"
+
+  "We're much less evil than Spotify. We actually pay a living wage to the people whose work we're selling."
+
+  "How much do we charge for full access?" I asked.
+
+  "Well, -most of the full-service subscribers are governments, so we do it as a percentage of their gross domestic product."
+
+L<Announced on 2026-12-20 by Max Maischein|https://www.nntp.perl.org/group/perl.perl5.porters/2026/12/msg271460.html>
+
 =head2 v5.45.5 - Donald A. Adams - Rotary's Ideal of Service, 1926
 
 L<Announced on 2026-11-19 by Eric Herman|https://www.nntp.perl.org/group/perl.perl5.porters/2026/11/msg271352.html>
