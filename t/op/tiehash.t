@@ -189,6 +189,231 @@ package TestIterators {
     is($count, 2, "two FETCHes for tied hash values in list context");
 }
 
+# GH #13679: a REGEXP value passes through a tied hash element.  The
+# element is a PVLV which carries the regexp body to STORE and back from
+# FETCH, and the regexp checks must treat it as a REGEXP.
+{
+    package RegexpStore {
+        our ($reftype, $fetches);
+
+        sub TIEHASH { bless {}, $_[0] }
+        sub FETCH   { $fetches++; $_[0]{$_[1]} }
+
+        # Inspect the value before saving it, as a validating STORE would.
+        sub STORE {
+            $reftype = ref \$_[2];
+            $_[0]{$_[1]} = $_[2];
+        }
+    }
+
+    require Tie::Hash;
+    require Tie::Array;
+
+    my $qr = qr/foo/;
+    our $count = 0;
+    my $code_qr = qr/(?{ $count++ })a/;
+
+    my %plain;
+    $plain{x} = $$qr;
+    is(ref \$plain{x}, "REGEXP", "plain hash element holds a REGEXP");
+
+    tie my %h, 'Tie::StdHash';
+    $h{x} = $$qr;
+    is(ref \tied(%h)->{x}, "REGEXP", "STORE saves a REGEXP");
+
+    my $copy = $h{x};
+    is(ref \$copy, "REGEXP", "a copy of the fetched value is a REGEXP");
+    is("$h{x}", "$qr", "fetched value stringifies like the qr//");
+    ok("xfooy" =~ $h{x}, "fetched value matches");
+
+    # Only tied elements report REGEXP.  Other lvalues stay LVALUE.
+    my $str = "abc";
+    is(ref \substr($str, 0, 1), "LVALUE", "substr lvalue reports LVALUE");
+    my $lv = \substr($str, 0, 1);
+    $$lv = $$qr;
+    is(ref $lv, "LVALUE", "substr lvalue assigned a regexp reports LVALUE");
+    like("$lv", qr/^LVALUE\(0x[0-9a-f]+\)\z/,
+         "reference to that substr lvalue stringifies as LVALUE");
+    ok("xfoo" !~ /^x$lv\z/,
+       "reference to that substr lvalue does not interpolate as a regexp");
+    ok(!re::is_regexp($lv), "re::is_regexp rejects that substr lvalue");
+
+    tie my %checked, 'RegexpStore';
+    $checked{x} = $$qr;
+    is(ref \tied(%checked)->{x}, "REGEXP",
+       "a value checked in STORE is saved as a REGEXP");
+
+    tie my %code, 'Tie::StdHash';
+    $code{x} = $$code_qr;
+
+    tie my @a, 'Tie::StdArray';
+    $a[0] = $$qr;
+
+    # regexp_pattern copies the regexp it is given in scalar context, so a
+    # regexp returned in place of the element would FETCH a second time.
+    $RegexpStore::fetches = 0;
+    my $pattern = re::regexp_pattern($checked{x});
+    is($RegexpStore::fetches, 1,
+       "scalar regexp_pattern fetches the element once");
+
+    is($RegexpStore::reftype, "REGEXP", "ref in STORE reports REGEXP");
+
+    ok(re::is_regexp($h{x}), "fetched element is a REGEXP");
+    is(join("/", re::regexp_pattern($h{x})), "foo/",
+       "regexp_pattern sees the fetched element");
+
+    is($pattern, "$qr", "scalar regexp_pattern sees the fetched element");
+
+    my $ref = \$h{x};
+    my $fetched = $$ref;
+    is(ref $ref, "REGEXP", "ref to a fetched element reports REGEXP");
+
+    ok(re::is_regexp($a[0]), "fetched array element is a REGEXP");
+
+    my $aref = \$a[0];
+    $fetched = $$aref;
+    is(ref $aref, "REGEXP", "ref to a fetched array element reports REGEXP");
+
+    $count = 0;
+    ok(eval { "a" =~ $code{x} },
+       "element with a code block matches as a compiled regexp")
+        or diag($@);
+    is($count, 1, "the code block ran");
+
+    # Interpolated into a larger pattern, the element keeps its code
+    # blocks, as an untied element does.
+    $count = 0;
+    ok(eval { "xa" =~ /x$code{x}/ },
+       "element with a code block interpolated into a pattern")
+        or diag($@);
+    is($count, 1, "the interpolated code block ran");
+
+    $code{y} = ${ qr/b(?{ $count++ })/ };
+    $count = 0;
+    my @got = eval { "xab" =~ /(x)$code{x}$code{y}/ };
+    is("@got", "x", "two interpolated elements match in list context");
+    is($count, 2, "both interpolated code blocks ran");
+}
+
+# A reference to a fetched tied element holding a regexp interpolates and
+# stringifies as the regexp, as one to an untied element does.  As with an
+# untied variable, the string follows the value the element holds.  Taking
+# the reference does not fetch the element, so until it is read through
+# that reference it is empty, and it is a plain SCALAR reference.
+{
+    require Tie::Hash;
+    tie my %h, 'Tie::StdHash';
+    our $ran;
+    my $qr = qr/foo/;
+    $h{x} = $$qr;
+    $h{c} = ${ qr/a(?{ $ran++ })/ };
+
+    like("" . \$h{x}, qr/^SCALAR\(0x[0-9a-f]+\)\z/,
+         "reference to an unfetched element is a SCALAR reference");
+
+    my $r = \$h{x};
+    my $read = $h{x};
+    like("$r", qr/^SCALAR\(0x[0-9a-f]+\)\z/,
+         "... also after the element is read without the reference");
+
+    my $fetched = $$r;
+    is("$r", "$qr",
+       "reference to a fetched element stringifies as the regexp");
+    SKIP: {
+        skip_if_miniperl("no Scalar::Util under miniperl", 1);
+        require Scalar::Util;
+        is(Scalar::Util::reftype($r), "REGEXP",
+           "reftype of a reference to a fetched element is REGEXP");
+    }
+    ok("xfoo" =~ /x$r/,
+       "reference to a fetched element interpolates as the regexp");
+
+    my $rc = \$h{c};
+    $fetched = $$rc;
+    $ran = 0;
+    ok(eval { "xa" =~ /x$rc/ },
+       "interpolated reference keeps the code block")
+        or diag($@);
+    is($ran, 1, "the code block ran");
+
+    $ran = 0;
+    ok(eval { "xa" =~ /x(??{ $rc })/ },
+       "reference returned from (??{ }) keeps the code block")
+        or diag($@);
+    is($ran, 1, "that code block ran");
+
+    $$r = "plain";
+    like("$r", qr/^SCALAR\(0x[0-9a-f]+\)\z/,
+         "reference to an element given a plain value is a SCALAR reference");
+
+    my $qr_u = qr/\x{100}/;
+    $h{u} = $$qr_u;
+    my $ru = \$h{u};
+    $fetched = $$ru;
+    is("$ru", "$qr_u",
+       "reference to a fetched element holding a UTF-8 regexp stringifies");
+    ok("x\x{100}" =~ /^x$ru\z/,
+       "reference to a fetched element holding a UTF-8 regexp interpolates");
+}
+
+# Get-magic on the string being matched can assign to the element holding
+# the pattern after the pattern is compiled, but before the match copies
+# the regexp.  The match uses the regexp as it was when it was read.
+{
+    package AssignPattern {
+        our ($r, $done);
+
+        sub TIESCALAR { bless [], $_[0] }
+
+        sub FETCH {
+            ${$r} = ${ qr/bar/ } unless $done++;
+            return "foo bar";
+        }
+    }
+
+    require Tie::Hash;
+    tie my %h, 'Tie::StdHash';
+    $h{x} = ${ qr/foo/ };
+    local $AssignPattern::r = \$h{x};
+    local $AssignPattern::done = 0;
+    tie my $target, 'AssignPattern';
+
+    ok($target =~ ${$AssignPattern::r},
+       "target whose FETCH assigns to the pattern element matches");
+    is($&, "foo", "the match uses the regexp read before that FETCH");
+}
+
+# A tied array element holding a regexp behaves as a tied hash element does.
+{
+    require Tie::Array;
+    tie my @a, 'Tie::StdArray';
+    our $ran;
+    my $qr = qr/foo/;
+    $a[0] = $$qr;
+    $a[1] = ${ qr/a(?{ $ran++ })/ };
+
+    ok("xfooy" =~ $a[0], "tied array element matches");
+
+    $ran = 0;
+    ok(eval { "a" =~ $a[1] },
+       "tied array element with a code block matches as a compiled regexp")
+        or diag($@);
+    is($ran, 1, "its code block ran");
+
+    $ran = 0;
+    ok(eval { "xa" =~ /x$a[1]/ },
+       "tied array element with a code block interpolated into a pattern")
+        or diag($@);
+    is($ran, 1, "the interpolated code block ran");
+
+    my $r = \$a[0];
+    my $fetched = $$r;
+    is("$r", "$qr",
+       "reference to a fetched tied array element stringifies as the regexp");
+    ok("xfoo" =~ /x$r/,
+       "reference to a fetched tied array element interpolates as the regexp");
+}
+
 {
     # tie/untie on a hash resets the iterator
 

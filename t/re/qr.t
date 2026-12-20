@@ -76,6 +76,5 @@ for($'){
 
  tie my %h, "qrStore";
  $h{x} = ${qr/foo/};
- local $::TODO = "GH #13679";
  is $stored, "regexp", 'GH #13679: tied STORE receives the REGEXP';
 }
