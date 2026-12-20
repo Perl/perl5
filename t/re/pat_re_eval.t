@@ -108,7 +108,10 @@ sub run_tests {
         undef $@;
         my $d = '(?{1})';
         my $match = eval { /$a$c$a$d/ };
-        ok($@ && $@ =~ /Eval-group not allowed/ && !$match, $message);
+        ok($@ && $@ =~ /Eval-group not allowed/ && !$match, $message." (?{})");
+        $d = '(*{1})';
+        $match = eval { /$a$c$a$d/ };
+        ok($@ && $@ =~ /Eval-group not allowed/ && !$match, $message." (*{})");
         is($b, '14', $message);
 
         $lex_a = 2;
@@ -864,10 +867,14 @@ sub run_tests {
 	norun("non-pattern literal code norun");
 	eval {/^${\'(??{"a{"})'}$/};
 	norun("runtime code with unbalanced {} norun");
+	eval {/^${\'(*{"a{"})'}$/};
+	norun("runtime optimistic code with unbalanced {} norun");
 
 	use re 'eval';
 	ok("a{" =~ '^a(??{"{"})$', "non-pattern literal code");
 	ok("a{" =~ /^a${\'(??{"{"})'}$/, "runtime code with unbalanced {}");
+	ok("a" =~ /^a${\'(*{"{"})'}$/,
+			"runtime optimistic code with unbalanced {}");
     }
 
     # make sure warnings come from the right place
@@ -1018,7 +1025,11 @@ sub run_tests {
 
 	my $code = '(?{$x=})';
 	eval { "a" =~ /^a$code/ };
-	like($@, qr/syntax error at \(eval \d+\) line \d+/, 'syntax error');
+	like($@, qr/syntax error at \(eval \d+\) line \d+/, 'syntax error (?{})');
+
+	$code = '(*{$x=})';
+	eval { "a" =~ /^a$code/ };
+	like($@, qr/syntax error at \(eval \d+\) line \d+/, 'syntax error (*{})');
 
 	$code = '(?{BEGIN{die})';
 	eval { "a" =~ /^a$code/ };
@@ -1156,7 +1167,9 @@ CODE
 	    'q() =~ qr/(?{$a[0]})/',
 	    'use re q(eval); q() =~ q{(?{$a[0]})}',
 	    'use re q(eval); $c = q{(?{$a[0]})}; /$c/',
+	    'use re q(eval); $c = q{(*{$a[0]})}; /$c/',
 	    'use re q(eval); $c = q{(?{$a[0]})}; /(?{1;})$c/',
+	    'use re q(eval); $c = q{(*{$a[0]})}; /(*{1;})$c/',
 	) {
 	    $out = runperl(switches => ["-Dt"], prog => $prog, stderr => 1);
 	    like($out, qr/aelemfast|Recompile perl with -DDEBUGGING/,
@@ -1473,6 +1486,9 @@ CODE
         my $runtime_re = '(??{ "A"; })';
         ok "ABC" =~ /^ $runtime_re (?(?{ 1; })BC)    $/x, 'RT #133687 yes';
         ok "ABC" =~ /^ $runtime_re (?(?{ 0; })xy|BC) $/x, 'RT #133687 yes|no';
+        # The same with *{} for additional completeness
+        ok "ABC" =~ /^ $runtime_re (?(*{ 1; })BC)    $/x, 'RT #133687 yes (*{})';
+        ok "ABC" =~ /^ $runtime_re (?(*{ 0; })xy|BC) $/x, 'RT #133687 yes|no (*{})';
     }
 
     # RT #134208

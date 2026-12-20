@@ -403,6 +403,14 @@ The warning had been lost since Perl 5.26, so a pattern such as
 C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
 leaves C</^@@.*@/>, went unreported.  [L<GH #19286|https://github.com/Perl/perl5/issues/19286>]
 
+=item *
+
+Interpolating the regex code evaluation syntax C<(*{...})> under
+C<use re 'eval'> could cause a panic, when that wouldn't occur with the
+near equivalent C<(?{...})>. This has been the case since C<(*{...})>
+was introduced back in v5.38.0.
+[GH #25199]
+
 =back
 
 =head1 Acknowledgements
