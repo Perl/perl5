@@ -6840,6 +6840,16 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
                                 FAIL("panic: grok_bslash_N set NEED_UTF8");
                             RETURN_FAIL_ON_RESTART_FLAGP(flagp);
 
+                            /* A named sequence starts a separate node, but
+                             * its Unicode rules also apply to this literal.
+                             * A bare \N leaves /d in effect. */
+                            if (node_type == EXACTF && UNI_SEMANTICS
+                                && ! maybe_exactfu)
+                            {
+                                RExC_parse_set(atom_parse_start);
+                                goto reparse;
+                            }
+
                             /* Here, it wasn't a single code point.  Go close
                              * up this EXACTish node.  The switch() prior to
                              * this switch handles the other cases */

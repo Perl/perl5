@@ -406,10 +406,7 @@ foreach my $charset (@charsets) {
     my $bare = $lower . '\N*';
     ok($upper !~ /$bare/id, 'bare \N leaves /d in effect');
 
-    {
-        local $::TODO = 'GH #25314';
-        ok($upper =~ /$pattern/id, 'named sequence selects Unicode folding');
-    }
+    ok($upper =~ /$pattern/id, 'named sequence selects Unicode folding');
     utf8::upgrade($upper);
     ok($upper =~ /$pattern/id, 'same match on an upgraded subject');
 }
