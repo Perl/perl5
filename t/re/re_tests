@@ -2734,6 +2734,9 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 \A(*clear_capture_mode:((?(1)a|b)){2})	bb	y	$&-$1	bb-b	-	same with a counted repeat
 
 # In clear mode an empty iteration can satisfy the minimum, but no more.
+(*clear_capture_mode:.??((?:b*)*)+\g{1})+	b	Ty	$&-$-[1]-$+[1]	b-1-1	-	retry a required empty iteration after rejecting an optional one
+(*clear_capture_mode:.??((*retain_capture_mode:b*)*)+\g{1})+	b	Ty	$&-$-[1]-$+[1]	b-1-1	-	same with a retain-mode inner repeat
+(?:.??((?:b*)*)+\g{1})+	b	y	$&-$-[1]-$+[1]	b-1-1	-	retain mode accepts the empty iteration
 \A(*clear_capture_mode:(a)?(b)?)+\z	ab	y	$1-$2-$+-$^N-$&-$-[0]-$+[0]	a-b-b-b-ab-0-2	-	reject a trailing empty iteration
 \A(*clear_capture_mode:(a)?(b)?)+\z	abab	y	$1-$2	a-b	-	keep the last consuming iteration
 \A(*clear_capture_mode:(a)?(b)?)+\z	aba	y	$1-$2	a-	-	the last consuming iteration skipped the second capture
