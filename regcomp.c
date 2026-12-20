@@ -3637,8 +3637,17 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                     goto script_run;
                 }
                 else if (memEQs(start_verb, verb_len, "atomic")) {
+                    /* Unlike the assertions below, an atomic group
+                     * consumes what it matches, so it is not marked as a
+                     * lookaround or as zero-length.  Parse it like
+                     * (?>...). */
+                    if ( !start_arg ) {
+                        goto no_colon;
+                    }
+
                     paren = 't';    /* AtOMIC */
-                    goto alpha_assertions;
+                    RExC_parse_set(start_arg);
+                    goto parse_rest;
                 }
                 break;
             case 'p':

@@ -366,6 +366,14 @@ manager will later use a regex to expand these into links.
 
 =item *
 
+C<(*atomic:...)> was compiled as a lookaround assertion, so C<\K> inside
+it died with "\K not permitted in lookahead/lookbehind", although
+C<< (?>...) >> allows it.  It also stopped a pattern from being matched by
+its literal substrings alone, an optimisation C<< (?>...) >> allows.  It now compiles exactly as
+C<< (?>...) >> does.
+
+=item *
+
 XXX
 
 =back
