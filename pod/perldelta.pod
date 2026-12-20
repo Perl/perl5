@@ -366,6 +366,12 @@ manager will later use a regex to expand these into links.
 
 =item *
 
+Quantified C<\R> now keeps CRLF pairs intact during backtracking. It
+could previously split a pair and allow a match that should fail.
+[GH #25085]
+
+=item *
+
 XXX
 
 =back
