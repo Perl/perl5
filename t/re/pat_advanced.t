@@ -2401,6 +2401,211 @@ EOF
         is "$1" || $@, "foo", 'multichar \N{...} stringified and retoked';
     }
 
+    {   # GH #25251: a named sequence compiled at run time from a pattern
+        # string that isn't UTF-8 must still match its characters.
+        my $seq = "\x{100}\x{300}";
+        my $p = '\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}';
+        my $pu = $p;
+        utf8::upgrade($pu);
+
+        # Cname returns these two characters as a sequence, once without
+        # and once with the UTF-8 flag.  \x{100}? makes the pattern UTF-8.
+        my $l1 = "\xE0\xE1";
+
+        ok($seq =~ /^$pu\z/, 'run-time named sequence, pattern UTF-8');
+        ok(eval q{use Cname; $l1 =~ m'^\N{LATIN1-SEQ}\z'},
+           'non-UTF-8 sequence from a translator, pattern not UTF-8');
+        ok(eval q{use Cname; $l1 =~ m'^\N{LATIN1-SEQ-UTF8}\x{100}?\z'},
+           'UTF-8 sequence from a translator, pattern UTF-8');
+
+        ok($seq =~ /^$p\z/, 'run-time named sequence, pattern not UTF-8');
+        ok("\x{101}\x{300}" =~ /^$p\z/i, 'run-time named sequence under /i');
+        ok("a${seq}b" =~ /^a${p}b\z/,
+           'run-time named sequence between literal characters');
+        ok("$seq$seq" =~ /^$p+\z/, 'quantified run-time named sequence');
+        ok("$seq\xE0" =~ /^$p\xE0\z/,
+           'run-time named sequence followed by a Latin-1 character');
+
+        my $qr = qr/$p/;
+        ok("x$seq" =~ /^x$qr\z/, 'run-time named sequence in a qr//');
+        ok($seq =~ m'^\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}\z',
+           'named sequence in a single-quoted pattern');
+
+        ok(eval q{use Cname; $l1 =~ m'^\N{LATIN1-SEQ-UTF8}\z'},
+           'UTF-8 sequence from a translator, pattern not UTF-8');
+
+        # A failure here also warns about malformed UTF-8
+        local $SIG{__WARN__} = sub {};
+        ok(eval q{use Cname; $l1 =~ m'^\N{LATIN1-SEQ}\x{100}?\z'},
+           'non-UTF-8 sequence from a translator, pattern UTF-8');
+    }
+
+    {   # Where a class can use only one character of a named sequence, it
+        # uses the first one, as the warning says
+        no warnings 'regexp';
+
+        my $inverted = eval
+            q{qr/^[^\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z/};
+        ok($inverted && "N" =~ $inverted && "\x{100}" !~ $inverted,
+           'inverted class uses the first character of a sequence')
+            or diag($@);
+
+        my $from = eval
+            q{qr/^[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}-\x{200}]\z/};
+        ok($from && "\x{100}" =~ $from && "\x{150}" =~ $from && "N" !~ $from,
+           'range from a sequence starts at its first character')
+            or diag($@);
+
+        my $to_a = eval
+            q{qr/^[a-\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z/};
+        ok($to_a && "a" =~ $to_a && "\x{100}" =~ $to_a && "\x{150}" !~ $to_a,
+           'range from "a" to a sequence ends at its first character')
+            or diag($@);
+
+        my $to_A = eval
+            q{qr/^[A-\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z/};
+        ok($to_A && "O" =~ $to_A && "\x{100}" =~ $to_A,
+           'range from "A" to a sequence ends at its first character')
+            or diag($@);
+
+        # The same written as \N{U+...}, with and without a blank before
+        # the '}', which the class must not read as a member
+        my $u_inverted = eval q{qr/^[^\N{U+100.300}]\z/};
+        ok($u_inverted && "N" =~ $u_inverted && "\x{100}" !~ $u_inverted,
+           'inverted class uses the first character of \N{U+...}')
+            or diag($@);
+
+        my $u_from = eval q{qr/^[\N{U+100.300}-\x{200}]\z/};
+        ok($u_from && "\x{100}" =~ $u_from && "\x{150}" =~ $u_from
+               && "N" !~ $u_from,
+           'range from \N{U+...} starts at its first character')
+            or diag($@);
+
+        my $u_to = eval q{qr/^[a-\N{U+100.300}]\z/};
+        ok($u_to && "\x{100}" =~ $u_to && "\x{150}" !~ $u_to,
+           'range to \N{U+...} ends at its first character')
+            or diag($@);
+
+        my $blank = eval q{qr/^[^\N{U+100.300 }]\z/};
+        ok($blank && "}" =~ $blank && "\x{100}" !~ $blank,
+           'inverted class with a blank before the } of \N{U+...}')
+            or diag($@);
+
+        ok(eval q{"\x{100}\x{300}" =~ /^[\N{U+100.300 }]\z/},
+           'class holding \N{U+...} with a blank before the }')
+            or diag($@);
+    }
+
+    {   # Such a class warns that it uses only the first character
+        use warnings 'regexp';
+        my @warnings = capture_warnings(sub {
+            eval q{qr/[^\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]/};
+        });
+        ok(@warnings == 1 && $warnings[0] =~
+               /^Using just the first character returned by \\N\{\} in character class/,
+           'inverted class warns that it uses the first character of a sequence')
+            or diag("Got: @warnings");
+    }
+
+    {   # GH #25262: a named sequence in a bracketed character class, in a
+        # pattern compiled at run time or written with m''.
+        my $seq = "\x{100}\x{300}";
+        my $name = '\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}';
+
+        for my $upgrade (0, 1) {
+            my $how = $upgrade ? 'UTF-8 pattern' : 'non-UTF-8 pattern';
+            my $class = "[$name]";
+            my $with_x = "[x$name]";
+            my $inverted = "[^$name]";
+            if ($upgrade) {
+                utf8::upgrade($_) for $class, $with_x, $inverted;
+            }
+
+            ok(eval { $seq =~ /^$class\z/ },
+               "run-time class with a named sequence, $how")
+                or diag($@);
+            ok(eval { "x" =~ /^$with_x\z/ && $seq =~ /^$with_x\z/
+                      && "\x{100}" !~ /^$with_x\z/ },
+               "run-time class with a named sequence and a character, $how")
+                or diag($@);
+            ok(eval { "X" =~ /^$with_x\z/i && "\x{101}\x{300}" =~ /^$with_x\z/i },
+               "run-time class with a named sequence under /i, $how")
+                or diag($@);
+
+            ok(eval { my $qr = qr/$class/; "a$seq" =~ /^a$qr\z/ },
+               "run-time class with a named sequence in a qr//, $how")
+                or diag($@);
+
+            # As in the literal form, an inverted class uses only the first
+            # character of the sequence, and warns once after the '}'
+            my $inv_qr;
+            my @warnings = capture_warnings(sub {
+                $inv_qr = eval { qr/^$inverted\z/ };
+            });
+            ok($inv_qr && "x" =~ $inv_qr && "\x{100}" !~ $inv_qr,
+               "run-time inverted class uses the first character, $how");
+            ok(@warnings == 1 && $warnings[0] =~
+                   /^Using just the first character returned by \\N\{\} in character class.* GRAVE\} <-- HERE \]/,
+               "inverted class warns once after the sequence, $how")
+                or diag("Got: @warnings");
+
+            eval {
+                no warnings 'experimental::re_strict';
+                use re 'strict';
+                qr/$inverted/;
+            };
+            like($@, qr/^\\N\{\} here is restricted to one character.* GRAVE <-- HERE \}\]/,
+                 "inverted class dies under use re 'strict', $how");
+        }
+
+        ok(eval q{$seq =~ m'^[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z'},
+           'named sequence in a class in a single-quoted pattern')
+            or diag($@);
+        ok(eval q{"x" =~ m'^[x\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z'
+              && $seq =~ m'^[x\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z'},
+           'named sequence and a character in a class in a single-quoted pattern')
+            or diag($@);
+
+        # In an inverted class or a range, the sequence gives its first
+        # character, as in other patterns
+        {
+            no warnings 'regexp';
+
+            my $inverted = eval
+                q{qr'^[^\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z'};
+            ok($inverted && "N" =~ $inverted && "\x{100}" !~ $inverted,
+               'inverted class in a single-quoted pattern uses the first character')
+                or diag($@);
+
+            my $from = eval
+                q{qr'^[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}-\x{200}]\z'};
+            ok($from && "\x{150}" =~ $from && "N" !~ $from,
+               'range from a sequence in a single-quoted pattern')
+                or diag($@);
+
+            my $to = eval
+                q{qr'^[a-\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]\z'};
+            ok($to && "a" =~ $to && "\x{100}" =~ $to && "\x{150}" !~ $to,
+               'range to a sequence in a single-quoted pattern')
+                or diag($@);
+        }
+
+        # A name that a translator maps to nothing is skipped as a whole
+        {
+            my $empty;
+            my @warnings = capture_warnings(sub {
+                $empty = eval q{use Cname; qr'^[\N{EMPTY-STR}b]\z'};
+            });
+            ok($empty && "b" =~ $empty && "E" !~ $empty,
+               'zero-length name in a class in a single-quoted pattern')
+                or diag($@);
+            ok(@warnings == 1 && $warnings[0] =~
+                   /^Ignoring zero length \\N\{\} in character class.*\{EMPTY-STR\} <-- HERE b/,
+               '... warns once after the name')
+                or diag("Got: @warnings");
+        }
+    }
+
     is (scalar split(/\b{sb}/, "Don't think twice.  It's all right."),
         2, '\b{wb} splits sentences correctly');
 

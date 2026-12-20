@@ -5454,11 +5454,16 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
   *
   * When there is some problem with the current context and this \N instance,
   * the function returns false, without advancing RExC_parse, nor setting
-  * *node_p, nor *code_point_p, nor *flagp.
+  * *node_p, nor *code_point_p, nor *flagp, except as described below when
+  * <cp_count> is not NULL.
   *
   * If <cp_count> is not NULL, the caller wants to know the length (in code
   * points) that this \N sequence matches.  This is set, and the input is
   * parsed for errors, even if the function returns false, as detailed below.
+  * In that case, when it returns false for a \N{...} that is not one code
+  * point, RExC_parse is advanced past the '}'.  For a sequence of more than
+  * one code point, *code_point_p is also set to the first of them, for a
+  * caller that can use only one character.
   *
   * There are 6 possibilities here, as detailed in the next 6 paragraphs.
   *
@@ -5688,13 +5693,22 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
         }
 
         /* Fail if caller doesn't want to handle a multi-code-point sequence.
-         * But don't back the pointer up if the caller wants to know how many
-         * code points there are (they need to handle it themselves in this
-         * case).  */
+         * A caller that wants to know how many code points there are handles
+         * the sequence itself, so give it the first code point and move past
+         * the '}', as the \N{U+...} form below does. */
         if (! node_p) {
             if (! cp_count) {
                 RExC_parse_set(p);
+                return false;
             }
+
+            if (value_len) {
+                *code_point_p = (SvUTF8(value_sv))
+                                ? valid_utf8_to_uv(value, NULL)
+                                : *value;
+            }
+
+            RExC_parse_set(endbrace + 1);
             return false;
         }
 
@@ -5706,6 +5720,17 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
         substitute_parse = newSVpvs("?:");
         sv_catsv(substitute_parse, value_sv);
         sv_catpv(substitute_parse, ")");
+
+        /* The substitute is parsed with the pattern's encoding, which need
+         * not be the value's.  If the value can't be represented without
+         * UTF-8, the whole pattern has to be reparsed as UTF-8. */
+        if (UTF) {
+            sv_utf8_upgrade(substitute_parse);
+        }
+        else if (! sv_utf8_downgrade(substitute_parse, true /* fail ok */)) {
+            SvREFCNT_dec_NN(substitute_parse);
+            REQUIRE_UTF8(flagp);
+        }
 
         /* The value should already be native, so no need to convert on EBCDIC
          * platforms.*/
@@ -5745,6 +5770,12 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
 
             if (cp > MAX_LEGAL_CP) {
                 vFAIL(form_cp_too_large_msg(16, start_digit, len, 0));
+            }
+
+            /* A caller that wants the count of a sequence also gets its first
+             * code point */
+            if (cp_count && count == 0) {
+                *code_point_p = UNI_TO_NATIVE(cp);
             }
 
             if (RExC_parse >= e) { /* Got to the closing '}' */
@@ -5819,6 +5850,8 @@ S_grok_bslash_N(pTHX_ RExC_state_t *pRExC_state,
         if (! node_p) { /* Doesn't want the node */
             assert (cp_count);
 
+            /* With blanks before the '}', the loop stops among them */
+            RExC_parse_set(endbrace + 1);
             *cp_count = count;
             return false;
         }
@@ -10290,6 +10323,9 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                                         vFAIL("\\N{} here is restricted to one character");
                                     }
                                     ckWARNreg(RExC_parse, "Using just the first character returned by \\N{} in character class");
+                                    /* \N{} values are Unicode, as for a
+                                     * single code point below */
+                                    unicode_range = true;
                                     break; /* <value> contains the first code
                                               point. Drop out of the switch to
                                               process it */
