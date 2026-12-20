@@ -3499,6 +3499,23 @@ SKIP:
             }
         }
 
+        {
+            # The lazy star first leaves group 1 unset. On retry it
+            # captures the empty string, so the backreference can match.
+            no warnings 'regexp';
+            for my $case (
+                [qr/()*?(a()*)+(?|(b)|(\1))/, "ax",  "a"],
+                [qr/(?<x>)*?(a+)+\k<x>/,     "aaa", "aaa"],
+            ) {
+                my ($rx, $subject, $expected) = @$case;
+                for my $delay (-1, 0, 1) {
+                    local ${^RE_SUPERLINEAR_CACHE_DELAY} = $delay;
+                    my $got = $subject =~ $rx ? "$& $-[1]..$+[1]" : "no match";
+                    is($got, "$expected 0..0", "SLC delay $delay with $rx");
+                }
+            }
+        }
+
         # RT #79152
         # Test the super-linear cache against nested quantifiers.
         # See perlreguts for an explanation of why outer quantifiers
