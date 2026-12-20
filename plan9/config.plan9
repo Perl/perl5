@@ -4140,6 +4140,12 @@
 /*#define HAS_SETSERVENT_R	   / **/
 #define SETSERVENT_R_PROTO 0	   /**/
 
+/* HAS_TTYNAME:
+ *	This symbol, if defined, indicates that the ttyname routine
+ *	is available
+ */
+/*#define HAS_TTYNAME	/ **/
+
 /* HAS_TTYNAME_R:
  *	This symbol, if defined, indicates that the ttyname_r routine
  *	is available to ttyname re-entrantly.
