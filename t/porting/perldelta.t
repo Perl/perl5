@@ -9,6 +9,7 @@ BEGIN {
 use TestInit qw(T A);
 
 use Cwd qw(abs_path getcwd);
+use Digest::SHA qw(sha256_hex);
 use File::Copy qw(copy);
 use File::Path qw(make_path);
 use File::Temp qw(tempdir);
@@ -141,6 +142,19 @@ check_pod($checkout_draft, 'the assembled checkout fragments are valid POD');
     like(tool_ok('bare makedelta shows usage', 'Porting/makedelta'),
         qr/^Usage: /m, 'running without a command shows what to run next');
     is(slurp_or_die('pod/perldelta.pod'), $before, 'usage does not refresh the draft');
+}
+
+# A note added to the assembled file by hand is lost when the file is next
+# assembled. The release manager's edits start with the acknowledgements.
+{
+    my $delta = slurp_or_die('pod/perldelta.pod') =~ s/\r\n/\n/gr;
+    my $released =
+        $delta =~ /^=head1 Acknowledgements\n\n(?:=for[^\n]*\n\n)?[^=]/m;
+    my $generated = $delta =~ s/\A=for comment makedelta ([0-9a-f]{64})\n\n//
+        && sha256_hex($delta) eq $1;
+
+    ok($released || $generated, 'pod/perldelta.pod has not been edited by hand')
+        or diag("Use 'perl Porting/makedelta import' to move direct draft edits to fragments. See perlhack.");
 }
 
 # Windows make invokes the assembler from win32/.
