@@ -13977,6 +13977,7 @@ Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN p
         char c;                       /* the actual format ('d', s' etc) */
 
         bool escape_it   = FALSE;     /* if this is a string should we quote and escape it? */
+        U32 escape_flags = PERL_PV_PRETTY_QUOTEDPREFIX;
 
 
         /* echo everything up to the next format specification */
@@ -14352,9 +14353,8 @@ Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN p
 
         string:
             if (escape_it) {
-                U32 flags = PERL_PV_PRETTY_QUOTEDPREFIX;
                 if (is_utf8)
-                    flags |= PERL_PV_ESCAPE_UNI;
+                    escape_flags |= PERL_PV_ESCAPE_UNI;
 
                 if (!tmp_sv) {
                     /* "blah"... where blah might be made up
@@ -14363,7 +14363,7 @@ Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN p
                     sv_2mortal(tmp_sv);
                 }
                 pv_pretty(tmp_sv, eptr, elen, PERL_QUOTEDPREFIX_LEN,
-                            NULL, NULL, flags);
+                          NULL, NULL, escape_flags);
                 eptr = SvPV_const(tmp_sv, elen);
             }
             if (has_precis && precis < elen)
@@ -14419,8 +14419,8 @@ Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN p
              *                  width), there is no escaped and quoted version
              *                  of this.
              *
-             * %1p       (PVf_QUOTEDPREFIX). Like raw %s, but it is escaped
-             *                  and quoted.
+             * %1p       (PVf_QUOTEDPREFIX). Quote a NUL-terminated byte
+             *                  string, using DWIM byte escapes.
              *
              * %5p       (SVf_QUOTEDPREFIX) Like SVf, but length restricted,
              *                  escaped and quoted with pv_pretty. Intended
@@ -14498,6 +14498,10 @@ Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN p
                     assert(eptr);
                     elen = strlen(eptr);
                     escape_it = TRUE;
+                    /* A byte of a multibyte sequence can look like a
+                     * Latin-1 word character on its own. */
+                    escape_flags &= ~PERL_PV_ESCAPE_NON_WC;
+                    escape_flags |= PERL_PV_ESCAPE_DWIM;
                     width = 0;
                     goto string;
                 }
