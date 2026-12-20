@@ -4340,6 +4340,8 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     regmatch_info reginfo_buf __attribute__uninitialized__;
     regmatch_info *const reginfo = &reginfo_buf;
     regexp_paren_pair *swap = NULL;
+    U32 swap_lastparen = 0;
+    U32 swap_lastcloseparen = 0;
     bool offs_spare_used = FALSE;
     bool intuit_success = FALSE;
     char *last_float = NULL;
@@ -4593,6 +4595,9 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
            and revert back to the original buffer if the match fails.
         */
         swap = RXp_OFFSp(prog);
+        /* $+ and $^N read these, so a failed match restores them too */
+        swap_lastparen = RXp_LASTPAREN(prog);
+        swap_lastcloseparen = RXp_LASTCLOSEPAREN(prog);
         if (UNLIKELY(prog->offs_spare_used)) {
             /* This regex is re-entering. The number of swap buffers needed
              * is not statically determinable, so heap allocations are
@@ -5096,6 +5101,8 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
         } else {
             Copy(swap, RXp_OFFSp(prog), prog->nparens + 1, regexp_paren_pair);
         }
+        RXp_LASTPAREN(prog) = swap_lastparen;
+        RXp_LASTCLOSEPAREN(prog) = swap_lastcloseparen;
 
     }
 

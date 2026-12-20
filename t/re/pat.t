@@ -3643,7 +3643,6 @@ PROG
         # A //g match that fails keeps the captures of the previous match
         # of the same pattern, including $+ and $^N. The postfix loop
         # keeps that match in scope.
-        local $::TODO = 'a failed match leaves $+ and $^N unset';
         my $s = "bbz";
         1 while $s =~ /(?:(?<x>a)|(?<x>b))(?!z)/g;
         is(join("/", map { $_ // "-" } $&, $2, $+, $^N, $+{x}, $-[2]),
