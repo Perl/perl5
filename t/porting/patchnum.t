@@ -35,7 +35,5 @@ my $output = runperl(
 );
 open my $config, '<', "$dir/lib/Config_git.pl" or die "$output: $!";
 my $data = do { local $/; <$config> };
-our $TODO;
-local $TODO = "make_patchnum.pl skips worktrees with a .git file";
 like($data, qr/^git_commit_id='\Q$head\E'$/m, 'commit id from a linked worktree');
 done_testing();
