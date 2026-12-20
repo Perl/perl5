@@ -45,6 +45,44 @@ XXX For a release on a stable branch, this section aspires to be:
 
 [ List each incompatible change as a =head2 entry ]
 
+=head2 The empty pattern can no longer run code blocks from another scope
+
+An empty pattern, such as C<//>, that would reuse a pattern containing
+literal code blocks compiled in another sub, string eval or file now
+dies with
+L<Can't use the empty pattern to run code blocks from another scope|perldiag/"Can't use the empty pattern to run code blocks from another scope">.
+The code blocks used to run with the lexical variables of the wrong
+scope, which could crash perl or fail an assertion.  Some code of this
+kind ran anyway, for instance when the code block used no variables:
+
+    /(?{ 1 })/;
+    sub f { // }
+    f();
+
+Code like this now dies.  Write out the pattern to match instead of
+using the empty pattern, or keep it in a C<qr//> object, whose code
+blocks can run from anywhere.
+
+=head2 The empty pattern can no longer rerun a pattern from its own code block
+
+An empty pattern inside a regex code block now dies with
+L<Can't use the empty pattern to rerun a pattern that is still running|perldiag/"Can't use the empty pattern to rerun a pattern that is still running">
+whenever the pattern it would reuse is the one whose code block is
+running.  Before, perl ran the pattern again inside itself, which
+corrupted the outer match and could fail an assertion.  Some code of
+this kind finished anyway, for instance a list C<m//g> whose code block
+used the empty pattern on another string during a later match:
+
+    my @m = "abc" =~ m{(\w)(?{ "z" =~ m{} if $1 eq "b" })}g;
+
+Code like this now dies.  An empty pattern that reuses the pattern
+whose code block contains it, as in
+C<my $p = qr/(?{ s!!x! })/; /$p/; //;>, also dies with this error now.
+It used to run the pattern once more and die with
+L<Infinite recursion via empty pattern|perldiag/"Infinite recursion via empty pattern">
+from inside it.  Write out the pattern to match instead of using the
+empty pattern.
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.
@@ -166,6 +204,11 @@ section.
 
 Additionally, the following selected changes have been made:
 
+=head3 L<perlop>
+
+The description of the empty pattern now says when it cannot reuse a
+pattern that contains code blocks.
+
 =head3 L<XXX>
 
 =over 4
@@ -196,6 +239,23 @@ and L</New Warnings>
 
 =item *
 
+L<Can't use the empty pattern to run code blocks from another scope|perldiag/"Can't use the empty pattern to run code blocks from another scope">
+
+(F) The empty pattern would have reused a pattern whose code blocks were
+compiled in another sub, string eval or file.  This used to run the code
+blocks with the wrong lexical variables and could crash.
+[GH #15906] [GH #16470] [GH #16866]
+
+=item *
+
+L<Can't use the empty pattern to rerun a pattern that is still running|perldiag/"Can't use the empty pattern to rerun a pattern that is still running">
+
+(F) The empty pattern inside a regex code block would have rerun the
+pattern whose code block is running.  This used to corrupt the match in
+progress and could crash.  [GH #16876]
+
+=item *
+
 XXX L<message|perldiag/"message">
 
 =back
@@ -215,6 +275,19 @@ XXX L<message|perldiag/"message">
 XXX Changes (i.e. rewording) of diagnostic messages go here
 
 =over 4
+
+=item *
+
+L<Infinite recursion via empty pattern|perldiag/"Infinite recursion via empty pattern">
+
+This error is now raised only for an empty pattern in the code block of
+a match that was itself started from inside another code block, or in
+a code block of a pattern returned by C<(??{ ... })> when the pattern
+containing it is the one the empty pattern would reuse.  Other attempts
+to rerun a running pattern die with
+L<Can't use the empty pattern to rerun a pattern that is still running|perldiag/"Can't use the empty pattern to rerun a pattern that is still running">.
+The example in its description, which did not raise it, has been
+replaced.
 
 =item *
 
@@ -363,6 +436,30 @@ manager will later use a regex to expand these into links.
 [ List each fix as an =item entry ]
 
 =over 4
+
+=item *
+
+An empty pattern that reused code blocks from another sub, string eval
+or file ran them with the wrong lexical variables and could crash perl.
+It now dies instead; see
+L</The empty pattern can no longer run code blocks from another scope>.
+[GH #15906] [GH #16470] [GH #16866]
+
+=item *
+
+An empty pattern in a code block that reran the pattern whose code
+block was running corrupted the outer match and could fail an
+assertion.  It now dies instead; see
+L</The empty pattern can no longer rerun a pattern from its own code block>.
+[GH #16876]
+
+=item *
+
+An empty pattern in a code block died with "Infinite recursion via
+empty pattern" if an earlier code block of the same pattern had run
+without making a match, as in C<"a" =~ /(?{ 1 })a(?{ m{} })/>.  It now
+reuses the last successful pattern, as it does without the earlier
+code block.
 
 =item *
 
