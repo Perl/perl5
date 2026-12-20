@@ -7185,6 +7185,7 @@ S_run_code_block(pTHX_ regexp *rex, regmatch_info *reginfo,
     COP * const ocurcop = PL_curcop;
     OP *nop;
     CV *newcv;
+    U8 flags = CXp_SUB_RE;
     RXi_GET_DECL(rex, rexi);
 
 #ifdef DEBUGGING
@@ -7204,6 +7205,14 @@ S_run_code_block(pTHX_ regexp *rex, regmatch_info *reginfo,
         newcv = reginfo->caller_cv;
         nop = (OP*)rexi->data->data[n];
         assert(CvDEPTH(newcv));
+
+        /* The block is part of the CV that runs the match and uses
+         * that CV's current pad, so it gets a fake frame that adds no
+         * recursion level. The code blocks of a qr// always enter the
+         * qr//'s CV afresh, with a pad of their own, even when
+         * caller_cv is the qr//'s CV, as it is when the match runs
+         * inside one of that qr//'s own code blocks. */
+        flags |= CXp_SUB_RE_FAKE;
     }
     else {
         /* literal with own CV */
@@ -7257,14 +7266,22 @@ S_run_code_block(pTHX_ regexp *rex, regmatch_info *reginfo,
     /* If this is the first EVAL, push a MULTICALL. On
      * subsequent calls, if we're executing a different CV, or
      * if PL_comppad has got messed up from backtracking
-     * through SAVECOMPPADs, then refresh the context.
+     * through SAVECOMPPADs, or if a literal block and a qr// block
+     * of the same CV alternate, then refresh the context.
+     * Once a context has been pushed, it stays the current one, so
+     * its CXp_SUB_RE_FAKE bit tells which kind of block ran last.
+     * On the first call the CV comparison succeeds before the
+     * condition can read that bit from the current context.
      */
+    assert(   !reginfo->last_pushed_cv
+           || (   CxTYPE(CX_CUR()) == CXt_SUB
+               && CxMULTICALL(CX_CUR())
+               && (CX_CUR()->cx_type & CXp_SUB_RE)));
     if (   newcv      != reginfo->last_pushed_cv
-        || PL_comppad != reginfo->last_pad)
+        || PL_comppad != reginfo->last_pad
+        || (CX_CUR()->cx_type & CXp_SUB_RE_FAKE)
+                != (flags & CXp_SUB_RE_FAKE))
     {
-        U8 flags = (CXp_SUB_RE |
-                    ((newcv == reginfo->caller_cv)
-                                ? CXp_SUB_RE_FAKE : 0));
         SAVECOMPPAD();
         if (reginfo->last_pushed_cv) {
             CHANGE_MULTICALL_FLAGS_PREFIX_(newcv, flags, reginfo->);

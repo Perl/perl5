@@ -348,6 +348,12 @@ well.
 
 =item *
 
+While a code block of a C<qr//> runs, C<find_runcv()> now returns the
+C<qr//>'s own CV, whose pad the code block uses, rather than the CV of the
+code that ran the match.
+
+=item *
+
 XXX
 
 =back
@@ -363,6 +369,17 @@ manager will later use a regex to expand these into links.
 [ List each fix as an =item entry ]
 
 =over 4
+
+=item *
+
+Code in a code block of a C<qr//> now sees the lexical variables of the
+C<qr//> in a closure, in a string C<eval> and in the code block of a
+nested match.  These used the variables of the code that ran the match
+instead, which gave wrong values and could crash.  Warnings about
+undefined values now name the variables of the code block, and
+C<&CORE::shift()> without arguments in a C<qr//> at file scope now
+shifts C<@_>, as a plain C<shift> there already did.
+[GH #25235] [GH #25240]
 
 =item *
 
