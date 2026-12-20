@@ -858,6 +858,7 @@ the strings?).
  Philippe   5.45.3       2026-Sep-24
  Eric       5.45.4       2026-Oct-22
  Eric       5.45.5       2026-Nov-19
+ Max        5.45.6       2026-Dec-20
 
 =head2 SELECTED RELEASE SIZES
 
