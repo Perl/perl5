@@ -2417,6 +2417,18 @@ EOF
            '... and after one in a bracketed class');
     }
 
+    {   # An empty property value, with or without space after the '=',
+        # names no property.  It is not the start of a wildcard, and the
+        # lookup table's entries for "gc=" and the like are for wildcards,
+        # not sets of code points.
+        for my $prop ('\p{gc=}', '\p{gc= }', '\p{lb= }',
+                      '\p{nv=}', '\p{age= }', '\p{Isgc= }') {
+            my $re = eval { qr/$prop/ };
+            like($@, qr/^Can't find Unicode property definition/,
+                 "$prop is an unknown property");
+        }
+    }
+
 
     # !!! NOTE!  Keep the following tests last -- they may crash perl
 
