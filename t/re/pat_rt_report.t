@@ -1175,7 +1175,9 @@ EOP
 
     SKIP: {
         skip("test not ported to EBCDIC", 1) if $::IS_EBCDIC;
-        fresh_perl_like(<<'PROG', qr/\[0100-0200\]/, {}, 'range crossing the bitmap boundary');
+        skip("Perl configured without re", 1) unless $Config{extensions} =~ /\bre\b/;
+        my $boundary = qr/\\xFF\]\[0100-0200\]/;
+        fresh_perl_like(<<'PROG', $boundary, {}, 'range crossing the bitmap boundary');
 use re 'optimization';
 print optimization(qr/[z-\x{200}]/)->{stclass};
 PROG
