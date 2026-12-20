@@ -2648,6 +2648,13 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 /^.*bar\s+long_string/m	\x{100}\nfoo long_string\nbar long_string	y	$-[0]	18
 /^(?{})a.*long_string/m	a\nb long_string\na long_string	y	$&	a long_string
 
+# GH #25313: backing out of a repeat must undo its \K
+(?:a\Kb)+\#|.	ab	Ty	$-[0]:$+[0]	0:1
+(?:a\Kb)+?\#|.	ab	Ty	$-[0]:$+[0]	0:1
+(?:a\Kb)+\#|.	ab#	y	$-[0]:$+[0]	1:3
+(?:,\K)?^	,	Ty	$-[0]:$+[0]	0:0
+(?:a\Kb)+ab	abab	Ty	$-[0]:$+[0]	1:4
+
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment
 # vim: softtabstop=0 noexpandtab
