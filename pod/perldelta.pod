@@ -366,7 +366,9 @@ manager will later use a regex to expand these into links.
 
 =item *
 
-XXX
+Under C</di>, a named sequence such as C<\N{U+41.42}> now selects
+Unicode case folding for the preceding literal even when the subject
+is stored as bytes.  [GH #25314]
 
 =back
 
