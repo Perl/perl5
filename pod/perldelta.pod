@@ -366,6 +366,16 @@ manager will later use a regex to expand these into links.
 
 =item *
 
+Matching a regular expression against a UTF-8 flagged string whose last
+character was truncated, which is malformed, could read or write beyond the end
+of the string.  Captures such as C<$1> could include bytes from past the end,
+substitutions could corrupt the heap, and the optimizer could search memory past
+the string.  The regular expression engine no longer reads or writes past the
+end of the string.  The same optimizer overrun was behind an older fuzzer
+report.  [GH #16020]
+
+=item *
+
 XXX
 
 =back

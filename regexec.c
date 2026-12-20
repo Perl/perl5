@@ -5023,7 +5023,12 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
                     goto got_it;
                 if (s >= strend)
                     break;
-                s += UTF8SKIP(s);
+
+                /* 'strend' may have been pulled back by 'dontbother', so the
+                 * next character may legitimately start beyond it.  Bound the
+                 * step by the real end instead, so that a truncated final
+                 * character cannot carry 's' past the string. */
+                s += UTF8_SAFE_SKIP(s, reginfo->strend);
             };
         }
         else {
@@ -10581,15 +10586,23 @@ NULL
                  * start at. */
                 if  (ST.max == REG_INFTY) {
                     ST.maxpos = loceol - 1;
-                    if (utf8_target)
-                        while (UTF8_IS_CONTINUATION(*(U8*)ST.maxpos))
+                    if (utf8_target) {
+                        /* Back up to the start of the final character.  The
+                         * test against 'strbeg' only matters for malformed
+                         * input, where the final bytes need not follow a start
+                         * byte. */
+                        while (   ST.maxpos > reginfo->strbeg
+                               && UTF8_IS_CONTINUATION(*(U8*)ST.maxpos))
+                        {
                             ST.maxpos--;
+                        }
+                    }
                 }
                 else if (utf8_target) {
                     int m = ST.max - ST.min;
                     for (ST.maxpos = locinput;
                          m >0 && ST.maxpos <  loceol; m--)
-                        ST.maxpos += UTF8SKIP(ST.maxpos);
+                        ST.maxpos += UTF8_SAFE_SKIP(ST.maxpos, loceol);
                 }
                 else {
                     ST.maxpos = locinput + ST.max - ST.min;
@@ -12069,6 +12082,17 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
 
     }
 
+    /* The UTF-8 loops above step by UTF8SKIP() and test 'scan' against the
+     * end only before looking at the next character.  If the input ends in a
+     * malformed, truncated character, the final step leaves 'scan' beyond the
+     * end of the string.  Pull it back here, once, rather than paying for a
+     * bounded skip on every iteration of those loops.  The truncated
+     * character still counts as one match, as it does where the engine uses
+     * UTF8_SAFE_SKIP(). */
+    if (UNLIKELY(scan > loceol)) {
+        scan = loceol;
+    }
+
     if (hardcount)
         c = hardcount;
     else
@@ -12366,7 +12390,15 @@ S_reghopmaybe3(U8* s, SSize_t off, const U8* const lim)
     if (off >= 0) {
         while (off-- && s < lim) {
             /* XXX could check well-formedness here */
-            s += UTF8SKIP(s);
+            U8 *new_s = s + UTF8SKIP(s);
+
+            /* A character that runs past 'lim' cannot be hopped over without
+             * overshooting, which is what NULL reports.  'lim' can fall
+             * inside a character when the string is malformed, and callers
+             * use the result as a start that must not lie beyond 'lim'. */
+            if (new_s > lim)
+                return NULL;
+            s = new_s;
         }
         if (off >= 0)
             return NULL;
@@ -12915,7 +12947,11 @@ Perl_isSCRIPT_RUN(pTHX_ const U8 * s, const U8 * send, const bool utf8_target)
         /* Here, isn't an ASCII digit.  Find the code point of the character */
         if (! UTF8_IS_INVARIANT(*s)) {
             Size_t len;
-            cp = valid_utf8_to_uv((U8 *) s, &len);
+
+            /* Bound the decode by 'send': a malformed UTF-8 string can end in
+             * a truncated character whose start byte claims more bytes than
+             * remain */
+            (void) utf8_to_uv_flags((U8 *) s, send, &cp, &len, UTF8_ALLOW_ANY);
             s += len;
         }
         else {
