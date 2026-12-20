@@ -504,7 +504,7 @@ a(?:b|c|d){2}(.)	acdbcdbe	y	$1	b
 a(?:b|c|d){4,5}(.)	acdbcdbe	y	$1	b
 a(?:b|c|d){4,5}?(.)	acdbcdbe	y	$1	d
 ((foo)|(bar))*	foobar	y	$1-$2-$3	bar-foo-bar
-(*clear_capture_mode:((foo)|(bar))*)	foobar	y	$1-$2-$3	bar--bar	-	clear capture mode gives the 5.38 result
+(*clear_capture_mode:((foo)|(bar))*)	foobar	y	$1-$2-$3	bar--bar	-	clear capture mode
 :(?:	-	c	-	Sequence (? incomplete
 a(?:b|c|d){6,7}(.)	acdbcdbe	y	$1	e
 a(?:b|c|d){6,7}?(.)	acdbcdbe	y	$1	e
@@ -528,7 +528,7 @@ a(?:b|(c|e){1,2}?|d)+?(.)	ace	y	$1$2	ce
 (((aa){2})+)	aaaaaaaaaa	y	$1	aaaaaaaa
 (((a{2}){2})+)	aaaaaaaaaa	y	$1	aaaaaaaa
 (?:(f)(o)(o)|(b)(a)(r))*	foobar	y	$1:$2:$3:$4:$5:$6	f:o:o:b:a:r
-(*clear_capture_mode:(?:(f)(o)(o)|(b)(a)(r))*)	foobar	y	$1:$2:$3:$4:$5:$6	:::b:a:r	-	clear capture mode gives the 5.38 result
+(*clear_capture_mode:(?:(f)(o)(o)|(b)(a)(r))*)	foobar	y	$1:$2:$3:$4:$5:$6	:::b:a:r	-	clear capture mode
 (?<=a)b	ab	y	$&	b
 (?<=af?)b	ab	y	$&	b
 (?<=a)b	cb	n	-	-
@@ -992,9 +992,9 @@ tt+$	xxxtt	y	-	-
 (?a:((?u)\w)\W)	\xC0\xC0	y	$&	\xC0\xC0
 '(?!\A)x'm	a\nxb\n	y	-	-
 ^(a(b)?)+$	aba	y	-$1-$2-	-a-b-
-(*clear_capture_mode:^(a(b)?)+$)	aba	y	-$1-$2-	-a--	-	clear capture mode gives the 5.38 result
+(*clear_capture_mode:^(a(b)?)+$)	aba	y	-$1-$2-	-a--	-	clear capture mode gives the Perl 5.6 result
 ^(aa(bb)?)+$	aabbaa	y	-$1-$2-	-aa-bb-
-(*clear_capture_mode:^(aa(bb)?)+$)	aabbaa	y	-$1-$2-	-aa--	-	clear capture mode gives the 5.38 result
+(*clear_capture_mode:^(aa(bb)?)+$)	aabbaa	y	-$1-$2-	-aa--	-	clear capture mode gives the Perl 5.6 result
 '^.{9}abc.*\n'm	123\nabcabcabcabc\n	y	-	-
 ^(a)?a$	a	y	-$1-	--
 ^(a)?(?(1)a|b)+$	a	n	-	-
@@ -2254,15 +2254,15 @@ AB\s+\x{100}	AB \x{100}X	y	-	-
 (?|(a)(?{$::caret_n_got=$^N})|(b)(?{$::caret_n_got=$^N}))	a	y	$::caret_n_got	a		# GH 20912
 
 /(([ab]+)|([cd]+)|([ef]+))+/	ace	y	$1-$2-$3-$4=$&	e-a-c-e=ace
-(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	ace	y	$1-$2-$3-$4=$&	e---e=ace	-	clear capture mode gives the 5.38 result
+(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	ace	y	$1-$2-$3-$4=$&	e---e=ace	-	clear capture mode
 /(([ab]+)|([cd]+)|([ef]+))+/	aceb	y	$1-$2-$3-$4=$&	b-b-c-e=aceb
-(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	aceb	y	$1-$2-$3-$4=$&	b-b--=aceb	-	clear capture mode gives the 5.38 result
+(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	aceb	y	$1-$2-$3-$4=$&	b-b--=aceb	-	clear capture mode
 /(([ab]+)|([cd]+)|([ef]+))+/	acebd	y	$1-$2-$3-$4=$&	d-b-d-e=acebd
-(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	acebd	y	$1-$2-$3-$4=$&	d--d-=acebd	-	clear capture mode gives the 5.38 result
+(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	acebd	y	$1-$2-$3-$4=$&	d--d-=acebd	-	clear capture mode
 /(([ab]+)|([cd]+)|([ef]+))+/	acebdf	y	$1-$2-$3-$4=$&	f-b-d-f=acebdf
-(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	acebdf	y	$1-$2-$3-$4=$&	f---f=acebdf	-	clear capture mode gives the 5.38 result
+(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	acebdf	y	$1-$2-$3-$4=$&	f---f=acebdf	-	clear capture mode
 /((a)(b)(c)|(a)(b)|(a))+/	abcaba	y	$1+$2-$3-$4+$5-$6+$7=$&	a+a-b-c+a-b+a=abcaba
-(*clear_capture_mode:((a)(b)(c)|(a)(b)|(a))+)	abcaba	y	$1+$2-$3-$4+$5-$6+$7=$&	a+--+-+a=abcaba	-	clear capture mode gives the 5.38 result
+(*clear_capture_mode:((a)(b)(c)|(a)(b)|(a))+)	abcaba	y	$1+$2-$3-$4+$5-$6+$7=$&	a+--+-+a=abcaba	-	clear capture mode
 
 /^(xa|=?\1a){2}$/	xa=xaaa	n	-	-	# GH 10073 - RT72020
 /^(xa|(?:=|zzzz|)\1a){2}$/	xa=xaaa	n	-	-	# GH 10073 - RT72020

@@ -1221,8 +1221,11 @@ X<(*retain_capture_mode:...)> X<(*clear_capture_mode:...)>
 X<capture, repeated group> X<retain capture mode> X<clear capture mode>
 
 When a quantifier repeats a group, each iteration can set some of the
-captures inside the group and skip others.  Perl has two capture modes
-that decide what a skipped capture holds, and you choose between them:
+captures inside the group and skip others.  What a skipped capture
+holds depends on the rules of the regex engine.  The set of strings
+a pattern matches does not determine what a group captures.  There
+is more than one consistent answer.  Perl lets you choose between two
+I<capture modes>.
 
 =over 4
 
@@ -1232,28 +1235,96 @@ A capture holds the value from the last iteration that set it.
 
 =item Clear capture mode
 
-Each iteration of the group starts with the captures inside it
-undefined.  After the match, they hold only what the final iteration
-set.  Select clear capture mode with C<(*clear_capture_mode:...)>.
+Each iteration of a repeated group starts with the captures inside it
+unset.  After the repeat, they hold only what the final iteration set.
+Select clear capture mode with C<(*clear_capture_mode:...)>.
 
 =back
 
-For example:
+For example, both patterns below match C<"aba">.  The first iteration
+matches C<"ab"> and sets C<$2> to C<"b">.  The second matches C<"a">
+and skips C<(b)>.
 
- "abb" =~ /(?:(a)?b)+/;                     # retain: $1 is "a"
- "abb" =~ /(*clear_capture_mode:(a)?b)+/;   # clear:  $1 is undef
+ "aba" =~ /^(a(b)?)+$/;                         # $1 is "a", $2 is "b"
+ "aba" =~ /(*clear_capture_mode:^(a(b)?)+$)/;   # $1 is "a", $2 is undef
 
-The first iteration matches C<ab> and sets C<$1> to C<"a">.  The second
-matches only C<b> and does not set C<$1>.  In retain capture mode, C<$1>
-keeps the value from the first iteration.  In clear capture mode, the
-second iteration starts with C<$1> undefined, so it stays undefined.
+Retain capture mode keeps the first iteration's value of C<$2>.  Clear
+capture mode leaves it unset, the result Perl 5.6 gave for the example
+in bug report 19991110.002, added to the test suite in 2000.
 
-Each capture mode is one rule that holds for every pattern.  The result
-does not depend on the order of the alternatives, on whether a capture
-was skipped by an alternation or by a quantifier that matched zero
-times, or on how Perl optimizes the pattern.  In the following table,
-the clear capture mode version of each pattern replaces C<(?:...)> with
-C<(*clear_capture_mode:...)>, or wraps a capturing group in it:
+PCRE2, Python, Java and RE2 retain skipped captures.  JavaScript clears
+them.  See L</Capture modes in other regex engines> for the details.
+
+=head4 The capture rule for repeated groups
+
+Both capture modes use the same rule to read captures along the I<path>
+of a successful match.  The path records which alternatives matched and
+how many times each quantifier repeated.  It excludes attempts that
+failed and were backtracked over.  The capture mode can affect which
+path succeeds when a backreference or conditional reads a capture, or
+when an iteration matches the empty string.  See L</Repeats that match
+the empty string>.
+
+Walking the path, two kinds of event matter:
+
+=over 4
+
+=item *
+
+A capture group I<closes> when it finishes matching, and records the
+substring it matched.
+
+=item *
+
+A repeated group in clear capture mode I<clears> the captures inside
+it, once when the match reaches the group and again at the start of
+each of its iterations.  In retain capture mode nothing is cleared.
+
+=back
+
+At any point on the path, consider the groups numbered I<n> that
+have closed and have not been cleared since.  Capture I<n> holds the
+substring matched by the most recent of those closes.  If there is
+no such group, capture I<n> is unset.
+
+The values of C<$1>, C<@->, C<%+> and the other match variables are this
+rule applied at the end of the path.  A backreference such as C<\1> and
+a conditional such as C<(?(1)...)> apply it at the point where they are
+matched, so the capture mode can decide whether a pattern matches at
+all.
+
+Several properties follow from the rule:
+
+=over 4
+
+=item *
+
+A capture depends only on the path.  Alternatives that were tried and
+failed leave nothing behind, so the order of the alternatives matters
+only through which one matched.
+
+=item *
+
+A capture that an iteration skips is treated the same, whether an
+alternation, a quantifier that matched zero times or a conditional
+skipped it.
+
+=item *
+
+The result does not depend on how Perl optimizes the pattern.
+
+=item *
+
+On the same path, any capture set in clear capture mode is also set
+in retain capture mode.  The two values agree unless several groups
+share the capture number in a
+L<branch reset group|/Capture modes and branch reset groups>.
+
+=back
+
+In the following table, the clear capture mode version of each pattern
+replaces C<(?:...)> with C<(*clear_capture_mode:...)>, or wraps a
+capturing group in it:
 
  String  Pattern               Retain capture mode Clear capture mode
  ab      (?:(a)|(b))+          $1="a", $2="b"      $1=undef, $2="b"
@@ -1269,13 +1340,95 @@ iteration:
  "x1b1" =~ /\A(*clear_capture_mode:x(1)|b\1)+\z/;    # doesn't match
 
 In the second pattern, the iteration that matches C<b> starts with
-C<$1> undefined, so C<\1> fails.
+C<$1> unset, so C<\1> fails.
+
+=head4 Repeats that match the empty string
+
+When the body of a repeat can match the empty string, the repeat may try
+one more iteration after the last one that consumed anything.  The two
+capture modes treat that empty iteration differently.
+
+In retain capture mode, Perl keeps the empty iteration.  Once the
+quantifier has reached its minimum, it stops repeating.  A capture
+that the empty iteration skips keeps its value.  A capture that it
+sets holds the empty string:
+
+ "a" =~ /\A((a)?)+\z/;     # $1 is "", $2 is "a"
+
+The second iteration matches the empty string, so C<$1> is C<"">.
+PCRE2 and Python give the same result.
+
+In clear capture mode, once the quantifier has reached its minimum,
+an iteration that matches the empty string fails, and Perl backtracks
+into it to look for one that consumes input, as ECMAScript does.  So a
+final empty iteration cannot clear the captures set by the one before
+it.
+
+ "ab" =~ /\A(*clear_capture_mode:(a)?(b)?)+\z/;   # $1 is "a", $2 is "b"
+
+An iteration that the quantifier needs to reach its minimum is kept,
+even when it matches the empty string:
+
+ "a" =~ /\A(*clear_capture_mode:(a)?){3}\z/;    # $1 is undef
+
+The choice can change what the whole pattern matches, even when
+there are no captures.  Here the first alternative is empty.
+
+ "a" =~ /(*retain_capture_mode:|a)+/;   # $& is ""
+ "a" =~ /(*clear_capture_mode:|a)+/;    # $& is "a"
+
+Both capture modes keep the first empty iteration because C<+> requires
+one match.  Retain capture mode stops there, as PCRE2 does for
+C<(?:|a)+>. Clear capture mode tries another iteration.  This time the
+empty alternative fails, so Perl tries C<a> and matches it, as
+JavaScript does.
+
+With C<$> after the C<+>, both capture modes match C<"a">.  In retain
+capture mode, C<$> fails at the start of the string, so Perl backtracks
+into the group and tries C<a>.
+
+=head4 Selecting a capture mode
+
+C<(*clear_capture_mode:...)> groups its contents without capturing,
+like C<(?:...)>.  Clear capture mode applies to a quantifier on the
+construct itself and to every quantifier inside it.  It applies to a
+quantifier even when there are no captures inside it, since the rule
+for empty iterations can change C<$&>.
+C<(*retain_capture_mode:...)> selects retain capture mode again inside
+a clear capture mode group:
+
+ "abb" =~ /(*clear_capture_mode:(*retain_capture_mode:(a)?b)+)/;
+                                   # $1 is "a"
+
+Clear capture mode clears only the captures inside the repeated group.
+Captures set before it are left alone:
+
+ "abcca" =~ /\A(a)(*clear_capture_mode:(b)?c)+\1\z/;  # matches, $1 is "a"
+
+Since a clear happens when the match reaches the repeated group, a
+group in clear capture mode that repeats zero times leaves its captures
+unset, even when an enclosing repeat set them earlier:
+
+ "abb" =~ /\A(?:(a)?b)+\z/;                          # $1 is "a"
+ "abb" =~ /\A(?:(*clear_capture_mode:(a))?b)+\z/;    # $1 is undef
+
+A subpattern call such as C<(?1)> or C<(?&name)> is on the path, but
+the captures it sets are local to it.  When the call returns, every
+capture is as it was before the call.
+
+The capture mode is lexical.  A subpattern call such as C<(?&name)> uses
+the capture mode in effect where the group C<name> is defined.  The
+capture mode at the call site still applies to the rest of the calling
+pattern.
+
+=head4 Capture modes and branch reset groups
 
 In a L<branch reset group|/Branch Reset>, alternatives share capture
-numbers.  An iteration sets only the captures in the alternative that
-matched, so in retain capture mode the others keep their earlier values.
-A shared number refers to whichever of its captures was set most
-recently:
+numbers.  Each group has its own I<physical> capture buffer.  The
+I<logical> capture number refers to the most recently closed group
+that is still set.  An iteration sets only the captures in the
+alternative that matched, so in retain capture mode the others keep
+their earlier values:
 
  "axybz" =~ /(?|a(.)(.)|b(.))+/;   # $1 is "z", $2 is "y"
  "axybz" =~ /(*clear_capture_mode:(?|a(.)(.)|b(.)))+/;
@@ -1287,29 +1440,31 @@ mode inside it with C<(*clear_capture_mode:...)> or
 C<(*retain_capture_mode:...)> is an error.  Put the construct around the
 branch reset group, as in the second example.
 
-C<(*clear_capture_mode:...)> groups its contents without capturing, like
-C<(?:...)>.  Clear capture mode applies to a quantifier on the construct
-itself and to every quantifier inside it.  C<(*retain_capture_mode:...)>
-selects retain capture mode again inside a clear capture mode group:
+A repeat clears only the physical buffers inside it.  If it clears
+the group that a logical number refers to, the number falls back to
+the most recently closed group with that number that is still set:
 
- "abb" =~ /(*clear_capture_mode:(*retain_capture_mode:(a)?b)+)/;
-                                   # $1 is "a"
+ "ab" =~ /\A(?:(*clear_capture_mode:(?|(a)|b(c)*)))*\z/;  # $1 is "a"
+ "ab" =~ /\A(*clear_capture_mode:(?|(a)|b(c)*))*\z/;    # $1 is undef
 
-Clear capture mode affects only the captures inside the repeated group.
-Captures set before it are left alone:
+In the first pattern, only C<(c)*> repeats in clear capture mode.  The
+second iteration of the outer repeat reaches it and clears C<(c)>, which
+was never set, and C<$1> still refers to C<(a)>.  In the second, the
+outer repeat is in clear capture mode too, and its second iteration
+starts with both groups unset.
 
- "abcca" =~ /\A(a)(*clear_capture_mode:(b)?c)+\1\z/;  # matches, $1 is "a"
+As a result, the two capture modes can give the same number different
+values even on the same path:
 
-If a group in clear capture mode repeats zero times, its captures are
-also undefined, even when an enclosing repeat set them earlier:
+ "abcdd" =~ /\A(?:(?|(a)|b(?:(c)?d)*))*\z/;                       # $1="c"
+ "abcdd" =~ /\A(?:(*clear_capture_mode:(?|(a)|b(?:(c)?d)*)))*\z/; # $1="a"
 
- "abb" =~ /\A(?:(a)?b)+\z/;                          # $1 is "a"
- "abb" =~ /\A(?:(*clear_capture_mode:(a))?b)+\z/;    # $1 is undef
+In retain capture mode, C<$1> is C<(c)>, which closed last.  In clear
+capture mode, the last iteration of C<(?:(c)?d)*> matches only C<d>
+and clears C<(c)>, so C<$1> falls back to C<(a)> from the first
+iteration of the outer repeat.
 
-The capture mode is lexical.  A subpattern call such as C<(?&name)> uses
-the capture mode in effect where the group C<name> is defined.  The
-capture mode at the call site still applies to the rest of the calling
-pattern.
+=head4 Backtracking over captures
 
 In both capture modes, backtracking undoes any capture set on a path
 that later fails.  For example,
@@ -1318,29 +1473,51 @@ that later fails.  For example,
 
 The second iteration first tries C<x([12])a>, which sets C<$1> to C<"2">
 and then fails.  The alternative C<x2b> matches instead, and C<$1>
-returns to C<"1"> from the first iteration.
+returns to C<"1"> from the first iteration.  In clear capture mode,
+the second iteration started with C<$1> unset, so backtracking leaves
+it unset:
+
+ "x1ax2b" =~ /\A(*clear_capture_mode:x([12])a|x2b)+\z/;  # $1 is undef
 
 A group that matches an empty string sets its capture to C<"">, which is
-different from leaving it undefined.
+different from leaving it unset.
 
-Retain capture mode follows the same rule as PCRE2, and clear capture
-mode the same rule as JavaScript.  Clear capture mode and JavaScript can
-still give different results.  Perl can end a repeat with an iteration
-that matches the empty string, and JavaScript does so only when the
-repeat needs it to reach its minimum count, so
-C<"a" =~ /(*clear_capture_mode:(a)?)+/> leaves C<$1> undefined, while
-C</(?:(a)?)+/> in JavaScript captures C<"a">.  And in JavaScript a
-backreference to a group that is not set matches the empty string, where
-in Perl it fails.
+=head4 Capture modes in other regex engines
 
-Before Perl 5.46, neither rule applied consistently.  Perl 5.6 to 5.36
-mostly behaved like retain capture mode, but cleared a capture whose own
-quantifier matched zero times in a later iteration, so
-C<"abb" =~ /(?:(a)?b)+/> left C<$1> undefined.  Perl 5.38 to 5.44 also
-cleared a capture when an alternative containing it failed in a later
-iteration.  The result then depended on the order of the alternatives,
-so C<"ab" =~ /\A(?:(a)|b)+\z/> left C<$1> undefined, while
-C<"ab" =~ /\A(?:b|(a))+\z/> set it to C<"a">.
+Retain capture mode follows the same capture rule as PCRE2, ICU,
+Python's C<re>, Java and RE2.  These engines can still give different
+results when the body of a repeat can match the empty string, because
+they differ on when a repeat stops after an empty iteration.  Perl
+stops once the repeat has its minimum count, whether or not the repeat
+has an upper bound, as Java does.  PCRE2 and ICU stop only a repeat
+without an upper bound:
+
+ "b" =~ /\A(.??){0,2}\z/;   # $1 is "", as in Java; "b" in PCRE2
+
+Clear capture mode follows the ECMAScript
+standard, which clears the captures of a repeated group before each
+iteration and rejects an empty iteration once the quantifier has its
+minimum count.  JavaScript still differs in one way, which is not about
+the capture mode: a backreference to an unset group matches the empty
+string in JavaScript, where in Perl it fails.
+
+POSIX C<regexec()> reports a group inside another capturing group
+within the last match of the enclosing group, which is clear capture
+mode for that case:
+
+ "ab" =~ /\A((a)|b)+\z/;                         # $2 is "a"
+ "ab" =~ /\A(*clear_capture_mode:((a)|b))+\z/;   # $2=undef, as in POSIX
+
+=head4 History of captures in repeated groups
+
+Perl 5.005 behaved like retain capture mode.  Perl 5.6 to 5.36 mostly
+did, but cleared a capture whose own quantifier matched zero times in a
+later iteration, so C<"abb" =~ /(?:(a)?b)+/> left C<$1> undefined.
+Perl 5.38 to 5.44 also cleared a capture when an alternative containing
+it failed in a later iteration.  The result then depended on the order
+of the alternatives, so C<"ab" =~ /\A(?:(a)|b)+\z/> left C<$1>
+undefined, while C<"ab" =~ /\A(?:b|(a))+\z/> set it to C<"a">.  Since
+Perl 5.46, both capture modes follow the rule above in every pattern.
 
 =head4 Backreferences
 
@@ -1853,10 +2030,11 @@ X<(*retain_capture_mode:...)>
 These group I<pattern> without capturing, like C<(?:I<pattern>)>, and
 choose how captures behave when a quantifier repeats a group inside
 I<pattern>, or the construct itself.  With C<clear_capture_mode>, each
-iteration starts with the captures in the repeated group undefined.
-With C<retain_capture_mode>, which is the default, a capture keeps the
-value from the last iteration that set it.  See
-L</Captures in repeated groups> for the full rules.
+iteration starts with the captures in the repeated group undefined. With
+C<retain_capture_mode>, which is the default, a capture keeps the value
+from the last iteration that set it.  See L</Captures in repeated
+groups> for the full rules, including how the capture mode affects
+L</Repeats that match the empty string>.
 
  "abb" =~ /(*clear_capture_mode:(a)?b)+/;   # $1 is undef
  "abb" =~ /(?:(a)?b)+/;                     # $1 is "a"
@@ -1906,7 +2084,9 @@ names in the same order in each alternative.
 When a branch reset group repeats, several of the captures that share a
 number can be set at the end of the match, each by a different
 iteration.  The number, as in C<$1>, C<\1> or C<(?(1)...)>, refers to
-the most recently closed capture that is still set.
+the most recently closed capture that is still set.  See
+L</Capture modes and branch reset groups> for how clearing one
+capture can bring an earlier one back into use.
 
 The same rule applies to C<$+{x}>, a backreference C<< \k<x> >> and
 a condition C<< (?(<x>)...) >>.

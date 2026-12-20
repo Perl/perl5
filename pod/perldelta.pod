@@ -40,12 +40,19 @@ final iteration set.  This is the rule JavaScript follows.
  "abb" =~ /(?:(a)?b)+/;                     # $1 is "a"
  "abb" =~ /(*clear_capture_mode:(a)?b)+/;   # $1 is undef
 
-Both group their contents without capturing, like C<(?:...)>, and apply
-to a quantifier on the construct and to every quantifier inside it. The
-choice is lexical, so a subpattern call uses the capture mode where the
-called group is defined.  Changing the capture mode inside a branch
-reset group is an error, since its captures share their numbers.  See
-L<perlre/Captures in repeated groups>.
+Clear capture mode also rejects an empty iteration once the quantifier
+has reached its minimum.  Perl can then try another alternative, so the
+capture mode can change C<$&> even when the pattern has no captures.
+
+ "a" =~ /(?:|a)+/;                      # $& is ""
+ "a" =~ /(*clear_capture_mode:|a)+/;    # $& is "a"
+
+Both constructs group their contents without capturing, like C<(?:...)>.
+The capture mode applies to a quantifier on the construct and to every
+quantifier inside it. The choice is lexical, so a subpattern call uses
+the capture mode where the called group is defined.  Changing the
+capture mode inside a branch reset group is an error, since its captures
+share their numbers.  See L<perlre/Captures in repeated groups>.
 
 =head1 Security
 
@@ -69,10 +76,10 @@ XXX For a release on a stable branch, this section aspires to be:
 
 A capture in a repeated group now keeps the value from the last
 iteration that set it, even when a later iteration skips it.  This is
-the new default, retain capture mode, and it applies the same way to
-every pattern.  See L</Choosing how captures in repeated groups behave>
-for clear capture mode, which keeps only the captures of the final
-iteration.
+the new default, retain capture mode.  See
+L<perlre/Captures in repeated groups> for the rule and
+L</Choosing how captures in repeated groups behave> for how to
+select clear capture mode.
 
 Earlier perls did not follow either rule.  Perl 5.38 to 5.44 cleared a
 capture when an alternative containing it failed in a later iteration,
@@ -94,9 +101,19 @@ capture mode.  [GH #8267] [GH #18865]
 
 Code that relied on a skipped capture being undefined, including in a
 backreference or conditional in a later iteration, should wrap the
-repeated group in C<(*clear_capture_mode:...)>.  See
-L<perlre/Captures in repeated groups>.
+repeated group in C<(*clear_capture_mode:...)>.
 [GH #21563] [GH #25084]
+
+=head2 Capture numbers in branch reset groups
+
+A pattern with a branch reset group C<(?|...)> can now match
+differently than it did in Perl 5.38 to 5.44.  C<$+{x}> can refer
+to a capture in another alternative with the same number.  C<%->
+lists each logical number carrying a name only once, even when
+several alternatives give it that name.
+Relative backreferences such as C<\g{-1}> and subpattern calls such
+as C<(?-1)> count shared numbers only once.  See L</Selected Bug Fixes>
+for examples.
 
 =head1 Deprecations
 

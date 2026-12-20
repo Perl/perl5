@@ -1156,6 +1156,11 @@ subroutines but the bulk are inline code.
 
 =head3 Restoring captures on backtracking
 
+At each point in the match the capture buffers hold the values given
+by L<perlre/The capture rule for repeated groups> for the path so far.
+Backtracking must undo both the captures set on the abandoned part
+of the path and the captures cleared there.
+
 The start and end of each capture live in the C<offs> array of the
 regexp.  Its C<lastparen> and C<lastcloseparen> fields hold the highest
 capture that is set and the capture closed last.  Before C<regmatch()>
