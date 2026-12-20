@@ -128,7 +128,7 @@
  * Configurations) which locale categories are affected.  This is done by
  * passing a bit mask argument to them, with each affected category having a
  * corresponding bit set.  The definitions below convert from our internal
- index for a category index to its bit position. */
+ * index for a category index to its bit position. */
 #define PERL_LC_INDEX_TO_BIT(i) (1 << (i))
 #define PERL_LC_ALLb  PERL_LC_INDEX_TO_BIT(LC_ALL_INDEX_)
 
