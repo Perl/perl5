@@ -407,6 +407,13 @@ foreach my $charset (@charsets) {
     ok($upper !~ /$bare/id, 'bare \N leaves /d in effect');
 
     ok($upper =~ /$pattern/id, 'named sequence selects Unicode folding');
+
+    my $required = "x$lower" . '\N{U+41.42}';
+    ok("X${upper}ab" =~ /$required/id, 'fold the whole literal and the sequence');
+
+    my $named = $lower . '\N{KEYCAP DIGIT ONE}*';
+    ok($upper =~ /$named/id, 'a sequence given by name also selects Unicode folding');
+
     utf8::upgrade($upper);
     ok($upper =~ /$pattern/id, 'same match on an upgraded subject');
 }
