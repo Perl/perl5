@@ -25764,6 +25764,8 @@ for my $version ( sort { $a <=> $b } keys %released ) {
             'JSON::PP::Boolean'     => '4.19',
             'List::Util'            => '1.71',
             'List::Util::XS'        => '1.71',
+            'Module::CoreList'      => '5.20261220',
+            'Module::CoreList::Utils'=> '5.20261220',
             'Module::Load'          => '0.40',
             'Net::Cmd'              => '3.18',
             'Net::Config'           => '3.18',
@@ -25796,8 +25798,6 @@ for my $version ( sort { $a <=> $b } keys %released ) {
         changed => {
             'B::Op_private'         => '5.045007',
             'Config'                => '5.045007',
-            'Module::CoreList'      => '5.20261220',
-            'Module::CoreList::Utils'=> '5.20261220',
         },
         removed => {
         }
