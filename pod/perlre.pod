@@ -2883,9 +2883,9 @@ also don't cause a script run to not match.  But like other scripts, all
 digits in a run must come from the same set of 10.
 
 This construct is non-capturing.  You can add parentheses to I<pattern>
-to capture, if desired.  You will have to do this if you plan to use
-L</(*ACCEPT) (*ACCEPT:arg)> and not have it bypass the script run
-checking.
+to capture, if desired.  Using L</(*ACCEPT) (*ACCEPT:arg)> inside it
+bypasses the script run checking, unless you use the atomic form,
+C<(*asr:...)>.
 
 The C<Script_Extensions> property as modified by UTS 39
 (L<https://unicode.org/reports/tr39/>) is used as the basis for this
@@ -3168,9 +3168,21 @@ whether there is actually more to match in the string. When inside of a
 nested pattern, such as recursion, or in a subpattern dynamically generated
 via C<(??{})>, only the innermost pattern is ended immediately.
 
-If the C<(*ACCEPT)> is inside of capturing groups then the groups are
-marked as ended at the point at which the C<(*ACCEPT)> was encountered.
-For instance:
+When inside of a lookaround assertion or an atomic group, including one
+made by a possessive quantifier, only that assertion or group is ended, and
+matching continues after it. A lookbehind must still end at the current
+position. Other groups and quantifiers do not limit what is ended:
+
+  'abc' =~ /(?=a(*ACCEPT)x)abc/;   # matches "abc"
+  'abc' =~ /(?<=a(*ACCEPT)x)c/;    # fails, "a" is not next to "c"
+  'abc' =~ /(?>a(*ACCEPT)x)bc/;    # matches "abc"
+  'abc' =~ /(?:a(*ACCEPT)x)++bc/;  # matches "abc"
+  'abc' =~ /(?:a(*ACCEPT)x)+bc/;   # matches "a"
+
+If the C<(*ACCEPT)> is inside of capturing groups then each of them captures
+what it has matched up to the C<(*ACCEPT)>. This does not mean that only the
+groups are ended: what follows them in the pattern is skipped as well. For
+instance:
 
   'AB' =~ /(A (A|B(*ACCEPT)|C) D)(E)/x;
 
