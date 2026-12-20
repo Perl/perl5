@@ -1984,6 +1984,10 @@ Perl_cx_dump(pTHX_ PERL_CONTEXT *cx)
                 PTR2UV(cx->sb_strend));
         PerlIO_printf(Perl_debug_log, "SB_RXRES = 0x%" UVxf "\n",
                 PTR2UV(cx->sb_rxres));
+        PerlIO_printf(Perl_debug_log, "SB_RX = 0x%" UVxf "\n",
+                PTR2UV(cx->sb_rx));
+        PerlIO_printf(Perl_debug_log, "SB_RXPM = 0x%" UVxf "\n",
+                PTR2UV(cx->sb_rxpm));
         break;
     }
 #else
