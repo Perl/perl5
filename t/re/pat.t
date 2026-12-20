@@ -3593,6 +3593,16 @@ PROG
         is("@got", " ababc ", "(*ACCEPT) that matches too little does not end a later CURLYM");
     }
 
+    {
+        my @inside = "x" =~ /(?>(*ACCEPT)|x)/g;
+        is(join(",", @inside), ",",
+           "after an empty match, /g cannot retry inside the atomic group");
+
+        my @after = "x" =~ /|(?>(*ACCEPT))x/g;
+        is(join(",", @after), ",x,",
+           "after an empty match, /g can consume x after the atomic group");
+    }
+
     {   # GH 16250
         fresh_perl_is(<<~'PROG', "undef:de567\nundef:de567", {}, "content in capture buffer");
         "abcde5678" =~ / b (*pla:.*(*plb:(*plb:(.{4}))? (.{5})).$)/x;
