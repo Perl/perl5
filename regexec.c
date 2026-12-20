@@ -10134,10 +10134,11 @@ NULL
             cur_curlyx = st;
             REGCP_SET(ST.cp);
 
-            /* these fields contain the state of the current curly.
-             * they are accessed by subsequent WHILEMs */
-            ST.clear_capture_mode = cBOOL(FLAGS(REGNODE_BEFORE(next))
-                                      & WHILEM_CLEAR_CAPTURE_MODE);
+            /* Only save and clear a nonempty capture range. WHILEM
+             * checks its own mode flag for empty iterations. */
+            ST.clear_capture_mode = (FLAGS(REGNODE_BEFORE(next))
+                                     & WHILEM_CLEAR_CAPTURE_MODE)
+                                    && CURLY_HAS_CAPTURES(scan);
             ST.me = scan;
             ST.B = next;
             ST.minmod = minmod;
@@ -10223,13 +10224,24 @@ NULL
                 NOT_REACHED; /* NOTREACHED */
             }
 
-            /* If degenerate A matches "", assume A done. */
-
             if (locinput == cur_curlyx->u.curlyx.lastloc) {
-                DEBUG_EXECUTE_r( re_exec_indentf("WHILEM: empty match detected, trying continuation...\n",
-                   depth)
-                );
-                goto do_whilem_B_max;
+                if (!(FLAGS(scan) & WHILEM_CLEAR_CAPTURE_MODE)) {
+                    DEBUG_EXECUTE_r(re_exec_indentf(
+                        "WHILEM: empty match detected, trying continuation...\n",
+                        depth));
+                    goto do_whilem_B_max;
+                }
+
+                /* n includes this iteration. Keep it if it was needed
+                 * to reach min. Otherwise backtrack into A so another
+                 * alternative can still consume input. */
+                if (n > min) {
+                    DEBUG_EXECUTE_r(re_exec_indentf(
+                        "WHILEM: rejecting empty iteration beyond minimum\n",
+                        depth));
+                    cur_curlyx->u.curlyx.count--;
+                    sayNO;
+                }
             }
 
             if (   WHILEM_CACHE_SLOT(scan)

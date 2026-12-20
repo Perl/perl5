@@ -5460,8 +5460,8 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
 
         const bool clear = RExC_clear_capture_mode
                          != cBOOL(flags & CAPTURE_MODE_OVERRIDE);
-        FLAGS(REGNODE_p(w)) = clear && npar_after > npar_before
-                            ? WHILEM_CLEAR_CAPTURE_MODE : 0;
+        /* Even a body without captures can match the empty string. */
+        FLAGS(REGNODE_p(w)) = clear ? WHILEM_CLEAR_CAPTURE_MODE : 0;
         if (!  REGTAIL(pRExC_state, ret, w)) {
             REQUIRE_BRANCHJ(flagp, 0);
         }
