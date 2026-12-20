@@ -148,22 +148,27 @@ L<https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/64
 
 =head2 libperl and Prebinding
 
-Mac OS X ships with a dynamically-loaded libperl, but the default for
-this release is to compile a static libperl. The reason for this is
-pre-binding. Dynamic libraries can be pre-bound to a specific address in
-memory in order to decrease load time. To do this, one needs to be aware
-of the location and size of all previously-loaded libraries. Apple
-collects this information as part of their overall OS build process, and
-thus has easy access to it when building Perl, but ordinary users would
-need to go to a great deal of effort to obtain the information needed
-for pre-binding.
+The version of Perl shipped with the operating system by Apple has always
+utilised a dynamically-loaded libperl. As of 5.45.7 release, the default is to
+also compile a dynamically-loaded libperl. On prior releases the default was to
+build a static libperl due to
+L<prebinding|https://developer.apple.com/library/archive/documentation/Performance/Conceptual/LaunchTime/Articles/Prebinding.html>,
+the lack of prebinding, and the complexity of mixing components which had and
+had not been prebound.  Loading dynamic libraries which had not been prebound
+had a performance cost on early Mac OS X releases.  Dynamic libraries could be
+prebound to a specific address in memory in order to decrease load time by
+passing the C<-prebind> flag to the linker during the build process, or setting
+the C<LD_PREBIND> environment variable when building.  There was also a
+performance cost with mixing components which had been prebound and not.  By
+Mac OS X 10.3.4 "Panther" system improvements made this no longer necessary,
+and by Mac OS X 10.4 "Tiger" prebinding was obsolete.
 
-You can override the default and build a shared libperl if you wish
-(S<Configure ... -Duseshrplib>).
+The build process will compile a dynamically-loaded libperl and on Mac OS X
+releases before 10.3.4 will enable prebinding to avoid any performance
+issues at runtime.
 
-With Mac OS X 10.4 "Tiger" and newer, there is almost no performance
-penalty for non-prebound libraries. Earlier releases will suffer a greater
-load time than either the static library, or Apple's pre-bound dynamic library.
+You can override the default and revert to building a static libperl if you
+wish (S<Configure ... -Uuseshrplib>).
 
 =head2 Updating Apple's Perl
 
@@ -172,16 +177,6 @@ can just as easily begin with "#!/usr/local/bin/perl" as with
 "#!/usr/bin/perl". Scripts supplied by Apple and other third parties as
 part of installation packages and such have generally only been tested
 with the /usr/bin/perl that's installed by Apple.
-
-If you find that you do need to update the system Perl, one issue worth
-keeping in mind is the question of static vs. dynamic libraries. If you
-upgrade using the default static libperl, you will find that the dynamic
-libperl supplied by Apple will not be deleted. If both libraries are
-present when an application that links against libperl is built, ld will
-link against the dynamic library by default. So, if you need to replace
-Apple's dynamic libperl with a static libperl, you need to be sure to
-delete the older dynamic library after you've installed the update.
-
 
 =head2 Known problems
 
@@ -201,14 +196,6 @@ Berkeley DB libraries in pre-Panther systems), add those to the libpth:
 
     Configure ... -Uloclibpth -Dlibpth='/usr/lib /opt/lib'
 
-The default of building Perl statically may cause problems with complex
-applications like Tk: in that case consider building shared Perl
-
-    Configure ... -Duseshrplib
-
-but remember that there's a startup cost to pay in that case (see above
-"libperl and Prebinding").
-
 Starting with Tiger (Mac OS X 10.4), Apple shipped broken locale files for
 the eu_ES locale (Basque-Spain).  In previous releases of Perl, this resulted in
 failures in the F<lib/locale> test. These failures have been suppressed
@@ -225,7 +212,7 @@ access Foundation (i.e. non-GUI) classes and objects.
 An alternative is CamelBones, a framework that allows access to both
 Foundation and AppKit classes and objects, so that full GUI applications
 can be built in Perl. CamelBones can be found on SourceForge, at
-L<https://www.sourceforge.net/projects/camelbones/>.
+L<https://camelbones.sourceforge.net>.
 
 
 =head1 Starting From Scratch on Mac OS X 10.10 and Prior
@@ -278,4 +265,4 @@ recipe was contributed by John Montbriand E<lt>montbriand@apple.comE<gt>.
 
 =head1 DATE
 
-Last modified 2026-12-05.
+Last modified 2026-12-13.
