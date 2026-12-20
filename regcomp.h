@@ -1641,10 +1641,11 @@ struct reg_trie_data_ {
     TRIE_JUMP_TYPE  *jump;           /* optional 1 indexed array of offsets before tail
                                         for the node following a given word. */
     SSize_t         jump_correction; /* distance from original trie base */
-    U16             *j_before_paren; /* optional 1 indexed array of parno reset data
-                                        for the given jump. */
-    U16             *j_after_paren;  /* optional 1 indexed array of parno reset data
-                                        for the given jump. */
+    /* For a word with a jump, the capture range (before, after].
+     * For a plain word, the previous and next word numbers with jumps,
+     * or zero if there is none in that direction. */
+    U16             *j_before_paren;
+    U16             *j_after_paren;
 
     reg_trie_wordinfo *wordinfo;     /* array of info per word */
     U32             startstate;      /* initial state - used for common prefix optimisation */
