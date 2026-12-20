@@ -1173,6 +1173,16 @@ EOP
         ok(1, "GH #24229 - non-ascii variable in brackets doesn't crash S_intuit_more()");
     }
 
+    SKIP: {
+        skip("test not ported to EBCDIC", 1) if $::IS_EBCDIC;
+        skip("Perl configured without re", 1) unless $Config{extensions} =~ /\bre\b/;
+        my $boundary = qr/\\xFF\]\[0100-0200\]/;
+        fresh_perl_like(<<'PROG', $boundary, {}, 'range crossing the bitmap boundary');
+use re 'optimization';
+print optimization(qr/[z-\x{200}]/)->{stclass};
+PROG
+    }
+
     done_testing();
 } # End of sub run_tests
 

@@ -804,23 +804,13 @@ Perl_regprop(pTHX_ const regexp *prog, SV *sv, const regnode *o, const regmatch_
             UV end   = ANYOFRbase(o) + ANYOFRdelta(o);
 
             if (start < NUM_ANYOF_CODE_POINTS) {
-                if (end < NUM_ANYOF_CODE_POINTS) {
-                    bitmap_range_not_in_bitmap
-                          = add_range_to_invlist_(bitmap_range_not_in_bitmap,
-                                                  start, end);
-                }
-                else {
-                    bitmap_range_not_in_bitmap
-                          = add_range_to_invlist_(bitmap_range_not_in_bitmap,
-                                                  start, NUM_ANYOF_CODE_POINTS);
-                    start = NUM_ANYOF_CODE_POINTS;
-                }
+                bitmap_range_not_in_bitmap = add_range_to_invlist_(
+                    bitmap_range_not_in_bitmap,
+                    start, MIN(end, NUM_ANYOF_CODE_POINTS - 1));
             }
-
-            if (start >= NUM_ANYOF_CODE_POINTS) {
+            if (end >= NUM_ANYOF_CODE_POINTS) {
                 nonbitmap_invlist = add_range_to_invlist_(nonbitmap_invlist,
-                                                ANYOFRbase(o),
-                                                ANYOFRbase(o) + ANYOFRdelta(o));
+                                    MAX(start, NUM_ANYOF_CODE_POINTS), end);
             }
         }
         else if (ANYOF_MATCHES_ALL_OUTSIDE_BITMAP(o)) {

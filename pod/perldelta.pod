@@ -366,7 +366,9 @@ manager will later use a regex to expand these into links.
 
 =item *
 
-XXX
+C<re::optimization> and regex debugging output could abort when
+printing a character class such as C<[z-\x{200}]> that spans the
+bitmap boundary.  [GH #25315]
 
 =back
 
