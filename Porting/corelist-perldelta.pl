@@ -525,8 +525,8 @@ sub do_check {
 
       my $section = $sections{$section_name} // {
           name           => $section_name,
-          preceding_text => "=head2 $_->[0]\n=over 4\n",
-          following_text => "=back\n",
+          preceding_text => "=head2 $section_name\n\n=over 4\n\n",
+          following_text => "=back\n\n",
           items          => [],
           manual         => 1
       };
