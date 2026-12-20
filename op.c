@@ -8417,6 +8417,44 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
         return pmtrans(o, expr, repl);
     }
 
+#define PAT_IS_SLICE(o) \
+    ((o)->op_type == OP_ASLICE || (o)->op_type == OP_HSLICE)
+
+    if (isreg) {
+        /* Make an interpolated slice push an array holding its elements,
+         * as @{[ @h{...} ]} would, rather than the elements themselves.
+         * toke.c leaves the join($", ...) of a string out of patterns so
+         * that /@a/ can hand the array itself to the regex engine, which
+         * joins the elements with $" and keeps any qr// objects among
+         * them as compiled patterns. A slice pushes its elements one by
+         * one instead: where the parts of the pattern are concatenated it
+         * yields only its last element, and where they are passed as a
+         * list for code blocks it pushes any number of values, which
+         * S_concat_pat() cannot then pair up with the ops of the pattern.
+         * As an array, the slice gets the same treatment as /@a/. */
+        if (expr->op_type == OP_LIST) {
+            OP *prev = NULL;
+            OP *child = cLISTOPx(expr)->op_first;
+
+            while (child) {
+                OP *next = OpSIBLING(child);
+
+                if (PAT_IS_SLICE(child)) {
+                    op_sibling_splice(expr, prev, 1, NULL);
+                    child = newAVREF(newANONLIST(child));
+                    op_sibling_splice(expr, prev, 0, child);
+                }
+
+                prev = child;
+                child = next;
+            }
+        }
+        else if (PAT_IS_SLICE(expr))
+            expr = newAVREF(newANONLIST(expr));
+    }
+
+#undef PAT_IS_SLICE
+
     /* find whether we have any runtime or code elements;
      * at the same time, temporarily set the op_next of each DO block;
      * then when we LINKLIST, this will cause the DO blocks to be excluded
