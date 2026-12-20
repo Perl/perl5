@@ -328,6 +328,13 @@ eleak(4,1,'chr(0x100) =~ /[[:^word:]]/');
 
 eleak(2,0,'chr(0x100) =~ /\P{Assigned}/');
 leak(2,0,sub { /(??{})/ }, '/(??{})/');
+{
+    my $n = "X";
+    leak(2, 0, sub { "aaxa" =~ /(?:(??{"a(*:$n)x"})|.)*/ },
+         'verb names from (??{}) patterns freed while matching');
+    leak(2, 0, sub { eval { "axy" =~ /\A(??{"a(*:$n)"})(?{die})/ } },
+         'verb names from a (??{}) pattern freed by die');
+}
 
 leak(2,0,sub { !$^V }, '[perl #109762] version object in boolean context');
 
