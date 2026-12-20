@@ -3185,6 +3185,25 @@ C<$REGMARK> after the match completes.
 
 =back
 
+A C<(*PRUNE)>, C<(*SKIP)>, C<(*COMMIT)> or C<(*THEN)> that is backtracked
+into inside a negative lookaround assertion, or inside a lookaround used
+as the condition of a conditional, decides only that assertion.  A
+negative assertion then succeeds and a positive one fails, and the rest
+of the match goes on as if the verb had not been reached.  For example
+C<< "ac" =~ /(?!a(*PRUNE)b)a(?:x+|c)/ >> matches C<"ac">.  In a positive
+lookaround that is not a condition, the verb acts as it does anywhere
+else.  Once such a verb has been backtracked into in a variable-length
+lookbehind, positive or negative, the body is not tried again from its
+other start positions.  A C<(*SKIP:NAME)> whose
+C<(*MARK:NAME)> lies outside the assertion is the exception: it is not
+decided by the assertion, and the match still skips to that mark, as in
+PCRE2.
+
+Once the body of an assertion or atomic group has matched, the verbs in
+it can no longer be backtracked into.  A C<(*COMMIT)> there then does not
+stop the match from being tried at later start positions, so
+C<< "abax" =~ /(?!a(*COMMIT)b)a./ >> matches C<"ax">.
+
 =head2 Warning on C<\1> Instead of C<$1>
 
 Some people get too used to writing things like:

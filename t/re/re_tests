@@ -1992,6 +1992,66 @@ A+?(*THEN)BC(?{})	AAABC	y	$&	ABC
 A+?(*PRUNE)BC(?{})	AAABC	y	$&	ABC
 A+(*THEN)BC(?{})	AAABC	y	$&	AAABC
 A+(*PRUNE)BC(?{})	AAABC	y	$&	AAABC
+
+# A (*COMMIT) reached in the body of an assertion or atomic group that
+# then matches can no longer be backtracked into, so it does not stop the
+# scan at later start positions.  The expected results are those of
+# PCRE2.
+(?!a(*COMMIT)b)a.	abax	y	$-[0]-$+[0]	2-4	-	(*COMMIT) in a negative lookahead whose body matches
+(?!a(*COMMIT))[ab]	ab	y	$-[0]-$+[0]	1-2	-	(*COMMIT) at the end of a negative lookahead whose body matches
+(?<!a(*COMMIT))b	abcb	y	$-[0]-$+[0]	3-4	-	(*COMMIT) in a negative lookbehind whose body matches
+(?=a(*COMMIT))ac	abac	y	$-[0]-$+[0]	2-4	-	(*COMMIT) in a positive lookahead whose body matches
+(?<=a(*COMMIT))c	abac	y	$-[0]-$+[0]	3-4	-	(*COMMIT) in a positive lookbehind whose body matches
+(?(?=a(*COMMIT))ac|zz)	abac	y	$-[0]-$+[0]	2-4	-	(*COMMIT) in a positive condition that holds
+(?(?!a(*COMMIT)b)a.|xx)	abax	y	$-[0]-$+[0]	2-4	-	(*COMMIT) in a negative condition that fails
+(?>a(*COMMIT))c	abac	y	$-[0]-$+[0]	2-4	-	(*COMMIT) in an atomic group
+(?:a(*COMMIT))++c	abac	y	$-[0]-$+[0]	2-4	-	(*COMMIT) in a possessive group
+a(*COMMIT)(?>b(*COMMIT))x	abab	n	-	-	-	(*COMMIT) before an atomic group still acts
+(?>a(*COMMIT)b)|ac	ac	n	-	-	-	(*COMMIT) backtracked into in an atomic group still acts
+
+# A negative assertion nested in a positive one decides the verb, and
+# the positive one sees only its result
+(?=(?!a(*PRUNE)b)a)a.	ab	n	-	-	-	(*PRUNE) in a negative lookahead inside a positive one
+(?=(?!a(*PRUNE)b)a)a.	ac	y	$-[0]-$+[0]	0-2	-	(*PRUNE) in a negative lookahead inside a positive one, body fails
+
+# The state a (*THEN) left in a negative lookahead does not leak into
+# later yes states, such as other assertions and quantifiers
+(?!a(*THEN)b)a(?=c)(?:x+|c)	ac	y	$-[0]-$+[0]	0-2	-	(*THEN) in a negative lookahead, then a lookahead
+(?!a(*THEN)b)(?>a)x*c	ac	y	$-[0]-$+[0]	0-2	-	(*THEN) in a negative lookahead, then an atomic group
+(?!a(*THEN)b)a(?:x|c)*?$	acc	y	$-[0]-$+[0]	0-3	-	(*THEN) in a negative lookahead, then a quantifier
+(?:(?!a(*THEN)b)a|zz)	ac	y	$&	a	-	(*THEN) in a negative lookahead inside an alternation
+
+# A verb backtracked into inside a negative lookaround, or inside the
+# condition of a conditional, only decides that assertion.  The rest of
+# the pattern then backtracks as usual.  The expected results are those
+# of PCRE2.
+(?!a(*PRUNE)b)a(?:x+|c)	ac	y	$-[0]-$+[0]	0-2	-	(*PRUNE) in a negative lookahead
+(?!a(*SKIP)b)a(?:x+|c)	ac	y	$-[0]-$+[0]	0-2	-	(*SKIP) in a negative lookahead
+(?!a(*MARK:m)(*SKIP:m)b)a(?:x+|c)	ac	y	$-[0]-$+[0]	0-2	-	(*SKIP:NAME) in a negative lookahead
+(*MARK:m)(?!a(*MARK:m)(*SKIP:m)b)a(?:x+|c)	ac	y	$-[0]-$+[0]	0-2	-	(*SKIP:NAME) in a negative lookahead finds the inner mark
+(?!a(*COMMIT)b)a(?:x+|c)	ac	y	$-[0]-$+[0]	0-2	-	(*COMMIT) in a negative lookahead
+(?!a(*COMMIT)b)ax	acax	y	$-[0]-$+[0]	2-4	-	(*COMMIT) in a negative lookahead, later start
+(?!a(*PRUNE)b)a(?:x+|c)|q(*THEN)r	ac	y	$-[0]-$+[0]	0-2	-	(*PRUNE) in a negative lookahead, pattern with (*THEN)
+ac(?<!a(*PRUNE)x)(?:y+|d)	acd	y	$-[0]-$+[0]	0-3	-	(*PRUNE) in a negative lookbehind
+(?(?=a(*PRUNE)b)z|a(?:x+|c))	ac	y	$-[0]-$+[0]	0-2	-	(*PRUNE) in a positive condition
+(?(?!a(*PRUNE)b)a(?:x+|c)|z)	ac	y	$-[0]-$+[0]	0-2	-	(*PRUNE) in a negative condition
+(?!a(*THEN)b)a(?:x+|c)	ac	y	$-[0]-$+[0]	0-2	-	(*THEN) in a negative lookahead
+(?!a(*SKIP)b)ax	acax	y	$-[0]-$+[0]	2-4	-	(*SKIP) in a negative lookahead, later start
+(?=a(*PRUNE)b)|a(?:x+|c)	ac	n	-	-	-	(*PRUNE) in a positive lookahead still acts
+xay(?<!x(*PRUNE)qy|ay)	xay	y	$&	xay	-	(*PRUNE) in a variable-length negative lookbehind
+xay(?<!x(*SKIP)qy|ay)	xay	y	$&	xay	-	(*SKIP) in a variable-length negative lookbehind
+xay(?<!x(*COMMIT)qy|ay)	xay	y	$&	xay	-	(*COMMIT) in a variable-length negative lookbehind
+xay(?<=x(*PRUNE)qy|ay)	xay	n	-	-	-	(*PRUNE) in a variable-length positive lookbehind still acts
+
+# A (*SKIP:NAME) whose (*MARK:NAME) lies outside the assertion leaves the
+# assertion, as in PCRE2, and the next attempt starts at the mark.
+(*MARK:m)(?!a(*SKIP:m)b)a(?:x+|c)	ac	n	-	-	-	(*SKIP:NAME) in a negative lookahead, mark outside
+aa(*MARK:m)(?!x(*SKIP:m)y)xq	aaxq	n	-	-	-	(*SKIP:NAME) in a negative lookahead, mark outside, rest would match
+aa(*MARK:m)(?!x(*SKIP:m)y)xz|ax|xq	aaxq	y	$-[0]-$+[0]	2-4	-	(*SKIP:NAME) in a negative lookahead, next attempt at the mark
+aa(*MARK:m)(?<!a(*SKIP:m)x)xq	aaxq	n	-	-	-	(*SKIP:NAME) in a negative lookbehind, mark outside
+(*MARK:m)(?(?=a(*SKIP:m)b)z|a(?:x+|c))	ac	n	-	-	-	(*SKIP:NAME) in a positive condition, mark outside
+(*MARK:m)(?(?!a(*SKIP:m)b)a(?:x+|c)|z)	ac	n	-	-	-	(*SKIP:NAME) in a negative condition, mark outside
+
 /[#]/	a#b	y	$&	#
 /[#]b/	a#b	y	$&	#b
 /[#]/x	a#b	y	$&	#
