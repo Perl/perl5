@@ -461,6 +461,8 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
                 return what;
 #endif
 
+        bool uid_locked = false, nam_locked = false;
+
         if (((char *) patbuf)[0] == BG_EOS) {
                 /*
                  * handle a plain ~ or ~/ by expanding $HOME
@@ -470,10 +472,14 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
                 if ((h = PerlEnv_getenv("HOME")) == NULL) {
 #ifdef HAS_PASSWD
                         struct passwd *pwd;
-                        if ((pwd = getpwuid(getuid())) == NULL)
+                        PERL_GETPWUID_LOCK;
+                        if ((pwd = getpwuid(getuid())) == NULL) {
+                                PERL_GETPWUID_UNLOCK;
                                 return pattern;
+                        }
                         else
                                 h = pwd->pw_dir;
+                        uid_locked = true;
 #elif DOSISH
                         /*
                          * When no passwd file, fallback to the USERPROFILE
@@ -492,10 +498,14 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
                  */
 #ifdef HAS_PASSWD
                 struct passwd *pwd;
-                if ((pwd = getpwnam((char*) patbuf)) == NULL)
+                PERL_GETPWNAM_LOCK;
+                if ((pwd = getpwnam((char*) patbuf)) == NULL) {
+                        PERL_GETPWNAM_UNLOCK;
                         return pattern;
+                }
                 else
                         h = pwd->pw_dir;
+                nam_locked = true;
 #else
                 return pattern;
 #endif
@@ -504,6 +514,12 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
         /* Copy the home directory */
         for (b = patbuf; b < eb && *h; *b++ = *h++)
                 ;
+        if (uid_locked) {
+            PERL_GETPWUID_UNLOCK;
+        }
+        if (nam_locked) {
+            PERL_GETPWNAM_UNLOCK;
+        }
 
         /* Append the rest of the pattern */
         while (b < eb && (*b++ = *p++) != BG_EOS)
