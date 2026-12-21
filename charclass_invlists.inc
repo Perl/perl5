@@ -502815,6 +502815,6 @@ static const U8 WB_dfa_table[] = {
  * decf96c3a8b90cff4163f9763db5c661d796d9e09e77cd2bb7ec01ccdbe3f854 lib/unicore/mktables
  * a0079d7556b20c2de1fdc3d492797a91b8ec8a06006f94460006185cb6380962 lib/unicore/version
  * 0a6b5ab33bb1026531f816efe81aea1a8ffcd34a27cbea37dd6a70a63d73c844 regen/charset_translations.pl
- * 6bbb462516a4ea79e28d58cf387f0b4b63ba83c7d381cd61bdda0b188e148082 regen/mk_PL_charclass.pl
- * 2fe950c6526e41c25308da86647024cfe2a1a05108bb8b6a095ce8ab88f43eee regen/mk_invlists.pl
+ * c618a6ed04cb0aca899384b8805e80417b47bf02d42e1949937db09cac799a3e regen/mk_PL_charclass.pl
+ * 67a93e3c48e066dbd2b064fce243d70bc87f4e4d33d93008a3f5db70fdc888e0 regen/mk_invlists.pl
  * ex: set ro ft=c: */

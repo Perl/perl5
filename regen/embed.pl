@@ -4,6 +4,7 @@
 #
 #    embed.h
 #    embedvar.h
+#    long_names.c
 #    proto.h
 #
 # from information stored in
