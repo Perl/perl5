@@ -87,6 +87,14 @@ is_deeply \@t, [
 	[!!1],
 ];
 
+ok(!eval q{
+        use XS::APItest qw(arrayfullexpr);
+        push @t, arrayfullexpr ($unknown_variable);
+        1;
+        }, 'arrayfullexpr fails to compile with strict failure');
+like($@, qr/^Global symbol "\$unknown_variable" requires explicit package name /,
+    'exception from arrayfullexpr');
+
 @t = ();
 eval q{
 	use XS::APItest qw(arraylistexpr);
@@ -162,6 +170,14 @@ is_deeply \@t, [
 	[4],
 	[!!1],
 ];
+
+ok(!eval q{
+        use XS::APItest qw(arraylistexpr);
+        push @t, arraylistexpr ($unknown_variable);
+        1;
+        }, 'arraylistexpr fails to compile with strict failure');
+like($@, qr/^Global symbol "\$unknown_variable" requires explicit package name /,
+    'exception from arraylistexpr');
 
 @t = ();
 eval q{
@@ -239,6 +255,14 @@ is_deeply \@t, [
 	[!!1],
 ];
 
+ok(!eval q{
+        use XS::APItest qw(arraytermexpr);
+        push @t, arraytermexpr ($unknown_variable);
+        1;
+        }, 'arraytermexpr fails to compile with strict failure');
+like($@, qr/^Global symbol "\$unknown_variable" requires explicit package name /,
+    'exception from arraytermexpr');
+
 @t = ();
 eval q{
 	use XS::APItest qw(arrayarithexpr);
@@ -314,6 +338,14 @@ is_deeply \@t, [
 	[4],
 	!!0,
 ];
+
+ok(!eval q{
+        use XS::APItest qw(arrayarithexpr);
+        push @t, arrayarithexpr ($unknown_variable);
+        1;
+        }, 'arrayarithexpr fails to compile with strict failure');
+like($@, qr/^Global symbol "\$unknown_variable" requires explicit package name /,
+    'exception from arrayarithexpr');
 
 @t = ();
 eval q{

@@ -100,4 +100,12 @@ eval q{
 is $@, "";
 is $t, "azbycz";
 
+ok(!eval q{
+        use XS::APItest qw(blockasexpr);
+        $t .= blockasexpr { $unknown_variable };
+        1;
+        }, 'blockasexpr fails to compile with strict failure');
+like($@, qr/^Global symbol "\$unknown_variable" requires explicit package name /,
+    'exception from blockasexpr');
+
 done_testing;

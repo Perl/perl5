@@ -59,4 +59,12 @@ eval q{
 is $@, "";
 is $t, "abcde";
 
+ok(!eval q{
+        use XS::APItest qw(stmtsasexpr);
+        $t .= stmtsasexpr { $unknown_variable = 123; };
+        1;
+        }, 'stmtsasexpr fails to compile with strict failure');
+like($@, qr/^Global symbol "\$unknown_variable" requires explicit package name /,
+    'exception from stmtsasexpr');
+
 done_testing;
