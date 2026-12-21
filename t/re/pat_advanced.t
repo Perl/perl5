@@ -1294,7 +1294,6 @@ sub run_tests {
         # may be tried, including the end of the string, which the
         # boundary searches try last.  A UTF-8 target used to try it.
 
-        my $todo = "boundary searches try the end after (*COMMIT)";
         for my $test (
             [ '\b(*COMMIT)',      "a",    0, 0 ],
             [ '\B(*COMMIT)',      "\n",   0, 0 ],
@@ -1320,13 +1319,11 @@ sub run_tests {
             push @utf8, $-[0] while $str =~ /$pat/g;
 
             is("@bytes", $start, "/$pat/g on a byte string matches once at $start");
-            local $::TODO = $todo;
             is("@utf8", $start, "/$pat/g on a UTF-8 string matches once at $start");
         }
 
         my $str = "a";
         utf8::upgrade($str);
-        local $::TODO = $todo;
         unlike($str, qr/\b(*COMMIT)(?!a)/, "(*COMMIT) stops a search without /g");
     }
 
