@@ -3,7 +3,7 @@
 # These tests are in a separate file, because they use fresh_perl_is()
 # from test.pl.
 
-# The mb* functions use the "underlying locale" that is not affected by
+# The functions here use the "underlying locale" that is not affected by
 # the Perl one.  So we run the tests in a separate "fresh_perl" process
 # with the correct LC_CTYPE set in the environment.
 
