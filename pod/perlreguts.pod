@@ -1185,6 +1185,15 @@ does not grow the trail.  Clear capture mode clears the captures of a
 repeated group through the trail as well, so backtracking undoes the
 clear.
 
+In a branch reset group several captures share a logical number, and
+C<offs> holds one more entry per logical number recording which of them
+was closed last (see C<offs> in L<perlreapi>).  Closing a capture that
+shares its number updates that entry, and the trail records the old
+value as it does for a capture.  If clear capture mode unsets the
+capture the entry names, the entry moves back to the most recent alias
+that is still set.  The trail entries for it hold its earlier values in
+order, so the engine finds that alias by walking them.
+
 The start of a group that is open but not yet closed is kept in
 C<start_tmp>.  Rewinding the entry written by C<CLOSE> also restores
 C<start_tmp>.  While C<cur_eval> is set, C<OPEN> records C<start_tmp> in

@@ -3817,10 +3817,34 @@ PROG
         is("@{^CAPTURE}", "b", '@{^CAPTURE} gives the alias set last');
 
         "ab" =~ /\A(?|(?<x>a)|(?<x>b))+\z/;
-        {
-            local $::TODO = "%- lists physical buffers";
-            is(join(",", @{$-{x}}), "b", '%- lists a shared number once');
-        }
+        is(join(",", @{$-{x}}), "b", '%- lists a shared number once');
+
+        "b" =~ /(?|(?<x>a)|(b))/;
+        is(join(",", @{$-{x}}), "b", '%- includes an unnamed alternative');
+
+        "b" =~ /(?|(?<x>a)|(?<y>b))/;
+        is(join(",", sort keys %+), "x,y", 'both aliases appear in %+');
+        is(join(",", @{$-{x}}, @{$-{y}}), "b,b", 'both aliases appear in %-');
+
+        "ac" =~ /(?|(a)(?<x>b)|(?<x>a)(c))/;
+        is($+{x}, "c", '%+ follows the first occurrence of the name');
+        is(join(",", @{$-{x}}), "c,a", '%- lists logical numbers in pattern order');
+
+        "cd" =~ /(?|(?<x>a)(?<x>b)|(?<x>c)(?<x>d))/;
+        is(join(",", @{$-{x}}), "c,d", '%- skips nonadjacent aliases');
+
+        "b" =~ /(?<x>a)?(?|(?<x>b)|(?<x>c))/;
+        is(join(",", map { $_ // "undef" } @{$-{x}}), "undef,b",
+           '%- keeps a slot for each unset number');
+
+        # A read-only subject that cannot be shared is matched in place,
+        # and %+ then checks a name without fetching its text.
+        my $ro = "b" x 12;
+        substr($ro, 0, 1) = "b";
+        Internals::SvREADONLY($ro, 1);
+        $ro =~ /(?|(?<x>a)|(b))/g;
+        is(join("/", $+{x} // "-", 0 + exists $+{x}, keys %+), "b/1/x",
+           'exists in %+ follows a name to a capture without one');
 
         (my $subst = "ab ba") =~ s/(?|(a)|(b))+/<$1>/g;
         is($subst, "<b> <a>", 's///g sees the alias set last');

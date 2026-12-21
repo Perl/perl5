@@ -2842,12 +2842,6 @@ Perl_study_chunk(pTHX_
                     if (FLAGS(whilem) & WHILEM_CLEAR_CAPTURE_MODE)
                         curlynm_flags = CURLYNM_CLEAR_CAPTURE_MODE;
                 }
-                /* CURLYN and CURLYM restore only their own capture, not
-                 * the other captures that share its number in a branch
-                 * reset group, so keep the general repeat there. */
-                const bool branch_reset_captures = OP(oscan) == CURLYX
-                    && CURLY_HAS_CAPTURES(oscan)
-                    && RExC_logical_total_parens != RExC_total_parens;
                 /* Try powerful optimization CURLYX => CURLYN. */
                 if ( RE_OPTIMIZE_CURLYX_TO_CURLYN
                      && OP(oscan) == CURLYX
@@ -2858,7 +2852,6 @@ Perl_study_chunk(pTHX_
                      && ( data->flags & SF_IN_PAR ) /* has parens */
                      && !deltanext
                      && minnext == 1
-                     && !branch_reset_captures
                      && mutate_ok
                 ) {
                     DEBUG_STUDYDATA("CURLYX_TO_CURLYN", data, depth, is_inf, min, stopmin, delta);
@@ -2931,7 +2924,6 @@ Perl_study_chunk(pTHX_
                          /* Nor characters whose fold at run-time may be
                           * multi-character */
                      && !(RExC_seen & REG_UNFOLDED_MULTI_SEEN)
-                     && !branch_reset_captures
                      && mutate_ok
                 ) {
                     DEBUG_STUDYDATA("CURLYX_TO_CURLYM", data, depth, is_inf, min, stopmin, delta);

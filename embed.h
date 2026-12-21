@@ -87,6 +87,7 @@
 #     undef PARSE_IDENT_ERROR_TEXT
 #     undef RExC_parse_advance
 #     undef REXEC_BORROW_STR
+#     undef RXp_LATEST_IX
 #     undef SURSOLIDUM
 #     undef WARN_HELPER_
 #   endif /* !defined(PERL_EXT_RE_BUILD) */
@@ -556,12 +557,14 @@
 # define reentrant_init()                       Perl_reentrant_init(aTHX)
 # define reentrant_retry                        Perl_reentrant_retry
 # define reentrant_size()                       Perl_reentrant_size(aTHX)
+# define reg_logical_capture                    Perl_reg_logical_capture
 # define reg_named_buff_all(a,b)                Perl_reg_named_buff_all(aTHX_ a,b)
 # define reg_named_buff_exists(a,b,c)           Perl_reg_named_buff_exists(aTHX_ a,b,c)
 # define reg_named_buff_fetch(a,b,c)            Perl_reg_named_buff_fetch(aTHX_ a,b,c)
 # define reg_named_buff_firstkey(a,b)           Perl_reg_named_buff_firstkey(aTHX_ a,b)
 # define reg_named_buff_nextkey(a,b)            Perl_reg_named_buff_nextkey(aTHX_ a,b)
 # define reg_named_buff_scalar(a,b)             Perl_reg_named_buff_scalar(aTHX_ a,b)
+# define reg_named_capture                      Perl_reg_named_capture
 # define regdump(a)                             Perl_regdump(aTHX_ a)
 # define regexec_flags(a,b,c,d,e,f,g,h)         Perl_regexec_flags(aTHX_ a,b,c,d,e,f,g,h)
 # define regfree_internal(a)                    Perl_regfree_internal(aTHX_ a)
@@ -2232,6 +2235,7 @@
 #     define regmatch(a,b,c)                    S_regmatch(aTHX_ a,b,c)
 #     define regrepeat(a,b,c,d,e,f)             S_regrepeat(aTHX_ a,b,c,d,e,f comma_aDEPTH)
 #     define regtry(a,b)                        S_regtry(aTHX_ a,b)
+#     define surviving_alias                    S_surviving_alias
 #     define surviving_closeparen               S_surviving_closeparen
 #     define to_byte_substr(a)                  S_to_byte_substr(aTHX_ a)
 #     define to_utf8_substr(a)                  S_to_utf8_substr(aTHX_ a)

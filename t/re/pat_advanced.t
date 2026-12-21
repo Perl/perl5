@@ -1534,19 +1534,19 @@ sub run_tests {
         if ('1' =~ /(?|(?<digit>1)|(?<digit>2))/) {
             $res = "@{$- {digit}}";
         }
-        is($res, "1 ",
+        is($res, "1",
 	   "Check that repeated named captures in branch reset (?|...) work as expected");
         if ('2' =~ /(?|(?<digit>1)|(?<digit>2))/) {
             $res = "@{$- {digit}}";
         }
-        is($res, " 2",
+        is($res, "2",
 	   "Check that repeated named captures in branch reset (?|...) work as expected");
 
         $res = "";
         if ('11' =~ /(?|(?<digit>1)|(?<digit>2))(?&digit)/) {
             $res = "@{$- {digit}}";
         }
-        is($res, "1 ",
+        is($res, "1",
 	   "Check that (?&..) to a buffer inside a (?|...) goes to the leftmost");
     }
 

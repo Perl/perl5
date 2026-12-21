@@ -243,6 +243,33 @@ typedef struct regexp {
 #define RX_OFFS_END(rx_sv,n)    RXp_OFFS_END(ReANY(rx_sv),n)
 #define RX_OFFS_VALID(rx_sv,n)  RXp_OFFS_VALID(ReANY(rx_sv),n)
 
+/* A pattern with a branch reset keeps one more entry in offs for each
+ * logical capture number, after the physical captures. The start field
+ * of that entry holds the physical capture of that number which was
+ * closed most recently, or 0. An engine that sets logical_to_parno must
+ * allocate these entries too, as perlreapi says. */
+#define RXp_LATEST_IX(rx,logical) ((rx)->nparens + (logical))
+#define RXp_OFFS_COUNT(rx)                                                  \
+    ((rx)->nparens + 1                                                      \
+     + ((rx)->logical_to_parno ? (rx)->logical_nparens : 0))
+#define RX_OFFS_COUNT(rx_sv)    RXp_OFFS_COUNT(ReANY(rx_sv))
+
+/*
+
+=for apidoc Am|U32|RX_OFFS_COUNT|const REGEXP * rx_sv
+Returns the number of C<regexp_paren_pair> entries in the C<offs> array
+of the pattern. That is one more than the number of capture buffers, and
+in a pattern with a branch reset group, C<(?|...)>, more again. Use it to
+size a copy of the array.
+
+=for apidoc Amh||RXp_OFFS_COUNT|const regexp * rx
+Same as RX_OFFS_COUNT() but operates on a C<struct regexp *> instead of
+an C<SV *>.
+
+=cut
+
+*/
+
 /*
 
 =for apidoc mh||RX_OFFSp|const REGEXP * rx_sv
@@ -257,6 +284,9 @@ a pointer.
 Returns the start offset of the C<n>'th capture buffer, when
 C<n> is 0 it refers to the overall match as a whole. A value of
 -1 is returned if the C<n>'th capture buffer did not match.
+In a pattern with a branch reset group, C<(?|...)>, several buffers
+share a capture number, so use L</reg_logical_capture> to find the
+buffer that a number refers to.
 
 =for apidoc Amh||RXp_OFFS_START|const regexp * rx|U32 n
 Same as RX_OFFS_START() but operates on a C<struct regexp *> instead of

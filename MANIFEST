@@ -5213,6 +5213,7 @@ ext/XS-APItest/t/call.t				Test calling perl from C
 ext/XS-APItest/t/call_checker.t			test call checker plugin API
 ext/XS-APItest/t/caller.t			XS::APItest: tests for caller_cx
 ext/XS-APItest/t/callregexec.t			XS::APItest: tests for CALLREGEXEC()
+ext/XS-APItest/t/capture_api.t			XS::APItest: tests for the capture lookup API
 ext/XS-APItest/t/check_warnings.t		test scope of "Too late for CHECK"
 ext/XS-APItest/t/cleanup.t			test stack behaviour on unwinding
 ext/XS-APItest/t/clone-with-stack.t		test clone with CLONEf_COPY_STACKS works

@@ -249,6 +249,13 @@ enum {
 };
 
 #define REGCP_OTHER_ELEMS 3
+/* The latest entries of a branch reset pattern, saved after the parens */
+#define REGCP_LATEST_BYTES(rex)                                             \
+    ((rex)->logical_to_parno                                                \
+     ? (SSize_t)((rex)->logical_nparens * sizeof(*RXp_OFFSp(rex))) : 0)
+#define REGCP_LATEST_ELEMS(rex)                                             \
+    ((int)((REGCP_LATEST_BYTES(rex) + sizeof(*PL_savestack) - 1)            \
+           / sizeof(*PL_savestack)))
 #define REGCP_FRAME_ELEMS 1
 /* REGCP_FRAME_ELEMS are not part of the REGCP_OTHER_ELEMS and
  * are needed for the regexp context stack bookkeeping. */
@@ -264,7 +271,12 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
     /* Number of savestack[] entries to be filled by the paren data */
     /* Rounding is performed in case we are few elements short */
     const int paren_elems_to_push = (paren_bytes_to_push + sizeof(*PL_savestack) - 1) / sizeof(*PL_savestack);
-    const UV total_elems = paren_elems_to_push + REGCP_OTHER_ELEMS;
+    /* A branch reset pattern also saves which alias of each number is
+     * the latest. regcppop() works out the same size from rex. */
+    const SSize_t latest_bytes = REGCP_LATEST_BYTES(rex);
+    const int latest_elems = REGCP_LATEST_ELEMS(rex);
+    const UV total_elems = paren_elems_to_push + latest_elems
+                           + REGCP_OTHER_ELEMS;
     const UV elems_shifted = total_elems << SAVE_TIGHT_SHIFT;
 
     DECLARE_AND_GET_RE_DEBUG_FLAGS;
@@ -293,6 +305,12 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
 
     SSGROW(total_elems + REGCP_FRAME_ELEMS);
     assert((IV)PL_savestack_max > (IV)(total_elems + REGCP_FRAME_ELEMS));
+
+    if (latest_elems) {
+        memcpy(&PL_savestack[PL_savestack_ix],
+               RXp_OFFSp(rex) + RXp_LATEST_IX(rex, 1), latest_bytes);
+        PL_savestack_ix += latest_elems;
+    }
 
     /* memcpy the offs inside the stack - it's faster than for loop */
     memcpy(&PL_savestack[PL_savestack_ix], RXp_OFFSp(rex) + parenfloor + 1, paren_bytes_to_push);
@@ -427,16 +445,23 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
     t_->lastcloseparen = (U16)RXp_LASTCLOSEPAREN(r);                        \
 } STMT_END
 
-/* Closing a capture in a branch reset group also unsets its aliases. */
+/* True if capture ix shares its number with another capture in a
+ * branch reset group. */
+#define IS_ALIASED(r, ix)                                                   \
+    (UNLIKELY((r)->logical_to_parno)                                        \
+     && ((r)->parno_to_logical_next[ix]                                     \
+         || (r)->logical_to_parno[(r)->parno_to_logical[ix]] != (I32)(ix)))
+
+/* The offs entry that records which capture of the number shared by ix
+ * was closed most recently. Its start field holds that capture. */
+#define LATEST_IX(r, ix) RXp_LATEST_IX(r, (r)->parno_to_logical[ix])
+
+/* Closing an aliased capture also makes it the latest of its number, so
+ * the trail records that entry as well. */
 #define TRAIL_CAPTURE(r, ix, flags) STMT_START {                            \
     TRAIL_PUSH_FLAGGED(r, ix, flags);                                       \
-    if (UNLIKELY((r)->logical_to_parno)) {                                  \
-        I32 alias_ix = (r)->logical_to_parno[(r)->parno_to_logical[ix]];    \
-        for (; alias_ix; alias_ix = (r)->parno_to_logical_next[alias_ix])   \
-            if ((U32)alias_ix != (ix)                                       \
-                && RXp_OFFSp(r)[alias_ix].end != -1)                        \
-                TRAIL_PUSH(r, (U32)alias_ix);                               \
-    }                                                                       \
+    if (IS_ALIASED(r, ix))                                                  \
+        TRAIL_PUSH(r, LATEST_IX(r, ix));                                    \
 } STMT_END
 
 #define TRAIL_UNWIND(mark) STMT_START {                                     \
@@ -467,16 +492,8 @@ S_regcppush(pTHX_ const regexp *rex, I32 parenfloor, U32 maxopenparen comma_pDEP
 /* For a capture whose previous value is already in the trail */
 #define CLOSE_CAPTURE_UNTRAILED(rex, ix, s, e)                              \
     CLOSE_ANY_CAPTURE(rex, ix, s, e);                                       \
-    if (UNLIKELY((rex)->logical_to_parno)) {                                \
-        const I32 logical_ix = (rex)->parno_to_logical[ix];                 \
-        I32 alias_ix = (rex)->logical_to_parno[logical_ix];                 \
-        for (; alias_ix; alias_ix = (rex)->parno_to_logical_next[alias_ix]) \
-            if ((U32)alias_ix != (ix))                                      \
-                RXp_OFFSp(rex)[alias_ix].end = -1;                          \
-        while (RXp_LASTPAREN(rex) > (ix)                                    \
-               && RXp_OFFS_END(rex, RXp_LASTPAREN(rex)) == -1)              \
-            RXp_LASTPAREN(rex)--;                                           \
-    }                                                                       \
+    if (IS_ALIASED(rex, ix))                                                \
+        RXp_OFFSp(rex)[LATEST_IX(rex, ix)].start = (ix);                    \
     if (ix > RXp_LASTPAREN(rex))                                            \
         RXp_LASTPAREN(rex) = (ix);                                          \
     RXp_LASTCLOSEPAREN(rex) = (ix);                                         \
@@ -547,6 +564,64 @@ S_surviving_closeparen(const regexp *rex, const regmatch_info *reginfo,
     return 0;
 }
 
+/* Find what the latest capture of a shared number becomes when the
+ * captures from_ix to to_ix are unset: the most recently closed alias
+ * that is still set. The trail entries for the number's latest_ix entry
+ * hold its earlier values in turn, so the search walks those. */
+static U32
+S_surviving_alias(const regexp *rex, const regmatch_info *reginfo,
+                  U32 trail_top, U32 latest_ix, U32 from_ix, U32 to_ix)
+{
+    PERL_ARGS_ASSERT_SURVIVING_ALIAS;
+    while (trail_top-- > 0) {
+        const regmatch_trail * const t = reginfo->trail + trail_top;
+        const SSize_t paren = t->start;
+
+        if (UNLIKELY(t->paren & TRAIL_SKIP)) {
+            trail_top = (U32)t->start;  /* over a finished call */
+            continue;
+        }
+        if (t->rex != rex || (t->paren & ~TRAIL_FLAGS) != latest_ix)
+            continue;
+        if (paren <= 0)
+            return 0;
+        if (!inRANGE(paren, from_ix, to_ix)
+            && RXp_OFFSp(rex)[paren].end != -1)
+            return (U32)paren;
+    }
+    return 0;
+}
+
+/* Clearing a range of captures that holds the latest alias of a shared
+ * number moves that number's latest back to a surviving alias. The trail
+ * records the move, so backtracking undoes it. When the range holds every
+ * alias of the number, none survives, and the entry can stay: lookups
+ * check that the capture it names is set. */
+#define CAPTURE_CLEAR_LATEST(from_ix, to_ix) STMT_START {                   \
+    U32 alias_ix;                                                           \
+    if (UNLIKELY(rex->logical_to_parno)) {                                  \
+        for (alias_ix = (from_ix); alias_ix <= (U32)(to_ix); alias_ix++) {  \
+            U32 latest_ix;                                                  \
+            I32 other_ix;                                                   \
+            if (!IS_ALIASED(rex, alias_ix))                                 \
+                continue;                                                   \
+            latest_ix = LATEST_IX(rex, alias_ix);                           \
+            if (RXp_OFFSp(rex)[latest_ix].start != (SSize_t)alias_ix)       \
+                continue;                                                   \
+            other_ix =                                                      \
+                rex->logical_to_parno[rex->parno_to_logical[alias_ix]];     \
+            while (other_ix && inRANGE(other_ix, (from_ix), (to_ix)))       \
+                other_ix = rex->parno_to_logical_next[other_ix];            \
+            if (!other_ix)                                                  \
+                continue;                                                   \
+            TRAIL_PUSH(rex, latest_ix);                                     \
+            RXp_OFFSp(rex)[latest_ix].start =                               \
+                surviving_alias(rex, reginfo, reginfo->trail_top,           \
+                                latest_ix, (from_ix), (to_ix));             \
+        }                                                                   \
+    }                                                                       \
+} STMT_END
+
 /* Unset the captures in a repeat in clear capture mode. The trail records each
  * capture that was set, and the first entry also keeps lastparen and
  * lastcloseparen. If no capture was set, one entry still records a
@@ -560,6 +635,7 @@ S_surviving_closeparen(const regexp *rex, const regmatch_info *reginfo,
     for (trail_ix = (from_ix); trail_ix <= (U32)(to_ix); trail_ix++)        \
         if (RXp_OFFSp(rex)[trail_ix].end != -1)                             \
             TRAIL_PUSH(rex, trail_ix);                                      \
+    CAPTURE_CLEAR_LATEST(from_ix, to_ix);                                   \
     if (lcp_in_range) {                                                     \
         const U32 prev = surviving_closeparen(rex, reginfo, trail_from,     \
                                               from_ix, to_ix);              \
@@ -598,7 +674,7 @@ S_regcppop(pTHX_ regexp *rex, U32 *maxopenparen_p comma_pDEPTH)
     RXp_LASTPAREN(rex) = SSPOPINT;
     *maxopenparen_p = SSPOPINT;
 
-    i -= REGCP_OTHER_ELEMS;
+    i -= REGCP_OTHER_ELEMS + REGCP_LATEST_ELEMS(rex);
     /* Now restore the parentheses context. */
     DEBUG_BUFFERS_r(
         if (i || RXp_LASTPAREN(rex) + 1 <= rex->nparens)
@@ -626,6 +702,12 @@ S_regcppop(pTHX_ regexp *rex, U32 *maxopenparen_p comma_pDEPTH)
 
     /* restore them */
     memcpy(RXp_OFFSp(rex) + paren, &PL_savestack[PL_savestack_ix], i * sizeof(*RXp_OFFSp(rex)));
+
+    if (REGCP_LATEST_ELEMS(rex)) {
+        PL_savestack_ix -= REGCP_LATEST_ELEMS(rex);
+        memcpy(RXp_OFFSp(rex) + RXp_LATEST_IX(rex, 1),
+               &PL_savestack[PL_savestack_ix], REGCP_LATEST_BYTES(rex));
+    }
 
     DEBUG_BUFFERS_r(
         for (; paren <= *maxopenparen_p; ++paren) {
@@ -4760,7 +4842,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
              * is not statically determinable, so heap allocations are
              * unavoidable. */
             SAVEFREEPV(swap);
-            Newx(RXp_OFFSp(prog), (prog->nparens + 1), regexp_paren_pair);
+            Newx(RXp_OFFSp(prog), RXp_OFFS_COUNT(prog), regexp_paren_pair);
         } else {
             /* This regex is not re-entering (at least, not yet), so
              * only one swap buffer is needed and this is kept as a
@@ -4781,7 +4863,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
                 RXp_OFFSp(prog) = old_offs_spare;
             } else {
                 /* Lazily allocate the per-regex spare buffer. */
-                Newx(RXp_OFFSp(prog), (prog->nparens + 1), regexp_paren_pair);
+                Newx(RXp_OFFSp(prog), RXp_OFFS_COUNT(prog), regexp_paren_pair);
             }
         }
 
@@ -5256,7 +5338,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
             RXp_OFFSp(prog)  = swap;
             prog->offs_spare_used = FALSE;
         } else {
-            Copy(swap, RXp_OFFSp(prog), prog->nparens + 1, regexp_paren_pair);
+            Copy(swap, RXp_OFFSp(prog), RXp_OFFS_COUNT(prog), regexp_paren_pair);
         }
         RXp_LASTPAREN(prog) = swap_lastparen;
         RXp_LASTCLOSEPAREN(prog) = swap_lastcloseparen;
@@ -5351,6 +5433,11 @@ S_regtry(pTHX_ regmatch_info *reginfo, char **startposp)
         }
     }
 #endif
+    if (UNLIKELY(prog->logical_to_parno)) {
+        U32 logical;
+        for (logical = 1; logical <= prog->logical_nparens; logical++)
+            RXp_OFFSp(prog)[RXp_LATEST_IX(prog, logical)].start = 0;
+    }
     result = regmatch(reginfo, *startposp, progi->program + 1);
     if (result != -1) {
         RXp_OFFSp(prog)[0].end = result;
@@ -5513,27 +5600,19 @@ S_dump_exec_pos(pTHX_ const char *locinput,
  * of the node involved. Note that this routine doesn't actually care about
  * the name, that information is not preserved from compilation to execution.
  *
- * Returns the index of the leftmost defined buffer with the given name
- * or 0 if non of the buffers matched.
+ * Returns the index of the buffer the name refers to, as chosen by
+ * reg_named_capture(), or 0 if none of the buffers matched.
  */
 static I32
 S_reg_check_named_buff_matched(const regexp *rex, const regnode *scan)
 {
     PERL_ARGS_ASSERT_REG_CHECK_NAMED_BUFF_MATCHED;
 
-    I32 n;
     RXi_GET_DECL(rex,rexi);
     SV *sv_dat= MUTABLE_SV(rexi->data->data[ NAMED_CAPTURE_LIST_SLOT( scan ) ]);
-    I32 *nums = (I32*)SvPVX(sv_dat);
 
-    for ( n = 0; n < SvIVX(sv_dat); n++ ) {
-        if ((I32)RXp_LASTPAREN(rex) >= nums[n] &&
-            RXp_OFFS_END(rex,nums[n]) != -1)
-        {
-            return nums[n];
-        }
-    }
-    return 0;
+    return reg_named_capture(rex, (const I32 *)SvPVX(sv_dat),
+                             (I32)SvIVX(sv_dat));
 }
 
 static bool
@@ -9433,21 +9512,9 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             type = OP(scan);
             n = REF_CAPTURE(scan);  /* which paren pair */
             if (rex->logical_to_parno) {
-                /* The compiler has already mapped this from logical to
-                 * physical; only search the other physical buffers sharing
-                 * the same logical number. */
-                do {
-                    if ( RXp_LASTPAREN(rex) < n ||
-                         RXp_OFFS_START(rex,n) == -1 ||
-                         RXp_OFFS_END(rex,n) == -1
-                    ) {
-                        n = rex->parno_to_logical_next[n];
-                    }
-                    else {
-                        break;
-                    }
-                } while(n);
-
+                /* The compiler mapped the number to its first physical
+                 * capture. Refer to whichever alias was set last. */
+                n = reg_logical_capture(rex, rex->parno_to_logical[n]);
                 if (!n) /* this means there is nothing that matched */
                     sayNO;
             }
@@ -9697,6 +9764,10 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                         RXp_OFFSp(re)[paren].start = -1;
                         RXp_OFFSp(re)[paren].end = -1;
                     }
+                    if (re->logical_to_parno) {
+                        for (paren = 1; paren <= re->logical_nparens; paren++)
+                            RXp_OFFSp(re)[RXp_LATEST_IX(re, paren)].start = 0;
+                    }
                 }
                 regexp_internal *rei = RXi_GET(re);
                 DEBUG_EXECUTE_r(
@@ -9909,11 +9980,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
 
         case GROUPP:  /*  (?(1))  */
             n = GROUPP_CAPTURE(scan);  /* which paren pair */
-            if (rex->logical_to_parno) {
-                n = n <= rex->logical_nparens ? rex->logical_to_parno[n] : 0;
-                while (n && RXp_OFFS_END(rex,n) == -1)
-                    n = rex->parno_to_logical_next[n];
-            }
+            if (rex->logical_to_parno)
+                n = n <= rex->logical_nparens ? reg_logical_capture(rex, n) : 0;
             sw = cBOOL(n && RXp_LASTPAREN(rex) >= n && RXp_OFFS_END(rex,n) != -1);
 
             break;
@@ -10452,22 +10520,37 @@ NULL
     ST.trail_base = reginfo->trail_top;                                     \
     TRAIL_CAPTURE(rex, ix, 0);                                              \
 } STMT_END
-/* Only the main capture is restored. Study keeps CURLYX for a repeat
- * with captures in a pattern with branch reset aliases. */
+/* For a capture that shares its number, the entry for the number's
+ * latest capture follows the main one. */
 #define RESTORE_CURLY_CAPTURE(ix) STMT_START {                              \
     const regmatch_trail * const t_ = reginfo->trail + ST.trail_base;       \
     assert(t_->paren == (ix) && t_->rex == rex);                            \
-    assert(!rex->logical_to_parno);                                         \
     RXp_OFFSp(rex)[ix].start = t_->start;                                   \
     RXp_OFFSp(rex)[ix].end = t_->end;                                       \
+    if (IS_ALIASED(rex, ix)) {                                              \
+        assert(t_[1].paren == LATEST_IX(rex, ix) && t_[1].rex == rex);      \
+        RXp_OFFSp(rex)[LATEST_IX(rex, ix)].start = t_[1].start;             \
+    }                                                                       \
     RXp_LASTPAREN(rex) = t_->lastparen;                                     \
     RXp_LASTCLOSEPAREN(rex) = t_->lastcloseparen;                           \
+} STMT_END
+
+/* When a repeat unsets an aliased capture that was the latest of its
+ * number, the latest becomes the most recent alias still set. As with
+ * the capture itself, RESTORE_CURLY_CAPTURE puts it back. */
+#define UNSET_CURLY_LATEST(ix) STMT_START {                                 \
+    if (IS_ALIASED(rex, ix)                                                 \
+        && RXp_OFFSp(rex)[LATEST_IX(rex, ix)].start == (SSize_t)(ix))       \
+        RXp_OFFSp(rex)[LATEST_IX(rex, ix)].start =                          \
+            surviving_alias(rex, reginfo, reginfo->trail_top,               \
+                            LATEST_IX(rex, ix), (ix), (ix));                \
 } STMT_END
 
 /* A repeat in clear capture mode that ends with no iterations leaves
  * its capture unset, rather than with the value it had on entry. */
 #define CLEAR_CURLY_CAPTURE(ix) STMT_START {                                \
     capture_clear(rex, (U16)(ix), (U16)(ix), "CURLY");                      \
+    UNSET_CURLY_LATEST(ix);                                                 \
     if (RXp_LASTCLOSEPAREN(rex) == (ix))                                    \
         RXp_LASTCLOSEPAREN(rex) = surviving_closeparen(rex, reginfo,        \
                                       reginfo->trail_top, (ix), (ix));      \
@@ -10521,6 +10604,7 @@ NULL
                 assert(paren);
                 RXp_OFFSp(rex)[paren].start = -1;
                 RXp_OFFSp(rex)[paren].end = -1;
+                UNSET_CURLY_LATEST(paren);
                 if (RXp_LASTCLOSEPAREN(rex) == paren)
                     RXp_LASTCLOSEPAREN(rex) = surviving_closeparen(rex, reginfo,
                                                   reginfo->trail_top, paren, paren);
@@ -13505,27 +13589,47 @@ Perl_reg_named_buff_fetch(pTHX_ REGEXP * const r, SV * const namesv,
             /* An invalid capture can raise a fatal warning during the fetch. */
             if (borrowed && retarray)
                 sv_2mortal(MUTABLE_SV(retarray));
-            for ( i = 0; i < SvIVX(sv_dat); i++ ) {
-                if ((I32)(rx->nparens) >= nums[i]
-                    && RXp_OFFS_VALID(rx,nums[i]))
-                {
+            /* A single value is the capture the name refers to, which
+             * in a branch reset group can be a capture without a name. */
+            if (!retarray) {
+                const I32 named
+                    = reg_named_capture(rx, nums, (I32)SvIVX(sv_dat));
+                if (!named)
+                    return NULL;
+                ret = newSVpvs("");
+                if (borrowed)
+                    sv_2mortal(ret);
+                reg_numbered_buff_fetch_flags(r, named, ret, REG_FETCH_ABSOLUTE);
+                return borrowed ? SvREFCNT_inc_simple_NN(ret) : ret;
+            }
+            /* %- lists each logical number at its first occurrence
+             * under this name.  Aliases need not be adjacent. */
+            HV * const seen = rx->logical_to_parno && SvIVX(sv_dat) > 1
+                ? MUTABLE_HV(newSV_type_mortal(SVt_PVHV)) : NULL;
+            for (i = 0; i < SvIVX(sv_dat); i++) {
+                const I32 logical = rx->logical_to_parno
+                                    ? rx->parno_to_logical[nums[i]] : nums[i];
+                if (seen) {
+                    SV * const mark = *hv_fetch(seen, (const char *)&logical,
+                                                sizeof(logical), TRUE);
+                    if (SvOK(mark))
+                        continue;
+                    sv_setiv(mark, 1);
+                }
+                const I32 paren = reg_logical_capture(rx, logical);
+                if (paren) {
                     ret = newSVpvs("");
                     if (borrowed)
                         sv_2mortal(ret);
-                    reg_numbered_buff_fetch_flags(r, nums[i], ret, REG_FETCH_ABSOLUTE);
-                    if (!retarray)
-                        return borrowed ? SvREFCNT_inc_simple_NN(ret) : ret;
+                    reg_numbered_buff_fetch_flags(r, paren, ret, REG_FETCH_ABSOLUTE);
                 } else {
-                    if (retarray)
-                        ret = borrowed ? sv_newmortal() : newSV_type(SVt_NULL);
+                    ret = borrowed ? sv_newmortal() : newSV_type(SVt_NULL);
                 }
-                if (retarray)
-                    av_push_simple(retarray,
-                                   borrowed ? SvREFCNT_inc_simple_NN(ret) : ret);
+                av_push_simple(retarray,
+                               borrowed ? SvREFCNT_inc_simple_NN(ret) : ret);
             }
-            if (retarray)
-                return borrowed ? newRV_inc(MUTABLE_SV(retarray))
-                                : newRV_noinc(MUTABLE_SV(retarray));
+            return borrowed ? newRV_inc(MUTABLE_SV(retarray))
+                            : newRV_noinc(MUTABLE_SV(retarray));
         }
     }
     return NULL;
@@ -13547,12 +13651,8 @@ Perl_reg_named_buff_exists(pTHX_ REGEXP * const r, SV * const key,
             HE *he = hv_fetch_ent(RXp_PAREN_NAMES(rx), key, 0, 0);
             if (he) {
                 SV *data = HeVAL(he);
-                I32 *nums = (I32 *)SvPVX(data);
-                for (IV i = 0; i < SvIVX(data); i++) {
-                    if ((I32)rx->nparens >= nums[i]
-                        && RXp_OFFS_VALID(rx, nums[i]))
-                        return true;
-                }
+                return reg_named_capture(rx, (const I32 *)SvPVX(data),
+                                         (I32)SvIVX(data)) != 0;
             }
             return false;
         } else {
@@ -13597,18 +13697,10 @@ Perl_reg_named_buff_nextkey(pTHX_ REGEXP * const r, const U32 flags)
         HV *hv = RXp_PAREN_NAMES(rx);
         HE *temphe;
         while ( (temphe = hv_iternext_flags(hv, 0)) ) {
-            IV i;
-            IV parno = 0;
             SV* sv_dat = HeVAL(temphe);
-            I32 *nums = (I32*)SvPVX(sv_dat);
-            for ( i = 0; i < SvIVX(sv_dat); i++ ) {
-                if ((I32)(RXp_LASTPAREN(rx)) >= nums[i] &&
-                    RXp_OFFS_VALID(rx,nums[i]))
-                {
-                    parno = nums[i];
-                    break;
-                }
-            }
+            const I32 parno = reg_named_capture(rx,
+                                  (const I32 *)SvPVX(sv_dat),
+                                  (I32)SvIVX(sv_dat));
             if (parno || flags & RXapif_ALL) {
                 return newSVhek(HeKEY_hek(temphe));
             }
@@ -13658,18 +13750,10 @@ Perl_reg_named_buff_all(pTHX_ REGEXP * const r, const U32 flags)
         HE *temphe;
         (void)hv_iterinit(hv);
         while ( (temphe = hv_iternext_flags(hv, 0)) ) {
-            IV i;
-            IV parno = 0;
             SV* sv_dat = HeVAL(temphe);
-            I32 *nums = (I32*)SvPVX(sv_dat);
-            for ( i = 0; i < SvIVX(sv_dat); i++ ) {
-                if ((I32)(RXp_LASTPAREN(rx)) >= nums[i] &&
-                    RXp_OFFS_VALID(rx,nums[i]))
-                {
-                    parno = nums[i];
-                    break;
-                }
-            }
+            const I32 parno = reg_named_capture(rx,
+                                  (const I32 *)SvPVX(sv_dat),
+                                  (I32)SvIVX(sv_dat));
             if (parno || flags & RXapif_ALL) {
                 av_push_simple(av, newSVhek(HeKEY_hek(temphe)));
             }
@@ -13688,6 +13772,91 @@ Perl_reg_numbered_buff_fetch(pTHX_ REGEXP * const re, const I32 paren,
 }
 
 #ifndef PERL_IN_XSUB_RE
+
+/*
+=for apidoc reg_named_capture
+
+Returns the capture buffer that a name refers to after a match of
+C<rx>, or 0 if none is set. C<nums> must list the C<count> buffer
+numbers for the name in strictly increasing order, as the
+C<paren_names> hash of C<rx> stores them. A C<DEBUGGING> build checks
+this order with an assertion.
+
+Physical buffer numbers follow pattern order.  The name refers to
+the first logical number in that order that is set.
+The result is the physical buffer for that number, as returned by
+L</reg_logical_capture>.  In a branch reset it can belong to another
+alternative, even one that does not use this name.
+
+=cut
+*/
+
+I32
+Perl_reg_named_capture(const regexp * const rx, const I32 * const nums,
+                       const I32 count)
+{
+    PERL_ARGS_ASSERT_REG_NAMED_CAPTURE;
+    I32 i;
+
+#ifdef DEBUGGING
+    for (i = 1; i < count; i++)
+        assert(nums[i - 1] < nums[i]);
+#endif
+
+    for (i = 0; i < count; i++) {
+        const I32 logical = rx->logical_to_parno
+                            ? rx->parno_to_logical[nums[i]] : nums[i];
+        const I32 buf = reg_logical_capture(rx, logical);
+        if (buf)
+            return buf;
+    }
+    return 0;
+}
+
+/*
+=for apidoc reg_logical_capture
+
+Returns the capture buffer that the capture number C<logical> refers to
+after a match of C<rx>, or 0 if that number is not set. Pass the result
+to L</RX_OFFS_START> and L</RX_OFFS_END> rather than the number itself.
+In a branch reset group, C<(?|...)>, the buffers of the alternatives
+share a number, and the number refers to the one set most recently.
+Without a branch reset group the buffer is the number itself.
+C<logical> must be from 1 to the number of capture groups in the
+pattern.
+
+=cut
+*/
+
+/* The latest entry of the number records the buffer closed most
+ * recently, but if backtracking or a restored checkpoint has unset it
+ * since, any alias still set will do. */
+I32
+Perl_reg_logical_capture(const regexp * const rx, const I32 logical)
+{
+    PERL_ARGS_ASSERT_REG_LOGICAL_CAPTURE;
+    I32 paren;
+
+    if (!rx->logical_to_parno) {
+        paren = logical;
+        return RXp_LASTPAREN(rx) >= (U32)paren && RXp_OFFS_VALID(rx, paren)
+               ? paren : 0;
+    }
+    assert(inRANGE(logical, 1, (I32)rx->logical_nparens));
+
+    paren = (I32)RXp_OFFSp(rx)[RXp_LATEST_IX(rx, logical)].start;
+    if (paren > 0 && RXp_LASTPAREN(rx) >= (U32)paren
+        && RXp_OFFS_VALID(rx, paren))
+        return paren;
+
+    for (paren = rx->logical_to_parno[logical]; paren;
+         paren = rx->parno_to_logical_next[paren])
+    {
+        if (RXp_LASTPAREN(rx) >= (U32)paren && RXp_OFFS_VALID(rx, paren))
+            return paren;
+    }
+    return 0;
+}
 
 void
 Perl_reg_numbered_buff_fetch_flags(pTHX_ REGEXP * const re, const I32 paren,
@@ -13746,22 +13915,15 @@ Perl_reg_numbered_buff_fetch_flags(pTHX_ REGEXP * const re, const I32 paren,
     }
     else /* when flags is true we do an absolute lookup, and compare against rx->nparens */
     if (inRANGE(n, 0, flags ? (I32)rx->nparens : logical_nparens)) {
-        I32 *map = (!flags && n) ? rx->logical_to_parno : NULL;
-        I32 true_parno = map ? map[n] : n;
-        do {
-            if (((s1 = RXp_OFFS_START(rx,true_parno)) != -1)  &&
-                ((t1 = RXp_OFFS_END(rx,true_parno)) != -1))
-            {
-                /* $&, ${^MATCH}, $1 ... */
-                goto found_it;
-            }
-            else if (map) {
-                true_parno = rx->parno_to_logical_next[true_parno];
-            }
-            else {
-                break;
-            }
-        } while (true_parno);
+        const I32 true_parno = (!flags && n && rx->logical_to_parno)
+                               ? reg_logical_capture(rx, n) : n;
+        if ((true_parno || !n)
+            && ((s1 = RXp_OFFS_START(rx,true_parno)) != -1)
+            && ((t1 = RXp_OFFS_END(rx,true_parno)) != -1))
+        {
+            /* $&, ${^MATCH}, $1 ... */
+            goto found_it;
+        }
         goto ret_undef;
     } else {
         goto ret_undef;
@@ -13885,21 +14047,15 @@ Perl_reg_numbered_buff_length(pTHX_ REGEXP * const r, const SV * const sv,
 
       default: /* $& / ${^MATCH}, $1, $2, ... */
         if (paren <= logical_nparens) {
-            I32 true_paren = rx->logical_to_parno
-                             ? rx->logical_to_parno[paren]
-                             : paren;
-            do {
-                if (((s1 = RXp_OFFS_START(rx,true_paren)) != -1) &&
-                    ((t1 = RXp_OFFS_END(rx,true_paren)) != -1))
-                {
-                    i = t1 - s1;
-                    goto getlen;
-                } else if (rx->parno_to_logical_next) {
-                    true_paren = rx->parno_to_logical_next[true_paren];
-                } else {
-                    break;
-                }
-            } while(true_paren);
+            const I32 true_paren = (paren && rx->logical_to_parno)
+                                   ? reg_logical_capture(rx, paren) : paren;
+            if ((true_paren || !paren) &&
+                ((s1 = RXp_OFFS_START(rx,true_paren)) != -1) &&
+                ((t1 = RXp_OFFS_END(rx,true_paren)) != -1))
+            {
+                i = t1 - s1;
+                goto getlen;
+            }
         }
       warn_undef:
         if (ckWARN(WARN_UNINITIALIZED))

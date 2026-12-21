@@ -2582,7 +2582,7 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
         RExC_rx->parno_to_logical_next = NULL;
     }
 
-    Newxz(RXp_OFFSp(RExC_rx), RExC_total_parens, regexp_paren_pair);
+    Newxz(RXp_OFFSp(RExC_rx), RXp_OFFS_COUNT(RExC_rx), regexp_paren_pair);
     /* assume we don't need to swap parens around before we match */
     DEBUG_TEST_r({
         re_printf("study_chunk_recursed_count: %lu\n",
@@ -6527,9 +6527,12 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
                     assert(s != NULL);
 
                     if (isrel) {
-                        num = RExC_npar - num;
+                        /* Count back in logical groups, so that the
+                         * alternatives of a branch reset count once. */
+                        num = RExC_logical_npar - num;
                         if (num < 1)
                             vFAIL("Reference to nonexistent or unclosed group");
+                        num = RExC_logical_to_parno[num];
                     }
                     else
                     if (num < RExC_logical_npar) {
@@ -14109,7 +14112,7 @@ Perl_reg_temp_copy(pTHX_ REGEXP *dsv, REGEXP *ssv)
     if (!islv)
         SvLEN_set(dsv, 0);
     if (RXp_OFFSp(srx)) {
-        const I32 npar = srx->nparens+1;
+        const I32 npar = RXp_OFFS_COUNT(srx);
         NewCopy(RXp_OFFSp(srx), RXp_OFFSp(drx), npar, regexp_paren_pair);
     }
 
@@ -14326,7 +14329,7 @@ Perl_re_dup_guts(pTHX_ const REGEXP *sstr, REGEXP *dstr, CLONE_PARAMS *param)
     const struct regexp *r = ReANY(sstr);
     struct regexp *ret = ReANY(dstr);
 
-    npar = r->nparens+1;
+    npar = RXp_OFFS_COUNT(r);
     NewCopy(RXp_OFFSp(r), RXp_OFFSp(ret), npar, regexp_paren_pair);
 
     /* If the clone needs offs_spare, it will lazily allocate it.*/

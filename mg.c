@@ -1495,11 +1495,12 @@ Perl_magic_regdatum_get(pTHX_ SV *sv, MAGIC *mg)
             return 0;
         }
         if (paren <= (I32)logical_nparens) {
-            I32 true_paren = RX_LOGICAL_TO_PARNO(rx)
-                             ? RX_LOGICAL_TO_PARNO(rx)[paren]
-                             : paren;
-            do {
-                if (((s = RX_OFFS_START(rx,true_paren)) != -1) &&
+            const I32 true_paren = (paren && RX_LOGICAL_TO_PARNO(rx))
+                                   ? reg_logical_capture(ReANY(rx), paren)
+                                   : paren;
+            {
+                if ((true_paren || !paren) &&
+                    ((s = RX_OFFS_START(rx,true_paren)) != -1) &&
                     ((t = RX_OFFS_END(rx,true_paren)) != -1))
                 {
                     SSize_t i;
@@ -1561,11 +1562,7 @@ Perl_magic_regdatum_get(pTHX_ SV *sv, MAGIC *mg)
                     sv_setuv(sv, i);
                     return 0;
                 }
-                if (RX_PARNO_TO_LOGICAL_NEXT(rx))
-                    true_paren = RX_PARNO_TO_LOGICAL_NEXT(rx)[true_paren];
-                else
-                    break;
-            } while (true_paren);
+            }
         }
     }
     sv_set_undef(sv);

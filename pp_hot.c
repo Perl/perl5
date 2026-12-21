@@ -4033,9 +4033,6 @@ PP(pp_match)
         I32 logical_paren = (global && !logical_nparens) ? 1 : 0;
 
         I32 *l2p = RXp_LOGICAL_TO_PARNO(prog);
-        /* This is used to step through the physical parens associated
-           with a given logical paren. */
-        I32 *p2l_next = RXp_PARNO_TO_LOGICAL_NEXT(prog);
 
         if (just_count) {
             match_count += logical_nparens + logical_paren;
@@ -4054,22 +4051,22 @@ PP(pp_match)
              logical_paren <= logical_nparens;
              logical_paren++)
         {
-            /* Now convert the logical_paren to the physical parens which
-               are "behind" it. If branch reset was not used, then
-               physical_paren and logical_paren are the same as each other
-               and we will only perform one iteration of the loop. */
-            I32 phys_paren = l2p ? l2p[logical_paren] : logical_paren;
+            /* Now convert the logical_paren to the physical paren which
+               is "behind" it: in a branch reset, the alias that was set
+               last. Without branch reset the two are the same. Zero
+               means none of the aliases is set. */
+            const I32 phys_paren = (l2p && logical_paren)
+                                   ? reg_logical_capture(prog, logical_paren)
+                                   : logical_paren;
             SSize_t offs_start, offs_end;
-            /* We check the loop invariants below and break out of the loop
-               explicitly if our checks fail, so we use while (1) here to
-               avoid double testing a conditional. */
-            while (1) {
+            {
                 /* Check end offset first, as the start might be >=0 even
                    though the end is -1, so testing the end first helps
                    us avoid the start check.  Really we should be able to
                    get away with ONLY testing the end, but testing both
                    doesn't hurt much and preserves sanity. */
-                if (((offs_end   = RXp_OFFS_END(prog, phys_paren))   != -1) &&
+                if ((phys_paren || !logical_paren) &&
+                    ((offs_end   = RXp_OFFS_END(prog, phys_paren))   != -1) &&
                     ((offs_start = RXp_OFFS_START(prog, phys_paren)) != -1))
                 {
                     const SSize_t len = offs_end - offs_start;
@@ -4086,16 +4083,9 @@ PP(pp_match)
                     if (targ_has_valuemagic)
                         mg_propagate(TARG, retsv);
                     rpp_push_1(retsv);
-                    break;
-                } else if (!p2l_next || !(phys_paren = p2l_next[phys_paren])) {
-                    /* Either logical_paren and phys_paren are the same and
-                       we won't have a p2l_next, or they aren't the same (and
-                       we do have a p2l_next) but we have exhausted the list
-                       of physical parens associated with this logical paren.
-                       Either way we are done, and we can push undef and break
-                       out of the loop. */
+                } else {
+                    /* The capture did not participate: push undef. */
                     rpp_push_1(sv_newmortal());
-                    break;
                 }
             }
         }

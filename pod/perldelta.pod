@@ -418,6 +418,16 @@ well.
 
 XXX
 
+=item *
+
+The C<offs> array of a regexp with a branch reset group now has more
+entries after the physical captures, recording which capture of each
+number was set most recently.  Code that copies C<offs> should size it
+with the new C<RX_OFFS_COUNT()> rather than C<RX_NPARENS() + 1>.  The
+new API functions C<reg_logical_capture()> and C<reg_named_capture()>
+find the capture buffer that a number or a name refers to.  See
+L<perlreapi>.
+
 =back
 
 =head1 Selected Bug Fixes
@@ -494,7 +504,27 @@ tests the group with the number given.
 C<$+> could be undefined after a repeated branch reset group, although
 a capture was set.  For example, it was undefined after
 C<"aba" =~ /\A(?|(a)(b)?|(c))+\z/>, where C<$1> was C<"a">.  It now
-holds the highest numbered capture that is set.  [GH #25102]
+holds the highest numbered capture that is set.  That is C<"b"> here,
+since C<$2> keeps its value from the first iteration, and C<"a"> with
+C<(*clear_capture_mode:...)> around the group.  [GH #25102]
+
+=item *
+
+Names in a branch reset group are aliases for their capture numbers
+again, as before Perl 5.38.  After C<< "b" =~ /(?|(?<x>a)|(b))/ >>,
+C<$+{x}> and C<$1> both hold C<"b"> and C<$-{x}> holds C<["b"]>.
+This also applies when the second alternative gives the capture a
+different name.  In a repeated group, the shared number refers to the
+most recently closed capture that is still set.
+
+=item *
+
+A relative backreference such as C<\g{-1}> after a branch reset group
+counted the captures of every alternative, and referred only to the
+capture in the last one, so C<"aa" =~ /\A(?|(a)|(b))\g{-1}\z/> did not
+match.  It now counts the group's capture numbers once, as Perl 5.36
+did, and refers to the capture of whichever alternative matched.
+[GH #25102]
 
 =item *
 

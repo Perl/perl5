@@ -3086,6 +3086,9 @@ Cp	|I32	|regexec_flags	|NN REGEXP * const rx			\
 Cp	|void	|regfree_internal					\
 				|NN REGEXP * const rx
 Cp	|void	|reginitcolors
+ATdp	|I32	|reg_logical_capture					\
+				|NN const regexp * const rx		\
+				|const I32 logical
 EXp	|SV *	|reg_named_buff |NN REGEXP * const rx			\
 				|NULLOK SV * const key			\
 				|NULLOK SV * const value		\
@@ -3114,6 +3117,10 @@ Cp	|SV *	|reg_named_buff_nextkey 				\
 Cp	|SV *	|reg_named_buff_scalar					\
 				|NN REGEXP * const r			\
 				|const U32 flags
+ATdp	|I32	|reg_named_capture					\
+				|NN const regexp * const rx		\
+				|NN const I32 * const nums		\
+				|const I32 count
 : FIXME - is anything in re using this now?
 EXp	|void	|reg_numbered_buff_fetch				\
 				|NN REGEXP * const re			\
@@ -6303,6 +6310,12 @@ ES	|I32	|re_stclass_match					\
 				|const SSize_t minend			\
 				|NN SV *sv				\
 				|const U32 flags
+ERST	|U32	|surviving_alias|NN const regexp *rex			\
+				|NN const regmatch_info *reginfo	\
+				|U32 trail_top				\
+				|U32 latest_ix				\
+				|U32 from_ix				\
+				|U32 to_ix
 ERST	|U32	|surviving_closeparen					\
 				|NN const regexp *rex			\
 				|NN const regmatch_info *reginfo	\
