@@ -82,7 +82,7 @@ EOF
 }
 
 SKIP: { # GH #23307
-    skip("LC_TIME not available on the system", 1 ) unless $has_time;
+    skip("LC_TIME not available on the system", 2 ) unless $has_time;
     my $test_case = "\x{430}\x{431}\x{432}";
     my $bytes = $test_case;
     utf8::encode($bytes);   # Result in C locale should be byte string
@@ -98,6 +98,23 @@ SKIP: { # GH #23307
 EOF
         qr/^$bytes /, { wide_chars => 1 },
         "strftime in single-byte locale with non-ASCII chars works");
+
+    skip "No unsupported locales found on this system", 1
+                                                  unless @unsupported_locales;
+    local $::TODO = "Not implemented yet";
+    fresh_perl_like(<<~EOT,
+            use warnings;
+            use POSIX qw(locale_h);
+            if (! setlocale(LC_ALL, "$unsupported_locales[0]")) {
+                print "Could not change locale\\n";
+                exit;
+            }
+
+            use locale;
+            my \$result = POSIX::strftime("%c", 0, 0, 0, 18, 11, 87);
+        EOT
+      qr/is unsupported, and may hang or crash the interpreter/, {},
+      "Calling strftime on an unsupported locale warns");
 }
 
 my $non_C_locale;
