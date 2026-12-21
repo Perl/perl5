@@ -29,6 +29,12 @@ my @locales = find_locales('LC_NUMERIC');
 skip_all("no locales available") unless @locales;
 note("locales available: @locales");
 
+my %incompatible_locales;
+find_locales('LC_ALL', \%incompatible_locales);
+my @unsupported_locales = sort
+                          grep { $incompatible_locales{$_} =~ /unsupported/i }
+                          keys %incompatible_locales;
+
 my $debug = 0;
 my $switches = "";
 if (defined $ARGV[0] && $ARGV[0] ne "") {
