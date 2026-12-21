@@ -967,7 +967,7 @@ Perl_pregexec(pTHX_ REGEXP * const prog, char* stringarg, char *strend,
 
 static char *S_intuit_start(pTHX_ REGEXP * const rx, SV *sv,
                             const char * const strbeg, char *strpos,
-                            char *strend, char **last_float);
+                            char *strend, const U32 flags, char **last_float);
 
 /* re_intuit_start():
  *
@@ -975,8 +975,8 @@ static char *S_intuit_start(pTHX_ REGEXP * const rx, SV *sv,
  * string where the regex could match.
  *
  *   rx:     the regex to match against
- *   sv:     the SV being matched: only used for utf8 flag; the string
- *           itself is accessed via the pointers below. Note that on
+ *   sv:     supplies the UTF-8 flag unless REXEC_UTF8_KNOWN is set.
+ *           The pointers below supply the string. Note that on
  *           something like an overloaded SV, SvPOK(sv) may be false
  *           and the string pointers may point to something unrelated to
  *           the SV itself.
@@ -984,7 +984,8 @@ static char *S_intuit_start(pTHX_ REGEXP * const rx, SV *sv,
  *   strpos: the point in the string at which to begin matching
  *   strend: pointer to the byte following the last char of the string, or to
  *           'strpos' if there is nothing left to match.
- *   flags   currently unused; set to 0
+ *   flags:  with REXEC_UTF8_KNOWN, REXEC_UTF8 gives the UTF-8 flag
+ *           of the string even if the SV has changed.
  *   data:   currently unused; set to NULL
  *
  * The basic idea of re_intuit_start() is to use some known information
@@ -1044,14 +1045,13 @@ Perl_re_intuit_start(pTHX_
                     const U32 flags,
                     re_scream_pos_data *data)
 {
-    PERL_UNUSED_ARG(flags);
     PERL_UNUSED_ARG(data);
-    return S_intuit_start(aTHX_ rx, sv, strbeg, strpos, strend, NULL);
+    return S_intuit_start(aTHX_ rx, sv, strbeg, strpos, strend, flags, NULL);
 }
 
 static char *
 S_intuit_start(pTHX_ REGEXP * const rx, SV *sv, const char * const strbeg,
-               char *strpos, char *strend, char **last_float)
+               char *strpos, char *strend, const U32 flags, char **last_float)
 {
     PERL_ARGS_ASSERT_RE_INTUIT_START;
 
@@ -1062,7 +1062,9 @@ S_intuit_start(pTHX_ REGEXP * const rx, SV *sv, const char * const strbeg,
     /* current lowest pos in string where the regex can start matching */
     char *rx_origin = strpos;
     SV *check;
-    const bool utf8_target = (sv && SvUTF8(sv)) ? 1 : 0; /* if no sv we have to assume bytes */
+    const bool utf8_target = (flags & REXEC_UTF8_KNOWN)
+                             ? cBOOL(flags & REXEC_UTF8)
+                             : (sv && SvUTF8(sv)) ? 1 : 0; /* if no sv we have to assume bytes */
     U8   other_ix = 1 - prog->substrs->check_ix;
     bool ml_anch = 0;
     char *other_last = strpos;/* latest pos 'other' substr already checked to */
@@ -4004,7 +4006,15 @@ S_reg_set_capture_string(pTHX_ REGEXP * const rx,
 
     if (flags & REXEC_COPY_STR) {
 #ifdef PERL_ANY_COW
-        if (borrow_source_valid && SvCANCOW(sv)) {
+        /* The captures index the string the match ran on. A code block
+         * can give sv a new buffer or change its length, and the caller
+         * can match a private copy, so share sv's buffer only when it
+         * still is that string. Otherwise copy from strbeg. */
+        if (   borrow_source_valid
+            && SvCANCOW(sv)
+            && SvPVX_const(sv) == strbeg
+            && SvCUR(sv) == (STRLEN)(strend - strbeg))
+        {
             DEBUG_C(re_printf(
                               "Copy on write: regexp capture, type %d\n",
                                     (int) SvTYPE(sv)));
@@ -4333,7 +4343,9 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     char *startpos;
     SSize_t minlen;		/* must match at least this many chars */
     SSize_t dontbother = 0;	/* how many characters not to try at end */
-    const bool utf8_target = cBOOL(DO_UTF8(sv));
+    const bool utf8_target = (flags & REXEC_UTF8_KNOWN)
+                             ? cBOOL(flags & REXEC_UTF8) && !IN_BYTES
+                             : cBOOL(DO_UTF8(sv));
     I32 multiline;
     RXi_GET_DECL(prog,progi);
     /* create some info to pass to regtry etc */
@@ -4428,7 +4440,8 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     if ((prog->extflags & RXf_USE_INTUIT)
         && !(flags & REXEC_CHECKED))
     {
-        s = S_intuit_start(aTHX_ rx, sv, strbeg, startpos, strend, &last_float);
+        s = S_intuit_start(aTHX_ rx, sv, strbeg, startpos, strend, flags,
+                           &last_float);
         if (!s)
             return 0;
         intuit_success = TRUE;
@@ -4681,7 +4694,8 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
              * or return the start position, so it's of limited utility.
              * Nevertheless, I made the decision that the potential for
              * quick fail was still worth it - DAPM */
-                s = S_intuit_start(aTHX_ rx, sv, strbeg, s, strend, &last_float);
+                s = S_intuit_start(aTHX_ rx, sv, strbeg, s, strend, flags,
+                                   &last_float);
                 if (!s)
                     goto phooey;
             }

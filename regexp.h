@@ -754,6 +754,12 @@ and check for NULL.
                                         the start pos (so s/.\G// would fail
                                         on second iteration */
 #define REXEC_BORROW_STR 0x100 /* track the ordinary scalar /g borrowed subject */
+#define REXEC_UTF8_KNOWN 0x200 /* the string is UTF-8 if and only if
+                                  REXEC_UTF8 is set; ignore SvUTF8(sv),
+                                  which may have changed since the caller
+                                  took the string. Under "use bytes" the
+                                  string is still matched as bytes. */
+#define REXEC_UTF8       0x400
 
 #if defined(PERL_USE_GCC_BRACE_GROUPS)
 #  define ReREFCNT_inc(re)						\
