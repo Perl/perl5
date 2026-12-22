@@ -1181,8 +1181,11 @@ It will print 'A' and then terminate, as it considers the match to
 be zero-width, and thus will not match at the same position twice in a
 row.
 
-It is worth noting that C<\G> improperly used can result in an infinite
-loop. Take care when using patterns that include C<\G> in an alternation.
+Outside lookbehind, a C<\G> assertion in an alternation or variable
+repeat is a compile-time error if the path to it can consume text.
+For example, C</(?:x|xx\G)/> is rejected, while C</(?:\G|\n).../> is
+allowed because the path reaches C<\G> before consuming any text.
+Some uses of C<\G> can result in an infinite loop.
 
 Note also that C<s///> will refuse to overwrite part of a substitution
 that has already been replaced; so for example this will stop after the
