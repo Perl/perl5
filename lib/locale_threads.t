@@ -1076,6 +1076,7 @@ SKIP: {
                         MON_8,MON_9,MON_10,MON_11,MON_12,
                         D_FMT,D_T_FMT,T_FMT;
                 END_OF_CODE
+            add_trials('LC_TIME', 'my $in = 0; POSIX::ctime($in)');
             next;
         }
     } # End of creating test cases.

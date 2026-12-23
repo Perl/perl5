@@ -322,8 +322,10 @@ Generates the path name for the controlling terminal.
 
 =item C<ctime>
 
+Obsolete.  Use L</strftime> instead.
+
 This is identical to the C function C<ctime()> and equivalent
-to C<asctime(localtime(...))>, see L</asctime> and L</localtime>.
+to C<asctime(localtime(...))>.
 
 =item C<cuserid> [POSIX.1-1988]
 

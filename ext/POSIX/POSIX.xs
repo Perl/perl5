@@ -3575,6 +3575,13 @@ clock()
 char *
 ctime(time)
         Time_t		&time
+    CODE:
+        PERL_CTIME_LOCK;
+        RETVAL = ctime(&time);
+    OUTPUT:
+        RETVAL
+    CLEANUP:
+        PERL_CTIME_UNLOCK;
 
 void
 times()
