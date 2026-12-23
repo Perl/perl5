@@ -8393,6 +8393,19 @@ typedef struct am_table_short AMTS;
 #  ifndef USE_THREADS
 #    define WSETLOCALE_LOCK    NOOP
 #    define WSETLOCALE_UNLOCK  NOOP
+#  elif defined(EMULATE_THREAD_SAFE_LOCALES)
+     /* The emulation calls _wsetlocale() while changing categories.
+      * Take only the mutexes here. Toggling categories would recurse. */
+#    define WSETLOCALE_LOCK                                                 \
+            STMT_START {                                                    \
+                ENV_READ_LOCK;                                             \
+                LOCALE_LOCK_(0);                                           \
+            } STMT_END
+#    define WSETLOCALE_UNLOCK                                               \
+            STMT_START {                                                    \
+                LOCALE_UNLOCK_;                                            \
+                ENV_READ_UNLOCK;                                           \
+            } STMT_END
 #  else
      /* No locking is necessary when operating in thread-safe mode */
 #    define WSETLOCALE_LOCK                                                 \
