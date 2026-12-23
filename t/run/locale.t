@@ -88,7 +88,7 @@ SKIP: { # GH #23307
 
             setlocale(LC_TIME(), "C");
             setlocale(LC_CTYPE(), "C");
-            print strftime("$test_case %T\n", localtime);
+            print strftime("$test_case %H:%M:%S\n", localtime);
 EOF
         qr/^$bytes /, { wide_chars => 1 },
         "strftime in single-byte locale with non-ASCII chars works");
