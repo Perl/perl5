@@ -49,6 +49,14 @@
 #define Perl_make_trie                          my_make_trie
 #define Perl_construct_ahocorasick_from_trie    my_construct_ahocorasick_from_trie
 #define Perl_make_trie                          my_make_trie
+#define Perl_reg_add_data                       my_reg_add_data
+#define Perl_release_RExC_state                 my_release_RExC_state
+#define Perl_populate_anyof_bitmap_from_invlist \
+    my_populate_anyof_bitmap_from_invlist
+#define Perl_add_above_Latin1_folds             my_add_above_Latin1_folds
+#define Perl_set_ANYOF_arg                      my_set_ANYOF_arg
+#define Perl_get_ANYOFM_contents                my_get_ANYOFM_contents
+#define Perl_get_ANYOFHbbm_contents             my_get_ANYOFHbbm_contents
 
 #define PERL_NO_GET_CONTEXT
 
