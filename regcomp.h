@@ -748,13 +748,6 @@ struct regnode_ssc {
     FLAGS(p) = cBOOL(val);                                                    \
 } STMT_END
 
-#define EVAL_NODE_FLAGS(p)                                                    \
-    (assert(OP(p) == EVAL), PREVENT_LVALUE(FLAGS(p)))
-#define EVAL_NODE_FLAGS_SET(p, val) STMT_START {                              \
-    assert(OP(p) == EVAL);                                                    \
-    FLAGS(p) = (val);                                                         \
-} STMT_END
-
 #define EVAL_IS_OPTIMISTIC(p)                                                 \
     (assert(OP(p) == EVAL), PREVENT_LVALUE((FLAGS(p) & EVAL_OPTIMISTIC_FLAG)  \
         != 0))
