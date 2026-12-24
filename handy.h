@@ -3488,6 +3488,17 @@ undefined behavior when C<uv> is equal to C<L</ABS_IV_MIN>>.
 #  define NEGATE_2IV(uv) (ASSUME((uv) <= ABS_IV_MIN), \
                           (uv) < 8U ? -(IV)(uv) : -(IV)((uv) - 8U) - 8)
 
+/*
+=for apidoc_section $callback
+=for apidoc Am|void|throw_deferred_errors
+
+Throws an exception immediately, containing all of the accumulated parser
+errors so far collected by C<defer_error>.
+
+=cut
+ */
+#  define throw_deferred_errors()  defer_error(NULL)
+
 #endif  /* PERL_HANDY_H_ */
 
 /*

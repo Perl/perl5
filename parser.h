@@ -145,6 +145,7 @@ typedef struct yy_parser {
 
 /* flags for parser API */
 #define PARSE_OPTIONAL          0x00000001
+#define PARSE_THROW             0x00000002
 
 /* values for lex_fakeeof */
 enum {

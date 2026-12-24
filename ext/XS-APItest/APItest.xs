@@ -579,6 +579,12 @@ static OP *THX_parse_keyword_looprest(pTHX)
                         parse_stmtseq(0), NULL, 1);
 }
 
+/* Due to wanting to test the behaviour of PARSE_THROW in the following
+ * functions which wrap the `parse_*()` API, we need to check that we never
+ * see (PL_parser->error_count > 0), as if we do that means PARSE_THROW didn't
+ * work
+ */
+
 #define parse_keyword_scopelessblock() THX_parse_keyword_scopelessblock(aTHX)
 static OP *THX_parse_keyword_scopelessblock(pTHX)
 {
@@ -597,7 +603,9 @@ static OP *THX_parse_keyword_scopelessblock(pTHX)
 #define parse_keyword_stmtasexpr() THX_parse_keyword_stmtasexpr(aTHX)
 static OP *THX_parse_keyword_stmtasexpr(pTHX)
 {
-    OP *o = parse_barestmt(0);
+    OP *o = parse_barestmt(PARSE_THROW);
+    if (PL_parser->error_count > 0)
+        croak("Did not expect to see PL_parser->error_count");
     if (!o) o = newOP(OP_STUB, 0);
     if (PL_hints & HINT_BLOCK_SCOPE) o->op_flags |= OPf_PARENS;
     return op_scope(o);
@@ -610,7 +618,9 @@ static OP *THX_parse_keyword_stmtsasexpr(pTHX)
     lex_read_space(0);
     if(lex_peek_unichar(0) != '{'/*}*/) croak("syntax error");
     lex_read_unichar(0);
-    o = parse_stmtseq(0);
+    o = parse_stmtseq(PARSE_THROW);
+    if (PL_parser->error_count > 0)
+        croak("Did not expect to see PL_parser->error_count");
     lex_read_space(0);
     if(lex_peek_unichar(0) != /*{*/'}') croak("syntax error");
     lex_read_unichar(0);
@@ -629,7 +639,9 @@ static OP *THX_parse_keyword_loopblock(pTHX)
 #define parse_keyword_blockasexpr() THX_parse_keyword_blockasexpr(aTHX)
 static OP *THX_parse_keyword_blockasexpr(pTHX)
 {
-    OP *o = parse_block(0);
+    OP *o = parse_block(PARSE_THROW);
+    if (PL_parser->error_count > 0)
+        croak("Did not expect to see PL_parser->error_count");
     if (!o) o = newOP(OP_STUB, 0);
     if (PL_hints & HINT_BLOCK_SCOPE) o->op_flags |= OPf_PARENS;
     return op_scope(o);
@@ -655,25 +667,37 @@ static OP *THX_parse_keyword_labelconst(pTHX)
 #define parse_keyword_arrayfullexpr() THX_parse_keyword_arrayfullexpr(aTHX)
 static OP *THX_parse_keyword_arrayfullexpr(pTHX)
 {
-    return newANONLIST(parse_fullexpr(0));
+    OP *o = parse_fullexpr(PARSE_THROW);
+    if (PL_parser->error_count > 0)
+        croak("Did not expect to see PL_parser->error_count");
+    return newANONLIST(o);
 }
 
 #define parse_keyword_arraylistexpr() THX_parse_keyword_arraylistexpr(aTHX)
 static OP *THX_parse_keyword_arraylistexpr(pTHX)
 {
-    return newANONLIST(parse_listexpr(0));
+    OP *o = parse_listexpr(PARSE_THROW);
+    if (PL_parser->error_count > 0)
+        croak("Did not expect to see PL_parser->error_count");
+    return newANONLIST(o);
 }
 
 #define parse_keyword_arraytermexpr() THX_parse_keyword_arraytermexpr(aTHX)
 static OP *THX_parse_keyword_arraytermexpr(pTHX)
 {
-    return newANONLIST(parse_termexpr(0));
+    OP *o = parse_termexpr(PARSE_THROW);
+    if (PL_parser->error_count > 0)
+        croak("Did not expect to see PL_parser->error_count");
+    return newANONLIST(o);
 }
 
 #define parse_keyword_arrayarithexpr() THX_parse_keyword_arrayarithexpr(aTHX)
 static OP *THX_parse_keyword_arrayarithexpr(pTHX)
 {
-    return newANONLIST(parse_arithexpr(0));
+    OP *o = parse_arithexpr(PARSE_THROW);
+    if (PL_parser->error_count > 0)
+        croak("Did not expect to see PL_parser->error_count");
+    return newANONLIST(o);
 }
 
 #define parse_keyword_arrayexprflags() THX_parse_keyword_arrayexprflags(aTHX)

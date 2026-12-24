@@ -1,7 +1,7 @@
 use warnings;
 use strict;
 
-use Test::More tests => 10;
+use Test::More;
 
 BEGIN { $^H |= 0x20000; }
 
@@ -59,4 +59,12 @@ eval q{
 is $@, "";
 is $t, "abcde";
 
-1;
+ok(!eval q{
+        use XS::APItest qw(stmtsasexpr);
+        $t .= stmtsasexpr { $unknown_variable = 123; };
+        1;
+        }, 'stmtsasexpr fails to compile with strict failure');
+like($@, qr/^Global symbol "\$unknown_variable" requires explicit package name /,
+    'exception from stmtsasexpr');
+
+done_testing;
