@@ -875,6 +875,106 @@ S_concat_pat(pTHX_ RExC_state_t * const pRExC_state,
 
 
 
+/* S_runtime_pattern_unchanged(): report whether a run-time pattern built
+ * from the given parts would have exactly the text and flags of old_re,
+ * which re_op_compile() would then return unchanged.
+ *
+ * A pattern that interpolates variables is assembled again every time its
+ * op runs.  When the variables have not changed, that work only finds the
+ * old program again, yet it costs more than many matches: allocating and
+ * zeroing the compiler state, a scope, and a concatenated copy of the
+ * pattern.  This compares the parts with the old pattern text in place.
+ *
+ * It handles only the plain cases: strings and qr// objects without magic,
+ * overloading or code blocks, all of one UTF-8ness.  Anything else, and any
+ * pattern that is being debugged, returns false and takes the full path,
+ * which makes the same decision more slowly. */
+
+static bool
+S_runtime_pattern_unchanged(pTHX_ SV ** const patternp, int pat_count,
+                            const regexp_engine *eng, REGEXP *old_re,
+                            const U32 orig_rx_flags, const U32 pm_flags)
+{
+    const char *precomp;
+    STRLEN prelen;
+    STRLEN offset = 0;
+    bool saw_utf8 = false;
+    bool saw_bytes = false;
+    int i;
+
+    if (   !old_re
+        || pat_count < 1
+        || RX_ENGINE(old_re) != eng
+        || !eng->op_comp        /* It has to be asked every time. */
+        || (pm_flags & PMf_USE_RE_EVAL)
+        || IN_PERL_COMPILETIME
+        || IN_BYTES
+        || RX_COMPFLAGS(old_re) != (orig_rx_flags & RXf_PMf_FLAGCOPYMASK))
+    {
+        return false;
+    }
+
+    precomp = RX_PRECOMP(old_re);
+    prelen  = RX_PRELEN(old_re);
+
+    for (i = 0; i < pat_count; i++) {
+        SV * const sv = patternp[i];
+        const char *pv;
+        STRLEN len;
+        bool utf8;
+
+        if (!sv || SvGMAGICAL(sv))
+            return false;
+
+        if (SvROK(sv)) {
+            REGEXP * const rx = (REGEXP *) SvRV(sv);
+
+            /* A lone qr// object is matched as it is, not recompiled */
+            if (pat_count == 1 || SvAMAGIC(sv) || SvTYPE(rx) != SVt_REGEXP)
+                return false;
+
+            /* An embedded qr// with code blocks always forces a recompile,
+             * since it may be a different closure with the same text */
+            if (RX_ENGINE(rx)->op_comp) {
+                RXi_GET_DECL(ReANY(rx), ri);
+                if (ri->code_blocks && ri->code_blocks->count)
+                    return false;
+            }
+
+            pv   = RX_WRAPPED(rx);
+            len  = RX_WRAPLEN(rx);
+            utf8 = cBOOL(SvUTF8(rx));
+        }
+        /* A dereferenced qr// is a string too, but may have code blocks */
+        else if (SvPOK(sv) && !isREGEXP(sv)) {
+            pv   = SvPVX_const(sv);
+            len  = SvCUR(sv);
+            utf8 = cBOOL(SvUTF8(sv));
+        }
+        else {
+            return false;
+        }
+
+        if (utf8)
+            saw_utf8 = true;
+        else
+            saw_bytes = true;
+
+        if (len > prelen - offset || memNE(precomp + offset, pv, len))
+            return false;
+        offset += len;
+    }
+
+    /* Concatenating mixed parts would upgrade the byte parts to UTF-8 */
+    if (offset != prelen || (saw_utf8 && saw_bytes))
+        return false;
+
+    /* re_op_compile() ignores the UTF-8 flag of an empty pattern */
+    return cBOOL(RX_UTF8(old_re)) == (saw_utf8 && prelen > 0);
+}
+
+
+
 /* see if there are any run-time code blocks in the pattern.
  * False positives are allowed */
 
@@ -1490,6 +1590,21 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     DECLARE_AND_GET_RE_DEBUG_FLAGS;
 
     DEBUG_r(if (!PL_colorset) reginitcolors());
+
+    /* Skip the whole compiler set-up for the common case of a run-time
+     * pattern whose text has not changed.  Leave debugged patterns to the
+     * full path, which reports what it decides. */
+    if (
+#ifdef DEBUGGING
+           !re_debug_flags &&
+#endif
+           S_runtime_pattern_unchanged(aTHX_ patternp, pat_count, eng, old_re,
+                                       orig_rx_flags, pm_flags))
+    {
+        if (is_bare_re)
+            *is_bare_re = false;
+        return old_re;
+    }
 
     RExC_state_t *pRExC_state = NULL;
     /* Ensure that all members of the pRExC_state is initialized to 0

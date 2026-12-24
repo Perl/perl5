@@ -86,6 +86,80 @@ PP(pp_regcreset)
     return NORMAL;
 }
 
+/* The SV which a match with a run-time pattern is to be done on */
+
+static SV *
+S_match_target(pTHX_ const PMOP *pm, SV **args)
+{
+    if (pm->op_flags & OPf_STACKED)
+        return args[-1];
+    if (pm->op_targ)
+        return PAD_SV(pm->op_targ);
+    return DEFSV;
+}
+
+/* S_can_reuse_bare_qr_copy(): report whether the regexp an op already holds
+ * can serve for matching against a bare qr// object, as in $s =~ $qr.
+ *
+ * Matching a bare qr// object gives the op a temporary copy of the regexp,
+ * so that the match state belongs to the op and not to the object.  Making
+ * that copy, and freeing the last one, costs far more than a simple match.
+ * When the op's current regexp is itself a copy of the same compiled
+ * program, made from an object with the same code-block closure, a fresh
+ * copy would differ from it only in leftover match state, which a reused
+ * run-time pattern carries too.
+ *
+ * The copy must not be in use.  A match whose code blocks call back into
+ * this op holds its own reference to the copy it is running, and the op
+ * must then make a new one rather than overwrite that match's state, so
+ * only a copy that the op alone refers to is reused.
+ *
+ * Under taint checks a copy also carries the taintedness of the object it
+ * came from, so the copy is always remade then.  Magic, overloading and
+ * qr// ops that capture a closure take the full path as well.
+ *
+ * So does a target with get-magic.  pp_match() relies on pp_regcomp() to
+ * call that, and it might run this same op. */
+
+static bool
+S_can_reuse_bare_qr_copy(pTHX_ const PMOP *pm, REGEXP *old_re, SV **args)
+{
+    SV * const arg = *args;
+    REGEXP *qr;
+    struct regexp *old;
+    struct regexp *rx;
+
+    if (   !old_re
+        || SvREFCNT(old_re) != 1
+        || TAINTING_get
+        || (pm->op_pmflags & PMf_HAS_CV)
+        || !SvROK(arg)
+        || SvGMAGICAL(arg)
+        || SvAMAGIC(arg)
+        || (pm->op_type == OP_MATCH && SvGMAGICAL(S_match_target(aTHX_ pm, args))))
+    {
+        return false;
+    }
+
+    qr = (REGEXP *) SvRV(arg);
+    if (SvTYPE(qr) != SVt_REGEXP)
+        return false;
+
+#ifdef DEBUGGING
+    /* Leave the debugging output of -Dr as it was */
+    if (DEBUG_r_TEST)
+        return false;
+#endif
+
+    old = ReANY(old_re);
+    rx  = ReANY(qr);
+
+    /* Only a copy has a mother_re, and copies of copies share the root */
+    return    old->mother_re
+           && old->mother_re == (rx->mother_re ? rx->mother_re : qr)
+           && old->qr_anoncv == rx->qr_anoncv;
+}
+
 PP(pp_regcomp)
 {
     PMOP *pm = cPMOPx(cLOGOP->op_other);
@@ -114,6 +188,12 @@ PP(pp_regcomp)
 
     re = PM_GETRE(pm);
     assert (re != (REGEXP*) &PL_sv_undef);
+
+    if (nargs == 1 && S_can_reuse_bare_qr_copy(aTHX_ pm, re, args)) {
+        new_re = re;
+        goto reuse_copy;
+    }
+
     eng = re ? RX_ENGINE(re) : current_re_engine();
 
     new_re = (eng->op_comp
@@ -138,13 +218,8 @@ PP(pp_regcomp)
            https://www.nntp.perl.org/group/perl.perl5.porters/2007/03/msg122415.html
            some day. */
         if (pm->op_type == OP_MATCH) {
-            SV *lhs;
+            SV * const lhs = S_match_target(aTHX_ pm, args);
             const bool was_tainted = TAINT_get;
-            if (pm->op_flags & OPf_STACKED)
-                lhs = args[-1];
-            else if (pm->op_targ)
-                lhs = PAD_SV(pm->op_targ);
-            else lhs = DEFSV;
             SvGETMAGIC(lhs);
             /* Restore the previous value of PL_tainted (which may have been
                modified by get-magic), to avoid incorrectly setting the
@@ -164,6 +239,7 @@ PP(pp_regcomp)
         PM_SETRE(pm, new_re);
     }
 
+  reuse_copy:
 
     assert(TAINTING_get || !TAINT_get);
     if (TAINT_get) {
