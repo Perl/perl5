@@ -2766,8 +2766,8 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
             REXEC_FBC_FIND_NEXT_UTF8_BYTE_SCAN(first_byte,
                          (    s < strend
                           && BITMAP_TEST(((struct regnode_bbm *) c)->bitmap,
-                                         (U8) s[1] & UTF_CONTINUATION_MASK,
-                                         REGNODE_BBM_BITMAP_LEN)));
+                                       (U8) s[1] - UTF8_MIN_CONTINUATION_BYTE,
+                                       REGNODE_BBM_BITMAP_LEN)));
         }
         break;
 
@@ -8735,8 +8735,8 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                 ||   ANYOF_FLAGS(scan) != (U8) locinput[0]
                 ||   locinput >= reginfo->strend
                 || ! BITMAP_TEST(( (struct regnode_bbm *) scan)->bitmap,
-                                 (U8) locinput[1] & UTF_CONTINUATION_MASK,
-                                 REGNODE_BBM_BITMAP_LEN))
+                                (U8) locinput[1] - UTF8_MIN_CONTINUATION_BYTE,
+                                REGNODE_BBM_BITMAP_LEN))
             {
                 sayNO;
             }
@@ -11645,8 +11645,8 @@ S_regrepeat(pTHX_ regexp *prog, char **startposp, const regnode *p,
                && scan + 1 < this_eol
                && (U8) *scan == ANYOF_FLAGS(p)
                && BITMAP_TEST(( (struct regnode_bbm *) p)->bitmap,
-                              (U8) scan[1] & UTF_CONTINUATION_MASK,
-                             REGNODE_BBM_BITMAP_LEN))
+                              (U8) scan[1] - UTF8_MIN_CONTINUATION_BYTE,
+                              REGNODE_BBM_BITMAP_LEN))
         {
             scan += 2;  /* This node only matches 2-byte UTF-8 */
             hardcount++;

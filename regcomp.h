@@ -332,9 +332,30 @@ struct regnode_3 {
     union regnode_arg arg3;
 };
 
-#define REGNODE_BBM_BITMAP_LEN                                                  \
-                      /* 6 info bits requires 64 bits; 5 => 32 */               \
-                    ((1 << (UTF_CONTINUATION_BYTE_INFO_BITS)) / CHARBITS)
+/* This node has a bitmap with enough bits to represent all possible
+ * continuation bytes, offset from the lowest such one.  Continuation bytes are
+ * the lowest so-many bytes that aren't invariants, and start bytes are the
+ * highest 64 bytes that aren't invariants.  This is true for both ASCII and
+ * EBCDIC platforms; the difference being that 'so-many' is 64 contiguous bytes
+ * on ASCII, and 32 non-contiguous ones on EBCDIC.
+ *
+ * On ASCII, invariants are the lowest 128 bytes, so the continuations are the
+ * next 64. 0x81..-0xBF.  These will fit in an array of
+ *  ((64 + CHARBITS -1) / * CHARBITS) bytes.
+ *
+ *  On EBCDIC there are only 32 continuations, but they are non-contiguous.
+ *  Still, we can calculate a reasonable upper bound for how long the bitmap
+ *  needs to be.  The lowest 65 bytes in all EBCDIC code pages are invariant
+ *  (64 controls plus SPACE), so the lowest possible continuation byte is 66.
+ *  Similarly the start bytes aren't contiguous but are the highest 64 bytes
+ *  that aren't invariants.  The letters and digits are at fixed positions
+ *  across all EBCDIC code pages, with the lowest being 'a' (0x81, or 129)
+ *  There are 62 (26 + 26 + 10) of these, all invariants.  Adding the 64 start
+ *  bytes to this yields 126, so at least the highest 126 bytes of 256 must be
+ *  either invariants or start bytes.  That means the highest continuation must
+ *  be at most the 130th (offset 129 from 0), so all must be in the range
+ *  66..129 = 64 elements, the same as ASCII. */
+#define REGNODE_BBM_BITMAP_LEN  ((64 + CHARBITS - 1) / CHARBITS)
 
 /* Used for matching any two-byte UTF-8 character whose start byte is known.
  * The array is a bitmap capable of representing any possible continuation

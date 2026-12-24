@@ -3125,7 +3125,6 @@ SKIP:
     }
 
     {   # gh #25206
-        local $::TODO = "GH #25206" if $::EBCDIC;
         my %matches;
         my $upper = $::EBCDIC ? 0x11f : 0x13f;
         my $pat = '[';
