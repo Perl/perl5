@@ -2100,6 +2100,23 @@ sub run_tests {
 	ok($count < 10, 'RT #3516 C');
     }
     {
+        for my $pattern (q{X|xxx\G}, q{(?:a\G|bb\G)}, q{x(?:\G|X)},
+                         q{x(?:\G)?}, q{(?:x\G)*xy}, q{(?:(?=x\G)|y)}) {
+            eval { qr/$pattern/ };
+            like($@, qr/Prefixed \\G is not allowed/, "reject /$pattern/");
+        }
+
+        my $str = 'xxX';
+        pos($str) = 2;
+        ok($str =~ /xxx?\G/g, 'allow a prefix outside an alternative');
+        is($-[0], 0, 'a mandatory prefixed anchor can match before pos');
+
+        $str = "a\nb";
+        pos($str) = 0;
+        my @matches = $str =~ /(?:\G|\n)([ab])/g;
+        is("@matches", 'a b', 'allow an alternative with G at offset zero');
+    }
+    {
         # RT #84294: Is this a bug in the simple Perl regex?
         #          : Nested buffers and (?{...}) dont play nicely on partial matches
         our @got= ();

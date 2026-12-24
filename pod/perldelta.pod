@@ -45,6 +45,13 @@ XXX For a release on a stable branch, this section aspires to be:
 
 [ List each incompatible change as a =head2 entry ]
 
+=head2 Prefixed C<\G> in alternations and variable repeats
+
+Outside lookbehind, a C<\G> assertion in an alternation or variable
+repeat is now a compile-time error if the path to it can consume text.
+Patterns such as C</(?:\G|\n).../> remain valid because the C<\G> path
+consumes nothing before the assertion. [GH #25307]
+
 =head1 Deprecations
 
 XXX Any deprecated features, syntax, modules etc. should be listed here.

@@ -1662,6 +1662,10 @@ Perl_study_chunk(pTHX_
          * enframed handling for a GOSUB: the outermost level will handle it.
          */
         bool mutate_ok = was_mutate_ok && !(frame && frame->in_gosub);
+        const U32 gpos_context =
+            (flags & (SCF_GPOS_IN_CHOICE | SCF_GPOS_HAS_PREFIX
+                      | SCF_GPOS_IN_LOOKBEHIND))
+            | ((min || delta || is_inf) ? SCF_GPOS_HAS_PREFIX : 0);
         if (REGNODE_TYPE(OP(scan)) != EXACT) {
             prev_exact = NULL;
             merge_left = false;
@@ -1815,7 +1819,8 @@ Perl_study_chunk(pTHX_
                     SSize_t deltanext, minnext, fake_last_close = 0;
                     regnode *fake_last_close_op = NULL;
                     U32 f = (flags & (SCF_TRIE_DOING_RESTUDY
-                                     |SCF_WHILEM_VISITED_POS));
+                                     |SCF_WHILEM_VISITED_POS))
+                            | gpos_context | SCF_GPOS_IN_CHOICE;
                     regnode_ssc this_class;
 
                     DEBUG_PEEP("Branch", scan, depth, flags);
@@ -2606,7 +2611,7 @@ Perl_study_chunk(pTHX_
         else if (REGNODE_VARIES(OP(scan))) {
             SSize_t mincount, maxcount, minnext, deltanext, pos_before = 0;
             I32 fl = 0;
-            U32 f = flags;
+            U32 f = flags | gpos_context;
             regnode * const oscan = scan;
             regnode_ssc this_class;
             regnode_ssc *oclass = NULL;
@@ -2733,6 +2738,9 @@ Perl_study_chunk(pTHX_
                  */
                 if ((mincount > 1) || (maxcount > 1 && maxcount != REG_INFTY))
                     f &= ~SCF_WHILEM_VISITED_POS;
+
+                if (mincount != maxcount)
+                    f |= SCF_GPOS_IN_CHOICE;
 
                 /* This will finish on WHILEM, setting scan, or on NULL: */
                 /* recurse study_chunk() on loop bodies */
@@ -3428,7 +3436,10 @@ Perl_study_chunk(pTHX_
                 regnode *nscan;
                 regnode_ssc intrnl;
                 U32 f = (flags & (SCF_TRIE_DOING_RESTUDY
-                                 |SCF_WHILEM_VISITED_POS));
+                                 |SCF_WHILEM_VISITED_POS)) | gpos_context;
+
+                if (IS_LOOKBEHIND(scan))
+                    f |= SCF_GPOS_IN_LOOKBEHIND;
 
                 StructCopy(&zero_scan_data, &data_fake, scan_data_t);
                 if (data) {
@@ -3541,7 +3552,10 @@ Perl_study_chunk(pTHX_
                 regnode *nscan;
                 regnode_ssc intrnl;
                 U32 f = (flags & (SCF_TRIE_DOING_RESTUDY
-                                 |SCF_WHILEM_VISITED_POS));
+                                 |SCF_WHILEM_VISITED_POS)) | gpos_context;
+
+                if (IS_LOOKBEHIND(scan))
+                    f |= SCF_GPOS_IN_LOOKBEHIND;
                 /* We use SAVEFREEPV so that when the full compile
                     is finished perl will clean up the allocated
                     minlens when it's all done. This way we don't
@@ -3705,6 +3719,13 @@ Perl_study_chunk(pTHX_
                 flags &= ~SCF_DO_STCLASS;
         }
         else if (OP(scan) == GPOS) {
+            /* A lookbehind starts before the current position. Its local
+             * prefix length does not show whether the match must back up. */
+            if (   (gpos_context & SCF_GPOS_HAS_PREFIX)
+                && (gpos_context & SCF_GPOS_IN_CHOICE)
+                && !(gpos_context & SCF_GPOS_IN_LOOKBEHIND))
+                FAIL("Prefixed \\G is not allowed in an alternation or variable repeat");
+
             if (!(RExC_rx->intflags & PREGf_GPOS_FLOAT) &&
                 !(delta || is_inf || (data && data->pos_delta)))
             {
