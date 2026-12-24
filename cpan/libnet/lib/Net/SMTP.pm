@@ -1,7 +1,7 @@
 # Net::SMTP.pm
 #
 # Copyright (C) 1995-2004 Graham Barr.  All rights reserved.
-# Copyright (C) 2013-2016, 2020 Steve Hay.  All rights reserved.
+# Copyright (C) 2013-2016, 2020, 2026 Steve Hay.  All rights reserved.
 # This module is free software; you can redistribute it and/or modify it under
 # the same terms as Perl itself, i.e. under the terms of either the GNU General
 # Public License or the Artistic License, as specified in the F<LICENCE> file.
@@ -19,7 +19,7 @@ use Net::Cmd;
 use Net::Config;
 use Socket;
 
-our $VERSION = "3.18";
+our $VERSION = "3.19";
 
 # Code for detecting if we can use SSL
 my $ssl_class = eval {
@@ -267,10 +267,15 @@ sub starttls {
   my $self = shift;
   $ssl_class or die $nossl_warn;
   $self->_STARTTLS or return;
+  $self->_discard_buffered_input;
   Net::SMTP::_SSL->start_SSL($self,
     %{ ${*$self}{'net_smtp_arg'} }, # (ssl) args given in new
     @_   # more (ssl) args
-  ) or return;
+  ) or do {
+    # The socket may still be open in clear, so must not be used any further
+    $self->close;
+    return;
+  };
 
   # another hello after starttls to read new ESMTP capabilities
   return $self->hello(${*$self}{net_smtp_hello_domain});
@@ -288,17 +293,25 @@ sub supports {
 }
 
 
+# Returns the given address as a path, i.e. in the form "<...>".  If the address
+# contains anything that would end the path early, and so allow the rest of it to
+# be taken as ESMTP parameters, then sets an error status and returns undef.
 sub _addr {
   my $self = shift;
   my $addr = shift;
   $addr = "" unless defined $addr;
 
   if (${*$self}{'net_smtp_exact_addr'}) {
-    return $1 if $addr =~ /^\s*(<.*>)\s*$/s;
+    $addr = $1 if $addr =~ /^\s*<(.*)>\s*$/s;
   }
   else {
     return $1 if $addr =~ /(<[^>]*>)/;
     $addr =~ s/^\s+|\s+$//sg;
+  }
+
+  if ($addr =~ /[<>]/) {
+    $self->set_status(553, ["Invalid address"]);
+    return;
   }
 
   "<$addr>";
@@ -309,6 +322,8 @@ sub mail {
   my $me   = shift;
   my $addr = _addr($me, shift);
   my $opts = "";
+
+  return unless defined $addr;
 
   if (@_) {
     my %opt = @_;
@@ -363,7 +378,9 @@ sub mail {
 
       if (defined($v = delete $opt{Transaction})) {
         if (exists $esmtp->{CHECKPOINT}) {
-          $opts .= " TRANSID=" . _addr($me, $v);
+          $v = _addr($me, $v);
+          return unless defined $v;
+          $opts .= " TRANSID=$v";
         }
         else {
           carp 'Net::SMTP::mail: CHECKPOINT option not supported by host';
@@ -425,9 +442,32 @@ sub mail {
 }
 
 
-sub send          { my $me = shift; $me->_SEND("FROM:" . _addr($me, $_[0])) }
-sub send_or_mail  { my $me = shift; $me->_SOML("FROM:" . _addr($me, $_[0])) }
-sub send_and_mail { my $me = shift; $me->_SAML("FROM:" . _addr($me, $_[0])) }
+sub send {
+  my $me   = shift;
+  my $addr = _addr($me, shift);
+
+  return unless defined $addr;
+
+  $me->_SEND("FROM:" . $addr);
+}
+
+sub send_or_mail {
+  my $me   = shift;
+  my $addr = _addr($me, shift);
+
+  return unless defined $addr;
+
+  $me->_SOML("FROM:" . $addr);
+}
+
+sub send_and_mail {
+  my $me   = shift;
+  my $addr = _addr($me, shift);
+
+  return unless defined $addr;
+
+  $me->_SAML("FROM:" . $addr);
+}
 
 
 sub reset {
@@ -482,7 +522,8 @@ sub recipient {
 
   my @ok;
   foreach my $addr (@_) {
-    if ($smtp->_RCPT("TO:" . _addr($smtp, $addr) . $opts)) {
+    my $path = _addr($smtp, $addr);
+    if (defined $path && $smtp->_RCPT("TO:" . $path . $opts)) {
       push(@ok, $addr) if $skip_bad;
     }
     elsif (!$skip_bad) {
@@ -718,6 +759,11 @@ B<ExactAddresses> - If true then all C<$address> arguments must be as
 defined by C<addr-spec> in RFC2822. If not given, or false, then
 Net::SMTP will attempt to extract the address from the value passed.
 
+In either case, an address with a stray C<E<lt>> or C<E<gt>> in it, even within a
+quoted string, may be refused, since it could be used to add parameters to the
+command.  Nothing is then sent for that address, the method called returns false
+(but see C<SkipBad> under C<recipient>), and C<code> returns 553.
+
 B<Debug> - Enable debugging information
 
 Example:
@@ -796,6 +842,11 @@ Request a queue run for the C<$domain> given.
 Upgrade existing plain connection to SSL.
 You can use SSL arguments as documented in L<IO::Socket::SSL>, but it will
 usually use the right arguments already.
+
+Returns true if successful.  If the server refuses to upgrade the connection
+then false is returned and the connection is still open, but is not encrypted.
+If the TLS handshake fails then false is returned and the connection is closed.
+Always check the return value before sending anything confidential.
 
 =item C<auth($username, $password)>
 
@@ -1042,7 +1093,7 @@ libnet as of version 1.22_02.
 
 Copyright (C) 1995-2004 Graham Barr.  All rights reserved.
 
-Copyright (C) 2013-2016, 2020 Steve Hay.  All rights reserved.
+Copyright (C) 2013-2016, 2020, 2026 Steve Hay.  All rights reserved.
 
 =head1 LICENCE
 
@@ -1052,11 +1103,11 @@ License or the Artistic License, as specified in the F<LICENCE> file.
 
 =head1 VERSION
 
-Version 3.18
+Version 3.19
 
 =head1 DATE
 
-12 Dec 2026
+24 Dec 2026
 
 =head1 HISTORY
 

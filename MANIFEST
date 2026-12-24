@@ -1600,24 +1600,29 @@ cpan/libnet/lib/Net/POP3.pm		Module related to libnet
 cpan/libnet/lib/Net/SMTP.pm		Module related to libnet
 cpan/libnet/lib/Net/Time.pm		Module related to libnet
 cpan/libnet/Makefile.PL			libnet
-cpan/libnet/t/cmd_buffer_limits.t	libnet
-cpan/libnet/t/config.t			libnet
-cpan/libnet/t/datasend.t		libnet
-cpan/libnet/t/ftp.t			libnet
-cpan/libnet/t/ftp_active_peer.t		libnet
-cpan/libnet/t/hostname.t		libnet
-cpan/libnet/t/netrc.t			libnet
-cpan/libnet/t/nntp.t			libnet
+cpan/libnet/t/cmd_buffer_limits.t	Test file related to libnet
+cpan/libnet/t/config.t			Test file related to libnet
+cpan/libnet/t/config_setid.t		Test file related to libnet
+cpan/libnet/t/datasend.t		Test file related to libnet
+cpan/libnet/t/ftp.t			Test file related to libnet
+cpan/libnet/t/ftp_active_peer.t		Test file related to libnet
+cpan/libnet/t/ftp_starttls.t		Test file related to libnet
+cpan/libnet/t/hostname.t		Test file related to libnet
+cpan/libnet/t/netrc.t			Test file related to libnet
+cpan/libnet/t/nntp.t			Test file related to libnet
 cpan/libnet/t/nntp_ipv6.t		Test file related to libnet
 cpan/libnet/t/nntp_ssl.t		Test file related to libnet
+cpan/libnet/t/nntp_ssl_fail.t		Test file related to libnet
 cpan/libnet/t/pasv_address_validation.t	Test file related to libnet
 cpan/libnet/t/pop3_ipv6.t		Test file related to libnet
 cpan/libnet/t/pop3_ssl.t		Test file related to libnet
-cpan/libnet/t/require.t			libnet
-cpan/libnet/t/smtp.t			libnet
+cpan/libnet/t/require.t			Test file related to libnet
+cpan/libnet/t/smtp.t			Test file related to libnet
+cpan/libnet/t/smtp_addr.t		Test file related to libnet
 cpan/libnet/t/smtp_ipv6.t		Test file related to libnet
 cpan/libnet/t/smtp_ssl.t		Test file related to libnet
-cpan/libnet/t/time.t			libnet
+cpan/libnet/t/starttls_queue_flush.t	Test file related to libnet
+cpan/libnet/t/time.t			Test file related to libnet
 cpan/Locale-Maketext-Simple/lib/Locale/Maketext/Simple.pm	Locale::Simple
 cpan/Locale-Maketext-Simple/t/0-signature.t			Locale::Simple tests
 cpan/Locale-Maketext-Simple/t/1-basic.t				Locale::Simple tests

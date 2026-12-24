@@ -1,7 +1,7 @@
 # Net::Config.pm
 #
 # Copyright (C) 2000 Graham Barr.  All rights reserved.
-# Copyright (C) 2013-2014, 2016, 2020 Steve Hay.  All rights reserved.
+# Copyright (C) 2013-2014, 2016, 2020, 2026 Steve Hay.  All rights reserved.
 # This module is free software; you can redistribute it and/or modify it under
 # the same terms as Perl itself, i.e. under the terms of either the GNU General
 # Public License or the Artistic License, as specified in the F<LICENCE> file.
@@ -18,7 +18,7 @@ use Socket qw(inet_aton inet_ntoa);
 
 our @EXPORT  = qw(%NetConfig);
 our @ISA     = qw(Net::LocalCfg Exporter);
-our $VERSION = "3.18";
+our $VERSION = "3.19";
 
 our($CONFIGURE, $LIBNET_CFG);
 
@@ -82,7 +82,9 @@ if (-f $file) {
     $LIBNET_CFG = $file;
   }
 }
-if ($< == $> and !$CONFIGURE) {
+# The user's file is run as Perl code, so must not be used if this process has
+# privileges which the user does not, i.e. if it is set-uid or set-gid.
+if ($< == $> and $( == $) and !$CONFIGURE) {
   my $home = eval { local $SIG{__DIE__}; (getpwuid($>))[7] } || $ENV{HOME};
   $home ||= $ENV{HOMEDRIVE} . ($ENV{HOMEPATH} || '') if defined $ENV{HOMEDRIVE};
   if (defined $home) {
@@ -158,6 +160,10 @@ For example
         ph_hosts   => [ "my_ph_server" ],
     }
     __END__
+
+The user's file is run as Perl code, so it is ignored if the real and effective
+user or group IDs of the process differ, as they do in a set-uid or set-gid
+program.
 
 =head2 Class Methods
 
@@ -358,7 +364,7 @@ libnet as of version 1.22_02.
 
 Copyright (C) 2000 Graham Barr.  All rights reserved.
 
-Copyright (C) 2013-2014, 2016, 2020 Steve Hay.  All rights reserved.
+Copyright (C) 2013-2014, 2016, 2020, 2026 Steve Hay.  All rights reserved.
 
 =head1 LICENCE
 
@@ -368,11 +374,11 @@ License or the Artistic License, as specified in the F<LICENCE> file.
 
 =head1 VERSION
 
-Version 3.18
+Version 3.19
 
 =head1 DATE
 
-12 Dec 2026
+24 Dec 2026
 
 =head1 HISTORY
 

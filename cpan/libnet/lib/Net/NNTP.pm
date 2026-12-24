@@ -1,7 +1,7 @@
 # Net::NNTP.pm
 #
 # Copyright (C) 1995-1997 Graham Barr.  All rights reserved.
-# Copyright (C) 2013-2016, 2020 Steve Hay.  All rights reserved.
+# Copyright (C) 2013-2016, 2020, 2026 Steve Hay.  All rights reserved.
 # This module is free software; you can redistribute it and/or modify it under
 # the same terms as Perl itself, i.e. under the terms of either the GNU General
 # Public License or the Artistic License, as specified in the F<LICENCE> file.
@@ -19,7 +19,7 @@ use Net::Cmd;
 use Net::Config;
 use Time::Local;
 
-our $VERSION = "3.18";
+our $VERSION = "3.19";
 
 # Code for detecting if we can use SSL
 my $ssl_class = eval {
@@ -94,8 +94,14 @@ sub new {
     ${*$obj}{'net_nntp_host'} = $h;
     ${*$obj}{'net_nntp_arg'} = \%arg;
     if ($arg{SSL}) {
-      Net::NNTP::_SSL->start_SSL($obj,%arg) or next;
+      unless (Net::NNTP::_SSL->start_SSL($obj,%arg)) {
+        # The socket may still be open in clear, so must not be used
+        $obj->close;
+        undef $obj;
+        next;
+      }
     }
+    last;
   }
 
   return
@@ -166,10 +172,15 @@ sub starttls {
   my $self = shift;
   $ssl_class or die $nossl_warn;
   $self->_STARTTLS or return;
+  $self->_discard_buffered_input;
   Net::NNTP::_SSL->start_SSL($self,
     %{ ${*$self}{'net_nntp_arg'} }, # (ssl) args given in new
     @_   # more (ssl) args
-  ) or return;
+  ) or do {
+    # The socket may still be open in clear, so must not be used any further
+    $self->close;
+    return;
+  };
   return 1;
 }
 
@@ -879,6 +890,11 @@ to connect to the host.
 Upgrade existing plain connection to SSL.
 Any arguments necessary for SSL must be given in C<new> already.
 
+Returns true if successful.  If the server refuses to upgrade the connection
+then false is returned and the connection is still open, but is not encrypted.
+If the TLS handshake fails then false is returned and the connection is closed.
+Always check the return value before sending anything confidential.
+
 =item C<article([{$msgid|$msgnum}[, $fh]])>
 
 Retrieve the header, a blank line, then the body (text) of the
@@ -1298,7 +1314,7 @@ libnet as of version 1.22_02.
 
 Copyright (C) 1995-1997 Graham Barr.  All rights reserved.
 
-Copyright (C) 2013-2016, 2020 Steve Hay.  All rights reserved.
+Copyright (C) 2013-2016, 2020, 2026 Steve Hay.  All rights reserved.
 
 =head1 LICENCE
 
@@ -1308,11 +1324,11 @@ License or the Artistic License, as specified in the F<LICENCE> file.
 
 =head1 VERSION
 
-Version 3.18
+Version 3.19
 
 =head1 DATE
 
-12 Dec 2026
+24 Dec 2026
 
 =head1 HISTORY
 

@@ -1,7 +1,7 @@
 # Net::POP3.pm
 #
 # Copyright (C) 1995-2004 Graham Barr.  All rights reserved.
-# Copyright (C) 2013-2016, 2020 Steve Hay.  All rights reserved.
+# Copyright (C) 2013-2016, 2020, 2026 Steve Hay.  All rights reserved.
 # This module is free software; you can redistribute it and/or modify it under
 # the same terms as Perl itself, i.e. under the terms of either the GNU General
 # Public License or the Artistic License, as specified in the F<LICENCE> file.
@@ -18,7 +18,7 @@ use IO::Socket;
 use Net::Cmd;
 use Net::Config;
 
-our $VERSION = "3.18";
+our $VERSION = "3.19";
 
 # Code for detecting if we can use SSL
 my $ssl_class = eval {
@@ -139,10 +139,15 @@ sub starttls {
   my $self = shift;
   $ssl_class or die $nossl_warn;
   $self->_STLS or return;
+  $self->_discard_buffered_input;
   Net::POP3::_SSL->start_SSL($self,
     %{ ${*$self}{'net_pop3_arg'} }, # (ssl) args given in new
     @_   # more (ssl) args
-  ) or return;
+  ) or do {
+    # The socket may still be open in clear, so must not be used any further
+    $self->close;
+    return;
+  };
   return 1;
 }
 
@@ -729,6 +734,11 @@ Upgrade existing plain connection to SSL.
 You can use SSL arguments as documented in L<IO::Socket::SSL>, but it will
 usually use the right arguments already.
 
+Returns true if successful.  If the server refuses to upgrade the connection
+then false is returned and the connection is still open, but is not encrypted.
+If the TLS handshake fails then false is returned and the connection is closed.
+Always check the return value before sending anything confidential.
+
 =item C<apop([$user[, $pass]])>
 
 Authenticate with the server identifying as C<$user> with password C<$pass>.
@@ -859,7 +869,7 @@ libnet as of version 1.22_02.
 
 Copyright (C) 1995-2004 Graham Barr.  All rights reserved.
 
-Copyright (C) 2013-2016, 2020 Steve Hay.  All rights reserved.
+Copyright (C) 2013-2016, 2020, 2026 Steve Hay.  All rights reserved.
 
 =head1 LICENCE
 
@@ -869,11 +879,11 @@ License or the Artistic License, as specified in the F<LICENCE> file.
 
 =head1 VERSION
 
-Version 3.18
+Version 3.19
 
 =head1 DATE
 
-12 Dec 2026
+24 Dec 2026
 
 =head1 HISTORY
 
