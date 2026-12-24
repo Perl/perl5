@@ -10,7 +10,7 @@
 #define  _INC_WIN32_PERL5
 
 #ifndef _WIN32_WINNT
-#  define _WIN32_WINNT 0x0500     /* needed for CreateHardlink() etc. */
+#  define _WIN32_WINNT 0x0501     /* needed for CreateHardlink() etc. */
 #endif
 
 /* Win32 only optimizations for faster building */
