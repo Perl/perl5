@@ -1432,12 +1432,13 @@ array: either the permanent one, or a temporary recursive one.
 The first time a participating C<WHILEM> node is executed, the
 C<slc_countdown> field of the array entry indexed by C<FLAGS()> is
 initialised to the string length. Subsequent iterations of that node
-decrement the count. When it reaches zero, a bitmap with a number of bits
-equal to the size of string being matched against is allocated and pointed
-to from the C<slc_bitmap> field of the array entry. All such allocated
-bitmaps are freed at the end of the regex's execution. This is guaranteed
-even on croaking due to the cache array pointer being stored in the
-C<info_aux> structure, which is always processed during clean up.
+decrement the count. When it reaches zero, the C<slc_bitmap> field points
+to a newly allocated bitmap with one bit per byte position, including
+the end of the string. When the pattern contains C<\G> and the caller's
+start is after the beginning of the string, a second bitmap in the same
+allocation records failures on paths that still need to match C<\G>.
+All bitmaps are freed at the end of the regex's execution, even on a
+croak, because cleanup processes the cache array in C<info_aux>.
 
 The C<CACHEsayNO> macro is used in various places as a replacement for
 C<sayNO> to set a fail bit in the cache while popping the current state.
