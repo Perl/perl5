@@ -1376,11 +1376,14 @@ For example, C<$+{foo}> is equivalent to C<$1> after the following match:
 
     'foo' =~ /(?<foo>foo)/;
 
-The keys of the C<%+> hash list only the names of buffers that have
-captured (and that are thus associated to defined values).
+The keys of the C<%+> hash list only the names that refer to buffers
+that have captured (and that are thus associated to defined values).
 
-If multiple distinct capture groups have the same name, then
-C<$+{NAME}> will refer to the leftmost defined group in the match.
+If several capture numbers have the same name, C<$+{NAME}> gives the
+first defined value in C<@{ $-{NAME} }>.  In a branch reset group,
+names on the same number are aliases for that number.  For example,
+after C<< "b" =~ /(?|(?<x>a)|(?<y>b))/ >>, C<$+{x}>, C<$+{y}> and
+C<$1> all hold C<"b">.  See L<perlre/Branch Reset>.
 
 The underlying behaviour of C<%+> is provided by the
 L<Tie::Hash::NamedCapture> module.
@@ -1456,10 +1459,12 @@ X<%->
 
 Similar to C<%+>, this variable allows access to the named capture
 groups in the last successful match in the currently active dynamic
-scope. (See L</Scoping Rules of Regex Variables>). To each capture group
-name found in the regex, it associates a reference to an
-array containing the list of values captured by all buffers with that
-name (should there be several of them), in the order where they appear.
+scope. (See L</Scoping Rules of Regex Variables>). Each name maps to
+an array reference with one entry per logical capture number carrying
+that name, in the order in which the name first appears on each
+number.  An unset number contributes C<undef>.  A number shared
+by several alternatives of a branch reset group contributes only one
+entry, even if each alternative uses that name.
 
 Here's an example:
 

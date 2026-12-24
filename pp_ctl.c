@@ -416,6 +416,16 @@ PP(pp_substcont)
 }
 
 
+/* The number of UVs saved before the regexp_paren_pair items. The last
+ * of them records how many pairs the buffer has room for. p[1] holds
+ * RX_NPARENS(), which does not tell, since a branch reset pattern has
+ * an entry per logical capture after the physical ones. */
+#ifdef PERL_ANY_COW
+#  define RXRES_HEADER 12
+#else
+#  define RXRES_HEADER 11
+#endif
+
 void
 Perl_rxres_save(pTHX_ void **rsp, REGEXP *rx)
 {
@@ -426,16 +436,13 @@ Perl_rxres_save(pTHX_ void **rsp, REGEXP *rx)
 
 
     /* deal with regexp_paren_pair items */
-    if (!p || p[1] < RX_NPARENS(rx)) {
-#ifdef PERL_ANY_COW
-        i = 9 + (RX_NPARENS(rx)+1) * 2;
-#else
-        i = 8 + (RX_NPARENS(rx)+1) * 2;
-#endif
+    if (!p || p[RXRES_HEADER - 1] < RX_OFFS_COUNT(rx)) {
+        i = RXRES_HEADER + RX_OFFS_COUNT(rx) * 2;
         if (!p)
             Newx(p, i, UV);
         else
             Renew(p, i, UV);
+        p[RXRES_HEADER - 1] = RX_OFFS_COUNT(rx);
         *rsp = (void*)p;
     }
 
@@ -457,7 +464,10 @@ Perl_rxres_save(pTHX_ void **rsp, REGEXP *rx)
     *p++ = (UV)RX_SUBLEN(rx);
     *p++ = (UV)RX_SUBOFFSET(rx);
     *p++ = (UV)RX_SUBCOFFSET(rx);
-    for (i = 0; i <= RX_NPARENS(rx); ++i) {
+    *p++ = (UV)RX_LASTPAREN(rx);
+    *p++ = (UV)RX_LASTCLOSEPAREN(rx);
+    p++;    /* the room for pairs, set above */
+    for (i = 0; i < RX_OFFS_COUNT(rx); ++i) {
         *p++ = (UV)RX_OFFSp(rx)[i].start;
         *p++ = (UV)RX_OFFSp(rx)[i].end;
     }
@@ -491,8 +501,11 @@ S_rxres_restore(pTHX_ void **rsp, REGEXP *rx)
     RX_SUBLEN(rx) = (SSize_t)(*p++);
     RX_SUBOFFSET(rx) = (Size_t)*p++;
     RX_SUBCOFFSET(rx) = (SSize_t)*p++;
+    RX_LASTPAREN(rx) = (U32)*p++;
+    RX_LASTCLOSEPAREN(rx) = (U32)*p++;
+    p++;    /* the room for pairs */
     ReANY(rx)->offs_utf8_valid = FALSE;
-    for (i = 0; i <= RX_NPARENS(rx); ++i) {
+    for (i = 0; i < RX_OFFS_COUNT(rx); ++i) {
         RX_OFFSp(rx)[i].start = (SSize_t)(*p++);
         RX_OFFSp(rx)[i].end = (SSize_t)(*p++);
     }
@@ -508,11 +521,7 @@ S_rxres_free(pTHX_ void **rsp)
     if (p) {
         void *tmp = INT2PTR(char*,*p);
 #ifdef PERL_POISON
-#  ifdef PERL_ANY_COW
-        U32 i = 11 + p[1] * 2;
-#  else
-        U32 i = 10 + p[1] * 2;
-#  endif
+        U32 i = RXRES_HEADER + p[RXRES_HEADER - 1] * 2;
 #endif
 
 #ifdef PERL_ANY_COW

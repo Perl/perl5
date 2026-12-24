@@ -87,6 +87,7 @@
 #     undef PARSE_IDENT_ERROR_TEXT
 #     undef RExC_parse_advance
 #     undef REXEC_BORROW_STR
+#     undef RXp_LATEST_IX
 #     undef SURSOLIDUM
 #     undef WARN_HELPER_
 #   endif /* !defined(PERL_EXT_RE_BUILD) */
@@ -556,12 +557,14 @@
 # define reentrant_init()                       Perl_reentrant_init(aTHX)
 # define reentrant_retry                        Perl_reentrant_retry
 # define reentrant_size()                       Perl_reentrant_size(aTHX)
+# define reg_logical_capture                    Perl_reg_logical_capture
 # define reg_named_buff_all(a,b)                Perl_reg_named_buff_all(aTHX_ a,b)
 # define reg_named_buff_exists(a,b,c)           Perl_reg_named_buff_exists(aTHX_ a,b,c)
 # define reg_named_buff_fetch(a,b,c)            Perl_reg_named_buff_fetch(aTHX_ a,b,c)
 # define reg_named_buff_firstkey(a,b)           Perl_reg_named_buff_firstkey(aTHX_ a,b)
 # define reg_named_buff_nextkey(a,b)            Perl_reg_named_buff_nextkey(aTHX_ a,b)
 # define reg_named_buff_scalar(a,b)             Perl_reg_named_buff_scalar(aTHX_ a,b)
+# define reg_named_capture                      Perl_reg_named_capture
 # define regdump(a)                             Perl_regdump(aTHX_ a)
 # define regexec_flags(a,b,c,d,e,f,g,h)         Perl_regexec_flags(aTHX_ a,b,c,d,e,f,g,h)
 # define regfree_internal(a)                    Perl_regfree_internal(aTHX_ a)
@@ -1519,6 +1522,7 @@
 #   endif
 #   if defined(PERL_IN_MG_C)
 #     define fixup_errno_string(a)              S_fixup_errno_string(aTHX_ a)
+#     define last_logical_capture               S_last_logical_capture
 #     define magic_methcall1(a,b,c,d,e,f)       S_magic_methcall1(aTHX_ a,b,c,d,e,f)
 #     define magic_methpack(a,b,c)              S_magic_methpack(aTHX_ a,b,c)
 #     define restore_magic(a)                   S_restore_magic(aTHX_ a)
@@ -2113,6 +2117,7 @@
 #     define handle_user_defined_property(a,b,c,d,e,f,g,h,i,j) S_handle_user_defined_property(aTHX_ a,b,c,d,e,f,g,h,i,j)
 #     define has_runtime_code(a,b,c)            S_has_runtime_code(aTHX_ a,b,c)
 #     define is_ssc_worth_it                    S_is_ssc_worth_it
+#     define keep_logical_first(a,b,c)          S_keep_logical_first(aTHX_ a,b,c)
 #     define nextchar(a)                        S_nextchar(aTHX_ a)
 #     define optimize_regclass(a,b,c,d,e,f,g,h,i,j) S_optimize_regclass(aTHX_ a,b,c,d,e,f,g,h,i,j)
 #     define output_posix_warnings(a,b)         S_output_posix_warnings(aTHX_ a,b)
@@ -2209,6 +2214,7 @@
 #     define backup_one_SB(a,b,c)               S_backup_one_SB(aTHX_ a,b,c)
 #     define backup_one_WB_but_over_Extend_FO(a,b,c,d) S_backup_one_WB_but_over_Extend_FO(aTHX_ a,b,c,d)
 #     define capture_clear(a,b,c,d)             S_capture_clear(aTHX_ a,b,c,d comma_aDEPTH)
+#     define clear_body_captures(a,b,c,d,e)     S_clear_body_captures(aTHX_ a,b,c,d,e comma_aDEPTH)
 #     define find_byclass(a,b,c,d,e)            S_find_byclass(aTHX_ a,b,c,d,e)
 #     define find_next_masked                   S_find_next_masked
 #     define find_span_end                      S_find_span_end
@@ -2231,9 +2237,11 @@
 #     define regmatch(a,b,c)                    S_regmatch(aTHX_ a,b,c)
 #     define regrepeat(a,b,c,d,e,f)             S_regrepeat(aTHX_ a,b,c,d,e,f comma_aDEPTH)
 #     define regtry(a,b)                        S_regtry(aTHX_ a,b)
+#     define surviving_alias                    S_surviving_alias
+#     define surviving_closeparen               S_surviving_closeparen
 #     define to_byte_substr(a)                  S_to_byte_substr(aTHX_ a)
 #     define to_utf8_substr(a)                  S_to_utf8_substr(aTHX_ a)
-#     define unwind_paren(a,b,c)                S_unwind_paren(aTHX_ a,b,c comma_aDEPTH)
+#     define trail_grow(a)                      S_trail_grow(aTHX_ a)
 #     if defined(DEBUGGING)
 #       define debug_start_match(a,b,c,d,e)     S_debug_start_match(aTHX_ a,b,c,d,e)
 #       define dump_exec_pos(a,b,c,d,e,f,g)     S_dump_exec_pos(aTHX_ a,b,c,d,e,f,g)

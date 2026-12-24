@@ -2607,6 +2607,7 @@ Perl_study_chunk(pTHX_
             SSize_t mincount, maxcount, minnext, deltanext, pos_before = 0;
             I32 fl = 0;
             U32 f = flags;
+            U32 curlynm_flags = 0;
             regnode * const oscan = scan;
             regnode_ssc this_class;
             regnode_ssc *oclass = NULL;
@@ -2828,6 +2829,19 @@ Perl_study_chunk(pTHX_
                     DEBUG_STUDYDATA("after-whilem accept", data, depth, is_inf, min, stopmin, delta);
                 }
                 DEBUG_STUDYDATA("PRE CURLYX_TO_CURLYN", data, depth, is_inf, min, stopmin, delta);
+                /* A CURLYN or CURLYM that replaces a repeat in clear
+                 * capture mode carries the mode itself. The mode is on the
+                 * WHILEM, found as regexec.c does. */
+                if (OP(oscan) == CURLYX && CURLY_HAS_CAPTURES(oscan)) {
+                    regnode *whilem = oscan + NEXT_OFF(oscan);
+
+                    if (OP(REGNODE_BEFORE(whilem)) == NOTHING) /* LONGJMP */
+                        whilem += REGNODE_NEXT_OFFSET(whilem);
+                    whilem = REGNODE_BEFORE(whilem);
+                    assert(OP(whilem) == WHILEM);
+                    if (FLAGS(whilem) & WHILEM_CLEAR_CAPTURE_MODE)
+                        curlynm_flags = CURLYNM_CLEAR_CAPTURE_MODE;
+                }
                 /* Try powerful optimization CURLYX => CURLYN. */
                 if ( RE_OPTIMIZE_CURLYX_TO_CURLYN
                      && OP(oscan) == CURLYX
@@ -2870,6 +2884,7 @@ Perl_study_chunk(pTHX_
                     /* Now we know that nxt2 is the only contents: */
                     OP(oscan) = CURLYN;
                     CURLY_CAPTURE_PARENS_SET(oscan, (U8)PARNO(nxt));
+                    CURLYNM_FLAGS_SET(oscan, curlynm_flags);
                     OP(nxt1) = NOTHING; /* was OPEN. */
 
 #ifdef DEBUGGING
@@ -2918,6 +2933,19 @@ Perl_study_chunk(pTHX_
                     regnode *nxt2;
 
                     OP(oscan) = CURLYM;
+
+                    /* Only a backreference, which can be in a lookaround
+                     * in the body, a conditional, a code block or a
+                     * recursion can read the capture while the body
+                     * repeats. */
+                    if (!RExC_sawback
+                        && !(RExC_seen & (REG_GROUPP_SEEN | REG_RECURSE_SEEN))
+                        && !(pRExC_state->code_blocks
+                             && pRExC_state->code_blocks->count))
+                    {
+                        curlynm_flags |= CURLYM_CLOSE_AT_B;
+                    }
+                    CURLYNM_FLAGS_SET(oscan, curlynm_flags);
                     while ( (nxt2 = regnext(nxt)) /* skip over embedded stuff*/
                             && (OP(nxt2) != WHILEM))
                         nxt = nxt2;

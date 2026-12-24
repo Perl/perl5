@@ -324,7 +324,8 @@ struct regnode_2 {
  * Currently used for the CURLY style regops used to represent quantifiers,
  * storing the repeat bounds via CURLY_MIN_REPEAT() and CURLY_MAX_REPEAT(),
  * along with CURLY_FIRST_CAPTURE() and CURLY_LAST_CAPTURE() which store the
- * range of captures inside the quantified expression. */
+ * range of captures inside the quantified expression. CURLYN and CURLYM
+ * use the extra field for CURLYNM_FLAGS() instead. */
 struct regnode_3 {
     union regnode_head head;
     union regnode_arg arg1;
@@ -673,6 +674,24 @@ struct regnode_ssc {
     FLAGS(p) = (val);                                                         \
 } STMT_END
 
+/* CURLYN and CURLYM keep their capture number in FLAGS. The extra field,
+ * which held the capture range of the CURLYX they replace, holds their
+ * own flags instead. */
+#define CURLYNM_CLEAR_CAPTURE_MODE 0x1
+/* Nothing in the pattern can read the capture of this CURLYM while its
+ * body repeats, so the engine sets it once, before B, rather than after
+ * every iteration of A. */
+#define CURLYM_CLOSE_AT_B 0x2
+#define CURLYNM_FLAGS(p)                                                      \
+    (assert(OP(p) == CURLYN || OP(p) == CURLYM), PREVENT_LVALUE(ARG3u(p)))
+#define CURLYNM_FLAGS_SET(p, val) STMT_START {                                \
+    assert(OP(p) == CURLYN || OP(p) == CURLYM);                               \
+    ARG3u_SET((p), (val));                                                    \
+} STMT_END
+
+/* The number of captures opened before the CURLYX. The engine no longer
+ * reads it, since the trail records each capture as it changes, but the
+ * debug dump still shows it as CURLYX[n]. */
 #define CURLYX_CAPTURE_FLOOR(p)                                               \
     (assert(OP(p) == CURLYX), PREVENT_LVALUE(FLAGS(p)))
 #define CURLYX_CAPTURE_FLOOR_SET(p, val) STMT_START {                         \
@@ -680,11 +699,13 @@ struct regnode_ssc {
     FLAGS(p) = (val);                                                         \
 } STMT_END
 
+#define WHILEM_CLEAR_CAPTURE_MODE 0x80
 #define WHILEM_CACHE_SLOT(p)                                                  \
-    (assert(OP(p) == WHILEM), PREVENT_LVALUE(FLAGS(p)))
+    (assert(OP(p) == WHILEM), (FLAGS(p) & ~WHILEM_CLEAR_CAPTURE_MODE))
 #define WHILEM_CACHE_SLOT_SET(p, val) STMT_START {                            \
     assert(OP(p) == WHILEM);                                                  \
-    FLAGS(p) = (val);                                                         \
+    assert((val) < WHILEM_CLEAR_CAPTURE_MODE);                                \
+    FLAGS(p) = (FLAGS(p) & WHILEM_CLEAR_CAPTURE_MODE) | (val);                \
 } STMT_END
 
 #define LOOKBEHIND_MAX_CHARS(p)                                               \
@@ -1413,7 +1434,7 @@ ARGp_SET_inline(struct regnode *node, SV *ptr) {
 /* add a short form alias to keep the line length police happy */
 #define REG_LB_SEEN                         REG_LOOKBEHIND_SEEN
 #define REG_GPOS_SEEN                       0x00000004
-/* spare */
+#define REG_GROUPP_SEEN                     0x00000008
 #define REG_RECURSE_SEEN                    0x00000020
 #define REG_TOP_LEVEL_BRANCHES_SEEN         0x00000040
 #define REG_VERBARG_SEEN                    0x00000080
@@ -1641,10 +1662,6 @@ struct reg_trie_data_ {
     TRIE_JUMP_TYPE  *jump;           /* optional 1 indexed array of offsets before tail
                                         for the node following a given word. */
     SSize_t         jump_correction; /* distance from original trie base */
-    U16             *j_before_paren; /* optional 1 indexed array of parno reset data
-                                        for the given jump. */
-    U16             *j_after_paren;  /* optional 1 indexed array of parno reset data
-                                        for the given jump. */
 
     reg_trie_wordinfo *wordinfo;     /* array of info per word */
     U32             startstate;      /* initial state - used for common prefix optimisation */
@@ -1656,8 +1673,6 @@ struct reg_trie_data_ {
                                         (including the unused zero state) */
     U32             wordcount;       /* Build only */
     U8              prop_flags;      /* TRIE_CP_*, TRIE_FOLD_*, TRIE_STCLASS_MATCH bit mask */
-    U16             before_paren;
-    U16             after_paren;
 #ifdef DEBUGGING
     STRLEN          charcount;       /* Build only */
 #endif

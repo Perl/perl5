@@ -503,7 +503,8 @@ a(?:b|c|d)+(.)	acdbcdbe	y	$1	e
 a(?:b|c|d){2}(.)	acdbcdbe	y	$1	b
 a(?:b|c|d){4,5}(.)	acdbcdbe	y	$1	b
 a(?:b|c|d){4,5}?(.)	acdbcdbe	y	$1	d
-((foo)|(bar))*	foobar	y	$1-$2-$3	bar--bar		# was bar-foo-bar prior to 5.37.10
+((foo)|(bar))*	foobar	y	$1-$2-$3	bar-foo-bar
+(*clear_capture_mode:((foo)|(bar))*)	foobar	y	$1-$2-$3	bar--bar	-	clear capture mode
 :(?:	-	c	-	Sequence (? incomplete
 a(?:b|c|d){6,7}(.)	acdbcdbe	y	$1	e
 a(?:b|c|d){6,7}?(.)	acdbcdbe	y	$1	e
@@ -526,7 +527,8 @@ a(?:b|(c|e){1,2}?|d)+?(.)	ace	y	$1$2	ce
 ((a{4})+)	aaaaaaaaa	y	$1	aaaaaaaa
 (((aa){2})+)	aaaaaaaaaa	y	$1	aaaaaaaa
 (((a{2}){2})+)	aaaaaaaaaa	y	$1	aaaaaaaa
-(?:(f)(o)(o)|(b)(a)(r))*	foobar	y	$1:$2:$3:$4:$5:$6	:::b:a:r
+(?:(f)(o)(o)|(b)(a)(r))*	foobar	y	$1:$2:$3:$4:$5:$6	f:o:o:b:a:r
+(*clear_capture_mode:(?:(f)(o)(o)|(b)(a)(r))*)	foobar	y	$1:$2:$3:$4:$5:$6	:::b:a:r	-	clear capture mode
 (?<=a)b	ab	y	$&	b
 (?<=af?)b	ab	y	$&	b
 (?<=a)b	cb	n	-	-
@@ -989,8 +991,10 @@ tt+$	xxxtt	y	-	-
 (?i)		y	-	-
 (?a:((?u)\w)\W)	\xC0\xC0	y	$&	\xC0\xC0
 '(?!\A)x'm	a\nxb\n	y	-	-
-^(a(b)?)+$	aba	y	-$1-$2-	-a--		
-^(aa(bb)?)+$	aabbaa	y	-$1-$2-	-aa--		
+^(a(b)?)+$	aba	y	-$1-$2-	-a-b-
+(*clear_capture_mode:^(a(b)?)+$)	aba	y	-$1-$2-	-a--	-	clear capture mode gives the Perl 5.6 result
+^(aa(bb)?)+$	aabbaa	y	-$1-$2-	-aa-bb-
+(*clear_capture_mode:^(aa(bb)?)+$)	aabbaa	y	-$1-$2-	-aa--	-	clear capture mode gives the Perl 5.6 result
 '^.{9}abc.*\n'm	123\nabcabcabcabc\n	y	-	-
 ^(a)?a$	a	y	-$1-	--
 ^(a)?(?(1)a|b)+$	a	n	-	-
@@ -2225,12 +2229,12 @@ AB\s+\x{100}	AB \x{100}X	y	-	-
 \p{nv=-0}	\x{660}	y	$&	\x{660}
 (?:a|xx){0,4}?b	aaaaab 	y	$&	aaaab		# Bug is GH #8369; test is GH #19781
 (?|(?<a>a)|(?<b>b))\1(?&a)(?&b)	bbab 	y	$&	bbab		# GH 20653
-(?|(?<a>a)|(?<b>b))(?(<a>)x|y)\1	byb 	y	$&	byb		# GH 20653
-(?|(?<a>a)|(?<b>b))(?(<a>)x|y)\1	bxb 	n	-	-		# GH 20653
+(?|(?<a>a)|(?<b>b))(?(<a>)x|y)\1	byb 	n	-	-		# GH 20653
+(?|(?<a>a)|(?<b>b))(?(<a>)x|y)\1	bxb 	y	$&	bxb		# GH 20653
 (?|(?<a>a)|(?<b>b))(?(<a>)x|y)\1	axa 	y	$&	axa		# GH 20653
 (?|(?<a>a)|(?<b>b))(?(<a>)x|y)\1	aya 	n	-	-		# GH 20653
-(?|(?<a>a)|(?<b>b))	a 	y	$1-$+{a}-$+{b}	a-a-		# GH 20653
-(?|(?<a>a)|(?<b>b))	b 	y	$1-$+{a}-$+{b}	b--b		# GH 20653
+(?|(?<a>a)|(?<b>b))	a 	y	$1-$+{a}-$+{b}	a-a-a		# GH 20653
+(?|(?<a>a)|(?<b>b))	b 	y	$1-$+{a}-$+{b}	b-b-b		# GH 20653
 (?<pre>pre)(?|(?<a>a)(?<b>b)(?<c>c)|(?<d>d)(?<e>e)|(?<f>f))(?<post>post)	preabcpost 	y	$2-$3-$4	a-b-c		# GH 20653
 (?<pre>pre)(?|(?<a>a)(?<b>b)(?<c>c)|(?<d>d)(?<e>e)|(?<f>f))(?<post>post)	predepost 	y	$2-$3-$4	d-e-		# GH 20653
 (?<pre>pre)(?|(?<a>a)(?<b>b)(?<c>c)|(?<d>d)(?<e>e)|(?<f>f))(?<post>post)	prefpost 	y	$2-$3-$4	f--		# GH 20653
@@ -2249,11 +2253,16 @@ AB\s+\x{100}	AB \x{100}X	y	-	-
 (?|(a)|(b))	a	y	$^N	a		# GH 20912
 (?|(a)(?{$::caret_n_got=$^N})|(b)(?{$::caret_n_got=$^N}))	a	y	$::caret_n_got	a		# GH 20912
 
-/(([ab]+)|([cd]+)|([ef]+))+/	ace	y	$1-$2-$3-$4=$&	e---e=ace
-/(([ab]+)|([cd]+)|([ef]+))+/	aceb	Ty	$1-$2-$3-$4=$&	b-b--=aceb
-/(([ab]+)|([cd]+)|([ef]+))+/	acebd	Ty	$1-$2-$3-$4=$&	d--d-=acebd
-/(([ab]+)|([cd]+)|([ef]+))+/	acebdf	y	$1-$2-$3-$4=$&	f---f=acebdf
-/((a)(b)(c)|(a)(b)|(a))+/	abcaba	y	$1+$2-$3-$4+$5-$6+$7=$&	a+--+-+a=abcaba
+/(([ab]+)|([cd]+)|([ef]+))+/	ace	y	$1-$2-$3-$4=$&	e-a-c-e=ace
+(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	ace	y	$1-$2-$3-$4=$&	e---e=ace	-	clear capture mode
+/(([ab]+)|([cd]+)|([ef]+))+/	aceb	y	$1-$2-$3-$4=$&	b-b-c-e=aceb
+(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	aceb	y	$1-$2-$3-$4=$&	b-b--=aceb	-	clear capture mode
+/(([ab]+)|([cd]+)|([ef]+))+/	acebd	y	$1-$2-$3-$4=$&	d-b-d-e=acebd
+(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	acebd	y	$1-$2-$3-$4=$&	d--d-=acebd	-	clear capture mode
+/(([ab]+)|([cd]+)|([ef]+))+/	acebdf	y	$1-$2-$3-$4=$&	f-b-d-f=acebdf
+(*clear_capture_mode:(([ab]+)|([cd]+)|([ef]+))+)	acebdf	y	$1-$2-$3-$4=$&	f---f=acebdf	-	clear capture mode
+/((a)(b)(c)|(a)(b)|(a))+/	abcaba	y	$1+$2-$3-$4+$5-$6+$7=$&	a+a-b-c+a-b+a=abcaba
+(*clear_capture_mode:((a)(b)(c)|(a)(b)|(a))+)	abcaba	y	$1+$2-$3-$4+$5-$6+$7=$&	a+--+-+a=abcaba	-	clear capture mode
 
 /^(xa|=?\1a){2}$/	xa=xaaa	n	-	-	# GH 10073 - RT72020
 /^(xa|(?:=|zzzz|)\1a){2}$/	xa=xaaa	n	-	-	# GH 10073 - RT72020
@@ -2574,24 +2583,219 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 \A(?(?!(a)b)a|b)\z	a	y	${\(defined($1) ? $1 : q(undef))}	undef	-	negative assertion used as a condition
 \A...(?<!(a{1,2})b)c\z	aaac	y	${\(defined($1) ? $1 : q(undef))}	undef	-	variable-length negative lookbehind restores each attempt
 
-# GH #18865: zero repetitions must clear captures in optimized and general paths
-\A(?:(a)?b)+\z	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	optimized optional capture is unset in the final iteration
-(?{})\A(?:(a)?b)+\z	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	general optional capture is unset in the final iteration
-\A(?:(a)?b)+\1\z	abba	n	-	-	-	optimized backreference to a skipped capture fails
-(?{})\A(?:(a)?b)+\1\z	abba	n	-	-	-	general backreference to a skipped capture fails
-(?{})\A(?:(aa)?b)+\z	aabb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	multi-character optional capture
-(?{})\A(?:(a)*b)+\z	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	inner star with zero repetitions
-(?{})\A(?:(a){0,2}b)+\z	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	bounded inner quantifier with zero repetitions
-(?{})\A(?:(a)??b)+\z	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	lazy optional capture
-(?{})\A(?:(a)?b)+?\z	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	lazy outer repeat
-(?{})\A(?:(a)??b)+\z	abab	y	$1	a	-	backtracking from zero into a matching optional group
+# A repeat retains the last successful value of each capture.
+\A(?:a(.)(.)a|a..d)+\z	abcaaxyd	y	$1-$2-$^N	b-c-c	-	a failed alternative gives back both captures
+\A(?:foo(.)(.)a|foo..d|bar)+\z	foobcafooxyd	y	$1-$2-$^N	b-c-c	-	a failed trie continuation gives back both captures
+\A(?:(?=(.))a)+b\z	ab	y	$1	a	-	the repeat gives back the capture in the last lookahead
+\A(?:(?>a(.))b)+a2\z	a1ba2	y	$1	1	-	the last atomic group matched but the iteration failed
+\A(?:(?(?=a(.)b)a.b|a.c))+\z	a1ba2c	y	$1	1	-	a failed condition must restore the capture before its else branch
+\A(?:x([12])+a|x2b)+\z	x1ax2b	y	$1	1	-	failed quantified capture restores the previous iteration
+\A(?:x([12]{2})+a|x22b)+\z	x11ax22b	y	$1	11	-	failed fixed-width capture restores the previous iteration
+\A(?|a(.)(.)|b(.))+\z	axybz	y	$1-$2-$+-$^N-$#-	z-y-y-z-2	-	highest logical number survives a shorter alternative
 (?{})\A(?:(a|b\1)??c)+\z	acbac	y	$1	ba	-	backtracking into the body restores the incoming capture
-(?{})\A(?:(a*)b)+\z	abb	y	<${\(defined($1) ? q(defined) : q(undef))}=$1>	<defined=>	-	matched empty capture stays defined
-(?{})\A(?:(a)?b)+(?(1)a|c)\z	abbc	y	$&	abbc	-	conditional sees the skipped capture as unset
-(?{})\A(?:(\x{100})?b)+\z	\x{100}bb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	Unicode optional capture
-(?{})\A(?:(a)?b)+\z	abab	y	$1	a	-	final participating capture is preserved
-(?:(?:y(b)|a)|x)+	ybx	y	${\(defined($1) ? $1 : q(undef))}	undef	-	branch flattening preserves capture reset
-(?:x(b)|(?:(?:y|z)|w))+	xby	y	${\(defined($1) ? $1 : q(undef))}	undef	-	branch flattening preserves capture reset
+\A(?|(a)|(b))+\z	ab	y	$1	b	-	last capture with the same logical number
+\A(?|(a)|(b))+\1\z	abb	y	$1	b	-	backreference uses the latest physical buffer
+\A(?|(a)|(b))+(?(1)a|b)\z	ba	y	$1	b	-	conditional uses the shared number
+\A(?|(a)|(b))(c)?(?(2)Y|N)\z	bN	y	$1	b	-	condition tests a logical group after a branch reset
+\A(?:(*clear_capture_mode:(a){0,1})b)+\z	abb	y	<$1>	<>	-	zero repetitions in an inner clear capture mode scope
+\A(a)(*clear_capture_mode:(b)?c)+\z	abcc	y	$+-$^N	a-a	-	last capture outside a repeat in clear capture mode
+\A(?:(a)?(*clear_capture_mode:(b))?c)+\z	abcc	y	$1-$2-$+-$^N	a--a-a	-	$^N falls back past a capture that clear capture mode clears
+\A(?:(a)?(*clear_capture_mode:(b))*c)+\z	abbbcbcc	y	$1-$2-$^N	a--a	-	same after several closes of the cleared capture
+\A(?<u>(?:(a)|(b)|x(*clear_capture_mode:(c))*(?{$b=$^N})|:(?&u):)+)\z	abxc:aa:x	y	$b	b	-	the fallback skips captures a subpattern call wrote
+(?:z(?R)y|(a)(?:b|bc)(?(1)!?|\?))	zabc!y	y	$&	zabc!y	-	backtracking into a recursion sees the lastparen it left
+(?:z(?R)y|(a)(?:b|bc)(?:\1|))	zabcay	y	$&	zabcay	-	same for a backreference
+\A(?:x(1)|b\1)+\z	x1b1	y	$1	1	-	backreference in a later alternative
+\A(?:(?:(A)|(B)|(C))(?(1)D|E)(?(2)F|G)(?(3)H|I))+\z	CEGHBEFHADFH	y	$1-$2-$3	A-B-C	-	conditionals see captures from earlier iterations
+\A(?:(?:(A)|(B)|(C))(?(1)D|E)(?(2)F|G)(?(3)H|I))+\z	CEGHBEFIADGI	n	-	-	-	same, a subject that needs clear capture mode
+\A(?:(?:(A)|(B)|(C))(?(1)D|E)(?(2)F|G)(?(3)H|I))+\z	ADGIBDFICDFH	y	$1-$2-$3	A-B-C	-	same, setting the groups in the other order
+\A(?:(?:(A)|(B)|(C))(?(1)D|E)(?(2)F|G)(?(3)H|I))+\z	ADGIBEFICEGH	n	-	-	-	same, the subject 5.38 accepted
+\A(*clear_capture_mode:(?:(A)|(B)|(C))(?(1)D|E)(?(2)F|G)(?(3)H|I))+\z	CEGHBEFHADFH	n	-	-	-	clear capture mode: conditionals see only the current iteration
+\A(*clear_capture_mode:(?:(A)|(B)|(C))(?(1)D|E)(?(2)F|G)(?(3)H|I))+\z	CEGHBEFIADGI	y	$1-$2-$3	A--	-	same, the subject clear capture mode accepts
+\A(*clear_capture_mode:(?:(A)|(B)|(C))(?(1)D|E)(?(2)F|G)(?(3)H|I))+\z	ADGIBDFICDFH	n	-	-	-	same, setting the groups in the other order
+\A(*clear_capture_mode:(?:(A)|(B)|(C))(?(1)D|E)(?(2)F|G)(?(3)H|I))+\z	ADGIBEFICEGH	y	$1-$2-$3	--C	-	same, the subject 5.38 accepted
+\A(?:b\1|x(1))+\z	x1b1	y	$1	1	-	backreference in an earlier alternative
+\A(?:x(1)|b(?(1)Y|N))+\z	x1bY	y	$1	1	-	conditional in a later alternative
+\A(?:x(1)|b(?(1)Y|N))+\z	x1bN	n	-	-	-	the capture remains defined
+\A(?:x(1)|[bc])+\z	x1b	y	$1	1	-	ordinary branch
+\A(?:x(1)|b)+\z	x1b	y	$1	1	-	trie
+\A(?:x([12])a|x2b)+\z	x1ax2b	y	$1	1	-	failed alternative restores the previous capture
+\A(?:([ab])?b)+\z	abb	y	$1	a	-	backtrack to zero single-character matches
+\A(?:([ab]{2})?bb)+\z	aabbbb	y	$1	aa	-	backtrack to zero fixed-width matches
+\A(?:(a)?b)+b\z	abb	y	$1	a	-	give back a complete iteration
+^(?:(?|(b)|x(a)*))+z	bxz	y	$1	b	-	CURLYN leaves an alias from an earlier iteration
+^(?:(?|(b)|x(ab)*))+z	bxz	y	$1	b	-	same with CURLYM
+^(?:(?|(b)|(a)*))+z	bbz	y	$1	b	-	CURLYN alias that matches empty
+\A(?|(a)|(b))(?(1)\1|x)\z	bb	y	$&	bb	-	a numbered condition sees any alternative
+\A(?|(a)|(b))(?(1)\1|x)\z	bx	n	-	-	-	same, so the no branch is not taken
+
+# Backtracking restores every capture written since the choice point,
+# including the first value of a capture.
+\A(?:(q)?a+(?(2)X|Y))*?(a)\z	aYa	y	${\(defined($1) ? $1 : q(undef))}-$2	undef-a	-	captures from a failed B of a lazy repeat are unset again
+\A(?:(q)?a+(?(2)X|Y))*?(a)\z	aXa	n	-	-	-	same, so the condition sees no capture
+\A(?:a|ab)(?:(q)|(?(2)X|Y))*(.)c\z	abYzc	y	$2	z	-	captures from a failed B of a greedy repeat are unset again
+\A((?:(?(1)a|(b)))??)\z	b	y	$1-$2	b-b	-	a lazy optional group sees its own capture unset
+\A(?:(.)(.)(*THEN)x|cd)+\z	abxcd	y	$1-$2	a-b	-	(*THEN) restores two captures
+(a(?:\1x)??)b	aaxb	n	-	-	-	a backreference to the enclosing group stays unset
+\A((?:c\1)*?)\z	c	n	-	-	-	same in a lazy repeat
+\A((?:c\1)*?)\z	cc	n	-	-	-	same with two iterations
+^[ab]?(?(1)x|([ab])b)	ab	y	$1	a	-	a capture from a failed attempt does not reach a condition
+\A[ab]+?(?(1)X|)(.)c\z	abxc	y	$1	x	-	same after a lazy single-character repeat
+\A(?:a|ab)(?(1)X|)(.)c\z	abxc	y	$1	x	-	same after a trie
+^(.(?:.|\1))(?1)Z	pqxpqZ	y	$1	pq	-	a recursive call gives back its capture on failure
+\A(?|(x)|(y))(?:[abc]+?(?(?=q)q|([ce]))d)+\z	xaedacqd	y	$1-$2	x-e	-	a branch reset elsewhere in the pattern
+(?:((?|((?:(\g{2})){0,2}?)|(?:b|a)|(?|(?:(b))*?|(c)|c)))){2,3}?b	cccbb	y	$&-$1-$2-$3	cccb-cc-cc-c	-	branch reset aliases are restored
+^(?|(b)|x(a)*)(?|(b)|(?:x(a))*)z	bz	y	$1-$2	b-	-	CURLYN in a branch reset that matches nothing
+^(?:(?|x(a)*|(b)))+z	xaz	y	$1	a	-	CURLYN alias in a repeated branch reset
+^(?:(?|(b)|x(a){0,1}c?))+z	bxaz	y	$1	a	-	CURLYN alias replaces one from an earlier iteration
+^(?|(a)|(b))+(?|(a)|x(b)*)z	abxz	y	$1-$2	b-	-	CURLYN in a later branch reset
+\A(?|(?<x>a)|(?<y>b))+\z	ba	yM	$+{x}-$+{y}-$1	a-a-a	miniperl cannot load Tie::Hash::NamedCapture	both names alias the shared number
+\A(?|(?<x>a)|(?<y>b))+\z	ab	yM	$+{x}-$+{y}-$1	b-b-b	miniperl cannot load Tie::Hash::NamedCapture	same with the other order
+\A(*clear_capture_mode:(?|(?<x>a)|(?<y>b))+)\z	ba	yM	$+{x}-$+{y}-$1	a-a-a	miniperl cannot load Tie::Hash::NamedCapture	both names alias the shared number in clear capture mode
+\A(*clear_capture_mode:(?|(?<x>a)|(?<y>b))+)\z	ab	yM	$+{x}-$+{y}-$1	b-b-b	miniperl cannot load Tie::Hash::NamedCapture	same with the other order
+(?|(?<x>\d+)|(?<y>\D+))	12	yM	$+{x}-$+{y}	12-12	miniperl cannot load Tie::Hash::NamedCapture	both names refer to the number even without a repeat
+\A(?|(?<x>a)|(?<y>b))+:\k<y>\z	ba:a	y	-	-	-	a named backreference follows the shared number
+\A(?|(?<x>a)|(?<y>b))+:\k<x>\z	ab:a	n	-	-	-	the name cannot retrieve an earlier value
+\A(?|(?<x>a)|(?<y>b))+(?(<x>)Y|N)\z	bY	y	-	-	-	a condition sees the other name's capture
+\A(?|(a)(?<x>b)|(?<x>a)(c))\k<x>\z	acc	y	-	-	-	a backreference uses the first defined number in name order
+\A(?|(a)(?<x>b)|(?<x>a)(c))(?&x)\z	acb	y	-	-	-	a subpattern call uses the first physical group named x
+\A(?|(a)(?<x>b)|(?<x>a)(c))(?&x)\z	aca	n	-	-	-	the called group need not have the lowest number
+\A(?|(?<x>a)|(?<y>b))+:\1\z	ab:b	y	$&	ab:b	-	the number refers to the alias set last
+\A(?|(?<x>a)|(?<y>b))+:\1\z	ba:b	n	-	-	-	same, not an alias set earlier
+\A(?|(?<x>a)|(?<x>b))+:\k<x>\z	ab:b	y	$&	ab:b	-	a name used in every alternative follows the number
+\A(?|(?<x>a)|(?<x>b))+:\k<x>\z	ab:a	n	-	-	-	same, not the leftmost alias that is set
+\A(?|(a)|(b))+\z	ab	y	$-[1]-$+[1]	1-2	-	@- and @+ give the alias set last
+^(?:(*clear_capture_mode:(?|(b)|(c)|x(a)*)))+z	bcxaxz	y	$1-$-[1]	c-1	-	clear capture mode that unsets the latest alias falls back to the one set before it
+^(?:(*clear_capture_mode:(?|(b)|(c)|x(a)*)))+z	cbxaxz	y	$1-$-[1]	b-1	-	same with the earlier aliases in the other order
+^(?:(*clear_capture_mode:(?|(b)|(c)|x(?:(a)|d)+)))+z	bcxadz	y	$1	c	-	same when an iteration in clear capture mode clears it
+^(?:(*clear_capture_mode:(?|(b)|(c)|x(ab)*)))+z	bcxabxz	y	$1	c	-	same with a fixed-width repeat
+\A(?|(a)|(b))\g{-1}\z	aa	y	-	-	-	a relative backreference refers to the alternative that matched
+\A(?|(a)|(b))\g{-1}\z	bb	y	$&	bb	-	same for the last alternative
+\A(?<unit>(?:(*clear_capture_mode:(?|(a)|(b)|x(c)*|:(?&unit):)))+)\z	abxc:aa:x	y	$2	b	-	a cleared alias falls back past captures a subpattern call wrote
+\A(?<x>a)(?|(?<x>b)|(?<x>c))\z	ab	yM	$+{x}	a	miniperl cannot load Tie::Hash::NamedCapture	a name on several numbers refers to the leftmost set
+\A(?<x>a)(?|(?<x>b)|(?<x>c))\k<x>\z	aba	y	$&	aba	-	same for a named backreference
+\A(?<x>a)(?|(?<x>b)|(?<x>c))\k<x>\z	abb	n	-	-	-	same, so the later number does not win
+(?|(?<x>a)|(b))	b	yM	$+{x}-$1	b-b	miniperl cannot load Tie::Hash::NamedCapture	a name refers to its number, even when a capture without a name matched
+(?|(?<x>a)|(b))	b	yM	@{[scalar keys %+]}	1	miniperl cannot load Tie::Hash::NamedCapture	same for the keys of %+
+^(?|(?<x>a)|(b)):\k<x>$	b:b	y	-	-	-	same for a named backreference
+^(?|(?<x>a)|(b)):(?(<x>)Y|N)$	b:Y	y	-	-	-	same for a named condition
+\A(?|(?<x>a)|(?<x>b)|(c))+\z	abc	yM	$+{x}-$1	c-c	miniperl cannot load Tie::Hash::NamedCapture	same in a repeat
+\A(?|(?<x>a)|(?<x>b)|(c))+:\k<x>\z	abc:c	y	-	-	-	same for a named backreference in a repeat
+\A(x)(?|(a)(b)|(c)(d))\g{-3}\z	xabx	y	-	-	-	a relative backreference counts a branch reset group once
+\A(x)(?|(a)(b)|(c)(d))\g{-3}\z	xcdx	y	-	-	-	same from the last alternative
+\A(x)(?|(a)(b)|(c)(d))\g{-3}\z	xabb	n	-	-	-	same, so it does not count physical captures
+\A(?|(a)\g{-1}|(b)\g{-1})\z	bb	y	$&	bb	-	a relative backreference inside an alternative
+\A(x)(?|(a)|(b))(?-2)\z	xbx	y	-	-	-	relative recursion counts a branch reset group once
+\A(x)(?|(a)|(b))(?-2)\z	xaa	n	-	-	-	same, so it does not count each alternative
+\A(x)(?|(a)(b)|(c)(d))(?-3)\z	xcdx	y	-	-	-	same with two captures in each alternative
+\A(x)(?|(a)(b)|(c)(d))(?-3)\z	xabb	n	-	-	-	same, so (?-3) is not (b)
+\A(x)(?|(a)|(b))(?-1)\z	xba	y	-	-	-	after a branch reset (?-1) calls the first capture of the number, as (?2) does
+\A(x)(?|(a)|(b))(?-1)\z	xab	n	-	-	-	same, not the one in the last alternative
+\A(?|(a)|(b))(?|(c)|(?-1))\z	ba	y	-	-	-	same from an alternative of a later branch reset
+\A(?|(a)|(b))(?|(c)|(?-1))\z	bb	n	-	-	-	same, so it does not call (b)
+\A(?|(a)|(b)(?|(c)|(?-1)))\z	bb	y	-	-	-	inside a nested branch reset the call goes to the enclosing alternative
+\A(?|(a)(?+1)(b)|(c)(?+1)(d))\z	cdd	y	$&	cdd	-	a forward relative call stays in its own alternative
+\A(?|(a)(?+1)(b)|(c)(?+1)(d))\z	cbd	n	-	-	-	same, so it does not call the first alternative
+\A(?|(a)(b)|(c))(?-1)\z	cb	y	-	-	-	a number that only the first alternative has
+\A(x)(?|(a)|(?-1)b)\z	xxb	y	-	-	-	with no capture before it in its alternative (?-1) calls one before the group
+\A(?|(x)(?|(a)(b)|(c))(?-1)|(z))\z	xabb	y	-	-	-	(?-1) after a nested branch reset counts logical numbers, as 5.36 did
+(?:((?(1)c|[abc]))){2,3}?c	bcac	n	-	-	-	a lazy fixed-width repeat restores its capture before another try
+\A(?:(a+)y?)+ab\z	aaab	y	$1	aa	-	backtracking into an earlier iteration restores the start of an open group
+\A(?:(a+)y?)+?ab\z	aaab	y	$1	aa	-	same with a lazy repeat
+\A(?:x|(a+)y?)+ab\z	aaab	y	$1	aa	-	same inside an alternative
+\A(x(?:a|axa)(?:(?>(?1))|)c)d\z	xaxacd	y	$1	xaxac	-	a recursive call into an open group in an atomic group
+\A(x(?:a|axa)(?:(?=(?1))|)c)d\z	xaxacd	y	$1	xaxac	-	same in a lookahead
+\A(x(?:a|axa)(?(?=(?1))|)c)d\z	xaxacd	y	$1	xaxac	-	same in a condition
+\A(x(?:a|axa)(?1)?+c)d\z	xaxacd	y	$1	xaxac	-	same with a possessive quantifier
+\A(p(x(?:a|axa)(?:(?>(?2))|)c)d)\z	pxaxacd	y	$1-$2	pxaxacd-xaxac	-	same inside another open group
+\A(?:(x(?:a|axa)(?:(?>(?1))|)c)d?)+\z	xacxaxacd	y	$1	xaxac	-	same in a repeat
+(x(?:a|axa)(?:(?>(?R))|)c)	xaxac	y	$1	xaxac	-	same with whole-pattern recursion
+\A(?:((?|(x(?:a|ayq)(?:(?>(?1))|)c)|(y))))+\z	xacxayqc	y	$1-$2	xayqc-xayqc	-	same with a branch reset alias written in the call
+\A((*clear_capture_mode:(?:(*retain_capture_mode:(?:(x(?:a|ayq)(?:(?>(?1))|)c))+)|y)+))\z	xacxayqc	y	$2	xayqc	-	same with clear capture mode in the call
+
+^a*(?=^|())a	a	y	${\(defined($1) ? q(set) : q(undef))}	undef	-	GH #25084: retrying the lookahead discards its capture
+(?:(?<x>X)|(?<y>Y))+	XY	yM	$+{x}-$+{y}-@{[sort keys %+]}	X-Y-x y	miniperl cannot load Tie::Hash::NamedCapture	GH #21563: both names survive a repeated alternation
+\A(?:(a)?b)+\z	abb	y	$1	a	-	optional capture from an earlier iteration
+(?{})\A(?:(a)?b)+\z	abb	y	$1	a	-	same with the general repeat
+\A(?:(a)?b)+\1\z	abba	y	$1	a	-	backreference to an earlier iteration
+(?{})\A(?:(a)?b)+\1\z	abba	y	$1	a	-	same with the general repeat
+(?{})\A(?:(a)?b)+(?(1)a|c)\z	abba	y	$1	a	-	conditional sees an earlier capture
+\A(*clear_capture_mode:b|x(1))+\z	x1b	y	${\(defined($1) ? $1 : q(undef))}	undef	-	clear captures even in a later branch
+\A(*clear_capture_mode:x(1)|b\1)+\z	x1b1	n	-	-	-	backreference sees no previous value
+\A(*clear_capture_mode:b\1|x(1))+?\z	x1b1	n	-	-	-	lazy repeat
+\A(*clear_capture_mode:b(?(1)Y|N)|x(1)){2}\z	x1bN	y	$&	x1bN	-	counted repeat
+\A(*clear_capture_mode:(a)?b)+b\z	abb	y	$1	a	-	restore the iteration that survived backtracking
+\A(*clear_capture_mode:(*retain_capture_mode:x(1)|b\1)+)\z	x1b1	y	$1	1	-	inner retain capture mode overrides clear capture mode
+\A(*retain_capture_mode:(*clear_capture_mode:x(1)|b\1)+)\z	x1b1	n	-	-	-	inner clear capture mode overrides retain capture mode
+\A(*clear_capture_mode:(a)?b)+(?:(c)?d)+\z	abbcdd	y	$2	c	-	clear capture mode scope ends at its closing parenthesis
+\A(a)(*clear_capture_mode:(b)?c)+\1\z	abcca	y	$1	a	-	captures outside the repeat survive
+\A(*clear_capture_mode:\k<x>b|(?<x>a)){2}\z	aab	n	-	-	-	forward reference in clear capture mode
+\A(*retain_capture_mode:\k<x>b|(?<x>a)){2}\z	aab	y	$1	a	-	forward reference in retain capture mode
+\A(*clear_capture_mode:((?(1)a|b))+)	ba	y	$&-$1	b-b	-	clear capture mode applies to a fixed-width repeat
+\A(*clear_capture_mode:((?(1)a|b)){2})	bb	y	$&-$1	bb-b	-	same with a counted repeat
+
+# In clear mode an empty iteration can satisfy the minimum, but no more.
+(*clear_capture_mode:.??((?:b*)*)+\g{1})+	b	y	$&-$-[1]-$+[1]	b-1-1	-	retry a required empty iteration after rejecting an optional one
+(*clear_capture_mode:.??((*retain_capture_mode:b*)*)+\g{1})+	b	y	$&-$-[1]-$+[1]	b-1-1	-	same with a retain-mode inner repeat
+(*clear_capture_mode:.??((?:(?:b*)*){1})+\g{1})+	b	y	$&-$-[1]-$+[1]	b-1-1	-	a required repeat intervenes between the two loops
+(?:.??((?:b*)*)+\g{1})+	b	y	$&-$-[1]-$+[1]	b-1-1	-	retain mode accepts the empty iteration
+\A(*clear_capture_mode:(a)?(b)?)+\z	ab	y	$1-$2-$+-$^N-$&-$-[0]-$+[0]	a-b-b-b-ab-0-2	-	reject a trailing empty iteration
+\A(*clear_capture_mode:(a)?(b)?)+\z	abab	y	$1-$2	a-b	-	keep the last consuming iteration
+\A(*clear_capture_mode:(a)?(b)?)+\z	aba	y	$1-$2	a-	-	the last consuming iteration skipped the second capture
+\A(*clear_capture_mode:(a)?(b)?)*\z	ab	y	$1-$2	a-b	-	zero minimum
+\A(*clear_capture_mode:(a)?(b)?){1,5}\z	ab	y	$1-$2	a-b	-	bounded repeat
+\A(*clear_capture_mode:(a)?)+\z	a	y	$1	a	-	one optional capture
+\A(*clear_capture_mode:((a)?)+)\z	a	y	<$1>-$2	<a>-a	-	clear mode rejects the empty outer capture
+\A(*clear_capture_mode:(a)?){1,3}\z	a	y	$1	a	-	bounded optional capture
+\A(*clear_capture_mode:(a)?){3}\z	a	y	${\(defined($1) ? q(set) : q(unset))}	unset	-	the minimum requires two empty iterations
+\A(*clear_capture_mode:(a)?(b)?){2,}\z	ab	y	${\(defined($1) || defined($2) ? q(set) : q(unset))}	unset	-	the second iteration is required
+\A(*clear_capture_mode:(a)?(b)?)+?\z	ab	y	$1-$2	a-b	-	lazy repeat stops at the minimum
+\A(*clear_capture_mode:(a)?)+(?(1)Y|N)\z	aN	n	-	-	-	a trailing empty iteration cannot unset the condition
+\A(*clear_capture_mode:(a)?)+?(?(1)Y|N)\z	aN	n	-	-	-	same when the lazy repeat must try another iteration
+\A(*clear_capture_mode:(a)?)+\1\z	aa	y	$1	a	-	backtrack to an earlier consuming iteration
+\A(*clear_capture_mode:(?:(a)?(b)?)+c?)+\z	abc	y	$1-$2	a-b	-	inner and outer repeats reject empty iterations independently
+\A(*clear_capture_mode:(ab)?)+\z	ab	y	$1	ab	-	restore the fixed-width capture
+\A(*clear_capture_mode:())?\z		y	${\(defined($1) ? q(set) : q(unset))}	unset	-	zero iterations leave the empty capture unset
+\A(*clear_capture_mode:())+\z		y	${\(defined($1) ? q(set) : q(unset))}	set	-	keep a required empty capture
+\A(*clear_capture_mode:()|(a))*	a	y	$&-$2	a-a	-	backtrack into the body for a consuming alternative
+\A(*clear_capture_mode:|a)+	a	y	$&	a	-	a required empty iteration can be followed by a consuming one
+\A(*clear_capture_mode:(*retain_capture_mode:((a)?)+))\z	a	y	<$1>-$2	<>-a	-	inner retain mode keeps its empty iteration
+\A((a)?)+\z	a	y	<$1>-$2	<>-a	-	retain mode sets the outer capture to the empty string
+\A(*retain_capture_mode:(a)?(b)?)+\z	ab	y	$1-$2	a-b	-	retain mode keeps skipped captures
+\A(*retain_capture_mode:(a)?(b)?)+\z	abab	y	$1-$2	a-b	-	retain mode after several iterations
+\A(*retain_capture_mode:(a)?(b)?)*\z	ab	y	$1-$2	a-b	-	retain mode with zero minimum
+\A(*retain_capture_mode:(a)?(b)?){1,5}\z	ab	y	$1-$2	a-b	-	retain mode with a bounded repeat
+\A(*retain_capture_mode:(a)?){1,3}\z	a	y	$1	a	-	retain mode with one optional capture
+\A(*retain_capture_mode:(a)?)+\z	a	y	$1	a	-	retain mode with an unbounded repeat
+\A(*retain_capture_mode:(a)?){3}\z	a	y	$1	a	-	required empty iterations retain earlier captures
+\A(*retain_capture_mode:(a)?(b)?){2,}\z	ab	y	$1-$2	a-b	-	retain mode with an explicit minimum
+\A(*retain_capture_mode:(a)?(b)?)+?\z	ab	y	$1-$2	a-b	-	lazy retain mode
+\A(*retain_capture_mode:|a)+	a	y	<$&>	<>	-	retain mode stops after an empty iteration
+
+# GH #18865: in clear capture mode, zero repetitions leave the capture unset
+(*clear_capture_mode:\A(?:(a)?b)+\z)	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	optimized optional capture is unset in the final iteration
+(*clear_capture_mode:(?{})\A(?:(a)?b)+\z)	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	general optional capture is unset in the final iteration
+(*clear_capture_mode:\A(?:(a)?b)+\1\z)	abba	n	-	-	-	optimized backreference to a skipped capture fails
+(*clear_capture_mode:(?{})\A(?:(a)?b)+\1\z)	abba	n	-	-	-	general backreference to a skipped capture fails
+(*clear_capture_mode:(?{})\A(?:(aa)?b)+\z)	aabb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	multi-character optional capture
+(*clear_capture_mode:(?{})\A(?:(a)*b)+\z)	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	inner star with zero repetitions
+(*clear_capture_mode:(?{})\A(?:(a){0,2}b)+\z)	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	bounded inner quantifier with zero repetitions
+(*clear_capture_mode:(?{})\A(?:(a)??b)+\z)	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	lazy optional capture
+\A(?:(*clear_capture_mode:(a))*b)+\z	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	single-character repeat with zero repetitions in clear capture mode
+\A(?:(*clear_capture_mode:(ab))*x)+\z	abxx	y	${\(defined($1) ? $1 : q(undef))}	undef	-	fixed-width repeat with zero repetitions in clear capture mode
+\A(?:(*clear_capture_mode:(ab))*x)+\z	abxabx	y	$1	ab	-	fixed-width repeat keeps the final iteration in clear capture mode
+\A(x)(*clear_capture_mode:(a))*(?(2)x|y)	xy	y	$1-$2-$^N	x--x	-	$^N after a single-character repeat with zero repetitions
+(*clear_capture_mode:(?:((?(1)c|[abc]))){2,3}?)c	bcac	y	$1	a	-	fixed-width repeat testing its own capture in clear capture mode
+^(?:(*clear_capture_mode:(?|(b)|x(a)*)))+z	bxz	y	$1	b	-	single-character repeat in clear capture mode in a branch reset
+(*clear_capture_mode:(?{})\A(?:(a)?b)+?\z)	abb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	lazy outer repeat
+(*clear_capture_mode:(?{})\A(?:(a)??b)+\z)	abab	y	$1	a	-	backtracking from zero into a matching optional group
+(*clear_capture_mode:(?{})\A(?:(a*)b)+\z)	abb	y	<${\(defined($1) ? q(defined) : q(undef))}=$1>	<defined=>	-	matched empty capture stays defined
+(*clear_capture_mode:(?{})\A(?:(a)?b)+(?(1)a|c)\z)	abbc	y	$&	abbc	-	conditional sees the skipped capture as unset
+(*clear_capture_mode:(?{})\A(?:(\x{100})?b)+\z)	\x{100}bb	y	${\(defined($1) ? $1 : q(undef))}	undef	-	Unicode optional capture
+(*clear_capture_mode:(?{})\A(?:(a)?b)+\z)	abab	y	$1	a	-	final participating capture is preserved
+(?:(?:y(b)|a)|x)+	ybx	y	${\(defined($1) ? $1 : q(undef))}	b	-	branch flattening keeps a retained capture
+(?:x(b)|(?:(?:y|z)|w))+	xby	y	${\(defined($1) ? $1 : q(undef))}	b	-	branch flattening keeps a retained capture
+(*clear_capture_mode:(?:(?:y(b)|a)|x)+)	ybx	y	${\(defined($1) ? $1 : q(undef))}	undef	-	branch flattening preserves clear capture mode
+(*clear_capture_mode:(?:x(b)|(?:(?:y|z)|w))+)	xby	y	${\(defined($1) ? $1 : q(undef))}	undef	-	branch flattening preserves clear capture mode
 
 # GH #24944
 /\A\ba*\z/m	a	y	$&	a	-	SBOL and BOUND start class should match

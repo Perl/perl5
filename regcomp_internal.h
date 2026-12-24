@@ -123,6 +123,11 @@ struct RExC_state_t {
     I32         *parno_to_logical_next;   /* parno to next (greater value)
                                              parno with the same
                                              logical_parno as parno.*/
+    I32         *logical_first;           /* logical_parno to the first
+                                             capture with it in the current
+                                             alternative of each enclosing
+                                             branch reset, else in the
+                                             pattern */
 
     I32         npar;                   /* Capture buffer count so far in the
                                            parse, (OPEN) plus one. ("par" 0 is
@@ -140,6 +145,8 @@ struct RExC_state_t {
     I32         seen_zerolen;
     regnode     *end_op;                /* END node in program */
     bool        in_lookaround;
+    bool        clear_capture_mode;
+    bool        in_branch_reset;        /* parsing inside (?|...) */
     bool        contains_locale;
     bool        recode_x_to_native;
     bool        in_multi_char_class;
@@ -223,6 +230,7 @@ struct RExC_state_t {
 #define RExC_logical_to_parno       (pRExC_state->logical_to_parno)
 #define RExC_parno_to_logical       (pRExC_state->parno_to_logical)
 #define RExC_parno_to_logical_next  (pRExC_state->parno_to_logical_next)
+#define RExC_logical_first          (pRExC_state->logical_first)
 #define RExC_npar       (pRExC_state->npar)
 #define RExC_total_parens       (pRExC_state->total_par)
 #define RExC_parens_buf_size    (pRExC_state->parens_buf_size)
@@ -242,6 +250,8 @@ struct RExC_state_t {
 #define RExC_study_chunk_recursed_bytes  \
                                    (pRExC_state->study_chunk_recursed_bytes)
 #define RExC_in_lookaround      (pRExC_state->in_lookaround)
+#define RExC_clear_capture_mode (pRExC_state->clear_capture_mode)
+#define RExC_in_branch_reset    (pRExC_state->in_branch_reset)
 #define RExC_contains_locale    (pRExC_state->contains_locale)
 #define RExC_recode_x_to_native (pRExC_state->recode_x_to_native)
 
@@ -440,6 +450,7 @@ struct RExC_state_t {
                                    non-null ones. */
 #define SIMPLE          0x02    /* Exactly one character wide */
                                 /* (or LNBREAK as a special case) */
+#define CAPTURE_MODE_OVERRIDE 0x04 /* Group changes its enclosing mode */
 #define POSTPONED       0x08    /* (?1),(?&name), (??{...}) or similar */
 #define TRYAGAIN        0x10    /* Weeded out a declaration. */
 #define RESTART_PARSE   0x20    /* Need to redo the parse */
