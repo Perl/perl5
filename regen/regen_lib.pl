@@ -8,6 +8,16 @@ use Text::Wrap();
 
 # Common functions needed by the regen scripts
 
+# Every file in regen/*.pl must either contain a a block like this:
+#
+# # Regenerate (overwriting only if changed):
+# #
+# # file1 file2 file3
+# #
+# #
+#
+# or be listed in %skip in regen/gitattributes.pl
+
 our $Needs_Write = $^O eq 'cygwin' || $^O eq 'os2' || $^O eq 'MSWin32';
 
 # REGEN_VERBOSE=1 has the same effect as passing -v.
@@ -41,7 +51,7 @@ sub open_new {
     my $lang =
         $final_name =~ /\.pod\z/ ? 'Pod' :
         $final_name =~ /\.(?:c|h|inc|tab|act)\z/ ? 'C' :
-        $final_name =~ /\.gitignore\z/ ? 'None' :
+        $final_name =~ /\.git(attributes|ignore)\z/ ? 'None' :
         'Perl';
     if ($force && -e $final_name) {
         chmod 0777, $name if $Needs_Write;
