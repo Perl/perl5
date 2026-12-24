@@ -29,8 +29,8 @@ use Config;
 # version is sorted by native code point order.  On EBCDIC, \r comes before
 # \n, and 'k' before "K', for example.  So, the tests where there are
 # differences are skipped on EBCDIC.  They are all at the beginning of the
-# array, and a special marker entry is used to delmit the boundary between
-# skipped and not skipped.
+# array, and a special marker entry, 'ebcdic_ok_below_this_marker',
+# is used to delmit the boundary between skipped and not skipped.
 #
 # NOTE:  If the pattern contains (?8) it will be upgraded to UTF-8 after
 #        stripping that
