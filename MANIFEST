@@ -6082,12 +6082,14 @@ Porting/podtidy					Reformat pod using Pod::Tidy
 Porting/pumpkin.pod				Guidelines and hints for Perl maintainers
 Porting/README.pod				Outline of contents of Porting directory
 Porting/README.y2038				Perl notes for the 2038 fix
+Porting/release.pm				Helper class to manipulate Perl release versions
 Porting/release_announcement_template.txt
 Porting/release_managers_guide.pod		Release Manager's Guide
 Porting/release_schedule.pod			Schedule for future releases
 Porting/rt_list_patches				A tool to help you apply patches from RT
 Porting/security_template.pod			Template for vulnerability announcements
 Porting/sort_perldiag.pl			Keep our diagnostics orderly
+Porting/sponsors.yaml				Sponsors of the Perl Core Development Fund
 Porting/sync-with-cpan				Sync with CPAN
 Porting/test-dist-modules.pl			Test dist/ modules on currently active perl (used for CI)
 Porting/timecheck.c				Test program for the 2038 fix
@@ -6722,6 +6724,7 @@ t/porting/podcheck.t			Test the POD of shipped modules is well formed
 t/porting/re_context.t			Check assumptions made by save_re_context()
 t/porting/readme.t			Check that all files in Porting/ are mentioned in Porting/README.pod
 t/porting/regen.t			Check that regen.pl doesn't need running
+t/porting/release.t			Tests for Porting/release.pm
 t/porting/ss_dup.t			Check that sv.c:ss_dup handles everything
 t/porting/symbol_visibility.dat		Data file for symbol_visibility.t
 t/porting/symbol_visibility.t		Check that symbols' visibility is correct

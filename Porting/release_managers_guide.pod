@@ -38,15 +38,18 @@ component (e.g. C<5.41>).
 
 =item C<5.LAST>
 
-The "previous" perl version. Normally, this is just C<5.X.(Y-1)>, but if the
-last component is 0, it subtracts 2 from the middle component:
+The "previous" perl version. Normally, this is just C<5.X.(Y-1)>,
+but if it's a BLEAD-FINAL release, it subtracts 2 from the middle component:
 
     5.X.Y       5.LAST
     ======      ======
     5.41.9  ->  5.41.8
     5.40.1  ->  5.40.0
     5.40.0  ->  5.38.0
-    5.41.0  ->  5.39.0
+    5.41.0  ->  5.40.0
+
+The first BLEAD-POINT release of the cycle (.0) has the previous
+BLEAD-FINAL as its predecessor. However, .0 is usually just a tag.
 
 =item C<5.NEXT>
 
@@ -144,7 +147,7 @@ then the fixes should be put into a new release candidate, never directly
 into a final release.
 
 
-=item Stable/Maint release (MAINT).
+=item Stable/Maint release (MAINT)
 
 A release with an even version number, and subversion number > 0, such as
 5.14.1 or 5.14.2.
@@ -885,7 +888,7 @@ ensure all tests are passing.
 Finalize the perldelta.  In particular, fill in the Acknowledgements
 section, which can be generated with something like:
 
- $ perl Porting/acknowledgements.pl v5.LAST..HEAD
+ $ perl Porting/acknowledgements.pl --version 5.X.Y
 
 For non-MAINT releases, fill in the "New/Updated Modules" sections now
 that Module::CoreList is updated:
