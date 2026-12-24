@@ -12,15 +12,13 @@ author's experience, comments in the source code, other papers on the
 regex engine, feedback on the perl5-porters mail list, and no doubt other
 places as well.
 
-B<NOTICE!> It should be clearly understood that the behavior and
-structures discussed in this represents the state of the engine as the
-author understood it at the time of writing. It is B<NOT> an API
-definition, it is purely an internals guide for those who want to hack
-the regex engine, or understand how the regex engine works. Readers of
-this document are expected to understand perl's regex syntax and its
-usage in detail. If you want to learn about the basics of Perl's
-regular expressions, see L<perlre>. And if you want to replace the
-regex engine with your own, see L<perlreapi>.
+B<NOTICE!> The behavior and structures described here are those of the core
+regex engine as of Perl 5.45.6. They may change in later releases. This is
+B<NOT> an API definition. It is a guide to the engine's internals. Readers of
+this document are expected to understand perl's regex syntax and its usage in
+detail. If you want to learn about the basics of Perl's regular expressions,
+see L<perlre>. And if you want to replace the regex engine with your own, see
+L<perlreapi>.
 
 =head1 OVERVIEW
 
@@ -54,11 +52,43 @@ matches. And we need to do the whole thing efficiently.
 
 =head2 Structure of a Regexp Program
 
+=head3 Basic storage layout
+
+The compiled program uses a few shared building blocks:
+
+=over 4
+
+=item C<regnode_head>
+
+The common header at the start of every stored node.  It holds the opcode
+and small fields whose meanings depend on that opcode.
+
+=item C<regnode_arg>
+
+A four-byte argument slot.  Its union provides views as a signed or
+unsigned 32-bit value, or as two unsigned 16-bit values.
+
+=item C<regnode>
+
+The smallest node, containing only the header.  Program positions and
+link offsets are measured in units of this structure.
+
+=item Larger node structures
+
+These begin with the same header and add argument slots, strings,
+bitmaps, or other payloads.  C<regnode_1>, C<regnode_2>, and C<regnode_3>
+contain one, two, and three argument slots respectively.
+
+=back
+
+Semantic accessors give these storage fields opcode-specific meanings.
+The declarations and layouts are described under L</Regops>, followed by
+the metadata, control-flow links, and L</Accessing node fields>.
+
 =head3 High Level
 
 Although it is a bit confusing and some people object to the terminology, it
-is worth taking a look at a comment that has
-been in F<regexp.h> for years:
+is worth taking a look at a comment in F<regcomp.h>:
 
 I<This is essentially a linear encoding of a nondeterministic
 finite-state machine (aka syntax charts or "railroad normal form" in
@@ -113,11 +143,9 @@ shared with all the other larger structures.  (Outside this document, the term
 
 =for apidoc Cyh||regnode
 
-The "next" pointers of all regops except C<BRANCH> implement concatenation;
-a "next" pointer with a C<BRANCH> on both ends of it is connecting two
-alternatives.  [Here we have one of the subtle syntax dependencies: an
-individual C<BRANCH> (as opposed to a collection of them) is never
-concatenated with anything because of operator precedence.]
+For ordinary sequential regops, the stored "next" link continues the match.
+Control-flow regops give that link other meanings.  For example, a link
+from one C<BRANCH> to another connects alternatives.
 
 The operand of some types of regop is a literal string; for others,
 it is a regop leading into a sub-program.  In particular, the operand
@@ -131,20 +159,57 @@ out the other side.
 
 =head3 Regops
 
-The base structure of a regop is defined in F<regexp.h> as follows:
+The common header is C<union regnode_head>, defined in F<regexp.h>:
 
-    struct regnode {
-        U8  flags;    /* Various purposes, sometimes overridden */
-        U8  type;     /* Opcode value as specified by regnodes.h */
-        U16 next_off; /* Offset in size regnode */
+    union regnode_head {
+        struct {
+            union {
+                U8 flags;
+                U8 str_len_u8;
+                U8 first_byte;
+            } u_8;
+            U8  type;
+            U16 next_off;
+        } data;
+        U32 data_u32;
     };
 
-Other larger C<regnode>-like structures are defined in F<regcomp.h>. They
-are almost like subclasses in that they have the same fields as
-C<regnode>, with possibly additional fields following in
-the structure, and in some cases the specific meaning (and name)
-of some of base fields are overridden. The following is a more
-complete description.
+The smallest stored node contains only this header:
+
+    struct regnode {
+        union regnode_head head;
+    };
+
+The header contains an opcode, a 16-bit offset, and a byte whose meaning
+depends on the opcode.  Its accessors are described below
+under L</Accessing node fields>.
+
+The basic building block for node arguments is a 32-bit union called
+C<regnode_arg>.  More complex nodes contain multiple copies of this union
+after their common header:
+
+    union regnode_arg {
+        I32 i32;
+        U32 u32;
+        struct {
+            U16 u16a;
+            U16 u16b;
+        } hi_lo;
+    };
+
+Each copy provides one argument slot.  For convenience, the union lets us
+access that slot as a signed 32-bit value, an unsigned 32-bit value, or two
+unsigned 16-bit values.  The union members share the same bytes.  They are
+different views of the slot, not extra fields stored alongside each other.
+
+Each node type determines how many slots it needs and what their contents
+mean.  See L</Accessing node fields> for the low-level views and semantic
+wrappers used to access them.
+
+F<regcomp.h> defines larger node structures with the common header
+followed by argument slots, string data, or other payloads.  Some node
+types give the shared header fields different meanings.  The following
+layouts show the additional storage each type provides.
 
 =over 4
 
@@ -152,22 +217,29 @@ complete description.
 
 =item C<regnode_2>
 
-C<regnode_1> structures have the same header, followed by a single
-four-byte argument; C<regnode_2> structures contain two two-byte
-arguments instead:
+=item C<regnode_3>
 
-    regnode_1                U32 arg1;
-    regnode_2                U16 arg1;  U16 arg2;
+C<regnode_1> has the same header followed by one four-byte argument.
+C<regnode_2> has two such arguments, and C<regnode_3> has three.
+Each argument uses the union described above:
+
+    regnode_1                union regnode_arg arg1;
+
+    regnode_2                union regnode_arg arg1;
+                             union regnode_arg arg2;
+
+    regnode_3                union regnode_arg arg1;
+                             union regnode_arg arg2;
+                             union regnode_arg arg3;
 
 =item C<regnode_string>
 
-C<regnode_string> structures, used for literal strings, follow the header
-with a one-byte length and then the string data. Strings are padded on
-the tail end with zero bytes so that the total length of the node is a
-multiple of four bytes:
+C<regnode_string> stores its byte length in the header and follows the
+header with the string data.  Storage is rounded up to whole regnode
+units.  Consumers use the explicit byte length:
 
-    regnode_string           char string[1];
-                             U8 str_len; /* overrides flags */
+    regnode_string           union regnode_head head;
+                             char string[1];
 
 =item C<regnode_charclass>
 
@@ -176,8 +248,8 @@ structures, which have a four-byte argument and then a 32-byte (256-bit)
 bitmap indicating which characters in the Latin1 range are included in
 the class.
 
-    regnode_charclass        U32 arg1;
-                             char bitmap[ANYOF_BITMAP_SIZE];
+    regnode_charclass        union regnode_arg arg1;
+                             U8 bitmap[ANYOF_BITMAP_SIZE];
 
 Various flags whose names begin with C<ANYOF_> are used for special
 situations.  Above Latin1 matches and things not known until run-time
@@ -191,43 +263,382 @@ called C<regnode_charclass_posixl> which has an
 additional 32-bit bitmap indicating which POSIX char classes
 have been included.
 
-   regnode_charclass_posixl U32 arg1;
-                            char bitmap[ANYOF_BITMAP_SIZE];
+   regnode_charclass_posixl union regnode_arg arg1;
+                            U8 bitmap[ANYOF_BITMAP_SIZE];
                             U32 classflags;
 
 =back
 
-F<regnodes.h> defines an array called C<PL_regnode_arg_len[]> which gives the size
-of each opcode in units of C<size regnode> (4-byte). A macro is used
-to calculate the size of an C<EXACT> node based on its C<str_len> field.
+=head4 Opcode metadata
 
-The regops are defined in F<regnodes.h> which is generated from
-F<regcomp.sym> by F<regcomp.pl>. Currently the maximum possible number
-of distinct regops is restricted to 256, with about a quarter already
-used.
+F<regnodes.h> defines C<PL_regnode_info[]> as an array of
+C<struct regnode_meta>.  Each array element describes an opcode or regmatch
+state.  The index is its numeric ID.  This metadata is shared by all nodes
+with the same opcode.  The compiled nodes themselves hold instance data,
+such as string lengths, operands, and successor offsets.
 
-A set of macros makes accessing the fields
-easier and more consistent. These include C<OP()>, which is used to determine
-the type of a C<regnode>-like structure; C<NEXT_OFF()>, which is the offset to
-the next node (more on this later); C<ARG()>, C<ARG1()>, C<ARG2()>, C<ARG_SET()>,
-and equivalents for reading and setting the arguments; and C<STR_LEN()>,
-C<STRING()> and C<OPERAND()> for manipulating strings and regop bearing
-types.
+F<regexp.h> defines the element structure:
 
-Opcode-specific code uses property names such as C<REF_CAPTURE()>,
-C<GOSUB_TARGET_OFFSET()> and C<CURLY_CAPTURE_PARENS()> instead of anonymous
-argument numbers or overloaded header fields. New properties have separate
-C<NAME(node)> readers and C<NAME_SET(node, value)> setters. Capture numbers
-are physical, and relative offsets are in regnode units. Existing semantic
-accessors, including C<ANYOF_FLAGS()>, C<PARNO()> and the C<CURLY_*> capture
-range and repeat-bound macros, retain their interfaces.
+    struct regnode_meta {
+        U8 type;
+        U8 arg_len;
+        U8 arg_len_varies;
+        U8 off_by_arg;
+    };
+
+The following macros take an opcode ID, such as C<OP(node)>, and read a
+field from the corresponding array element:
+
+=over 4
+
+=item C<type> - C<REGNODE_TYPE(op)>
+
+The opcode family.  For example, C<REGNODE_TYPE(EXACTFU)> reads
+C<PL_regnode_info[EXACTFU].type>, whose value is C<EXACT>.  This lets code
+handle related opcodes together, independently of their storage layouts.
+
+=item C<arg_len> - C<REGNODE_ARG_LEN(op)>
+
+The fixed storage beyond the base node, measured in units of
+C<sizeof(regnode)>.  It excludes any variable string payload.
+
+=item C<arg_len_varies> - C<REGNODE_ARG_LEN_VARIES(op)>
+
+A flag indicating variable inline string storage.  The additional storage
+for a particular node is C<STR_SZ(STR_LEN(node))> regnode units.
+C<STR_LEN()> reads the byte length, and C<STR_SZ()> rounds it up to whole
+regnode units.  This flag describes storage, not the number of characters
+the node can match.
+
+=item C<off_by_arg> - C<REGNODE_OFF_BY_ARG(op)>
+
+A node stores its "next" link as a distance from itself.  This flag says
+where that distance is stored.  Read the name as "next offset stored in
+an argument":
+
+    off_by_arg = 0:  read header's next_off (16 bits)
+    off_by_arg = 1:  read first argument    (32 bits)
+
+The first argument allows a larger distance.  The flag chooses the field,
+and each node holds its own distance in that field.
+C<REGNODE_NEXT_OFFSET(node)> reads the distance from the correct field.
+For example, C<LONGJMP> uses C<regnode_1> to provide the first argument
+and sets C<off_by_arg> to true so it can link farther than the header's
+16-bit field allows.
+
+=back
+
+F<regen/regcomp.pl> generates the opcode definitions and metadata from
+F<regcomp.sym>.  The combined number of opcodes and regmatch states is
+restricted to 256.  For a state entry, C<type> is the state group's base
+opcode ID and the other three fields are zero.  States do not represent
+stored nodes.  The POD in F<regcomp.sym> documents the definition fields,
+defaults, attributes, and state expansion syntax.  Use that configuration
+reference when adding or changing definitions.  The sections here explain
+their representation and use in the engine.
+
+=head4 Physical layout and logical links (two kinds of next node)
+
+There are two ways to find a "next node": step past the current node's
+storage or, for nodes that have a stored link, follow that link.  We use
+two names to distinguish these operations:
+
+=over 4
+
+=item AFTER
+
+The address immediately following the current node's storage, computed
+with C<REGNODE_AFTER()>.  This is an execution destination only
+for opcodes that define an adjacent operand.
+
+=item NEXT
+
+For a node with a stored link, the node reached by following that link
+with C<regnext()>.  It can be adjacent or farther away.
+
+=back
+
+Most nodes use only NEXT to continue execution.  For an ordinary C<EXACT>,
+NEXT often points to the physically adjacent node, so AFTER happens to
+compute the same address.  The executor follows NEXT.  Optimization can
+redirect that link to skip unused storage, leaving AFTER pointing into
+that storage instead of at an execution successor.
+
+Some opcodes define an adjacent operand as well as a NEXT link.  These
+provide a fork in the program, often as a path to try and a fallback if
+that attempt fails.  Use AFTER as an execution destination only when the
+opcode gives it that meaning.  During compilation, AFTER is used more
+broadly to walk the physical layout, even before NEXT links are filled in.
+
+C<BRANCH> is an example of this try/fallback pattern.  A schematic
+C<BRANCH> representation of C</(?:ab|ba|a)c/> looks like this:
+
+    [start of program]
+            |
+            v
+        BRANCH ab --- NEXT ---> BRANCH ba --- NEXT ---> BRANCH a
+            |                       |                       |
+          AFTER                   AFTER                   AFTER
+            |                       |                       |
+            v                       v                       v
+        match ab                match ba                 match a
+            |                       |                       |
+            +-----------------------+---------------------->+
+                                                            |
+                                                            v
+                                                         match c
+                                                            |
+                                                            v
+                                                           END
+
+All alternative bodies follow their stored next links to the shared
+C<c> continuation, which leads to C<END>.
+
+The engine first enters the first branch's physically following node and
+tries to match C<ab>, followed by C<c>.  If that path fails, backtracking
+restores the input position to the start of the choice.  The engine follows
+the first branch's stored next link to the second C<BRANCH> and tries
+C<ba>, followed by C<c>.  If that path fails too, it restores the input
+position again and follows NEXT to the third C<BRANCH>, which tries C<a>
+followed by C<c>.  For the input C<ac>, the first two attempts fail and
+the third succeeds.
+
+Thus C<REGNODE_AFTER(branch)> answers "where does this alternative
+start?", while C<regnext(branch)> answers "where is the next
+alternative?".  There is another alternative only when the stored link
+leads to C<BRANCH> or C<BRANCHJ>.  A null link or a different opcode means
+the alternatives are exhausted.
+
+This layout constrains optimization.  As long as a C<BRANCH> remains,
+the start of its alternative must remain immediately AFTER it.  The
+optimizer must preserve that adjacent entry point or transform the
+C<BRANCH> and its operand layout together.  Changing NEXT alone does not
+change the implicit AFTER edge.  Nodes bypassed through NEXT can remain
+in the program as unused storage.
+See L</Trie replacement and unused storage> for a worked example.
+
+C<REGNODE_AFTER(node)> computes the address immediately following the
+node's storage.  It advances past the base regnode, the fixed extra storage
+from C<arg_len>, and any variable string storage selected by C<arg_len_varies>.
+
+C<regnext(node)> follows the node's "next" link.  It reads the stored
+distance from the field selected by C<off_by_arg>.  For a nonzero distance,
+it adds that distance to the node pointer.  The distance is measured in
+regnode units, not bytes.  For example:
+
+    current node at position 10, stored distance = 7
+                |
+                +--- regnext(node) ---> position 17
+
+That link can skip over nodes.  It does not have to point to the node
+physically following the current one.  A stored distance of zero means
+there is no next node, and C<regnext()> returns C<NULL>.
+
+Use C<REGNODE_NEXT_OFFSET_SET(node, value)> to write the logical offset,
+or a purpose-specific setter such as
+C<SUBPATTERN_CONTINUE_OFFSET_SET(node, value)> when applicable.
+
+=head3 Accessing node fields
+
+Opcode-specific code should read and write properties through semantic
+wrappers such as C<GOSUB_TARGET_OFFSET()> and
+C<GOSUB_TARGET_OFFSET_SET()>.  Avoid using C<ARG1u()>, C<ARG2i()>, raw
+union members, or structure casts directly in that code.  When a property
+has no semantic wrapper, add a named reader and setter rather than exposing
+its storage layout to more callers.
+
+A semantic wrapper names what a value means.  The low-level accessor it
+wraps selects where and how the value is stored.  For example,
+C<GOSUB_TARGET_OFFSET(node)> currently uses C<ARG2i(node)> to read the
+second argument as a signed 32-bit value.  If that property moves to another
+field, we can change the wrapper while its callers keep using
+C<GOSUB_TARGET_OFFSET()>.
+
+The unions and low-level accessors below implement that separation.  They
+provide shared storage layouts and typed views, but accessing them requires
+the correct structure cast, argument slot, and union member.  These choices
+are easy to get wrong.  Keep them inside the wrappers so that changes to a
+node's representation do not spread through the compiler and executor.
+Generic node construction can use the low-level accessors when it must
+initialize storage without assigning an opcode-specific meaning to it.
+F<t/porting/regnode_accessors.t> checks that uses of these low-level macros
+in the regex sources are confined to header macro definitions.
+
+=head4 Header views
+
+The header union shown above provides both field and whole-word views.
+
+The three C<u_8> members share one byte.  For a short literal string that
+byte holds the string length.  Other opcodes use it for flags or a first
+byte value.  C<data_u32> provides a view of the entire header as one word.
+
+    Accessor           Header member
+    OP(node)           head.data.type
+    FLAGS(node)        head.data.u_8.flags
+    STR_LEN_U8(node)   head.data.u_8.str_len_u8
+    FIRST_BYTE(node)   head.data.u_8.first_byte
+    NEXT_OFF(node)     head.data.next_off
+
+C<NEXT_OFF_set(node, value)> writes the raw header offset field.
+C<REGNODE_NEXT_OFFSET()> and its setter choose between that field and an
+argument, as described above.
+
+=head4 Argument views
+
+The low-level argument accessors select a member of C<union regnode_arg>,
+defined above.  The accessor's number selects the argument slot, and its
+final letter selects the view:
+
+    Reader       Union member     Meaning
+    ARG1u(node)  arg1.u32          One unsigned 32-bit value
+    ARG1i(node)  arg1.i32          One signed 32-bit value
+    ARG1a(node)  arg1.hi_lo.u16a   First unsigned 16-bit value
+    ARG1b(node)  arg1.hi_lo.u16b   Second unsigned 16-bit value
+
+C<ARG2u()>, C<ARG2i()>, C<ARG2a()>, and C<ARG2b()> select the same views
+of C<arg2>.  The C<ARG3*> forms select C<arg3>.  The node's structure must
+provide the requested slot: C<regnode_1> provides C<arg1>, C<regnode_2>
+provides C<arg1> and C<arg2>, and C<regnode_3> provides all three.
+Larger structures can share this layout prefix.  For example,
+C<regnode_charclass> starts with the header and C<arg1>, then adds its
+bitmap, so C<ARG1u()> can read its argument too.
+
+Each reader has a corresponding setter, such as
+C<ARG1u_SET(node, value)> or C<ARG3b_SET(node, value)>.  Writing C<arg1.u32>
+overwrites both 16-bit parts of C<arg1>.  Writing C<arg1.hi_lo.u16a> changes
+only that part.  The letters C<a> and C<b> name structure members.  Do not
+assume they select the numerically high and low halves of C<u32> on every
+platform.
+
+=head4 Named opcode properties
+
+The following examples show how semantic wrappers map opcode properties
+onto the current storage layout.  Callers use the property names in the
+middle column.  The wrappers use the storage readers in the last column:
+
+    Opcode(s)                    Semantic accessor          Raw accessor
+
+    BRANCH                       BRANCH_CAPTURE_FLOOR()     ARG1a()
+                                 BRANCH_LAST_CAPTURE()      ARG1b()
+
+    BRANCHJ                      BRANCH_CAPTURE_FLOOR()     ARG2a()
+                                 BRANCH_LAST_CAPTURE()      ARG2b()
+
+    REF                          REF_CAPTURE()              ARG1u()
+                                 REF_CAPTURE_SAVE_START()   ARG2u()
+
+    REFN                         NAMED_CAPTURE_LIST_SLOT()  ARG1u()
+
+    GOSUB                        GOSUB_CAPTURE()            ARG1u()
+                                 GOSUB_TARGET_OFFSET()      ARG2i()
+
+    EVAL                         EVAL_CODE_DATA_SLOT()      ARG1u()
+                                 EVAL_COMPILE_FLAGS()       ARG2i()
+
+    ANYOF with aux               ANYOF_AUX_DATA_SLOT()      ARG1u()
+
+    ANYOFM, NANYOFM              ANYOFM_MATCH_VALUE()       ARG1u()
+                                 ANYOFM_MASK()              FLAGS()
+
+    ANYOFHb, ANYOFHbbm, ANYOFRb  ANYOF_UTF8_FIRST_BYTE()    FIRST_BYTE()
+
+    ANYOFHs                      ANYOF_UTF8_PREFIX_LEN()    STR_LEN_U8()
+
+    CURLY family                 CURLY_MIN_REPEAT()         ARG1i()
+                                 CURLY_MAX_REPEAT()         ARG2i()
+                                 CURLY_FIRST_CAPTURE()      ARG3a()
+                                 CURLY_LAST_CAPTURE()       ARG3b()
+
+    CURLYN, CURLYM               CURLY_CAPTURE_PARENS()     FLAGS()
+
+    IFMATCH, UNLESSM             LOOKBEHIND_MAX_CHARS()     FLAGS()
+                                 LOOKBEHIND_EXTRA_STARTS()  NEXT_OFF()
+
+The C<CURLY> family here means C<CURLY>, C<CURLYN>, C<CURLYM>, and
+C<CURLYX>, which use C<regnode_3>.  Their third argument stores two capture
+numbers in the space of one 32-bit value.  Capture numbers are physical,
+and relative offsets are in regnode units.  During compilation,
+C<GOSUB_FIXUP_INDEX()> names the same field as C<GOSUB_TARGET_OFFSET()>.
+Fixup replaces the temporary index with the target offset.
+
+C<IFMATCH> and C<UNLESSM> store their NEXT offset in the first argument,
+accessed through C<SUBPATTERN_CONTINUE_OFFSET()> and its setter.  This
+leaves the header's C<next_off> field available for
+C<LOOKBEHIND_EXTRA_STARTS()>.  C<IFTHEN_ELSE_OFFSET()> similarly names the
+logical offset for C<IFTHEN>.  These wrappers use
+C<REGNODE_NEXT_OFFSET()> and its setter to select the storage field.
+
+Named properties generally provide C<NAME(node)> readers and
+C<NAME_SET(node, value)> setters.  Many assert the expected opcode in
+debugging builds.  Existing accessors such as C<PARNO()> and
+C<ANYOF_FLAGS()> retain their interfaces.
+
+=head4 String and pointer storage
+
+Not every payload is a C<regnode_arg> union.  C<regnode_string> stores its
+length in the header byte, while C<regnode_lstring> has a separate
+C<U32 str_len_u32> before its string.  For short and long literal nodes,
+C<STR_LEN()>, C<setSTR_LEN()>, and C<STRING()> select the appropriate
+layout.  C<OPERAND()> is an alias for C<STRING()>.
+
+For variable-string opcodes, the configuration's C<struct> field sizes
+the fixed base, which need not name the complete payload layout.
+C<LEXACT> uses C<regnode_1> for sizing and C<regnode_lstring> for its string
+accessors.  C<ANYOFHs> likewise has a C<regnode_1> sizing base.
+
+C<ANYOFHs> uses C<regnode_anyofhs>, with an argument union between its
+header and inline bytes.  C<ANYOF_UTF8_PREFIX()> locates those bytes, and
+C<ANYOF_UTF8_PREFIX_LEN()> reads their length from the header.
+C<ANYOF_UTF8_PREFIX_LEN_SET()> writes the length.  The compiler fills the
+buffer returned by C<ANYOF_UTF8_PREFIX()> with the common leading bytes.
+
+C<ANYOFHbbm> uses C<regnode_bbm>, which holds a bitmap immediately after
+the header.  C<ANYOFHBBM_BITMAP()> accesses that buffer, whose bits describe
+the allowed UTF-8 continuation bytes.  C<ANYOF_UTF8_FIRST_BYTE()> and its
+setter access the fixed first byte shared by C<ANYOFHb>, C<ANYOFHbbm>, and
+C<ANYOFRb> nodes.
+
+C<regnode_p> stores an C<SV *> as a byte array following the header.
+C<ARGp()> and C<ARGp_SET()> copy the pointer out of and into that storage
+without requiring pointer alignment.  C<REGEX_SET_INVLIST()> wraps
+C<ARGp()> for C<REGEX_SET>.  In the current engine, this pointer layout is
+used only during compilation: temporary C<REGEX_SET> nodes pass inversion
+lists between nested C<(?[...])> set expressions.  The compiler turns the
+completed set into an executable character-class node, so these
+pointer-bearing nodes do not remain in the final program.
+
+This layout is separate from the integer argument unions.  Executable
+nodes generally refer to auxiliary data by an index into the regex's data
+array rather than by a pointer stored in the node.
 
 =head3 Regop Definitions
 
 The following table is generated by F<regen/regcomp.pl> from F<regcomp.sym>.
-It documents the regop types, their operands, and their implementation
-structures.  The numeric dispatch variants are defined in F<regnodes.h>
-relative to the base regop numbers.
+It documents the regop types, their operands, and their fixed storage
+bases.  To edit its entries, see the configuration reference in
+F<regcomp.sym>.
+
+Each entry shows the opcode name, a descriptive operand label, an optional
+fixed-storage structure suffix (C<1> means C<regnode_1>, for example), and
+an optional C<off_by_arg> flag before the description.  A final C<1> after
+the structure suffix means the logical successor offset is in the first
+argument.  It does not give a jump length.  For example, C<LONGJMP off 1 1> uses
+C<regnode_1> and stores its successor offset in that argument.
+For string-bearing nodes, this structure can describe only the fixed
+base, as described under L</String and pointer storage>.
+
+Operand labels are historical shorthand, not a layout specification.
+C<LEXACT> uses C<len:str> for an inline string with an explicit length.
+C<REFN> uses C<no-sv> for the auxiliary-data index read by
+C<NAMED_CAPTURE_LIST_SLOT()>.
+In contrast, C<CURLY> and C<CURLYX> use C<sv> despite storing inline repeat
+bounds, and C<REGEX_SET> uses C<depth> for an inversion-list pointer.
+Consult the opcode's description and semantic accessors for its precise
+operands.
+
+F<regnodes.h> also defines numeric dispatch variants relative to the base
+regop numbers.  These select execution cases according to target and
+pattern encodings; see L</Unicode and Localisation Support>.
 
 =for comment
 This table is generated by regen/regcomp.pl.  Any changes made here
@@ -235,7 +646,7 @@ will be lost.
 
 =for regcomp.pl begin
 
-# TYPE arg-description [regnode-struct-suffix] [longjump-len] DESCRIPTION
+# OPCODE arg-description [regnode-struct-suffix] [off_by_arg] DESCRIPTION
 
 # Exit points
 END              no         End of program.
@@ -265,7 +676,7 @@ BOUNDU           no         Match "" at any boundary of a given type
 BOUNDA           no         Match "" at any boundary between \w\W or
                             \W\w, where \w is [_a-zA-Z0-9]
 NBOUND           no         Like NBOUNDA for non-utf8, otherwise like
-                            BOUNDU
+                            NBOUNDU
 NBOUNDL          no         Like NBOUND/NBOUNDU, but \w and \W are
                             defined by current locale
 NBOUNDU          no         Match "" at any non-boundary of a given
@@ -310,7 +721,8 @@ ANYOFHbbm        none bbm   Like ANYOFHb, but only for 2-byte UTF-8
 ANYOFM           byte 1     Like ANYOF, but matches an invariant byte
                             as determined by the mask and arg
 NANYOFM          byte 1     complement of ANYOFM
-NEXACTb          byte 1     Match any byte except the nominated byte
+NEXACTb          byte 1     Match any character except the specified
+                            invariant byte
 
 # POSIX Character Classes:
 POSIXD           none       Some [[:class:]] under /d; the FLAGS field
@@ -360,10 +772,10 @@ EXACT_NF         str        Match this string of non-folding
                             is for the most part handled just like
                             EXACT nodes, but EXACT_NF nodes have the
                             additional special property that they may
-                            be safely merged with any other node type,
-                            and provided the result ends up with the
-                            other node's type then it will still match
-                            correctly.
+                            be safely merged with any other EXACT-
+                            family literal node type, provided the
+                            result ends up with the other node's type
+                            then it will still match correctly.
 EXACT_NF_REQ8    str        Like EXACT_NF, but only UTF-8 encoded
                             targets can match
 EXACTF           str        Like EXACT, but match using /id rules;
@@ -385,7 +797,7 @@ EXACTFUP         str        Like EXACT, but match using /iu rules;
                             hence Problematic)
 EXACTFLU8        str        Like EXACTFU, but use /il, UTF-8, (string
                             is folded, and everything in it is above
-                            255
+                            255)
 EXACT_REQ8       str        Like EXACT, but only UTF-8 encoded targets
                             can match
 LEXACT_REQ8      len:str 1  Like LEXACT, but only UTF-8 encoded targets
@@ -406,7 +818,8 @@ LNBREAK          none       generic newline pattern
 TRIE             trie 1     Match many EXACT(F[ALU]?)? at once.
                             flags==type
 AHOCORASICK      trie 1     Aho Corasick stclass. flags==type
-LTRIE            trie 2 1   Same as TRIE, but with longjump support
+LTRIE            trie 2 1   TRIE with a 32-bit next offset in its first
+                            argument
 
 # Do nothing types
 NOTHING          no         Match empty string.
@@ -421,10 +834,9 @@ OPTIMIZED        no         This is not really a node, but an optimized
 
 # Loops
 #
-# STAR,PLUS '?', and complex '*' and '+', are implemented as circular
-# BRANCH structures.  Simple cases (one character per match) are
-# implemented with STAR and PLUS for speed and to minimize recursive
-# plunges.
+# STAR and PLUS repeat simple one-character operands. CURLY variants handle
+# bounded and captured repeats. Complex repeats use CURLYX with WHILEM to
+# control iteration and backtracking.
 STAR             node       Match this (simple) thing 0 or more times:
                             /A{0,}B/ where A is width 1 char
 PLUS             node       Match this (simple) thing 1 or more times:
@@ -448,8 +860,7 @@ CLOSE            num 1      Close corresponding OPEN of #n.
 
 # Script Run
 SROPEN           none       Start a script run
-SRCLOSE          End a
-                 script run
+SRCLOSE          no         End a script run
 REF              num 2      Match some already matched string
 REFF             num 2      Match already matched string, using /di
                             rules.
@@ -543,111 +954,21 @@ REGEX_SET        depth p    Regex set, temporary node used in pre-
 
 =head3 What regnode is next?
 
-There are two distinct concepts of "next regnode" in the regex engine,
-and it is important to keep them distinct in your thinking as they
-overlap conceptually in many places, but where they don't overlap the
-difference is critical. For the majority of regnode types the two
-concepts are (nearly) identical in practice. The two types are
-C<REGNODE_AFTER> which is used heavily during compilation but only
-occasionally during execution and C<regnext> which is used heavily
-during execution, and only occasionally during compilation.
+See L</Physical layout and logical links (two kinds of next node)> for the
+meaning of AFTER and NEXT and their constraints on optimization.
 
-=over 4
+C<REGNODE_AFTER()> computes the physical address using the opcode's fixed
+storage size and any variable string payload.  When the caller already
+knows that the node has a constant size, C<REGNODE_AFTER_opcode()> uses its
+opcode and C<REGNODE_AFTER_type()> uses its C structure type.  For a known
+variable-string node, C<REGNODE_AFTER_varies()> includes the string payload
+without checking the metadata flag first.  Use these specialized forms
+only when their layout assumptions are known to hold.
 
-=item "REGNODE_AFTER"
-
-This is the "positionally next regnode" in the compiled regex program.
-For the smaller regnode types it is C<regnode_ptr+1> under the hood, but
-as regnode sizes vary and can change over time we offer macros which
-hide the gory details.
-
-It is heavily used in the compiler phase but is only used by a few
-select regnode types in the execution phase. It is also heavily used in
-the code for dumping the regexp program for debugging.
-
-There are a selection of macros which can be used to compute this as
-efficiently as possible depending on the circumstances. The canonical
-macro is C<REGNODE_AFTER()>, which is the most powerful and should handle
-any case we have, but is also potentially the slowest. There are two
-additional macros for the special case that you KNOW the current regnode
-size is constant, and you know its type or opcode. In which case you can
-use C<REGNODE_AFTER_opcode()> or C<REGNODE_AFTER_type()>.
-
-In older versions of the regex engine C<REGNODE_AFTER()> was called
-C<NEXTOPER> but this was found to be confusing and it was renamed. There
-is also a C<REGNODE_BEFORE()>, but it is unsafe and should not be used
-in new code.
-
-=item "regnext"
-
-This is the regnode which can be reached by jumping forward by the value
-of the C<NEXT_OFF()> member of the regnode, or in a few cases for longer
-jumps by the C<arg1> field of the C<regnode_1> structure. The subroutine
-C<regnext()> handles this transparently. In the majority of cases the
-C<regnext> for a regnode is the regnode which should be executed after the
-current one has successfully matched, but in some cases this may not be
-true. In loop control and branch control regnode types the regnext may
-signify something special, for BRANCH nodes C<regnext> is the
-next BRANCH that should be executed if the current one fails execution,
-and some loop control regnodes set the regnext to be the end of the loop
-so they can jump to their cleanup if the current iteration fails to match.
-
-=back
-
-Most regnode types do not create a branch in the execution flow, and
-leaving aside optimizations the two concepts of "next" are the same.
-For instance the C<regnext> and C<REGNODE_AFTER> of a SBOL opcode are
-the same during compilation phase. The main place this is not true is
-C<BRANCH> regnodes where the C<REGNODE_AFTER> represents the start of
-the pattern in the branch and the C<regnext> represents the linkage to
-the next BRANCH should this one fail to match, or 0 if it is the last
-branch. The looping logic for quantifiers also makes similar use of
-the distinction between the two types, with C<REGNODE_AFTER> being the
-inside of the loop construct, and the C<regnext> pointing at the end
-of the loop.
-
-During compilation the engine may not know what the regnext is for a
-given node, so during compilation C<regnext> is only used where it must
-be used and is known to be correct. At the very end of the compilation
-phase we walk the regex program and correct the regnext data as
-appropriate, and also perform various optimizations which may result in
-regnodes that were required during construction becoming redundant, or
-we may replace a large regnode with a much smaller one and filling in the
-gap with OPTIMIZED regnodes. Thus we might start with something like
-this:
-
-    BRANCH
-      EXACT "foo"
-    BRANCH
-      EXACT "bar"
-    EXACT "!"
-
-and replace it with something like:
-
-    TRIE foo|bar
-    OPTIMIZED
-    OPTIMIZED
-    OPTIMIZED
-    EXACT "!"
-
-the C<REGNODE_AFTER> for the C<TRIE> node would be an C<OPTIMIZED>
-regnode, and in theory the C<regnext> would be the same as the
-C<REGNODE_AFTER>. But it would be inefficient to execute the OPTIMIZED
-regnode as a noop three times, so the optimizer fixes the C<regnext> so
-such nodes are skipped during execution phase.
-
-During execution phases we use the C<regnext()> almost exclusively, and
-only use C<REGNODE_AFTER> in special cases where it has a well defined
-meaning for a given regnode type. For instance /x+/ results in
-
-    PLUS
-        EXACT "x"
-    END
-
-the C<regnext> of the C<PLUS> regnode is the C<END> regnode, and the
-C<REGNODE_AFTER> of the C<PLUS> regnode is the C<EXACT> regnode. The
-C<regnext> and C<REGNODE_AFTER> of the C<EXACT> regnode is the
-C<END> regnode.
+Older engine versions called C<REGNODE_AFTER()> C<NEXTOPER>.
+C<REGNODE_BEFORE()> steps back one base-regnode unit and is useful only
+when the preceding node is known to occupy exactly that much space.
+It should not be used in new code.
 
 =head1 Process Overview
 
@@ -688,22 +1009,22 @@ much.
 
 =head2 Compilation
 
-This code resides primarily in F<regcomp.c>, along with the header files
-F<regcomp.h>, F<regexp.h> and F<regnodes.h>.
+The parser and compilation entry points reside in F<regcomp.c>.
+F<regcomp_study.c> performs analysis and peephole optimization, with trie
+construction in F<regcomp_trie.c>.  Shared definitions are in
+F<regcomp.h>, F<regcomp_internal.h>, F<regexp.h>, and F<regnodes.h>.
 
-Compilation starts with C<pregcomp()>, which is mostly an initialisation
-wrapper which farms work out to two other routines for the heavy lifting: the
-first is C<reg()>, which is the start point for parsing; the second,
-C<study_chunk()>, is responsible for optimisation.
+C<pregcomp()> dispatches compilation to the selected regex engine.
+For the core engine, C<re_compile()> forwards a pattern SV to
+C<Perl_re_op_compile()>.  The core's regex-building code can also call the
+engine's C<op_comp> callback directly.  C<Perl_re_op_compile()> initializes
+compilation state, calls C<reg()> to parse the pattern, and runs
+C<study_chunk()> for analysis and optimization.
 
-Initialisation in C<pregcomp()> mostly involves the creation and data-filling
-of a special structure, C<RExC_state_t> (defined in F<regcomp.c>).
-Almost all internally-used routines in F<regcomp.h> take a pointer to one
-of these structures as their first argument, with the name C<pRExC_state>.
-This structure is used to store the compilation state and contains many
-fields. Likewise there are many macros which operate on this
-variable: anything that looks like C<RExC_xxxx> is a macro that operates on
-this pointer/structure.
+The compilation state is stored in C<RExC_state_t>, defined in
+F<regcomp_internal.h>.  Parser and optimizer routines receive a pointer to
+it named C<pRExC_state>.  Macros named C<RExC_xxxx> access fields through
+that pointer.
 
 C<reg()> is the start of the parse process. It is responsible for
 parsing an arbitrary chunk of pattern up to either the end of the
@@ -729,16 +1050,14 @@ character it in turn calls C<reg()>.
 
 There used to be two main passes involved in parsing, the first to
 calculate the size of the compiled program, and the second to actually
-compile it.  But now there is only one main pass, with an initial crude
-guess based on the length of the input pattern, which is increased if
-necessary as parsing proceeds, and afterwards, trimmed to the actual
-amount used.
+compile it.  The current compiler emits nodes in one main pass, resizing
+the program allocation as parsing proceeds.
 
 However, it may happen that parsing must be restarted at the beginning
 when various circumstances occur along the way.  An example is if the
 program turns out to be so large that there are jumps in it that won't
 fit in the normal 16 bits available.  There are two special regops that
-can hold bigger jump destinations, BRANCHJ and LONGBRANCH.  The parse is
+can hold bigger jump destinations, C<BRANCHJ> and C<LONGJMP>.  The parse is
 restarted, and these are used instead of the normal shorter ones.
 Whenever restarting the parse is required, the function returns failure
 and sets a flag as to what needs to be done.  This is passed up to the
@@ -762,10 +1081,10 @@ grouping parens. When parsing, however, we don't know where the end will
 be until we get there, so when we do we must go back and update the
 offsets as appropriate. C<regtail> is used to make this easier.
 
-A subtlety of the parsing process means that a regex like C</foo/> is
-originally parsed into an alternation with a single branch. It is only
-afterwards that the optimiser converts single branch alternations into the
-simpler form.
+C<regbranch()> parses the first alternative without emitting a C<BRANCH>.
+If C<reg()> then encounters a C<|>, it inserts the branch node for that
+first alternative.  A pattern such as C</foo/> therefore needs no
+C<BRANCH> node.
 
 =head3 Parse Call Graph and a Grammar
 
@@ -786,7 +1105,7 @@ The call graph looks like this:
      regtail()                # finish off the branch sequence. Tie each
                               # branch's tail to the tail of the
                               # sequence
-                              # (NEW) In Debug mode this is
+                              # In debugging builds this is
                               # regtail_study().
 
 A grammar form might be something like this:
@@ -808,38 +1127,28 @@ A grammar form might be something like this:
 The implication of the above description is that a pattern containing nested
 parentheses will result in a call graph which cycles through C<reg()>,
 C<regbranch()>, C<regpiece()>, C<regatom()>, C<reg()>, C<regbranch()> I<etc>
-multiple times, until the deepest level of nesting is reached. All the above
-routines return a pointer to a C<regnode>, which is usually the last regnode
-added to the program. However, one complication is that reg() returns NULL
-for parsing C<(?:)> syntax for embedded modifiers, setting the flag
-C<TRYAGAIN>. The C<TRYAGAIN> propagates upwards until it is captured, in
+multiple times, until the deepest level of nesting is reached. These routines return C<regnode_offset> indices into the growing program,
+not C pointers.  They return zero when no node is produced, with flags
+indicating a restart or another condition.  For example, C<reg()> returns
+zero for a modifier-only group such as C<(?i)>, setting C<TRYAGAIN>. The C<TRYAGAIN> propagates upwards until it is captured, in
 some cases by C<regatom()>, but otherwise unconditionally by
 C<regbranch()>. Hence it will never be returned by C<regbranch()> to
 C<reg()>. This flag permits patterns such as C<(?i)+> to be detected as
 errors (I<Quantifier follows nothing in regex; marked by <-- HERE in m/(?i)+
 <-- HERE />).
 
-Another complication is that the representation used for the program differs
-if it needs to store Unicode, but it's not always possible to know for sure
-whether it does until midway through parsing. The Unicode representation for
-the program is larger, and cannot be matched as efficiently. (See L</Unicode
-and Localisation Support> below for more details as to why.)  If the pattern
-contains literal Unicode, it's obvious that the program needs to store
-Unicode. Otherwise, the parser optimistically assumes that the more
-efficient representation can be used, and starts sizing on this basis.
-However, if it then encounters something in the pattern which must be stored
-as Unicode, such as an C<\x{...}> escape sequence representing a character
-literal, then this means that all previously calculated sizes need to be
-redone, using values appropriate for the Unicode representation.  This
-is another instance where the parsing needs to be restarted, and it can
-and is done immediately.  The function returns failure, and sets the
-flag C<RESTART_UTF8> (encapsulated by using the macro C<REQUIRE_UTF8>).
-This restart request is propagated up the call chain in a similar
-fashion, until it is "caught" in C<Perl_re_op_compile()>, which marks
-the pattern as containing Unicode, and restarts the sizing pass. It is
-also possible for constructions within run-time code blocks to turn out
-to need Unicode representation., which is signalled by
-C<S_compile_runtime_code()> returning false to C<Perl_re_op_compile()>.
+Another complication is that literal strings in the program may need
+UTF-8 storage.  When a byte pattern contains a literal escape such as
+C<\x{100}>, the parser may discover this requirement only after emitting
+some nodes.  The byte lengths and storage sizes calculated so far then
+need to be redone for the UTF-8 representation.
+
+C<REQUIRE_UTF8> returns zero with C<RESTART_PARSE|NEED_UTF8> set in the
+flags.  This request propagates to C<Perl_re_op_compile()>, which upgrades
+the pattern and restarts parsing and node generation.  This is a restart
+of the single-pass compiler, not a separate sizing pass.
+C<S_compile_runtime_code()> can likewise return false when compiling
+run-time code blocks discovers that the pattern needs upgrading.
 
 The restart was previously implemented using a C<longjmp> in C<regatom()>
 back to a C<setjmp> in C<Perl_re_op_compile()>, but this proved to be
@@ -856,20 +1165,26 @@ complex patterns.
 So when we parse C</foo/> we see something like the following table. The
 left shows what is being parsed, and the number indicates where the next regop
 would go. The stuff on the right is the trace output of the graph. The
-names are chosen to be short to make it less dense on the screen. 'tsdy'
-is a special form of C<regtail()> which does some extra analysis.
+names are chosen to be short to make it less dense on the screen.
+C<tail> traces link updates, C<tsdy> traces C<regtail_study()>, and
+C<lsbr> traces linking the last branch to the group's end.  The excerpts
+below were captured from a DEBUGGING build on a 64-bit ASCII platform.
+Node numbers, trace formatting, and chosen optimizations can change.
+Long trace lines are wrapped for display.  Reproduce the output with
+C<use re Debug =E<gt> qw(PARSE DUMP)>.
 
- >foo<             1    reg
-                          brnc
-                            piec
-                              atom
- ><                4      tsdy~ EXACT <foo> (EXACT) (1)
-                              ~ attach to END (3) offset to 2
+ <foo>           |   1|  reg
+                 |    |    brnc
+                 |    |      piec
+                 |    |        atom
+ <>              |   4|  lsbr~ tying lastbr EXACT <foo> (1) to ender END
+                        (3) offset 2
+                 |    |    tail~ EXACT <foo> (1) -> END
 
 The resulting program then looks like:
 
-   1: EXACT <foo>(3)
-   3: END(0)
+    1: EXACT <foo> (3)
+    3: END (0)
 
 As you can see, even though we parsed out a branch and a piece, it was ultimately
 only an atom. The final program shows us how things work. We have an C<EXACT> regop,
@@ -881,132 +1196,136 @@ the regop in the regnode array.
 Now let's try a harder pattern. We will add a quantifier, so now we have the pattern
 C</foo+/>. We will see that C<regbranch()> calls C<regpiece()> twice.
 
- >foo+<            1    reg
-                          brnc
-                            piec
-                              atom
- >o+<              3        piec
-                              atom
- ><                6        tail~ EXACT <fo> (1)
-                   7      tsdy~ EXACT <fo> (EXACT) (1)
-                              ~ PLUS (END) (3)
-                              ~ attach to END (6) offset to 3
+ <foo+>          |   1|  reg
+                 |    |    brnc
+                 |    |      piec
+                 |    |        atom
+ <o+>            |   3|      piec
+                 |    |        atom
+ <>              |   5|        inst - PLUS
+                 |   6|      tail~ EXACT <fo> (1) -> PLUS
+                 |   7|  lsbr~ tying lastbr EXACT <fo> (1) to ender END
+                        (6) offset 5
+                 |    |    tail~ EXACT <fo> (1)
+                 |    |        ~ PLUS (3) -> END
 
 And we end up with the program:
 
-   1: EXACT <fo>(3)
-   3: PLUS(6)
-   4:   EXACT <o>(0)
-   6: END(0)
+    1: EXACT <fo> (3)
+    3: PLUS (6)
+    4:   EXACT <o> (0)
+    6: END (0)
 
-Now we have a special case. The C<EXACT> regop has a C<regnext> of 0. This is
-because if it matches it should try to match itself again. The C<PLUS> regop
-handles the actual failure of the C<EXACT> regop and acts appropriately (going
-to regnode 6 if the C<EXACT> matched at least once, or failing if it didn't).
+The C<EXACT> operand of C<PLUS> has no independent NEXT link: its displayed
+zero means C<regnext()> returns C<NULL>.  C<PLUS> uses C<regrepeat()> to
+match that operand repeatedly, then continues through its own NEXT link
+to C<END>.  A zero link does not mean that the operand links to itself.
 
 Now for something much more complex: C</x(?:foo*|b[a][rR])(foo|bar)$/>
 
- >x(?:foo*|b...    1    reg
-                          brnc
-                            piec
-                              atom
- >(?:foo*|b[...    3        piec
-                              atom
- >?:foo*|b[a...                 reg
- >foo*|b[a][...                   brnc
-                                    piec
-                                      atom
- >o*|b[a][rR...    5                piec
-                                      atom
- >|b[a][rR])...    8                tail~ EXACT <fo> (3)
- >b[a][rR])(...    9              brnc
-                  10                piec
-                                      atom
- >[a][rR])(f...   12                piec
-                                      atom
- >a][rR])(fo...                         clas
- >[rR])(foo|...   14                tail~ EXACT <b> (10)
-                                    piec
-                                      atom
- >rR])(foo|b...                         clas
- >)(foo|bar)...   25                tail~ EXACT <a> (12)
-                                  tail~ BRANCH (3)
-                  26              tsdy~ BRANCH (END) (9)
-                                      ~ attach to TAIL (25) offset to 16
-                                  tsdy~ EXACT <fo> (EXACT) (4)
-                                      ~ STAR (END) (6)
-                                      ~ attach to TAIL (25) offset to 19
-                                  tsdy~ EXACT <b> (EXACT) (10)
-                                      ~ EXACT <a> (EXACT) (12)
-                                      ~ ANYOF[Rr] (END) (14)
-                                      ~ attach to TAIL (25) offset to 11
- >(foo|bar)$<               tail~ EXACT <x> (1)
-                            piec
-                              atom
- >foo|bar)$<                    reg
-                  28              brnc
-                                    piec
-                                      atom
- >|bar)$<         31              tail~ OPEN1 (26)
- >bar)$<                          brnc
-                  32                piec
-                                      atom
- >)$<             34              tail~ BRANCH (28)
-                  36              tsdy~ BRANCH (END) (31)
-                                     ~ attach to CLOSE1 (34) offset to 3
-                                  tsdy~ EXACT <foo> (EXACT) (29)
-                                     ~ attach to CLOSE1 (34) offset to 5
-                                  tsdy~ EXACT <bar> (EXACT) (32)
-                                     ~ attach to CLOSE1 (34) offset to 2
- >$<                        tail~ BRANCH (3)
-                                ~ BRANCH (9)
-                                ~ TAIL (25)
-                            piec
-                              atom
- ><               37        tail~ OPEN1 (26)
-                                ~ BRANCH (28)
-                                ~ BRANCH (31)
-                                ~ CLOSE1 (34)
-                  38      tsdy~ EXACT <x> (EXACT) (1)
-                              ~ BRANCH (END) (3)
-                              ~ BRANCH (END) (9)
-                              ~ TAIL (END) (25)
-                              ~ OPEN1 (END) (26)
-                              ~ BRANCH (END) (28)
-                              ~ BRANCH (END) (31)
-                              ~ CLOSE1 (END) (34)
-                              ~ EOL (END) (36)
-                              ~ attach to END (37) offset to 1
+ <x(?:foo*|b[>...|   1|  reg
+                 |    |    brnc
+                 |    |      piec
+                 |    |        atom
+ <(?:foo*|b[a>...|   3|      piec
+                 |    |        atom
+ <?:foo*|b[a]>...|    |          reg
+ <foo*|b[a][r>...|    |            brnc
+                 |    |              piec
+                 |    |                atom
+ <o*|b[a][rR]>...|   5|              piec
+                 |    |                atom
+ <|b[a][rR])(>...|   7|                inst - STAR
+                 |   8|              tail~ EXACT <fo> (3) -> STAR
+                 |    |            inst - BRANCH
+ <b[a][rR])(f>...|  10|            brnc
+                 |  12|              piec
+                 |    |                atom
+ <[a][rR])(fo>...|  14|              piec
+                 |    |                atom
+ <a][rR])(foo>...|    |                  clas
+ <[rR])(foo|b>...|  16|              tail~ EXACT <b> (12) -> EXACT
+                 |    |              piec
+                 |    |                atom
+ <rR])(foo|bar)$>|    |                  clas
+ <)(foo|bar)$>   |  18|              tail~ EXACT <a> (14) -> EXACTFU
+                 |    |            tail~ BRANCH (buf:0/0) (3) -> BRANCH
+                 |  19|          lsbr~ tying lastbr BRANCH (buf:0/0) (10)
+                        to ender TAIL (18) offset 8
+                 |    |            tail~ BRANCH (buf:0/0) (10) -> TAIL
+                 |    |            tsdy~ EXACT <fo> (5) -> EXACT
+                 |    |                ~ STAR (7) -> END
+                 |    |                ~ attach to TAIL (18) offset to 11
+                 |    |            tsdy~ EXACT <b> (12) -> EXACT
+                 |    |                ~ EXACT <a> (14) -> EXACT
+                 |    |                ~ EXACTFU <r> (16) -> END
+                 |    |                ~ attach to TAIL (18) offset to 2
+ <(foo|bar)$>    |    |      tail~ EXACT <x> (1) -> BRANCH
+                 |    |      piec
+                 |    |        atom
+ <foo|bar)$>     |    |          reg
+                 |  21|            brnc
+                 |    |              piec
+                 |    |                atom
+ <|bar)$>        |  23|            inst - BRANCH
+                 |  25|            tail~ OPEN1 (19) -> BRANCH
+ <bar)$>         |    |            brnc
+                 |  27|              piec
+                 |    |                atom
+ <)$>            |  29|            tail~ BRANCH (buf:1/1) (21) -> BRANCH
+                 |  31|          lsbr~ tying lastbr BRANCH (buf:1/0) (25)
+                        to ender CLOSE1 (29) offset 4
+                 |    |            tail~ BRANCH (buf:1/1) (25) -> CLOSE
+                 |    |            tsdy~ EXACT <foo> (23) -> EXACT
+                 |    |                ~ attach to CLOSE1 (29) offset to 6
+                 |    |            tsdy~ EXACT <bar> (27) -> EXACT
+                 |    |                ~ attach to CLOSE1 (29) offset to 2
+ <$>             |    |      tail~ BRANCH (buf:0/0) (3)
+                 |    |          ~ BRANCH (buf:0/0) (10)
+                 |    |          ~ TAIL (18) -> OPEN
+                 |    |      piec
+                 |    |        atom
+ <>              |  32|      tail~ OPEN1 (19)
+                 |    |          ~ BRANCH (buf:1/1) (21)
+                 |    |          ~ BRANCH (buf:1/1) (25)
+                 |    |          ~ CLOSE1 (29) -> SEOL
+                 |  33|  lsbr~ tying lastbr EXACT <x> (1) to ender END
+                        (32) offset 31
+                 |    |    tail~ EXACT <x> (1)
+                 |    |        ~ BRANCH (buf:0/0) (3)
+                 |    |        ~ BRANCH (buf:0/0) (10)
+                 |    |        ~ TAIL (18)
+                 |    |        ~ OPEN1 (19)
+                 |    |        ~ BRANCH (buf:1/1) (21)
+                 |    |        ~ BRANCH (buf:1/1) (25)
+                 |    |        ~ CLOSE1 (29)
+                 |    |        ~ SEOL (31) -> END
 
 Resulting in the program
 
-   1: EXACT <x>(3)
-   3: BRANCH(9)
-   4:   EXACT <fo>(6)
-   6:   STAR(26)
-   7:     EXACT <o>(0)
-   9: BRANCH(25)
-  10:   EXACT <ba>(14)
-  12:   OPTIMIZED (2 nodes)
-  14:   ANYOF[Rr](26)
-  25: TAIL(26)
-  26: OPEN1(28)
-  28:   TRIE-EXACT(34)
-        [StS:1 Wds:2 Cs:6 Uq:5 #Sts:7 Mn:3 Mx:3 Stcls:bf]
-          <foo>
-          <bar>
-  30:   OPTIMIZED (4 nodes)
-  34: CLOSE1(36)
-  36: EOL(37)
-  37: END(0)
+    1: EXACT <x> (3)
+    3: TRIE-EXACT (19)
+       <fo> (7)
+    7:   STAR (19)
+    8:     EXACT <o> (0)
+       <ba> (16)
+   16:   ANYOFM[Rr] (19)
+   19: OPEN1 (21)
+   21:   TRIE-EXACT (buf:1/1) (29)
+         <foo>
+         <bar>
+   29: CLOSE1 (31)
+   31: SEOL (32)
+   32: END (0)
 
-Here we can see a much more complex program, with various optimisations in
-play. At regnode 10 we see an example where a character class with only
-one character in it was turned into an C<EXACT> node. We can also see where
-an entire alternation was turned into a C<TRIE-EXACT> node. As a consequence,
-some of the regnodes have been marked as optimised away. We can see that
-the C<$> symbol has been converted into an C<EOL> regop, a special piece of
-code that looks for C<\n> or the end of the string.
+This program shows several optimizations.  The single-character class
+C<[a]> has become a literal and joined the preceding C<b>.  The first
+alternation is a C<TRIE-EXACT> whose words lead to different continuations:
+C<fo> leads to C<STAR>, while C<ba> leads to C<ANYOFM[Rr]>.  The captured
+C<foo|bar> alternation is another trie.  The C<$> assertion becomes
+C<SEOL>, which matches at the end of the string or before its final
+newline.  Removed instructions can leave unused storage between the
+remaining nodes, so the node numbers need not be consecutive.
 
 The next pointer for C<BRANCH>es is interesting in that it points at where
 execution should go if the branch fails. When executing, if the engine
@@ -1064,14 +1383,65 @@ thing that C<TAIL> points to, thus "skipping" the node.
 
 Another optimisation that can occur is that of "C<EXACT> merging" which is
 where two consecutive C<EXACT> nodes are merged into a single
-regop. An even more aggressive form of this is that a branch
-sequence of the form C<EXACT BRANCH ... EXACT> can be converted into a
-C<TRIE-EXACT> regop.
+regop.  Study can also turn alternatives that begin with compatible
+literal strings into a trie.  This replaces all or part of a sequence of
+C<BRANCH> nodes whose operands begin with those literals.
+
+=head4 Trie replacement and unused storage
+
+Consider C</(?:foo|bar)!/>.  Before study replaces the alternation, its
+layout looks like this.  The numbers are positions in base-regnode units,
+and the arrows are stored NEXT links:
+
+       1: BRANCH             -> 5
+       3:   EXACT "foo"      -> 9
+       5: BRANCH             -> 9
+       7:   EXACT "bar"      -> 9
+       9: TAIL               -> 10
+      10: EXACT "!"          -> 12
+      12: END
+
+The branch nodes let the engine try C<foo> and then, on failure, C<bar>.
+Both alternatives continue through the shared C<TAIL> to match C<!>.
+Study recognizes that the alternatives begin with compatible literals.
+It builds trie data for the words C<foo> and C<bar>, stores that data in
+the regex's auxiliary data array, and replaces the branch sequence with
+a C<TRIE> node referring to it.
+The executor can then find matching words through the trie's transitions
+instead of running separate branch and literal instructions for each
+alternative.  The trie preserves the original alternatives' matching
+order when more than one word can match.
+
+The replacement occupies less program space than the original branches
+and their literal operands.  Study performs this transformation in place,
+so the following nodes can keep their positions:
+
+       1: TRIE "foo"|"bar"   -> 10
+    3..9: unused storage
+      10: EXACT "!"          -> 12
+      12: END
+
+For this C<TRIE>, AFTER is position 3, at the beginning of the unused
+storage.  NEXT is position 10, where matching continues after an
+alternative succeeds.  Debugging code can mark the unused units as
+C<OPTIMIZED>, but they are not instructions to execute as no-ops.
+The executor follows NEXT and skips the old storage entirely.
+
+This is why physical adjacency and execution order can differ even after
+an alternation has become a single node.  Replacing the branch sequence
+does not require compacting the program and relocating every later node.
+The optimizer rewrites the links to the nodes that remain useful.
+
+Tries can also replace alternative prefixes that lead to different
+continuations.  For example, in the earlier C<x(?:foo*|b[a][rR])...>
+program, matching the trie word C<fo> leads to C<STAR>, while C<ba> leads
+to C<ANYOFM>.  Such a jump trie stores per-word continuation offsets so
+each word can enter the remainder of its own alternative.
 
 =head4 study_chunk()
 
-All of the optimisations described above occur in the routine
-C<study_chunk()>, which is called from C<Perl_re_op_compile()> after
+The main post-parse analysis and peephole work occurs in
+C<study_chunk()> and its helpers, called from C<Perl_re_op_compile()> after
 C<reg()> is done. It uses a special structure C<scan_data_t> to store the
 analysis that it has performed, and does the "peep-hole" optimisations as
 it goes, in-place.
@@ -1086,6 +1456,39 @@ each sub-pattern A,B and C.
 
 The code involved in C<study_chunk()> is extremely cryptic. Be careful. :-)
 
+=head4 Match-width classifications
+
+The compiler and study pass use two opcode classifications generated from
+the C<simple> and C<varies> attributes in F<regcomp.sym>:
+
+=over 4
+
+=item C<REGNODE_SIMPLE(op)>
+
+Marks opcodes whose successful match consumes exactly one character,
+possibly multiple bytes in a UTF-8 target.  The compiler and study pass use
+this classification for start classes and match-length analysis.  It is
+not a complete list of nodes that can match one character: an C<EXACT>
+node's width depends on its string and is handled separately.
+
+=item C<REGNODE_VARIES(op)>
+
+Marks opcodes for variable-match-width handling, including quantifiers,
+backreferences, and branching constructs.  The study pass examines the
+opcode and its operands to determine the actual length range.  A
+particular instance can have fixed width, such as a quantifier with equal
+bounds in C<a{3,3}>.
+
+=back
+
+These classifications are stored in C<PL_simple_bitmask[]> and
+C<PL_varies_bitmask[]>, not in C<struct regnode_meta>.  They describe the
+input consumed by a match, independently of the node's storage size.
+The metadata's C<arg_len_varies> flag instead describes variable inline
+string storage (see L</Opcode metadata>).  An C<EXACT> node has variable
+storage because literals can have different lengths, even though a
+particular literal has a fixed match width.
+
 =head2 Execution
 
 Execution of a regex generally involves two phases, the first being
@@ -1097,10 +1500,11 @@ the interpreter at all. Likewise, if we know from the analysis phase that we
 cannot detect a short-cut to the start position, we go straight to the
 interpreter.
 
-The two entry points are C<re_intuit_start()> and C<pregexec()>. These routines
-have a somewhat incestuous relationship with overlap between their functions,
-and C<pregexec()> may even call C<re_intuit_start()> on its own. Nevertheless
-other parts of the perl source code may call into either, or both.
+C<re_intuit_start()> finds a candidate start position or rejects the match.
+C<pregexec()> is a wrapper around C<regexec_flags()>, the core engine's
+execution callback.  C<regexec_flags()> initializes match state, invokes
+start-position optimizations where appropriate, and calls C<regtry()> to
+attempt the program at a particular position.
 
 Execution of the interpreter itself used to be recursive, but thanks to the
 efforts of Dave Mitchell in the 5.9.x development track, that has changed: now an
@@ -1129,24 +1533,27 @@ not only present but a certain number of chars before the end of the
 string, or whatever.
 
 It calls several other routines, such as C<fbm_instr()> which does
-Fast Boyer Moore matching and C<find_byclass()> which is responsible for
-finding the start using the first mandatory regop in the program.
+Fast Boyer Moore matching and C<find_byclass()>, which scans using the
+start class selected by the optimizer.  That class can be a node in the
+program or a separately allocated synthetic class.
 
-When the optimisation criteria have been satisfied, C<reg_try()> is called
-to perform the match.
+C<re_intuit_start()> returns a candidate position, or C<NULL> if it can
+reject the match.  During this scan, C<find_byclass()> locates candidates
+without running the full interpreter.  C<regexec_flags()> decides when to
+call C<regtry()>; its direct uses of C<find_byclass()> can attempt matches
+while scanning.
 
 =head3 Program execution
 
-C<pregexec()> is the main entry point for running a regex. It contains
-support for initialising the regex interpreter's state, running
-C<re_intuit_start()> if needed, and running the interpreter on the string
-from various start positions as needed. When it is necessary to use
-the regex interpreter C<pregexec()> calls C<regtry()>.
+C<pregexec()> forwards to C<regexec_flags()>.  The latter initializes the
+regex interpreter's state, runs C<re_intuit_start()> if needed, and tries
+the program from candidate start positions by calling C<regtry()>.
 
-C<regtry()> is the entry point into the regex interpreter. It expects
-as arguments a pointer to a C<regmatch_info> structure and a pointer to
-a string.  It returns an integer 1 for success and a 0 for failure.
-It is basically a set-up wrapper around C<regmatch()>.
+C<regtry()> is a setup wrapper around C<regmatch()>.  It receives a
+C<regmatch_info> pointer and a pointer to the candidate string-position
+pointer.  It returns a boolean success value.  It can update the candidate
+position to tell its caller where a later attempt should begin, for
+example after C<(*SKIP)>.
 
 C<regmatch> is the main "recursive loop" of the interpreter. It is
 basically a giant switch statement that implements a state machine, where
@@ -1224,7 +1631,7 @@ pushing on and (eventually) failing again.
 
 This is the essence of the SLC.
 
-There are several caveats to to this in order to make a system which is
+There are several caveats to this in order to make a system which is
 both practical and logically correct (i.e. without false cache failures).
 
 =over
@@ -1236,7 +1643,7 @@ The obvious objection at this point is that recording a whole bunch of
 iterations left) tuples will be extremely expensive in memory.
 
 We can reduce this complexity by using the SLC only on quantifiers which
-have a maximum of infinity (such as C<*>, C<+>, C<({5,}>), and make the
+have a maximum of infinity (such as C<*>, C<+>, C<{5,}>), and make the
 quantifiers only use the cache after the minimum number of iterations has
 already been satisfied. Under these two conditions, the remaining number
 of iterations will always have a min of 0 and a max of infinity, so we
@@ -1245,30 +1652,32 @@ don't need to record the min and max values any more.
 With this simplification, we just need to record a single bit of
 information ("failed already") for every (quantifier-id, current string
 position) tuple. We can achieve this by potentially allocating, for each
-candidate quantifier in the pattern, a bit array whose size is equal to
-the string length. So for example when matching a 1 Mbyte string against a
-pattern like C</(...)*(...)*/> which has two quantifiers, two
-1-million-bit arrays might be allocated.
+candidate quantifier in the pattern, a bit array indexed by byte positions
+in the string, including the position just past its end.  For example,
+matching a 1 Mbyte string with two participating C<WHILEM> nodes can
+allocate two bitmaps of about 1 million bits each.
 
 To avoid a potentially large malloc() for every match that has been marked
-as suitable for a SLC, a per-node countdown is initiated the first time a
-candidate C<WHILEM> node is reached; only when the number of iterations of
-that particular node is equal to the remaining string length is a cache
-for that node actually allocated and initialised. This crude heuristic is
-an indication that the match has gone super-linear. Guess wrong and a
-cache will be unnecessarily allocated or, conversely, unnecessary
-backtracking will happen.
+as suitable for a SLC, a per-node countdown starts on the first eligible
+visit to a candidate C<WHILEM>, after the minimum repeat count has been met.  By
+default the countdown is the number of bytes remaining in the string at
+that visit.  Subsequent eligible visits decrement it.  Reaching zero
+allocates and initializes that node's cache.  This heuristic detects
+repeated work at a node, independently of its current repetition count.
+Guessing wrong can cause unnecessary allocation or backtracking.
 
 =item *
 
-The SLC is only used for quantifiers on I<variable-length> sub-patterns,
-i.e. those which are compiled to a C<CURLYX>/C<WHILEM> node pair.
+The SLC is used for eligible quantifiers compiled to a
+C<CURLYX>/C<WHILEM> node pair.  Their bodies can have fixed or variable
+width; captures and other constraints can require this representation
+even for a fixed-width body.
 Quantifiers with simpler sub-patterns are less likely to exhibit
 exponential behaviour.
 
 =item *
 
-Nested quantifiers can sometimes the break the assumption that running the
+Nested quantifiers can sometimes break the assumption that running the
 rest-of-pattern from the same string position will always give the same
 result. To understand this issue, first consider a non-nested quantifier
 pattern, such as
@@ -1313,7 +1722,7 @@ For it to be safe to use the cache in a nested quantifier, the rule is
 that the outer quantifier's still-to-go minimum and maximum values must
 both remain constant on the second, third, etc., iterations. Since such
 values normally count down until they reach zero or remain at infinity,
-a minimum can only be be 0 or 1, and a maximum must be 0, 1 or infinity.
+a minimum can only be 0 or 1, and a maximum must be 0, 1 or infinity.
 This effectively means that any outer quantifier other than C<?,*,+>
 disqualifies nested quantifiers from participating in the cache.
 
@@ -1330,7 +1739,7 @@ heading 'RT #79152'.
 =item *
 
 In a similar fashion, a nested sub-pattern called by e.g. C<(?1)> or
-C<(?{{ $inner_qr })> may have a variable rest-of-pattern depending on what
+C<(??{ $inner_qr })> may have a variable rest-of-pattern depending on what
 surrounds it. Because of this, none of its C<WHILEM> nodes are treated as
 suitable candidates for the SLC while executing the inner pattern. This is
 enforced by checking C<cur_eval>, which is non-zero whenever an inner
@@ -1343,8 +1752,8 @@ complicate the code.
 =item *
 
 More generally, non-regular node types (including not only C<(?1)>
-and C<(?{{ $inner_qr })> but also back-references like C<\g{1}> and
-conditionals like C<(?{cond|yes|no)>) break the assumption that running
+and C<(??{ $inner_qr })> but also back-references like C<\g{1}> and
+conditionals like C<(?(cond)yes|no)>) break the assumption that running
 the same rest-of-pattern from the same position will give the same result
 each time.
 
@@ -1404,7 +1813,7 @@ point. ]
 =item *
 
 There is currently a limit of 30 cache-participating C<WHILEM> nodes per
-regex. In theory this could in future be changed up a hard limit of 255.
+regex. In theory this could in future be changed to a hard limit of 255.
 This is set by the C<SLC_MAX_WHILEM_NODES> define in F<regcomp_study.c>.
 
 =back
@@ -1412,8 +1821,8 @@ This is set by the C<SLC_MAX_WHILEM_NODES> define in F<regcomp_study.c>.
 =head4 The super-linear cache at run-time
 
 In a compiled regex, a node id in the range 1-30 is stored in the
-C<FLAGS()> field of each participating C<WHILEM> node (a value of 0
-indicates that the node isn't suitable for the SLC). The field
+C<WHILEM_CACHE_SLOT()> property of each participating C<WHILEM> node
+(a value of 0 indicates that the node isn't suitable for the SLC). The field
 C<slc_whilem_seen> in the C<regexp_internal> structure indicates the total
 number of such C<WHILEM> nodes.
 
@@ -1429,12 +1838,13 @@ freed after each execution of the pattern.
 C<< reginfo->info_aux->slc >> is used to point to the currently running
 array: either the permanent one, or a temporary recursive one.
 
-The first time a participating C<WHILEM> node is executed, the
-C<slc_countdown> field of the array entry indexed by C<FLAGS()> is
-initialised to the string length. Subsequent iterations of that node
-decrement the count. When it reaches zero, a bitmap with a number of bits
-equal to the size of string being matched against is allocated and pointed
-to from the C<slc_bitmap> field of the array entry. All such allocated
+On the first eligible visit to a participating C<WHILEM>, after its
+minimum repeat count has been met, the array entry is selected by
+C<WHILEM_CACHE_SLOT(node) - 1>.  Its C<slc_countdown> is initialized to the
+remaining byte length, C<strend - locinput>, subject to the delay control
+described below.  Subsequent eligible visits decrement the count.  When it
+reaches zero, C<slc_bitmap> is allocated with one bit for each byte offset
+from C<strbeg>, including the position at C<strend>.  All such allocated
 bitmaps are freed at the end of the regex's execution. This is guaranteed
 even on croaking due to the cache array pointer being stored in the
 C<info_aux> structure, which is always processed during clean up.
@@ -1456,24 +1866,23 @@ C<$PERL_RE_SUPERLINEAR_CACHE_DELAY>.
 
 =head2 Unicode and Localisation Support
 
-When dealing with strings containing characters that cannot be represented
-using an eight-bit character set, perl uses an internal representation
-that is a permissive version of Unicode's UTF-8 encoding[2]. This uses single
-bytes to represent characters from the ASCII character set, and sequences
-of two or more bytes for all other characters. (See L<perlunitut>
-for more information about the relationship between UTF-8 and perl's
-encoding, utf8. The difference isn't important for this discussion.)
+Perl can store strings as native bytes or in an internal encoding that
+extends UTF-8 on ASCII platforms and UTF-EBCDIC on EBCDIC platforms.
+Invariant characters keep their one-byte representation; other characters
+need multiple bytes.  See L<perlunitut> and L<perlebcdic> for the encoding
+details.
 
-No matter how you look at it, Unicode support is going to be a pain in a
-regex engine. Tricks that might be fine when you have 256 possible
-characters often won't scale to handle the size of the UTF-8 character
-set.  Things you can take for granted with ASCII may not be true with
-Unicode. For instance, in ASCII, it is safe to assume that
-C<sizeof(char1) == sizeof(char2)>, but in UTF-8 it isn't. Unicode case folding is
-vastly more complex than the simple rules of ASCII, and even when not
-using Unicode but only localised single byte encodings, things can get
-tricky (for example, B<LATIN SMALL LETTER SHARP S> (U+00DF, E<szlig>)
-should match 'SS' in localised case-insensitive matching).
+Regex code must distinguish byte lengths from character counts.  The C
+expression C<sizeof(char)> does not change with the encoding, but the
+number of bytes used to encode a code point does.  UTF-8 helpers such as
+C<UTF8SKIP()> determine encoded character lengths; string-pointer
+arithmetic by itself counts bytes.
+
+Unicode case folding can expand one character into several.  For example,
+B<LATIN SMALL LETTER SHARP S> (U+00DF, E<szlig>) folds to C<ss> under
+Unicode rules.  Locale matching adds further constraints: UTF-8 locales
+use Unicode folding, while single-byte locales can have different rules.
+Do not assume Unicode multi-character folds are available in every locale.
 
 Making things worse is that UTF-8 support was a later addition to the
 regex engine (as it was to perl) and this necessarily  made things a lot
@@ -1481,9 +1890,17 @@ more complicated. Obviously it is easier to design a regex engine with
 Unicode support in mind from the beginning than it is to retrofit it to
 one that wasn't.
 
-Nearly all regops that involve looking at the input string have
-two cases, one for UTF-8, and one not. In fact, it's often more complex
-than that, as the pattern may be UTF-8 as well.
+The executor uses C<with_t_UTF8ness()> and C<with_tp_UTF8ness()> to combine
+an opcode with target and, when needed, pattern encoding flags for switch
+dispatch.  Generated case names have C<_tb> or C<_t8> suffixes for the
+target alone, or C<_tb_pb>, C<_tb_p8>, C<_t8_pb>, and C<_t8_p8> for both.
+C<t> means target, C<p> means pattern, C<b> means bytes, and C<8> means
+UTF-8.  For example, C<_tb_p8> selects a byte target and a UTF-8 pattern.
+These are derived switch values, not additional opcodes stored in nodes.
+
+For C<EXACT>-family opcodes, C<isEXACTFish()> tests whether matching uses
+case folding, and C<isEXACT_REQ8()> tests whether a UTF-8 target is required.
+F<regcomp.sym> documents the naming rules used to generate those bitmasks.
 
 Care must be taken when making changes to make sure that you handle
 UTF-8 properly, both at compile time and at execution time, including
@@ -1491,46 +1908,14 @@ when the string and pattern are mismatched.
 
 =head2 Base Structures
 
-The C<regexp> structure described in L<perlreapi> is common to all
-regex engines. Two of its fields are intended for the private use
-of the regex engine that compiled the pattern. These are the
-C<intflags> and pprivate members. The C<pprivate> is a void pointer to
-an arbitrary structure whose use and management is the responsibility
-of the compiling engine. perl will never modify either of these
-values. In the case of the stock engine the structure pointed to by
-C<pprivate> is called C<regexp_internal>.
+The C<regexp> structure described in L<perlreapi> is shared by regex
+engines.  Its common fields hold the information Perl needs for captures,
+stringification, flags, and other engine-independent operations.
 
-Its C<pprivate> and C<intflags> fields contain data
-specific to each engine.
-
-There are two structures used to store a compiled regular expression.
-One, the C<regexp> structure described in L<perlreapi> is populated by
-the engine currently being used and some of its fields read by perl to
-implement things such as the stringification of C<qr//>.
-
-The other structure is pointed to by the C<regexp> struct's
-C<pprivate> and is in addition to C<intflags> in the same struct
-considered to be the property of the regex engine which compiled the
-regular expression;
-
-The regexp structure contains all the data that perl needs to be aware of
-to properly work with the regular expression. It includes data about
-optimisations that perl can use to determine if the regex engine should
-really be used, and various other control info that is needed to properly
-execute patterns in various contexts such as is the pattern anchored in
-some way, or what flags were used during the compile, or whether the
-program contains special constructs that perl needs to be aware of.
-
-In addition it contains two fields that are intended for the private use
-of the regex engine that compiled the pattern. These are the C<intflags>
-and pprivate members. The C<pprivate> is a void pointer to an arbitrary
-structure whose use and management is the responsibility of the compiling
-engine. perl will never modify either of these values.
-
-As mentioned earlier, in the case of the default engines, the C<pprivate>
-will be a pointer to a regexp_internal structure which holds the compiled
-program and any additional data that is private to the regex engine
-implementation.
+C<intflags> holds engine-specific flags.  C<pprivate> points to private
+data whose layout and management belong to the compiling engine.  For the
+core engine, it points to C<regexp_internal>, which contains the compiled
+program and its auxiliary data.
 
 =head3 Perl's C<pprivate> structure
 
@@ -1544,6 +1929,10 @@ value to other engine implementations.
         struct reg_code_blocks *code_blocks;
         U32 proglen;
         U32 name_list_idx;
+        U32 depth;
+        U8 regstclass_len;
+        U8 slc_whilem_seen;
+        struct slc_cache_item *slc;
         regnode program[1];
     } regexp_internal;
 
@@ -1557,7 +1946,7 @@ Special regop that is used by C<re_intuit_start()> to check if a pattern
 can match at a certain position. For instance if the regex engine knows
 that the pattern must start with a 'Z' then it can scan the string until
 it finds one and then launch the regex engine from there. The routine
-that handles this is called C<find_by_class()>. Sometimes this field
+that handles this is called C<find_byclass()>. Sometimes this field
 points at a regop embedded in the program, and sometimes it points at
 an independent synthetic regop that has been constructed by the optimiser.
 
@@ -1575,7 +1964,7 @@ This structure is used for handling data structures that the regex engine
 needs to handle specially during a clone or free operation on the compiled
 product. Each element in the data array has a corresponding element in the
 what array. During compilation regops that need special structures stored
-will add an element to each array using the add_data() routine and then store
+add an element to each array using C<reg_add_data()> and then store
 the index in the regop.
 
 In modern perls the 0th element of this structure is reserved and is NEVER
@@ -1599,13 +1988,16 @@ pattern.  It is made up of the following structures.
     struct reg_code_blocks {
         int refcnt; /* we may be pointed to from a regex
                        and from the savestack */
-        int  count; /* how many code blocks */
+        int count; /* how many code blocks are in use */
+        int size;  /* allocated entries in cb */
         struct reg_code_block *cb; /* array of reg_code_block's */
     };
 
 =item C<proglen>
 
-Stores the length of the compiled program in units of regops.
+Stores the length of the compiled program in base-regnode units,
+including argument slots and string storage, but excluding the separate
+C<REG_MAGIC> unit.
 
 =item C<name_list_idx>
 
@@ -1614,10 +2006,33 @@ the names of any named capture buffers in the pattern, should there be
 any. This is only used in the debugging version of the regex engine and
 when RXp_PAREN_NAMES(prog) is true. It will be 0 if there is no such data.
 
+=item C<depth>
+
+The number of active executions of this regex: zero when idle, one during
+an ordinary match, and greater than one when it is re-entered recursively.
+
+=item C<regstclass_len>
+
+The character count used to bound start-position scans.  For an
+C<EXACT>-family start class it is calculated from the stored string;
+otherwise it is one, including for zero-width assertions.  It does not
+necessarily equal the start class's match width.
+
+=item C<slc_whilem_seen>
+
+The number of C<WHILEM> nodes assigned super-linear cache slots.
+
+=item C<slc>
+
+The persistent array of super-linear cache entries, allocated on first
+execution when needed.  See L</The super-linear cache at run-time>.
+
 =item C<program>
 
-Compiled program. Inlined into the structure so the entire struct can be
-treated as a single blob.
+Compiled program, stored inline at the end of this allocation.  Its first
+base-regnode unit holds C<REG_MAGIC>; the first executable node starts at
+C<program[1]>.
+
 
 =back
 
