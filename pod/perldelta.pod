@@ -125,6 +125,26 @@ XXX Remove this section if F<Porting/corelist-perldelta.pl> did not add any cont
 
 =item *
 
+L<POSIX> has been upgraded from version 2.27 to 2.28.
+
+Some libc functions accessible through this module could occasionally
+return wrong results under threads, due to races.  The races have now
+been eliminated by mutex locking.  This can change the timing of other
+threads.  The affected functions are C<ctime>, C<cuserid>, C<nan>,
+C<strtol>, C<strtoul>, C<sysconf>, C<ttyname>, and C<tzset> (Windows
+only).
+
+=item *
+
+L<File::Glob> has been upgraded from version 1.44 to 1.45.
+
+It now uses mutex locking to avoid potential races with other threads.
+This could affect the timing of those other threads, especially if it is
+querying a remote password database when using the C<~user> glob.  That can
+block on NIS or LDAP.
+
+=item *
+
 L<XXX> has been upgraded from version A.xx to B.yy.
 
 XXX If there was something important to note about this change, include that here.
@@ -215,6 +235,17 @@ XXX L<message|perldiag/"message">
 XXX Changes (i.e. rewording) of diagnostic messages go here
 
 =over 4
+
+=item *
+
+Some libc functions accessible through the POSIX module are affected by
+the current underlying locale of the program.  There could be problems
+if that locale is incompatible with Perl.  The L<warning|perldiag/Locale
+'%s' is unsupported, and may hang or crash the interpreter> that is
+supposed to be output when that happens has now been extended to some
+functions that didn't have it:
+C<asctime>, C<ctime>, C<mktime>, C<strftime>, C<strtod>, C<strtold>,
+C<tzname>, and C<tzset>.
 
 =item *
 
@@ -378,6 +409,14 @@ does compiling a named sequence in a bracketed class, as in
 C<[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]>, or a pattern that
 dies after one of these or after a multi-character fold in a bracketed
 class, such as C<[\x{DF}]> under C</i>.
+
+=item *
+
+Some libc functions could occasionally return wrong results under
+threads due to races.  The races have now been eliminated by mutex
+locking.  This can change the timing of other threads.  The ones
+directly accessible externally are listed under POSIX in
+L</Updated Modules and Pragmata>.
 
 =item *
 

@@ -21,6 +21,11 @@ my $me = 'regen/lock_definitions.pl';
 my $output_file = 'perl_lock_definitions.h';
 
 my $MAX_LINE_WIDTH = 78;
+
+# Each nested preprocessor line is indented this many spaces beyond the next
+# level up
+my $extra = "  ";
+
 my $comment_columns = $MAX_LINE_WIDTH - 3;  # For "/* " on first line; " * "
                                             # on subsequent ones
 my %conditionals;   # Accumulated list of functions that require restrictions
@@ -45,6 +50,18 @@ my %unsuitables;    # Accumulated list of entirely thread-unsafe functions
 my $preprocessor = "";   # Preprocessor conditional in effect
 my %categories = ( LC_ALL => 1 );   # Accumulated list of all the locale
                                     # categories referred to in the input
+
+# Find out what symbols Configure thinks might not always be defined
+my %HAS;
+my $config_SH = "./config_h.SH";
+open my $config, "<", $config_SH or die "Can't open $config_SH: $!";
+while (<$config>) {
+    while (/ \b ( HAS_ ( \w+ )) \b/gx) {
+        my $lc = lc $2;
+        $HAS{$lc} = $1;
+    }
+}
+close $config or die "Can't close $config_SH: $!";
 
 # We use the data for the reentrant alternative functions that are
 # automatically subtsituted when that feature is active.
@@ -736,7 +753,7 @@ print $l <<~EOT;
  * Configurations) which locale categories are affected.  This is done by
  * passing a bit mask argument to them, with each affected category having a
  * corresponding bit set.  The definitions below convert from our internal
- index for a category index to its bit position. */
+ * index for a category index to its bit position. */
 #define PERL_LC_INDEX_TO_BIT(i) (1 << (i))
 #define PERL_LC_ALLb  PERL_LC_INDEX_TO_BIT(LC_ALL_INDEX_)
 EOT
@@ -747,9 +764,9 @@ print $l <<~EOT;
  *  LC_CTYPE locale to avoid potential mojibake, set things up to also
  *  automatically include the LC_CTYPE bit. */
 #if defined(LC_CTYPE) && defined(PERL_MUST_DEAL_WITH_MISMATCHED_CTYPE)
-#  define PERL_INCLUDE_CTYPE  PERL_LC_INDEX_TO_BIT(LC_CTYPE_INDEX_)
+#${extra}define PERL_INCLUDE_CTYPE  PERL_LC_INDEX_TO_BIT(LC_CTYPE_INDEX_)
 #else
-#  define PERL_INCLUDE_CTYPE  0
+#${extra}define PERL_INCLUDE_CTYPE  0
 #endif
 
 /* Then #define the bit position for each category on the system that can play
@@ -761,21 +778,21 @@ foreach my $cat (sort keys %categories) {
     next if $cat eq "LC_ALL";
     if ($cat eq "LC_CTYPE") {
         print $l <<~EOT;
-            #ifdef LC_CTYPE
-            #  define PERL_LC_CTYPEb  PERL_LC_INDEX_TO_BIT(LC_CTYPE_INDEX_)
-            #else
-            #  define PERL_LC_CTYPEb  PERL_LC_ALLb
-            #endif
-            EOT
+         #ifdef LC_CTYPE
+         #${extra}define PERL_LC_CTYPEb  PERL_LC_INDEX_TO_BIT(LC_CTYPE_INDEX_)
+         #else
+         #${extra}define PERL_LC_CTYPEb  PERL_LC_ALLb
+         #endif
+         EOT
     }
     else {
         print $l <<~EOT;
-            #ifdef $cat
-            #  define PERL_${cat}b  PERL_LC_INDEX_TO_BIT(${cat}_INDEX_)|PERL_INCLUDE_CTYPE
-            #else
-            #  define PERL_${cat}b  PERL_LC_CTYPEb
-            #endif
-            EOT
+         #ifdef $cat
+         #${extra}define PERL_${cat}b  PERL_LC_INDEX_TO_BIT(${cat}_INDEX_)|PERL_INCLUDE_CTYPE
+         #else
+         #${extra}define PERL_${cat}b  PERL_LC_CTYPEb
+         #endif
+         EOT
     }
 }
 
@@ -799,11 +816,15 @@ foreach my $use (sort name_order keys %uses) {
         #print STDERR __FILE__, ": ", __LINE__, ": ", Dumper $use, $entry;
 
         my @comments;
-        my $indent = "  ";      # We are within the scope of the above #ifndef
+
+        # We are within the scope of the above #ifndef
+        my $indent = $extra;
         my $dindent = $indent;  # Indentation for #define lines
         if ($entry->{preprocessor}) {
             print $l "#$indent$entry->{preprocessor}\n";
-            $dindent .= "  ";   # #define indentation increased as a result
+
+            # #define indentation increased as a result
+            $dindent .= $extra;
         }
 
         my $columns = $comment_columns - length $dindent;
@@ -1058,11 +1079,30 @@ foreach my $use (sort name_order keys %uses) {
                 print $l "#${dindent}if PERL_REENTR_API &&",
                          " defined(PERL_REENTR_USING_${auto})\n";
                 print $l <<~EOT;
-                    #${dindent}  define ${USE}_LOCK    PERL_${auto}_LOCK
-                    #${dindent}  define ${USE}_UNLOCK  PERL_${auto}_UNLOCK
+                    #$dindent${extra}define ${USE}_LOCK    PERL_${auto}_LOCK
+                    #$dindent${extra}define ${USE}_UNLOCK  PERL_${auto}_UNLOCK
                     #${dindent}else
                     EOT
-                $dindent .= "  ";
+                $dindent .= $extra;
+            }
+
+            # We trust that Configure (from which %HAS has been populated)
+            # knows all the functions that might not exist on some platforms.
+            # Add a check so that the locks are no-ops on platforms lacking
+            # such functions.  But a platform that supplies the function via,
+            # say, a wrapper, and uses the locks we generate would get no-ops
+            # too.  It could #define an appropriate HAS_foo to get our actual
+            # locking locks, or define its own.
+            my $optional = $HAS{$use};
+
+            if ($optional) {
+                print $l "#${dindent}ifndef $optional\n";
+                print $l <<~EOT;
+                   #$dindent${extra}define ${USE}_LOCK    NOOP
+                   #$dindent${extra}define ${USE}_UNLOCK  NOOP
+                   #${dindent}else
+                   EOT
+                $dindent .= $extra;
             }
 
             if (! $locale_lock && ! $entry->{categories}) {
@@ -1102,6 +1142,11 @@ foreach my $use (sort name_order keys %uses) {
                 print $l "#${dindent}endif\n";
             }
 
+            if ($optional) {
+                $dindent = substr $dindent, 0,
+                                  length($dindent) - length($extra);
+                print $l "#${dindent}endif\n";
+            }
         }
 
         if ($entry->{needs_back_compat}) {
@@ -1109,23 +1154,23 @@ foreach my $use (sort name_order keys %uses) {
             if ($entry->{needs_back_compat} & 1 << 0) {
                 print $l <<~EOT;
                     #${dindent}ifndef ${short_use}_LOCK
-                    #${dindent}  define ${short_use}_LOCK    ${USE}_LOCK
-                    #${dindent}  define ${short_use}_UNLOCK  ${USE}_UNLOCK
+                    #$dindent${extra}define ${short_use}_LOCK    ${USE}_LOCK
+                    #$dindent${extra}define ${short_use}_UNLOCK  ${USE}_UNLOCK
                     #${dindent}endif
                     EOT
             }
             if ($entry->{needs_back_compat} & 1 << 1) {
                 print $l <<~EOT;
-                    #${dindent}ifndef ${short_use}_LOCK_
-                    #${dindent}  define ${short_use}_LOCK_    ${USE}_LOCK
-                    #${dindent}  define ${short_use}_UNLOCK_  ${USE}_UNLOCK
-                    #${dindent}endif
-                    EOT
+                   #${dindent}ifndef ${short_use}_LOCK_
+                   #$dindent${extra}define ${short_use}_LOCK_    ${USE}_LOCK
+                   #$dindent${extra}define ${short_use}_UNLOCK_  ${USE}_UNLOCK
+                   #${dindent}endif
+                   EOT
             }
         }
     }   # End of loop through entries
 
-    print $l "#  endif\n" if $uses{$use}->{entries}->@* > 1;
+    print $l "#${extra}endif\n" if $uses{$use}->{entries}->@* > 1;
 
     print $l "#endif\n";
 
