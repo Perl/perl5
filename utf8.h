@@ -498,7 +498,10 @@ are in the character. */
 #define MIN_OFFUNI_VARIANT_CP  UTF_MIN_CONTINUATION_BYTE
 
 /* This is the name to use if you are working in UTF-8, as opposed to plain
- * 'UTF', which is I8 on EBCDIC platforms */
+ * 'UTF', which is I8 on EBCDIC platforms.  The way UTF-EBCDIC is constructed,
+ * the ordering of continuation bytes is preserved by the transformation from
+ * I8, so the transformed MIN is less than all other transformed continuations.
+ */
 #define UTF8_MIN_CONTINUATION_BYTE  I8_TO_NATIVE_UTF8(UTF_MIN_CONTINUATION_BYTE)
 
 /* Is the byte 'c' part of a multi-byte UTF8-8 encoded sequence, and not the
