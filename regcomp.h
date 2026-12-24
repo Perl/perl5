@@ -332,9 +332,10 @@ struct regnode_3 {
     union regnode_arg arg3;
 };
 
-#define REGNODE_BBM_BITMAP_LEN                                                  \
-                      /* 6 info bits requires 64 bits; 5 => 32 */               \
-                    ((1 << (UTF_CONTINUATION_BYTE_INFO_BITS)) / CHARBITS)
+/* This is enough for both ASCII and EBCDIC */
+#define REGNODE_BBM_BITMAP_BIT_COUNT  64
+#define REGNODE_BBM_BITMAP_LEN                                              \
+                ((REGNODE_BBM_BITMAP_BIT_COUNT + CHARBITS - 1) / CHARBITS)
 
 /* Used for matching any two-byte UTF-8 character whose start byte is known.
  * The array is a bitmap capable of representing any possible continuation
@@ -1332,7 +1333,8 @@ ARGp_SET_inline(struct regnode *node, SV *ptr) {
 
 #define BITMAP_BYTE(p, c)	(( (U8*) (p)) [ ( ( (UV) (c)) >> 3) ] )
 #define BITMAP_BIT(c)	        (1U << ((c) & 7))
-#define BITMAP_TEST(p, c)	(BITMAP_BYTE(p, c) & BITMAP_BIT((U8)(c)))
+#define BITMAP_TEST(p, c, l)  (   withinCOUNT((c), 0, (l) - 1)              \
+                               && (BITMAP_BYTE(p, c) & BITMAP_BIT((U8)(c))))
 
 #define ANYOF_FLAGS(p)          (FLAGS(p))
 

@@ -12739,9 +12739,9 @@ S_optimize_regclass(pTHX_
                         FIRST_BYTE((struct regnode_bbm *) REGNODE_p(*ret)) =
                                                                 low_utf8[0],
 
-                        /* The 64 bit (or 32 on EBCCDIC) map can be looked up
-                         * directly based on the continuation byte, without
-                         * needing to convert to code point */
+                        /* The 64 bit map can be looked up directly based on
+                         * the continuation byte, without needing to convert
+                         * to code point */
                         populate_bitmap_from_invlist(
                             cp_list,
 
