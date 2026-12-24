@@ -381,6 +381,11 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+Identifiers can now contain 256 characters.  Since 5.44.0, the maximum
+in many cases was instead 254.
+
+=item *
+
 XXX
 
 =back
