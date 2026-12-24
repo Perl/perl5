@@ -368,6 +368,12 @@ schedules for the next, current and previous stable versions of Perl. Dates
 with all question marks will only be releases if deemed necessary by the
 Steering Council.
 
+=head2 F<re-tests.pl>
+
+Inspect, edit and check F<t/re/re_tests> by named column, so that edits made
+through it cannot break its tabs and result flags.  It can also run
+selected lines through F<t/re/regexp.t>.
+
 =head2 F<rt_list_patches>
 
 Shell script to list patches in RT.
