@@ -3462,6 +3462,8 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
     I32 num; /* numeric backreferences */
     SV * max_open;  /* Max number of unclosed parens */
     bool was_in_lookaround = RExC_in_lookaround;
+    bool is_empty_atomic = false;   /* (?>) etc. reduced to NOTHING */
+    bool alpha_counted_zerolen = false; /* (*...:) bumped seen_zerolen */
     I32 fake_eval = 0; /* matches paren */
 
     /* The difference between the following variables can be seen with  *
@@ -3779,9 +3781,18 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                         nextchar(pRExC_state);
                         return ret;
                     }
+                    else
+                    if ( paren == 't' ) {
+                        /* An empty atomic group is a no-op, like (?:).
+                         * Return before it is marked as a lookaround. */
+                        ret = reg_node(pRExC_state, NOTHING);
+                        nextchar(pRExC_state);
+                        return ret;
+                    }
                 }
 
                 RExC_seen_zerolen++;
+                alpha_counted_zerolen = true;
                 RExC_in_lookaround = true;
                 RExC_seen |= seen_flag_set;
 
@@ -4775,12 +4786,18 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                                         REGNODE_OFFSET(nextoper),
                                         ender);
                     PERL_UNUSED_VAR(shut_gcc_up);
-                    /* for now we always disable this optimisation * /
-                    regnode *nopr= REGNODE_AFTER_type(br,tregnode_BRANCHJ);
-                    if ( OP(nopr) != NOTHING
-                         || regnext(nopr) != REGNODE_p(ender))
-                    */
+
+                    /* Every branch but the last ends with a LONGJMP to
+                     * ender, so an empty one is NOTHING, LONGJMP */
+                    if (OP(nextoper) != NOTHING)
                         is_nothing = 0;
+                    else {
+                        regnode *after = regnext(nextoper);
+                        if (after && OP(after) == LONGJMP)
+                            after = regnext(after);
+                        if (after != REGNODE_p(ender))
+                            is_nothing = 0;
+                    }
                 }
             }
 
@@ -4804,18 +4821,33 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
 
             if (is_nothing) {
                 regnode * ret_as_regnode = REGNODE_p(ret);
-                br = REGNODE_TYPE(OP(ret_as_regnode)) != BRANCH
-                               ? regnext(ret_as_regnode)
-                               : ret_as_regnode;
+                const U8 ret_type = REGNODE_TYPE(OP(ret_as_regnode));
+
+                /* Skip an OPEN to reach the first branch */
+                br = ret_as_regnode;
+                if (ret_type != BRANCH && ret_type != BRANCHJ)
+                    br = regnext(br);
+
+                /* The NOTHING that replaces the first branch links to ender
+                 * with a 16-bit offset.  With long jumps the empty branches
+                 * between them can be too many for that, so leave them. */
+                if (OP(REGNODE_p(ender)) != TAIL
+                    && REGNODE_p(ender) - br > U16_MAX)
+                {
+                    is_nothing = 0;
+                }
+            }
+
+            if (is_nothing) {
                 DEBUG_PARSE_r({
                     DEBUG_PARSE_MSG("NADA");
-                    regprop(RExC_rx, RExC_mysv1, ret_as_regnode,
+                    regprop(RExC_rx, RExC_mysv1, REGNODE_p(ret),
                                      NULL, pRExC_state);
                     regprop(RExC_rx, RExC_mysv2, REGNODE_p(ender),
                                      NULL, pRExC_state);
                     re_printf("~ converting ret %s (%" IVdf ") to ender %s (%zd) offset %zd\n",
                                   SvPV_nolen_const(RExC_mysv1),
-                                  (IV)REG_NODE_NUM(ret_as_regnode),
+                                  (IV)REG_NODE_NUM(REGNODE_p(ret)),
                                   SvPV_nolen_const(RExC_mysv2),
                                   ender,
                                   (ender - ret)
@@ -4835,13 +4867,41 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
         }
     }
 
+    /* An atomic group whose body compiled to nothing but NOTHING nodes
+     * matches the empty string and leaves nothing to backtrack into, so it
+     * is equivalent to (?:).  Keep only its first node, already a NOTHING,
+     * and discard the rest of the body and the SUCCEED that ends it, which
+     * were the last nodes emitted. */
+    if (paren == '>' || paren == 't') {
+        regnode * const end = REGNODE_p(ender);
+        regnode * node = REGNODE_p(ret);
+
+        while (node && node != end && OP(node) == NOTHING)
+            node = regnext(node);
+
+        if (node == end && ender + NODE_STEP_REGNODE == RExC_emit) {
+            node = REGNODE_p(ret);
+            assert(OP(node) == NOTHING);
+            NEXT_OFF_set(node, 0);
+            RExC_emit = ret + NODE_STEP_REGNODE;
+            is_empty_atomic = true;
+
+            /* If parsing (*atomic:...) counted the group as zero-length,
+             * that would disable the isall optimisation.  The group is
+             * gone, so take the count back.  (The lookaround marking it
+             * also made is undone when this function returns.) */
+            if (alpha_counted_zerolen)
+                RExC_seen_zerolen--;
+        }
+    }
+
     {
         const char *p;
          /* Even/odd or x = don't care: 010101x10x */
         const char * const parens = "=!aA<,>Bbt";
          /* flag below is set to 0 up through 'A'; 1 for larger */
 
-        if (paren && (p = strchr(parens, paren))) {
+        if (paren && ! is_empty_atomic && (p = strchr(parens, paren))) {
             U8 node = ((p - parens) % 2) ? UNLESSM : IFMATCH;
             int flag = (p - parens) > 3;
 

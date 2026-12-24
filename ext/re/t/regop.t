@@ -39,10 +39,14 @@ foreach my $testout ( @tests ) {
         next if /^\s*#/;
         s/^\s+//;
         s/\s+$//;
-        ok( $testout=~/\Q$_\E/, "$_: /$pattern/" )
+        local $::TODO = $1 if s/^TODO:\s*(.*?)\s*:\s*//;
+        my $absent = s/^!\s*//;
+        my $found = $testout=~/\Q$_\E/;
+        ok( $absent ? !$found : $found,
+            ($absent ? "no " : "") . "$_: /$pattern/" )
             or do {
                 !$diaged++ and diag("PATTERN: /$pattern/\n\n"
-                    . "EXPECTED:\n$_\n\n"
+                    . ($absent ? "NOT EXPECTED:" : "EXPECTED:") . "\n$_\n\n"
                     . "WITHIN GOT:\n$testout");
             };
     }
@@ -78,9 +82,12 @@ PROG
 # Lines starting the # are comments.
 # Lines starting with --- are separators indicating
 # that the tests for this result set are finished.
+# A line starting with ! must not be found in the output.
+# A line starting with "TODO: reason:" is checked as a TODO test.  The
+# reason ends at its first colon, so it cannot contain one.
 # If you add a test make sure you update $NUM_SECTS
 # the commented output is just for legacy/debugging purposes
-BEGIN{ $NUM_SECTS= 14 }
+BEGIN{ $NUM_SECTS= 32 }
 
 __END__
 #Compiling REx "X(A|[B]Q||C|D)Y"
@@ -381,4 +388,119 @@ EXACT_NF <_>
 TRIE-EXACTFU
 <_a>
 <_b>
+%MATCHED%
+---
+# An empty atomic group compiles to nothing, like (?:)
+#Compiling REx "a(?>)b"
+#   1: EXACT <ab> (6)
+#   6: END (0)
+EXACT <ab>
+! SUSPEND
+%MATCHED%
+---
+#Compiling REx "a(?>|)b"
+EXACT <ab>
+! SUSPEND
+%MATCHED%
+---
+#Compiling REx "a(?>(?:))b"
+EXACT <ab>
+! SUSPEND
+%MATCHED%
+---
+#Compiling REx "a(?> (?#c) )b"
+EXACT <ab>
+! SUSPEND
+%MATCHED%
+---
+#Compiling REx "a(*atomic:)b"
+EXACT <ab>
+! SUSPEND
+checking anchored isall
+%MATCHED%
+---
+# A quantified empty atomic group compiles like (?:)*
+#Compiling REx "a(?>)*b"
+#   1: EXACT <a> (3)
+#   3: CURLYX[0]{0,1} (9)
+#   7:   NOTHING (8)
+#   8: WHILEM (0)
+#   9: NOTHING (10)
+#  10: EXACT <b> (12)
+#  12: END (0)
+CURLYX[0]{0,1}
+! SUSPEND
+%MATCHED%
+---
+#Compiling REx "a(*atomic:|)b"
+EXACT <ab>
+! SUSPEND
+checking anchored isall
+%MATCHED%
+---
+#Compiling REx "a(*atomic: (?#c) )b"
+EXACT <ab>
+! SUSPEND
+checking anchored isall
+%MATCHED%
+---
+# The body is NOTHING from the empty lookaround shortcuts
+#Compiling REx "a(?>(?=))b"
+EXACT <ab>
+! SUSPEND
+%MATCHED%
+---
+#Compiling REx "a(?>(?<=))b"
+EXACT <ab>
+! SUSPEND
+%MATCHED%
+---
+# The atomic part of an atomic script run is a (?>...) group
+#Compiling REx "a(*asr:)b"
+#   1: EXACT <a> (3)
+#   3: SROPEN (5)
+#   4:   NOTHING (5)
+#   5: SRCLOSE (6)
+#   6: EXACT <b> (8)
+#   8: END (0)
+SROPEN
+! SUSPEND
+%MATCHED%
+---
+# Nested, it is compiled as (?>...) directly
+#Compiling REx "a(*sr:(*asr:))b"
+SROPEN
+! SUSPEND
+%MATCHED%
+---
+# The patterns below are long enough that the compiler uses BRANCHJ and
+# LONGJMP.  An empty alternation must still be reduced to NOTHING, so an
+# empty atomic group around one disappears too.
+#Compiling REx "^xxxxxxxx...(?>|)y"
+! BRANCHJ
+! SUSPEND
+%MATCHED%
+---
+#Compiling REx "^xxxxxxxx...(?:|)y"
+! BRANCHJ
+%MATCHED%
+---
+# The capture group stays, around a NOTHING
+#Compiling REx "^xxxxxxxx...(|)y"
+OPEN1
+CLOSE1
+! BRANCHJ
+%MATCHED%
+---
+#Compiling REx "^xxxxxxxx...(?:(?:|)|)y"
+! BRANCHJ
+%MATCHED%
+---
+#Compiling REx "^xxxxxxxx...(?:|)*y"
+! BRANCHJ
+%MATCHED%
+---
+# An alternation with a non-empty branch keeps its branches
+#Compiling REx "^xxxxxxxx...(?:|a)y"
+BRANCHJ
 %MATCHED%
