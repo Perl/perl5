@@ -1,13 +1,12 @@
 package Porting::updateAUTHORS;
-use strict;
-use warnings;
+use v5.36;
 use Data::Dumper;
 use Encode qw(encode_utf8 decode_utf8 decode);
 use Digest::SHA qw(sha256_base64);
 use Text::Wrap qw(wrap);
 use Unicode::Collate;
 use Cwd qw(getcwd);
-use feature 'fc';
+use IPC::Open2 qw(open2);
 $Text::Wrap::columns= 80;
 
 # The style of this file is determined by:
@@ -29,7 +28,16 @@ $Text::Wrap::columns= 80;
 #   %h: abbreviated commit hash
 #   %s: subject
 #   %x00: print a byte from a hex code
+#   %(trailers:...): the Co-authored-by trailer values, unfolded onto
+#       one line and separated by NUL bytes
+#
+# Fields are separated by NUL bytes, which cannot occur in commit
+# metadata, so a tab in a subject or trailer value stays inside its
+# field. The trailers come last so the final split field can hold any
+# number of them.
 
+my $co_authors_code=
+    '(trailers:key=Co-authored-by,unfold,separator=%x00,valueonly)';
 my %field_spec= (
     "an" => "author_name",
     "aN" => "author_name_mm",
@@ -45,9 +53,10 @@ my %field_spec= (
 );
 
 my $Collate= Unicode::Collate->new(level => 1, identical => 1);
-my @field_codes= sort keys %field_spec;
+my @field_codes= ((sort keys %field_spec), $co_authors_code);
+$field_spec{$co_authors_code}= "co_authors_list";
 my @field_names= map { $field_spec{$_} } @field_codes;
-my $tformat= "=" . join "%x09", map { "%" . $_ } @field_codes;
+my $tformat= "=" . join "%x00", map { "%" . $_ } @field_codes;
 
 sub _make_name_author_info {
     my ($self, $commit_info, $name_key)= @_;
@@ -163,8 +172,8 @@ sub git_status_porcelain {
 
 sub finalize_commit_info {
     my ($self, $commit_info)= @_;
-    my $author= $commit_info->{author_name_mm_canon};
-    my $author_stats= $self->{who_stats}{$author} ||= {};
+    my @authors= map $_->{author_name_mm_canon}, $commit_info->{authors}->@*;
+    my @author_stats= map $self->{who_stats}{$_} ||= {}, @authors;
 
     my $file_info= $commit_info->{files} ||= {};
     foreach my $file (keys %{$file_info}) {
@@ -172,33 +181,104 @@ sub finalize_commit_info {
             $self->{summary_stats}{num_files}++;
         }
         my $fs= $self->{file_stats}{$file}          ||= {};
-        my $afs= $author_stats->{file_stats}{$file} ||= {};
+        my @afs= map $_->{file_stats}{$file} ||= {}, @author_stats;
         my $added= $file_info->{$file}{lines_added};
         my $removed= $file_info->{$file}{lines_removed};
         my $delta= $file_info->{$file}{lines_delta};
         defined $_ and $_ eq "-" and undef $_ for $added, $removed;
 
         if (defined $added) {
-            for my $h ($author_stats, $fs, $afs) {
+            for my $h (@author_stats, $fs, @afs) {
                 $h->{lines_delta}   += $delta;
                 $h->{lines_added}   += $added;
                 $h->{lines_removed} += $removed;
             }
         }
         else {
-            $author_stats->{binary_change}++;
+            for my $author_stats (@author_stats) {
+                $author_stats->{binary_change}++;
+            }
             $fs->{binary_change}++;
-            $afs->{binary_change}++;
+            for my $afs (@afs) {
+                $afs->{binary_change}++;
+            }
         }
-        $afs->{commits}++
-            or $author_stats->{num_files}++;
+
+        for my $author (@authors) {
+            my $author_stats= $self->{who_stats}{$author};
+            my $afs= $author_stats->{file_stats}{$file};
+            $afs->{commits}++
+              or $author_stats->{num_files}++;
+        }
 
         $fs->{commits}++
             or $self->{summary_stats}{num_files}++;
 
-        $fs->{who}{$author}++
-            or $self->{summary_stats}{authors}++;
+        for my $author (@authors) {
+            $fs->{who}{$author}++
+              or $self->{summary_stats}{authors}++;
+        }
     }
+}
+
+sub co_author_mailmap ($self, $co_author_raw) {
+    state $mm_re= qr/\A\s*(.*?)\s+<([^>]*)>\s*\z/;
+
+    # A trailer is free text, so a tab or a run of spaces may separate
+    # the words of a name. Treat them as single spaces, as AUTHORS does.
+    $co_author_raw= __fold_trim_ws($co_author_raw);
+    my ($name, $email)= $co_author_raw =~ $mm_re
+        or return;
+
+    my $git= $self->{check_mailmap}
+        or die "panic: co_author_mailmap() called outside read_commit_log()";
+
+    # The log line was decoded from UTF-8, and the pipe carries bytes.
+    print { $git->{stdin} } encode_utf8("$co_author_raw\n")
+        or die "Failed to write to `git check-mailmap`: $!";
+    my $co_author_mm_raw= readline $git->{stdout};
+    defined $co_author_mm_raw
+        or die encode_utf8 "`git check-mailmap` exited before answering "
+        . "for '$co_author_raw'\n";
+    $co_author_mm_raw= decode_utf8($co_author_mm_raw);
+    chomp $co_author_mm_raw;
+    my ($name_mm, $email_mm)= $co_author_mm_raw =~ $mm_re
+        or die encode_utf8 "panic: unexpected output from "
+        . "`git check-mailmap`: $co_author_mm_raw";
+
+    return {
+        author_name     => $name,
+        author_email    => $email,
+        author_name_mm  => $name_mm,
+        author_email_mm => $email_mm,
+    };
+}
+
+# Start a `git check-mailmap` child to map co-author trailers the same
+# way git log maps the primary author. It must run in the same
+# directory as the git log it serves, so read_commit_log() starts it
+# while it is in the source directory, and stops it when the log has
+# been read.
+sub _start_check_mailmap {
+    my ($self)= @_;
+    my $pid= open2(my $out, my $in, qw(git check-mailmap --stdin));
+    $self->{check_mailmap}= {
+        pid    => $pid,
+        stdin  => $in,
+        stdout => $out,
+    };
+}
+
+sub _stop_check_mailmap {
+    my ($self)= @_;
+    my $git= delete $self->{check_mailmap}
+        or return;
+    close $git->{stdin}
+        or die "Failed to close the pipe to `git check-mailmap`: $!";
+    close $git->{stdout};
+    waitpid($git->{pid}, 0);
+    $? == 0
+        or die "`git check-mailmap` failed with exit status $?\n";
 }
 
 sub read_commit_log {
@@ -225,15 +305,23 @@ sub read_commit_log {
     # the handle. Note there is related code in read_mailmap_file(),
     # if you change this also change that.
 
+    # The read starts a git check-mailmap child and stops it at the end.
+    # If the read dies first, restoring this drops the child's pipes, so
+    # a later read starts a fresh child rather than reading a stale reply.
+    local $self->{check_mailmap};
+
     my $cwd = getcwd();
     if ($self->{source_dir}) {
-        chdir $self->{source_dir};
+        chdir $self->{source_dir}
+            or die "Failed to chdir to '$self->{source_dir}': $!";
     }
 
     open my $fh, "-|", $cmd
         or die "Failed to open git log pipe: $!";
+    $self->_start_check_mailmap();
 
-    chdir $cwd;
+    chdir $cwd
+        or die "Failed to chdir back to '$cwd': $!";
 
     binmode($fh);
     while (defined(my $line= <$fh>)) {
@@ -264,29 +352,71 @@ sub read_commit_log {
         $commits_read++;
         my $commit_info= {};
         $last_commit_info= $commit_info;
-        @{$commit_info}{@field_names}= split /\t/, $line, 0 + @field_names;
+        @{$commit_info}{@field_names}= split /\0/, $line, 0 + @field_names;
+        my @author_fields= qw/
+            author_name
+            author_name_mm
+            author_email
+            author_email_mm
+            /;
+        my @candidates= ({
+            map { ($_ => $commit_info->{$_}) } @author_fields
+        });
+        delete @{$commit_info}{@author_fields};
 
-        my $author_name_mm_canon=
-            $self->_make_name_author_info($commit_info, "author_name_mm");
+        my @co_authors;
+        for my $trailer (split /\0/, $commit_info->{co_authors_list} || "") {
+            my $co_author= $self->co_author_mailmap($trailer);
+            if (!$co_author) {
+                # Without an address we cannot tell who this is, so the
+                # person would silently get no credit.
+                my $bad= "Co-authored-by: $trailer";
+                $self->{bad_co_author}{$commit_info->{abbrev_hash}}{$bad}++
+                    or warn encode_utf8 sprintf
+                    "Commit %s has a trailer that is not 'Name <address>': %s\n",
+                    $commit_info->{abbrev_hash}, $bad;
+                next;
+            }
+            push @co_authors, $co_author;
+        }
+        push @candidates, @co_authors;
 
+        # Credit each contributor once per commit. Match them on the
+        # AUTHORS line they resolve to rather than on their display name,
+        # so that two aliases of one person share one credit, while two
+        # people who share a name are both registered and the duplicate
+        # checks on AUTHORS can report the conflict. Every alias is still
+        # checked against .mailmap.
+        my @authors;
+        my %seen;
+        my $author_good; # at least one author is not excluded
+        for my $author (@candidates) {
+            my $author_name_mm_canon=
+                $self->_make_name_author_info($author, "author_name_mm");
+
+            my $author_name_real= $self->_make_name_simple($author, "author");
+
+            my $first_credit= !$seen{$author_name_mm_canon}++;
+            push @authors, $author if $first_credit;
+
+            if (   $self->_keeper_digest($author_name_mm_canon)
+                && $self->_keeper_digest($author_name_real))
+            {
+                $self->_check_name_mailmap($author_name_mm_canon,
+                    $author_name_real, $commit_info, "author name");
+                $self->_register_author($author_name_mm_canon, "author")
+                    if $first_credit;
+                $author_good= 1;
+            }
+        }
+        $commit_info->{authors}= \@authors;
+
+        my $committer_good; # the committer is not excluded
         my $committer_name_mm_canon=
             $self->_make_name_author_info($commit_info, "committer_name_mm");
 
-        my $author_name_real= $self->_make_name_simple($commit_info, "author");
-
         my $committer_name_real=
             $self->_make_name_simple($commit_info, "committer");
-
-        my ($author_good, $committer_good);
-
-        if (   $self->_keeper_digest($author_name_mm_canon)
-            && $self->_keeper_digest($author_name_real))
-        {
-            $self->_check_name_mailmap($author_name_mm_canon, $author_name_real,
-                $commit_info, "author name");
-            $self->_register_author($author_name_mm_canon, "author");
-            $author_good= 1;
-        }
 
         if (   $self->_keeper_digest($committer_name_mm_canon)
             && $self->_keeper_digest($committer_name_real))
@@ -296,14 +426,19 @@ sub read_commit_log {
             $self->_register_author($committer_name_mm_canon, "committer");
             $committer_good= 1;
         }
+
+        my $committer_is_an_author=
+            grep { $committer_name_mm_canon eq $_->{author_name_mm_canon} }
+            $commit_info->{authors}->@*;
         if (    $author_good
             and $committer_good
-            and $committer_name_mm_canon ne $author_name_mm_canon)
+            and not $committer_is_an_author)
         {
             $self->{who_stats}{$committer_name_mm_canon}{applied}++;
         }
     }
     $self->finalize_commit_info($last_commit_info) if $last_commit_info;
+    $self->_stop_check_mailmap();
     if (!$commits_read) {
         if ($self->{commit_range}) {
             die "No commits in range '$self->{commit_range}'\n";
