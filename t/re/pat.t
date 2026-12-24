@@ -3124,6 +3124,55 @@ SKIP:
         unlike("\x{200E}", $pat, "200E isn't in pattern");
     }
 
+    {   # gh #25206
+        local $::TODO = "GH #25206" if $::IS_EBCDIC;
+        my %matches;
+
+        # This tests ANYOFHBBM; range is 64 on ASCII; 32 on EBCDIC
+        my $upper = $::IS_EBCDIC ? 0x11f : 0x13f;
+
+        # Build a pattern that looks like /[\x{100}\x{101} ... \x{11f}]/
+        my $base_pat = '[';
+
+        # Instead of randomly setting the bits, increase the gap of set bits
+        # each iteration to avoid getting fooled by a systematic bias in the
+        # code being tested.
+        my $gap = 0;
+        for (my $i = 0x100; $i < $upper; $i += $gap) {
+            $base_pat .= sprintf("\\x{%x}", $i);
+            $matches{$i} = 1;
+            $gap++;
+        }
+
+        # Make sure the final code point in the range is in the class.
+        $base_pat .= sprintf("\\x{%x}", $upper);
+        $matches{$upper} = 1;
+        $base_pat .= ']';
+
+        # Exercises the three different paths in regexec.c that handle this
+        # regnode
+        my $pat = qr/$base_pat/;
+        my $anchored = qr/\A$base_pat\z/;
+        my $quantified = qr/\A$base_pat+\z/;
+
+        # Test every code point in the range
+        for (my $i = 0x100; $i <= $upper; $i++) {
+            my $cp = sprintf("\\x%x", $i);
+            if ($matches{$i}) {
+                like(chr $i, $pat, "$cp matches, no anchor, no quantifier");
+                like(chr $i, $anchored, "$cp matches, anchored");
+                like(chr $i, $quantified, "$cp matches, with quantifier");
+            }
+            else {
+                unlike(chr $i, $pat,
+                       "$cp doesn't match no anchor, no quantifier");
+                unlike(chr $i, $anchored, "$cp doesn't match, anchored");
+                unlike(chr $i, $quantified,
+                       "$cp doesn't match, with quantifier");
+            }
+        }
+    }
+
     # gh17490: test recursion check
     {
         my $eval = '(?{1})';
