@@ -1333,7 +1333,8 @@ ARGp_SET_inline(struct regnode *node, SV *ptr) {
 #define BITMAP_WHICH_BYTE(c)	(((UV) (c)) >> 3)
 #define BITMAP_BYTE(p, c)	(( (U8*) (p)) [ BITMAP_WHICH_BYTE(c) ] )
 #define BITMAP_BIT(c)	        (1U << ((c) & 7))
-#define BITMAP_TEST(p, c)	(BITMAP_BYTE(p, c) & BITMAP_BIT((U8)(c)))
+#define BITMAP_TEST(p, c, l)    (   withinCOUNT(BITMAP_WHICH_BYTE(c), 0, l)  \
+                                 && (BITMAP_BYTE(p, c) & BITMAP_BIT((U8)(c))))
 
 #define ANYOF_FLAGS(p)          (FLAGS(p))
 

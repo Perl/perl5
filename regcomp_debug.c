@@ -1550,10 +1550,10 @@ S_put_charclass_bitmap_innards(pTHX_ SV *sv,
     /* Accumulate the bit map into the unconditional match list */
     if (bitmap) {
         for (i = 0; i < NUM_ANYOF_CODE_POINTS; i++) {
-            if (BITMAP_TEST(bitmap, i)) {
+            if (BITMAP_TEST(bitmap, i, NUM_ANYOF_CODE_POINTS)) {
                 int start = i++;
                 for (;
-                     i < NUM_ANYOF_CODE_POINTS && BITMAP_TEST(bitmap, i);
+                     BITMAP_TEST(bitmap, i, NUM_ANYOF_CODE_POINTS);
                      i++)
                 { /* empty */ }
                 invlist = add_range_to_invlist_(invlist, start, i-1);

@@ -138,7 +138,7 @@ S_dump_trie(pTHX_ const struct reg_trie_data_ *trie, U32 depth)
         depth+1, "Match","Base","Ofs" );
 
     for( state = 0 ; state < TRIE_ALPHABET_SIZE ; state++ ) {
-        if (!BITMAP_TEST(debug_bitmap, state))
+        if (!BITMAP_TEST(debug_bitmap, state, TRIE_ALPHABET_SIZE ))
             continue;
         S_dump_trie_char(aTHX_ trie, state, colwidth);
     }
@@ -146,7 +146,7 @@ S_dump_trie(pTHX_ const struct reg_trie_data_ *trie, U32 depth)
     re_indentf("State|-----------------------", depth+1);
 
     for( state = 0 ; state < TRIE_ALPHABET_SIZE ; state++ )
-        if (BITMAP_TEST(debug_bitmap, state))
+        if (BITMAP_TEST(debug_bitmap, state, TRIE_ALPHABET_SIZE))
             re_printf("%.*s", colwidth, "--------");
     re_printf("\n");
 
@@ -175,7 +175,7 @@ S_dump_trie(pTHX_ const struct reg_trie_data_ *trie, U32 depth)
             re_printf("+%2" U32Xf "[ ", ofs);
 
             for ( ofs = 0 ; ofs < TRIE_ALPHABET_SIZE ; ofs++ ) {
-                if (!BITMAP_TEST(debug_bitmap, ofs))
+                if (!BITMAP_TEST(debug_bitmap, ofs, TRIE_ALPHABET_SIZE))
                     continue;
                 if (base + ofs < trie->lasttrans
                         && trie->trans[base + ofs].check == state)

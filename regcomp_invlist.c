@@ -63,12 +63,12 @@ Perl_populate_invlist_from_bitmap(pTHX_ const U8 * bitmap, const Size_t bitmap_l
     Size_t i;
 
     for (i = 0; i < bitmap_len; i++) {
-        if (BITMAP_TEST(bitmap, i)) {
+        if (BITMAP_TEST(bitmap, i, bitmap_len)) {
             int start = i++;
 
             /* Save a little work by adding a range all at once instead of bit
              * by bit */
-            while (i < bitmap_len && BITMAP_TEST(bitmap, i)) {
+            while (i < bitmap_len && BITMAP_TEST(bitmap, i, bitmap_len)) {
                 i++;
             }
 
