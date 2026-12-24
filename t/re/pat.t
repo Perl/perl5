@@ -3124,6 +3124,33 @@ SKIP:
         unlike("\x{200E}", $pat, "200E isn't in pattern");
     }
 
+    {   # gh #25206
+        local $::TODO = "GH #25206" if $::EBCDIC;
+        my %matches;
+        my $upper = $::EBCDIC ? 0x11f : 0x13f;
+        my $pat = '[';
+        my $gap = 0;
+        for (my $i = 0x100; $i < $upper; $i += $gap) {
+            $pat .= sprintf("\\x{%x}", $i);
+            $matches{$i} = 1;
+            $gap++;
+        }
+
+        $pat .= sprintf("\\x{%x}", $upper);
+        $pat .= ']';
+        $pat = qr/$pat/;
+
+        for (my $i = 0x100; $i < $upper; $i++) {
+            my $cp = sprintf("\\x%x", $i);
+            if ($matches{$i}) {
+                like(chr $i, $pat, "$cp matches");
+            }
+            else {
+                unlike(chr $i, $pat, "$cp doesn't match");
+            }
+        }
+    }
+
     # gh17490: test recursion check
     {
         my $eval = '(?{1})';
