@@ -4339,7 +4339,9 @@ dist/Filter-Simple/t/lib/Filter/Simple/ExportTest.pm		Helper file for Filter::Si
 dist/Filter-Simple/t/lib/Filter/Simple/FilterOnlyTest.pm	Helper file for Filter::Simple tests
 dist/Filter-Simple/t/lib/Filter/Simple/FilterTest.pm		Helper file for Filter::Simple tests
 dist/Filter-Simple/t/lib/Filter/Simple/ImportTest.pm		Helper file for Filter::Simple tests
+dist/Filter-Simple/t/lib/Filter/Simple/UnimportTest.pm		Helper file for Filter::Simple tests
 dist/Filter-Simple/t/no.t					See if Filter::Simple works
+dist/Filter-Simple/t/unimport.t					See if Filter::Simple works
 dist/FindBin/Changes			Tracks changes made in blead
 dist/FindBin/lib/FindBin.pm		Find name of currently executing program
 dist/FindBin/Makefile.PL		Build FindBin
