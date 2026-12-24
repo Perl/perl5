@@ -3972,7 +3972,7 @@ sub indirop {
             # Disambiguate inner block from anonymous hash
             # with the null statement trick; see also mapop.
             # e.g. sort {; { $a <=> $b; } } qw( 3 1 2 );
-            $body =~ s/^\{/;{/;
+            $body = ";" . $body if $body =~ /^(?:\f.*\n)*\{[\n;]/;
             $indir = "{" . $body . "}";
 	    $indir = "{;}" if $indir eq "{}";
 	} elsif ($indir->name eq "const" && $indir->private & OPpCONST_BARE) {
@@ -4057,7 +4057,12 @@ sub mapop {
         # be mistaken for an anonymous hash unless we
         # put, say, a null statement before it.
         # e.g. map {; { %$_; } } { car => 'cdr' };
-        $body =~ s/^\{/;{/;
+        #
+        # A block should open a new line, with the
+        # empty block "{;}" as the sole exception.
+        # Also skip "\f#line ..." directives that may
+        # be prepended by -l.
+        $body = ";" . $body if $body =~ /^(?:\f.*\n)*\{[\n;]/;
         $code = "{" . $body . "} ";
     } else {
 	$code = $self->deparse($code, 24);

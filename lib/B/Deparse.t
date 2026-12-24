@@ -13,7 +13,7 @@ BEGIN {
 use warnings;
 use strict;
 
-my $tests = 75; # not counting those in the __DATA__ section
+my $tests = 76; # not counting those in the __DATA__ section
 
 use B::Deparse;
 my $deparse = B::Deparse->new();
@@ -308,6 +308,20 @@ format STDOUT =
 @
 $foo
 .
+EOCODM
+
+is runperl(stderr => 1, switches => [ '-MO=-qq,Deparse,-l', $path ],
+           prog => 'map {; { 1 } 2 } 3'),
+   <<'EOCODM', 'map with a block beginning with an inner block, with -l';
+#line 1 "-e"
+map {;
+#line 1 "-e"
+{
+#line 1 "-e"
+    '???';
+}
+#line 1 "-e"
+2;} 3;
 EOCODM
 
 is runperl(stderr => 1, switches => [ '-MO=-qq,Deparse', $path ],
@@ -3795,3 +3809,21 @@ system {;{
 exec {;{
     'foo';
 }} '-foo';
+####
+# map/grep/sort/print with blocks beginning with an anonymous hash
+my(@r, @a, $k);
+@r = map({{$k, $_}, 1;} @a);
+@r = grep({{$k, 1}->{$_};} @a);
+@a = sort {{$a, 1}->{$b};} @a;
+print {{$k, *STDOUT}->{$k};} 'foo';
+####
+# map/grep/sort/print with blocks beginning with an empty block
+my(@r, @a);
+@r = map({;{;};
+1;} @a);
+@r = grep({;{;};
+1;} @a);
+@a = sort {;{;};
+$a <=> $b;} @a;
+print {;{;};
+*STDOUT;} 'foo';
