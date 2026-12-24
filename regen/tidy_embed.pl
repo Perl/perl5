@@ -69,7 +69,7 @@ if ($grouped_content_txt ne $parser->{orig_content}) {
     } elsif ($verbose || -t) {
         print "Updating $file\n";
     }
-    open my $fh,">",$new
+    open my $fh, '>:raw', $new
         or die "Failed to open '$new' for write: $!";
     print $fh $grouped_content_txt
         or die "Failed to print to '$new': $!";

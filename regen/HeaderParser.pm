@@ -25,7 +25,7 @@ use Text::Wrap qw(wrap);
 
 # The style of this file is determined by:
 #
-# perltidy -w -ple -bbb -bbc -bbs -nolq -l=80 -noll -nola -nwls='=' \
+# perltidy -w -ple -bbb -bbc -bbs -nolq -l=80 -noll -nola \
 #   -isbc -nolc -otr -kis -ci=4 -se -sot -sct -nsbl -pt=2 -fs  \
 #   -fsb='#start-no-tidy' -fse='#end-no-tidy' -cpb -bfvt=2
 
@@ -46,7 +46,7 @@ my (
 BEGIN {
     # this is initialization for the operator precedence expression parser
     # we use for handling preprocessor conditions.
-    %op_names= (
+    %op_names = (
         '==' => 'equality',
         '!=' => 'inequality',
         '<<' => 'bit-shift-left',
@@ -66,11 +66,11 @@ BEGIN {
         '<=' => 'less-than-or-equal',
         '>=' => 'greater-than-or-equal',
     );
-    my @cmpop= (
+    my @cmpop = (
         '== !=',                    # listed in lowest to highest precedence
         '< > <= >=',                # split on spaces, all with equal precedence
     );
-    my @binop= (
+    my @binop = (
         '||',                       # Lowest precedence
         '&&',
         '|',
@@ -82,38 +82,38 @@ BEGIN {
         '* / %',    # highest precedence operators.
     );
 
-    my @unop= qw( ! ~ + - );
-    %unop= map  { $_ => 1 } @unop;
-    %cmpop= map { $_ => 1 } map { split /\s+/, $_ } @cmpop;
-    %binop= map { $_ => 1 } map { split /\s+/, $_ } @binop;
+    my @unop = qw( ! ~ + - );
+    %unop  = map { $_ => 1 } @unop;
+    %cmpop = map { $_ => 1 } map { split /\s+/, $_ } @cmpop;
+    %binop = map { $_ => 1 } map { split /\s+/, $_ } @binop;
 
-    my $make_pat= sub {
-        my $pat= join "|", sort { length($b) <=> length($a) || $a cmp $b }
+    my $make_pat = sub {
+        my $pat = join "|", sort { length($b) <=> length($a) || $a cmp $b }
             map quotemeta($_), @_;
         return qr/$pat/;
     };
-    $unop_pat= $make_pat->(@unop);
+    $unop_pat = $make_pat->(@unop);
     foreach my $ix (0 .. $#binop) {
-        my $sym= $binop[$ix];
-        $precedence{$_}= (1 + $ix) * 10 for split /\s+/, $sym;
+        my $sym = $binop[$ix];
+        $precedence{$_} = (1 + $ix) * 10 for split /\s+/, $sym;
     }
-    $is_right_assoc{"?"}= 1;
-    $is_right_assoc{":"}= 1;
-    $precedence{"?"}= 1;
-    $precedence{":"}= 0;
+    $is_right_assoc{"?"} = 1;
+    $is_right_assoc{":"} = 1;
+    $precedence{"?"}     = 1;
+    $precedence{":"}     = 0;
 
     $associative{$_}++
         for qw( || && + *);    # we leave '==' out so we don't reorder terms
     $commutative{$_}++ for qw( || && + *);
 
-    $binop_pat= $make_pat->(keys %precedence);
+    $binop_pat = $make_pat->(keys %precedence);
 
     # Note below that we don't use the 'multichar' capture currently
     # but, in a future patch we will add support for warning about
     # non-portable constructs like multichar constants, so I have added
     # the tokenizer support for it here so it is ready later.
     my $sq_const_pat = qr/[^\\']|\\(?:['"\\?abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]+)/;
-    $tokenize_pat= qr/
+    $tokenize_pat = qr/
      ^(?:
         (?<comment> \/\*.*?\*\/ )
       | (?<ws>      \s+ )
@@ -139,12 +139,12 @@ BEGIN {
 # dump the arguments with dump. wraps loading Dumper
 # as we are executed by miniperl where Dumper isnt available
 sub dd {
-    my $self= shift;
+    my $self = shift;
     local $self->{orig_content};
-    my $ret= "(dump not available)";
+    my $ret = "(dump not available)";
     eval {
         require Data::Dumper;
-        $ret= Data::Dumper->new(\@_)->Indent(1)->Sortkeys(1)->Useqq(1)->Dump();
+        $ret = Data::Dumper->new(\@_)->Indent(1)->Sortkeys(1)->Useqq(1)->Dump();
     };
     return $ret;
 }
@@ -153,11 +153,11 @@ my $has_storable;
 
 # same story here, in miniperl we use slow perl code,
 # in real perl we can use Storable and speed things up.
-BEGIN { eval "use Storable; \$has_storable=1;" }
+BEGIN { eval "use Storable; \$has_storable = 1;" }
 
 # recursively copy an AoAoA...
 sub copy_aoa {
-    my ($aoa)= @_;
+    my ($aoa) = @_;
     if ($has_storable) {
         return Storable::dclone($aoa);
     }
@@ -167,7 +167,7 @@ sub copy_aoa {
 }
 
 sub _copy_aoa {
-    my ($thing)= @_;
+    my ($thing) = @_;
     if (ref $thing) {
         return [ map { ref($_) ? _copy_aoa($_) : $_ } @$thing ];
     }
@@ -182,8 +182,8 @@ sub _copy_aoa {
 # This might sound weird, but consider these are tab *stops* and the
 # '#' is included in the total. which means indents of 2, 4, 6 etc.
 sub indent_chars {
-    my ($self, $level)= @_;
-    my $ind= "";
+    my ($self, $level) = @_;
+    my $ind = "";
     $ind .= " "                 if $level;
     $ind .= "  " x ($level - 1) if $level > 1;
     return $ind;
@@ -191,12 +191,12 @@ sub indent_chars {
 
 # we use OO to store state, etc.
 sub new {
-    my ($class, %args)= @_;
+    my ($class, %args) = @_;
     $args{add_commented_expr_after} //= 10;
-    $args{max_width} //= 78;
-    $args{min_break_width} //= 70;
-    $args{indent_define} //= 1;
-    $args{hug_define} //= 0;
+    $args{max_width}                //= 78;
+    $args{min_break_width}          //= 70;
+    $args{indent_define}            //= 1;
+    $args{hug_define}               //= 0;
     return bless \%args,;
 }
 
@@ -205,16 +205,16 @@ sub new {
 # if we wanted and avoid the overhead. but it makes it
 # easier to debug the tokenizer.
 sub _tokenize_expr {
-    my ($self, $expr)= @_;
+    my ($self, $expr) = @_;
     delete $self->{tokens};
     delete $self->{parse_tree};
-    $self->{original_expr}= $expr;
+    $self->{original_expr} = $expr;
 
     my @tokens;
     while ($expr =~ s/$tokenize_pat//xs) {
         push @tokens, {%+} if defined $+{'term'};
     }
-    $self->{tokens}= \@tokens;
+    $self->{tokens} = \@tokens;
     warn $self->dd($self) if $self->{debug};
     if (length $expr) {
         confess "Failed to tokenize_expr: $expr\n";
@@ -223,8 +223,8 @@ sub _tokenize_expr {
 }
 
 sub _count_ops {
-    my ($self, $term)= @_;
-    my $count= 0;
+    my ($self, $term) = @_;
+    my $count = 0;
     $count++ while $term =~ m/(?: \|\| | \&\& | \? )/gx;
     return $count;
 }
@@ -237,8 +237,8 @@ sub _count_ops {
 # parens, spaces, logical operators, etc, and then by
 # lc comparison of the result.
 sub _sort_terms {
-    my $self= shift;
-    my (@terms)= map {
+    my $self = shift;
+    my (@terms) = map {
         [
             $_,                                # 0: raw
             lc($_) =~ s/[^a-zA-Z0-9]//gr,      # 1: "_" stripped and caseless
@@ -250,7 +250,7 @@ sub _sort_terms {
     } @_;
     my %seen;
     #start-no-tidy
-    @terms= map { $seen{ $_->[0] }++ ? () : $_->[0] }
+    @terms = map { $seen{ $_->[0] }++ ? () : $_->[0] }
         sort {
             $a->[5] <=> $b->[5]         ||    # least number of ops
             $b->[2] <=> $a->[2]         ||    # PERL_IN before others
@@ -268,13 +268,13 @@ sub _sort_terms {
 # normalize a condition expression by parsing it and then stringifying
 # the parse tree.
 sub tidy_cond {
-    my ($self, $expr)= @_;
-    my $ret= $self->{_tidy_cond_cache}{$expr} //= do {
+    my ($self, $expr) = @_;
+    my $ret = $self->{_tidy_cond_cache}{$expr} //= do {
         $self->parse_expr($expr) if defined $expr;
-        my $text= $self->_pt_as_str();
+        my $text = $self->_pt_as_str();
         $text;
     };
-    $self->{last_expr}= $ret;
+    $self->{last_expr} = $ret;
     return $ret;
 }
 
@@ -293,7 +293,7 @@ sub tidy_cond {
 #                    : [ "&&", ["A"], ["B"], [ "!",["C"] ] ]
 #
 sub _pt_as_str {
-    my ($self, $node, $parent_op, $depth)= @_;
+    my ($self, $node, $parent_op, $depth) = @_;
 
     $node ||= $self->{parse_tree}
         or confess "No parse tree?";
@@ -310,13 +310,13 @@ sub _pt_as_str {
 
             # ternary, the three "parts" are tucked away in
             # an array in the payload slot
-            my $expr=
+            my $expr =
                   $self->_pt_as_str($node->[1][0], "?", $depth + 1) . " ? "
                 . $self->_pt_as_str($node->[1][1], "?", $depth + 1) . " : "
                 . $self->_pt_as_str($node->[1][2], "?", $depth + 1);
 
             # stick parens on if this is a subexpression
-            $expr= "( " . $expr . " )" if $depth;
+            $expr = "( " . $expr . " )" if $depth;
             return $expr;
         }
         else {
@@ -337,19 +337,27 @@ sub _pt_as_str {
     # if we get here we are dealing with a binary operator
     # the nodes are not necessarily binary, as we "collect"
     # the terms into a list, thus: A && B && C && D -> ['&&',A,B,C,D]
-    my ($op, @terms)= @$node;
+    my ($op, @terms) = @$node;
 
     # convert the terms to strings
-    @terms= map { $self->_pt_as_str($_, $op, $depth + 1) } @terms;
+    @terms = map { $self->_pt_as_str($_, $op, $depth + 1) } @terms;
 
     # sort them to normalize the subexpression
-    my $expr=
+    my $expr =
         join " $op ", $associative{$op}
         ? $self->_sort_terms(@terms)
         : @terms;
 
-    # stick parens on if this is a subexpression
-    $expr= "( " . $expr . " )" if $depth and !$cmpop{$op};
+    # Keep the comparison together when the parent could bind to one
+    # operand. For example, !A >= B applies ! to A alone.
+    if (
+        $depth
+        && (  !$cmpop{$op}
+            || $unop{$parent_op}
+            || $precedence{$parent_op} >= $precedence{$op})
+    ) {
+        $expr = "( " . $expr . " )";
+    }
 
     # and we are done.
     return $expr;
@@ -359,10 +367,10 @@ sub _pt_as_str {
 # or the next token is not an op, or confess if it encounters an op it does not
 # know.
 sub _precedence {
-    my $self= shift;
-    my $token= shift // return 0;
+    my $self  = shift;
+    my $token = shift // return 0;
 
-    my $op= (ref $token ? $token->{op} : $token) // return 0;
+    my $op = (ref $token ? $token->{op} : $token) // return 0;
 
     return $precedence{$op} // confess "Unknown op '$op'";
 }
@@ -372,27 +380,27 @@ sub _precedence {
 # Performs some minor textual cleanups using regexes, but then does a proper parse
 # of the expression.
 sub parse_expr {
-    my ($self, $expr)= @_;
+    my ($self, $expr) = @_;
     if (defined $expr) {
         $expr =~ s/\\\n//g;
         $expr =~ s/\bdefined\s+\(/defined(/g;
         $expr =~ s/\bdefined\s+(\w+)/defined($1)/g;
         $self->_tokenize_expr($expr);
     }
-    my $ret= $self->_parse_expr();
+    my $ret = $self->_parse_expr();
     if (@{ $self->{tokens} }) {
 
         # if all was well with parsing we should not get here.
         confess "Unparsed tokens: ", $self->dd($self->{tokens});
     }
-    $self->{parse_tree}= $ret;
+    $self->{parse_tree} = $ret;
     return $ret;
 }
 
 # this is just a wrapper around _parse_expr_assoc() which handles
 # parsing an arbitrary expression.
 sub _parse_expr {
-    my ($self)= @_;
+    my ($self) = @_;
     return $self->_parse_expr_assoc($self->_parse_expr_primary(), 1);
 }
 
@@ -402,15 +410,15 @@ sub _parse_expr {
 #  - parens (which reset the precedence acceptable to the parser)
 #
 sub _parse_expr_primary {
-    my ($self)= @_;
-    my $tokens= $self->{tokens}
+    my ($self) = @_;
+    my $tokens = $self->{tokens}
         or confess "No tokens in _parse_expr_primary?";
-    my $first= $tokens->[0]
+    my $first = $tokens->[0]
         or confess "No primary?";
     if ($first->{paren} and $first->{paren} eq "(") {
         shift @$tokens;
-        my $expr= $self->_parse_expr();
-        $first= $tokens->[0];
+        my $expr = $self->_parse_expr();
+        $first = $tokens->[0];
         if (!$first->{paren} or $first->{paren} ne ")") {
             confess "Expecting close paren", $self->dd($tokens);
         }
@@ -418,7 +426,7 @@ sub _parse_expr_primary {
         return $expr;
     }
     elsif ($first->{op} and $unop{ $first->{op} }) {
-        my $op_token= shift @$tokens;
+        my $op_token = shift @$tokens;
         return [ $op_token->{op}, $self->_parse_expr_primary() ];
     }
     elsif (defined $first->{literal}) {
@@ -437,37 +445,37 @@ sub _parse_expr_primary {
 # which should be a bit faster than other strategies. It only should
 # recurse when the precedence level changes.
 sub _parse_expr_assoc {
-    my ($self, $lhs, $min_precedence)= @_;
-    my $tokens= $self->{tokens}
+    my ($self, $lhs, $min_precedence) = @_;
+    my $tokens = $self->{tokens}
         or confess "No tokens in _parse_expr_assoc";
-    my $la= $tokens->[0];                  # lookahead
-    my $la_pr= $self->_precedence($la);    # lookahead precedence
+    my $la    = $tokens->[0];               # lookahead
+    my $la_pr = $self->_precedence($la);    # lookahead precedence
     while ($la && $la_pr >= $min_precedence) {
-        my $op_token= shift @$tokens;
-        my $op_pr= $la_pr;                 # op precedence
+        my $op_token = shift @$tokens;
+        my $op_pr    = $la_pr;              # op precedence
         if ($op_token->{op} eq "?") {
-            my $mid= $self->_parse_expr();
+            my $mid = $self->_parse_expr();
             if (@$tokens and $tokens->[0]{op} and $tokens->[0]{op} eq ":") {
                 shift @$tokens;
-                my $tail= $self->_parse_expr();
+                my $tail = $self->_parse_expr();
                 return [ '?', [ $lhs, $mid, $tail ] ];
             }
             confess "Panic: expecting ':'", $self->dd($tokens);
         }
         my $rhs;
-        eval { $rhs= $self->_parse_expr_primary(); }
+        eval { $rhs = $self->_parse_expr_primary(); }
             or die "Error in $op_names{$op_token->{op}} expression: $@";
-        $la= $tokens->[0];
-        $la_pr= $self->_precedence($la);
+        $la    = $tokens->[0];
+        $la_pr = $self->_precedence($la);
         while (
             $la_pr > $op_pr ||    # any and larger
             (       $is_right_assoc{ $op_token->{op} }
                 and $la_pr == $op_pr)    # right and equal
         ) {
-            my $new_precedence= $op_pr + ($la_pr > $op_pr ? 1 : 0);
-            $rhs= $self->_parse_expr_assoc($rhs, $new_precedence);
-            $la= $tokens->[0];
-            $la_pr= $self->_precedence($la);
+            my $new_precedence = $op_pr + ($la_pr > $op_pr ? 1 : 0);
+            $rhs   = $self->_parse_expr_assoc($rhs, $new_precedence);
+            $la    = $tokens->[0];
+            $la_pr = $self->_precedence($la);
         }
         if (   @$lhs >= 3
             && $lhs->[0] eq $op_token->{op}
@@ -476,18 +484,18 @@ sub _parse_expr_assoc {
             push @$lhs, $rhs;
         }
         else {
-            my @lt= ($lhs);
-            my @rt= ($rhs);
+            my @lt = ($lhs);
+            my @rt = ($rhs);
 
             # if we have '( a && b ) && ( c && d)'
             # turn it into 'a && b && c && d'
             if (@$lhs > 2 && $lhs->[0] eq $op_token->{op}) {
-                (undef,@lt)= @$lhs; # throw away op.
+                (undef, @lt) = @$lhs;    # throw away op.
             }
             if (@$rhs > 2 && $rhs->[0] eq $op_token->{op}) {
-                (undef,@rt)= @$rhs; # throw away op.
+                (undef, @rt) = @$rhs;    # throw away op.
             }
-            $lhs= [ $op_token->{op}, @lt, @rt ];
+            $lhs = [ $op_token->{op}, @lt, @rt ];
         }
     }
     return $lhs;
@@ -496,26 +504,26 @@ sub _parse_expr_assoc {
 #entry point for normalizing and if/elif statements
 #returns the line and condition in normalized form.
 sub normalize_if_elif {
-    my ($self, $line, $line_info)= @_;
-    if (my $dat= $self->{cache_normalize_if_elif}{$line}) {
+    my ($self, $line, $line_info) = @_;
+    if (my $dat = $self->{cache_normalize_if_elif}{$line}) {
         return $dat->{line}, $dat->{cond};
     }
     my ($cond);
     eval {
-        ($line, $cond)= $self->_normalize_if_elif($line);
+        ($line, $cond) = $self->_normalize_if_elif($line);
         1;
     } or die sprintf "Error at line %d\nLine %d: %s\n%s",
         ($line_info->start_line_num()) x 2, $line, $@;
-    $self->{cache_normalize_if_elif}{$line}= { line => $line, cond => $cond };
+    $self->{cache_normalize_if_elif}{$line} = { line => $line, cond => $cond };
     return ($line, $cond);
 }
 
 #guts of the normalize_if_elif() - cleans up the line, extracts
 #the condition, and then tidies it with tidy_cond().
 sub _normalize_if_elif {
-    my ($self, $line)= @_;
-    my $nl= "";
-    $nl= $1 if $line =~ s/(\n+)\z//;
+    my ($self, $line) = @_;
+    my $nl = "";
+    $nl = $1 if $line =~ s/(\n+)\z//;
     $line =~ s/\s+\z//;
     my @comment;
     push @comment, $1 while $line =~ s!\s*(/\*.*?\*/)\z!!;
@@ -523,22 +531,22 @@ sub _normalize_if_elif {
     $line =~ s/!\s+defined/!defined/g;
 
     if ($line =~ /^#((?:el)?if)(n?)def\s+(\w+)/) {
-        my $if= $1;
-        my $not= $2 ? "!" : "";
-        $line= "#$if ${not}defined($3)";
+        my $if  = $1;
+        my $not = $2 ? "!" : "";
+        $line = "#$if ${not}defined($3)";
     }
     $line =~ s/#((?:el)?if)\b\s*//
         or confess "Bad cond: $line";
-    my $if= $1;
+    my $if = $1;
     $line =~ s/!\s+/!/g;
 
-    my $old_cond= $line;
-    my $cond= $self->tidy_cond($old_cond);
+    my $old_cond = $line;
+    my $cond     = $self->tidy_cond($old_cond);
 
     warn "cond - $old_cond\ncond + $cond\n"
         if $old_cond ne $cond and $self->{debug};
 
-    $line= "#$if $cond";
+    $line = "#$if $cond";
     $line .= "  " . join " ", reverse @comment if @comment;
 
     $line .= $nl;
@@ -548,8 +556,8 @@ sub _normalize_if_elif {
 # parses a text buffer as though it was a file on disk
 # calls parse_fh()
 sub parse_text {
-    my ($self, $text)= @_;
-    local $self->{parse_source}= "(buffer)";
+    my ($self, $text) = @_;
+    local $self->{parse_source} = "(buffer)";
     open my $fh, "<", \$text
         or die "Failed to open buffer for read: $!";
     return $self->parse_fh($fh);
@@ -559,28 +567,30 @@ sub parse_text {
 # returned by reading it. Returns an array of HeaderLine objects.
 # this is the main routing for parsing a header file.
 sub parse_fh {
-    my ($self, $fh)= @_;
+    my ($self, $fh) = @_;
     my @lines;
     my @cond;
     my @cond_line;
     my $last_cond;
-    local $self->{parse_source}= $self->{parse_source} || "(unknown)";
-    my $cb= $self->{pre_process_content};
-    $self->{orig_content}= "";
-    my $line_num= 1;
+    local $self->{parse_source} = $self->{parse_source} || "(unknown)";
+    my $cb = $self->{pre_process_content};
+    $self->{orig_content} = "";
+    my $line_num = 1;
 
-    while (defined(my $line= readline($fh))) {
-        my $start_line_num= $line_num++;
+    while (defined(my $line = readline($fh))) {
+        my $start_line_num = $line_num++;
         $self->{orig_content} .= $line;
-        while ($line =~ /\\\n\z/ or $line =~ m</(?:\\\n)*\*(?:(?!\*(?:\\\n)*/).)*\s*\z>s) {
-            defined(my $read_line= readline($fh))
+        while ($line =~ /\\\n\z/
+            or $line =~ m</(?:\\\n)*\*(?:(?!\*(?:\\\n)*/).)*\s*\z>s)
+        {
+            defined(my $read_line = readline($fh))
                 or last;
             $self->{orig_content} .= $read_line;
             $line_num++;
             $line .= $read_line;
         }
         while ($line =~ m!/(?:\\\n)*\*(.*?)(\*(?:\\\n)*/|\z)!gs) {
-            my ($inner, $tail)= ($1, $2);
+            my ($inner, $tail) = ($1, $2);
             if ($tail eq "") {
                 confess
                     "Unterminated comment starting at line $start_line_num\n";
@@ -591,26 +601,26 @@ sub parse_fh {
             }
         }
 
-        my $raw= $line;
-        my $type= "content";
-        my $sub_type= "text";
-        my $level= @cond;
-        my $do_pop= 0;
-        my $flat= $line;
+        my $raw      = $line;
+        my $type     = "content";
+        my $sub_type = "text";
+        my $level    = @cond;
+        my $do_pop   = 0;
+        my $flat     = $line;
         $flat =~ s/\\\n//g;
         $flat =~ s!/\*.*?\*/! !gs;
         $flat =~ s/\s+/ /g;
         $flat =~ s/\s+\z//;
         $flat =~ s/^\s*#\s*/#/g;
 
-        my $line_info=
+        my $line_info =
             HeaderLine->new(start_line_num => $start_line_num, raw => $raw);
         my $do_cond_line;
         if ($flat =~ /^#/) {
             if ($flat =~ m/^(#(?:el)?if)(n?)def\s+(\w+)/) {
-                my $if= $1;
-                my $not= $2 ? "!" : "";
-                my $sym= $3;
+                my $if  = $1;
+                my $not = $2 ? "!" : "";
+                my $sym = $3;
                 $flat =~
                     s/^(#(?:el)?if)(n?)def\s+(\w+)/$if ${not}defined($sym)/;
             }
@@ -619,66 +629,67 @@ sub parse_fh {
                 if (!@cond) {
                     confess "Not expecting $flat";
                 }
-                $do_pop= 1;
+                $do_pop = 1;
                 $level--;
-                $type= "cond";
-                $sub_type= "#endif";
+                $type     = "cond";
+                $sub_type = "#endif";
             }
             elsif ($flat =~ /^#if\b/) {
-                ($flat, $cond)= $self->normalize_if_elif($flat, $line_info);
+                ($flat, $cond) = $self->normalize_if_elif($flat, $line_info);
                 push @cond,      [$cond];
                 push @cond_line, $line_info;
-                $type= "cond";
-                $sub_type= "#if";
+                $type     = "cond";
+                $sub_type = "#if";
             }
             elsif ($flat =~ /^#elif\b/) {
                 if (!@cond) {
                     confess "No if for $flat";
                 }
                 $level--;
-                ($flat, $cond)= $self->normalize_if_elif($flat, $line_info);
-                $cond[-1][-1]= $self->tidy_cond("!($cond[-1][-1])");
-                $cond_line[-1]= $line_info;
+                ($flat, $cond) = $self->normalize_if_elif($flat, $line_info);
+                $cond[-1][-1] = $self->tidy_cond("!($cond[-1][-1])");
+                $cond_line[-1] = $line_info;
                 push @{ $cond[-1] }, $cond;
-                $type= "cond";
-                $sub_type= "#elif";
+                $type     = "cond";
+                $sub_type = "#elif";
             }
             elsif ($flat =~ /^#else\b/) {
                 if (!@cond) {
                     confess "No if for $flat";
                 }
                 $level--;
-                $cond[-1][-1]= $self->tidy_cond("!($cond[-1][-1])");
-                $cond_line[-1]= $line_info;
-                $type= "cond";
-                $sub_type= "#else";
+                $cond[-1][-1]  = $self->tidy_cond("!($cond[-1][-1])");
+                $cond_line[-1] = $line_info;
+                $type          = "cond";
+                $sub_type      = "#else";
             }
             elsif ($flat =~ /^#undef\b/) {
-                $type= "content";
-                $sub_type= "#undef";
+                $type     = "content";
+                $sub_type = "#undef";
             }
             elsif ($flat =~ /^#pragma\b/) {
-                $type= "content";
-                $sub_type= "#pragma";
+                $type     = "content";
+                $sub_type = "#pragma";
             }
             elsif ($flat =~ /^#include\b/) {
-                $type= "content";
-                $sub_type= "#include";
+                $type     = "content";
+                $sub_type = "#include";
             }
             elsif ($flat =~ /^#define\b/) {
-                $type= "content";
-                $sub_type= "#define";
+                $type     = "content";
+                $sub_type = "#define";
             }
             elsif ($flat =~ /^#error\b/) {
-                $type= "content";
-                $sub_type= "#error";
+                $type     = "content";
+                $sub_type = "#error";
             }
             elsif ($flat =~ /^#\s*\z/) {
+
                 # deal with the null directive
                 # see: https://en.cppreference.com/w/c/preprocessor
                 # and: https://stackoverflow.com/questions/35207515
-                $type= "content";
-                $sub_type= "text";
+                $type     = "content";
+                $sub_type = "text";
             }
             else {
                 confess "Do not know what to do with $line";
@@ -686,13 +697,13 @@ sub parse_fh {
             if ($type eq "cond") {
 
                 # normalize conditional lines
-                $line= $flat;
-                $last_cond= $line_info;
+                $line      = $flat;
+                $last_cond = $line_info;
             }
         }
         $line =~ s/\n?\z/\n/;
 
-        %$line_info= (
+        %$line_info = (
             cond           => copy_aoa(\@cond),
             type           => $type,
             sub_type       => $sub_type,
@@ -707,7 +718,7 @@ sub parse_fh {
 
         push @lines, $line_info;
         if ($do_pop) {
-            $line_info->{inner_lines}=
+            $line_info->{inner_lines} =
                 $line_info->start_line_num - $cond_line[-1]->start_line_num;
             pop @cond;
             pop @cond_line;
@@ -717,7 +728,7 @@ sub parse_fh {
         }
     }
     if (@cond_line) {
-        my $msg= "Unterminated conditional block starting line "
+        my $msg = "Unterminated conditional block starting line "
             . $cond_line[-1]->start_line_num();
         $msg .=
             " with last conditional operation at line "
@@ -725,7 +736,7 @@ sub parse_fh {
             if $cond_line[-1] != $last_cond;
         confess $msg;
     }
-    $self->{lines}= \@lines;
+    $self->{lines} = \@lines;
     return \@lines;
 }
 
@@ -735,16 +746,17 @@ sub lines { $_[0]->{lines} }
 # assuming a line looks like an embed.fnc entry parse it
 # and normalize it, and create an EmbedLine object from it.
 sub tidy_embed_fnc_entry {
-    my ($self, $line_data)= @_;
-    my $line= $line_data->{line};
+    my ($self, $line_data) = @_;
+    my $line = $line_data->{line};
 
-    return $line if $line =~ /^\s*:/;                    # Don't tidy comments
-    return $line unless $line_data->{type} eq "content"; # Nor #if-like
-    return $line unless $line =~ /\|/;                   # Nor non-entries
+    return $line
+        if $line_data->{type} ne "content"    # Don't tidy #if-like lines
+        or $line =~ /^\s*:/                   # Nor comments
+        or $line !~ /\|/;                     # Nor non-entries
 
-    $line =~ s/\s*\\\n/ /g;     # Embedded \n to blank
-    $line =~ s/\s+\z//;         # No trailing white space
-    ($line)= expand($line);     # No tabs
+    $line =~ s/\s*\\\n/ /g;                   # Embedded \n to blank
+    $line =~ s/\s+\z//;                       # No trailing white space
+    ($line) = expand($line);                  # No tabs
 
     # Remove any assertions, and save them.  This must be done before the
     # split because the assertions can contain '|'
@@ -752,18 +764,17 @@ sub tidy_embed_fnc_entry {
     my $assertions = $1;
 
     # Split into fields
-    my ($flags, $ret, $name, @args)= split /\s*\|\s*/, $line;
+    my ($flags, $ret, $name, @args) = split /\s*\|\s*/, $line;
 
     # Sort and remove duplicate flags.  Alpha flags are sorted first
     my %flag_seen;
-    $flags = join "", grep !$flag_seen{$_}++,
-                      sort {
-                             my $a_is_word = $a =~ /\w/;
-                             my $b_is_word = $b =~ /\w/;
-                             return $a cmp $b if $a_is_word == $b_is_word;
-                             return -1 if $a_is_word;
-                             return  1;
-                           } split //, $flags;
+    $flags = join "", grep !$flag_seen{$_}++, sort {
+        my $a_is_word = $a =~ /\w/;
+        my $b_is_word = $b =~ /\w/;
+        return $a cmp $b if $a_is_word == $b_is_word;
+        return -1        if $a_is_word;
+        return 1;
+    } split //, $flags;
 
     if ($flags eq "#") {    # Could be an attempt at a conditional
         die "Not allowed to use only '#' for flags"
@@ -784,7 +795,7 @@ sub tidy_embed_fnc_entry {
     }
 
     # Start the output; right justify
-    my $head= sprintf "%-8s|%-7s", $flags, $ret;
+    my $head = sprintf "%-8s|%-7s", $flags, $ret;
     $head .= sprintf "|%*s", -(31 - length($head)), $name;
 
     # Start first argument on next line if $head already extends too far to
@@ -796,16 +807,17 @@ sub tidy_embed_fnc_entry {
 
     # Add each argument on a separate line
     foreach my $ix (0 .. $#args) {
-        my $arg= $args[$ix];
+        my $arg = $args[$ix];
         $head .= "|$arg";
         $head .= "\\\n" . (" " x 32) if $ix < $#args;
     }
 
     my @assertions;
     if ($assertions) {
+
         # Put each assertion into a separate array element
         @assertions = split / \s* assert \s* \( /x, $assertions;
-        shift @assertions;  # The split leaves an empty first element
+        shift @assertions;    # The split leaves an empty first element
 
         # Trim each assertion, including any trailing semicolon
         foreach my $this_assertion (@assertions) {
@@ -822,23 +834,23 @@ sub tidy_embed_fnc_entry {
         }
     }
 
-    $line= $head . "\n";
+    $line = $head . "\n";
 
     # Make all lines in this entry the same length; minimum 72
     if ($line =~ /\\\n/) {
-        my @lines= split /\s*\\\n/, $line;
-        my $len= length($lines[0]);
-        $len < length($_) and $len= length($_) for @lines;
-        $len= int(($len + 7) / 8) * 8;
-        $len= 72 if $len < 72;
-        $line= join("\\\n",
+        my @lines = split /\s*\\\n/, $line;
+        my $len   = length($lines[0]);
+        $len < length($_) and $len = length($_) for @lines;
+        $len                       = int(($len + 7) / 8) * 8;
+        $len                       = 72 if $len < 72;
+        $line                      = join("\\\n",
             (map { sprintf "%*s", -$len, $_ } @lines[ 0 .. $#lines - 1 ]),
             $lines[-1]);
     }
 
-    ($line)= unexpand($line);   # Back to using tabs
+    ($line) = unexpand($line);    # Back to using tabs
 
-    $line_data->{embed}= EmbedLine->new(
+    $line_data->{embed} = EmbedLine->new(
         flags          => $flags,
         return_type    => $ret,
         name           => $name,
@@ -848,7 +860,7 @@ sub tidy_embed_fnc_entry {
     );
 
     $line =~ s/\s+\z/\n/;
-    $line_data->{line}= $line;
+    $line_data->{line} = $line;
     return $line;
 }
 
@@ -858,30 +870,30 @@ sub tidy_embed_fnc_entry {
 # by line_up() and is used to wrap long conditions and comments
 # in the generated code.
 sub _line_up_frag {
-    my ($self, $str, $fragment)= @_;
+    my ($self, $str, $fragment) = @_;
     die "has tabs?!" if $str =~ /\t/;
-    my @lines= split /\n/, $str;
-    my $changed= 1;
+    my @lines   = split /\n/, $str;
+    my $changed = 1;
     while ($changed) {
-        $changed= 0;
+        $changed = 0;
         foreach my $ix (0 .. $#lines - 1) {
-            my $f_index= 0;
-            my $n_index= 0;
+            my $f_index = 0;
+            my $n_index = 0;
             while (1) {
-                $f_index= index($lines[$ix],       $fragment, $f_index);
-                $n_index= index($lines[ $ix + 1 ], $fragment, $n_index);
+                $f_index = index($lines[$ix],       $fragment, $f_index);
+                $n_index = index($lines[ $ix + 1 ], $fragment, $n_index);
                 if ($f_index == -1 or $n_index == -1) {
                     last;
                 }
                 if ($f_index < $n_index) {
-                    my $f_idx= $f_index;
+                    my $f_idx = $f_index;
                     $f_idx-- while substr($lines[$ix], $f_idx, 1) ne " ";
                     substr($lines[$ix], $f_idx, 0, " " x ($n_index - $f_index));
                     $changed++;
                     last;
                 }
                 elsif ($n_index < $f_index) {
-                    my $n_idx= $n_index;
+                    my $n_idx = $n_index;
                     $n_idx-- while substr($lines[ $ix + 1 ], $n_idx, 1) ne " ";
                     substr($lines[ $ix + 1 ],
                         $n_idx, 0, " " x ($f_index - $n_index));
@@ -893,14 +905,14 @@ sub _line_up_frag {
             }
         }
     }
-    my $ret= join "", map { "$_\n" } @lines;
+    my $ret = join "", map { "$_\n" } @lines;
     return $ret;
 }
 
 sub _fixup_indent {
-    my ($self, $line)= @_;
-    my @lines= split /\n/, $line;
-    if ($lines[0]=~/^(#\s*\w+(?:\s*\/\*)?\s)(\s+)/) {
+    my ($self, $line) = @_;
+    my @lines = split /\n/, $line;
+    if ($lines[0] =~ /^(#\s*\w+(?:\s*\/\*)?\s)(\s+)/) {
         my $first_left_len = length $1;
 
         while (1) {
@@ -911,34 +923,35 @@ sub _fixup_indent {
             }
             if ($ok) {
                 s/^(.{$first_left_len}) /$1/ for @lines;
-            } else {
+            }
+            else {
                 last;
             }
         }
     }
 
-    if ($lines[0]=~/^(#\s*\w+\s+)\(/) {
+    if ($lines[0] =~ /^(#\s*\w+\s+)\(/) {
         my $len = length($1);
-        for my $idx (1..$#lines) {
-            $lines[$idx]=~s/^([ ]{$len})(\s+)(\()/$1$3$2/;
+        for my $idx (1 .. $#lines) {
+            $lines[$idx] =~ s/^([ ]{$len})(\s+)(\()/$1$3$2/;
         }
     }
-    my $ret= join "", map { "$_\n" } @lines;
+    my $ret = join "", map { "$_\n" } @lines;
     return $ret;
 }
 
 # this is the workhorse for _break_line_at_op().
 sub __break_line_at_op {
-    my ($self, $limit, $line, $blank_prefix)= @_;
-    my @lines= ("");
+    my ($self, $limit, $line, $blank_prefix) = @_;
+    my @lines = ("");
     while (length $line) {
         my $part;
         if ($line =~ s/^(.*?(?:\|\||&&)\s+)//) {
-            $part= $1;
+            $part = $1;
         }
         else {
-            $part= $line;
-            $line= "";
+            $part = $line;
+            $line = "";
         }
         if (length($lines[-1]) + length($part) < $limit) {
             $lines[-1] .= $part;
@@ -960,14 +973,14 @@ sub __break_line_at_op {
 # the limit by 1 and try again, until we meet the objective, or the
 # limit ends up at 70 chars or less.
 sub _break_line_at_op {
-    my ($self, $limit, $line, $blank_prefix)= @_;
+    my ($self, $limit, $line, $blank_prefix) = @_;
     my $lines;
     while (1) {
-        $lines= $self->__break_line_at_op($limit, $line, $blank_prefix);
+        $lines = $self->__break_line_at_op($limit, $line, $blank_prefix);
         my %op_counts;
         foreach my $line_idx (0 .. $#$lines) {
-            my $line= $lines->[$line_idx];
-            my $count= 0;
+            my $line  = $lines->[$line_idx];
+            my $count = 0;
             $count++ while $line =~ /(\|\||&&|\?|:)/g;
             $op_counts{$count}++;
 
@@ -982,9 +995,9 @@ sub _break_line_at_op {
     return join "", @$lines;
 }
 
-sub _max { # cant use Scalar::Util so we roll our own
-    my $max= shift;
-    $max < $_ and $max= $_ for @_;
+sub _max {    # cant use Scalar::Util so we roll our own
+    my $max = shift;
+    $max < $_ and $max = $_ for @_;
     return $max;
 }
 
@@ -994,9 +1007,9 @@ sub _max { # cant use Scalar::Util so we roll our own
 # reasonable job applying the heuristics we need to lay our the
 # conditions in a reasonable way.
 sub _wrap_and_line_up_cond {
-    my ($self, $type, $rest)= @_;
+    my ($self, $type, $rest) = @_;
 
-    my $limit= $self->{max_width};
+    my $limit = $self->{max_width};
 
     # extract the expression part of the line, and normalize it, we do
     # this here even though it might be duplicative as it is possible
@@ -1004,23 +1017,23 @@ sub _wrap_and_line_up_cond {
     # might want to simplify the expression first. Eg:
     # 'defined(FOO) && (defined(BAR) && defined(BAZ))' should be turned into
     # 'defined(FOO) && defined(BAR) && defined(BAZ)' if possible.
-    my $rest_head= "";
-    my $rest_tail= "";
+    my $rest_head = "";
+    my $rest_tail = "";
     if ($rest =~ s!(if\s+)!!) {
-        $rest_head= $1;
+        $rest_head = $1;
     }
     if ($rest =~ s!(\s*/\*.*?\*/)\s*\z!! || $rest =~ s!(\s*\*/\s*)\z!!) {
-        $rest_tail= $1;
+        $rest_tail = $1;
     }
     if ($rest ne "") {
-        $rest= $self->tidy_cond($rest);
-        $rest= $rest_head . $rest . $rest_tail;
+        $rest = $self->tidy_cond($rest);
+        $rest = $rest_head . $rest . $rest_tail;
     }
 
-    my $l= length($type);
-    my $line= $type;
+    my $l    = length($type);
+    my $line = $type;
     $line .= $rest if length($rest);
-    my $blank_prefix= " " x $l;
+    my $blank_prefix = " " x $l;
 
     # at this point we have a single line with the entire expression on it
     # if it fits on one line we are done, we can return it right away.
@@ -1028,9 +1041,9 @@ sub _wrap_and_line_up_cond {
         $line =~ s/\s*\z/\n/;
         return $line;
     }
-    my $rest_copy= $rest;
+    my $rest_copy = $rest;
     my @fragments;
-    my $op_pat= qr/(?:\|\||&&|[?:])/;
+    my $op_pat = qr/(?:\|\||&&|[?:])/;
 
     # does the $rest contain a parenthesized group? If it does then
     # there are a mixture of different ops being used, as if it was all
@@ -1042,39 +1055,40 @@ sub _wrap_and_line_up_cond {
         while (length $rest_copy) {
             if ($rest_copy =~ s/^(.*?$op_pat)(\s*!?\()/$2/) {
                 push @parts, $1;
-            } else {
+            }
+            else {
                 #$rest_copy=~s/^\s+//;
                 push @parts, $rest_copy;
                 last;
             }
         }
-        $parts[0]= $type . $parts[0];
-        $parts[$_]= $blank_prefix . $parts[$_] for 1 .. $#parts;
+        $parts[0] = $type . $parts[0];
+        $parts[$_] = $blank_prefix . $parts[$_] for 1 .. $#parts;
         foreach my $line (@parts) {
             if (length($line) > $limit) {
-                $line= $self->_break_line_at_op($limit, $line, $blank_prefix);
+                $line = $self->_break_line_at_op($limit, $line, $blank_prefix);
             }
         }
         s/\s*\z/\n/ for @parts;
-        $line= join "", @parts;
-        @fragments= ("defined", "||");
+        $line      = join "", @parts;
+        @fragments = ("defined", "||");
     }
     else {
         # the expression consists of just one opcode type, so we can use
         # simpler logic to break it apart with the objective of ensuring
         # that the lines are similarly formed with trailing operators on
         # each line but the last.
-        @fragments= ("||", "defined");
-        $line= $self->_break_line_at_op($limit, $type . $rest, $blank_prefix);
+        @fragments = ("||", "defined");
+        $line = $self->_break_line_at_op($limit, $type . $rest, $blank_prefix);
     }
 
     # try to line up the text on different lines. We stop after
     # the first $fragment that modifies the text. The order
     # of fragments we try is determined above based on the type
     # of condition this is.
-    my $pre_line= $line;
+    my $pre_line = $line;
     foreach my $fragment (@fragments) {
-        $line= $self->_line_up_frag($line, $fragment);
+        $line = $self->_line_up_frag($line, $fragment);
         last if $line ne $pre_line;
     }
 
@@ -1086,13 +1100,13 @@ sub _wrap_and_line_up_cond {
 
     # add back the line continuations. this is all pretty inefficient,
     # but it works nicely.
-    my @lines= split /\n/, $line;
-    my $last= pop @lines;
-    my $max_len= _max(map { length $_ } @lines);
-    $_= sprintf "%*s \\\n", -$max_len, $_ for @lines;
+    my @lines   = split /\n/, $line;
+    my $last    = pop @lines;
+    my $max_len = _max(map { length $_ } @lines);
+    $_ = sprintf "%*s \\\n", -$max_len, $_ for @lines;
     $last .= "\n";
 
-    $line= join "", @lines, $last;
+    $line = join "", @lines, $last;
 
     # remove line continuations that are inside of a comment,
     # we may have a variable number of lines of the expression
@@ -1106,7 +1120,7 @@ sub _wrap_and_line_up_cond {
 
 #remove line continuations from the argument.
 sub _strip_line_cont {
-    my ($string)= @_;
+    my ($string) = @_;
     $string =~ s/\s*\\\n/\n/g;
     return $string;
 }
@@ -1114,60 +1128,61 @@ sub _strip_line_cont {
 # Takes an array of HeaderLines objects produced by parse_fh()
 # or by group_content(), and turn it into a string.
 sub lines_as_str {
-    my ($self, $lines, $post_process_content)= @_;
+    my ($self, $lines, $post_process_content) = @_;
     $lines ||= $self->{lines};
     my $ret;
     $post_process_content ||= $self->{post_process_content};
-    my $filter= $self->{filter_content};
-    my $last_line= "";
+    my $filter    = $self->{filter_content};
+    my $last_line = "";
 
     #warn $self->dd($lines);
     foreach my $line_data (@$lines) {
-        my $line= $line_data->{line};
+        my $line      = $line_data->{line};
         my $is_define = $line_data->is_define();
-        if (
-               $line_data->{type} ne "content"
+        if (   $line_data->{type} ne "content"
             or $line_data->{sub_type} ne "text"
-            or $is_define
-        )
+            or $is_define)
         {
-            my $level= $line_data->{level};
-            my $ind= $self->indent_chars($level);
+            my $level = $line_data->{level};
+            my $ind   = $self->indent_chars($level);
 
             if ($self->{indent_define} and $self->{hug_define} and $is_define) {
                 $line =~ s/^\s*#(\s*)/$ind#/;
-            } elsif (!$is_define or $self->{indent_define}) {
+            }
+            elsif (!$is_define or $self->{indent_define}) {
                 $line =~ s/^\s*#(\s*)/#$ind/;
             }
         }
         if ($line_data->{type} eq "cond") {
-            my $add_commented_expr_after= $self->{add_commented_expr_after};
+            my $add_commented_expr_after = $self->{add_commented_expr_after};
             if ($line_data->{sub_type} =~ /#(?:else|endif)/) {
-                my $joined= join " && ",
+                my $joined = join " && ",
                     map { "($_)" } @{ $line_data->{cond}[-1] };
-                my $cond_txt= $self->tidy_cond($joined);
-                $cond_txt= "if $cond_txt" if $line_data->{sub_type} eq "#else";
+                my $cond_txt = $self->tidy_cond($joined);
+                $cond_txt = "if $cond_txt" if $line_data->{sub_type} eq "#else";
                 $line =~ s!\s*\z! /* $cond_txt */\n!
-                    if ($line_data->{inner_lines}||0) >= $add_commented_expr_after;
+                    if ($line_data->{inner_lines} || 0) >=
+                    $add_commented_expr_after;
             }
             elsif ($line_data->{sub_type} eq "#elif") {
-                my $last_frame= $line_data->{cond}[-1];
-                my $joined= join " && ",
+                my $last_frame = $line_data->{cond}[-1];
+                my $joined     = join " && ",
                     map { "($_)" } @$last_frame[ 0 .. ($#$last_frame - 1) ];
-                my $cond_txt= $self->tidy_cond($joined);
+                my $cond_txt = $self->tidy_cond($joined);
                 $line =~ s!\s*\z! /* && $cond_txt */\n!
-                    if ($line_data->{inner_lines}||0) >= $add_commented_expr_after;
+                    if ($line_data->{inner_lines} || 0) >=
+                    $add_commented_expr_after;
             }
         }
         $line =~ s/\s*\z/\n/;
         if ($last_line eq "\n" and $line eq "\n") {
             next;
         }
-        $last_line= $line;
+        $last_line = $line;
         if ($line_data->{type} eq "cond") {
             $line =~ m!(^\s*#\s*\w+[ ]*)([^/].*?\s*)?(/\*.*)?\n\z!
                 or die "Failed to split cond line: $line";
-            my ($type, $cond, $comment)= ($1, $2, $3);
+            my ($type, $cond, $comment) = ($1, $2, $3);
             $comment //= "";
             $cond    //= "";
             my $new_line;
@@ -1176,9 +1191,9 @@ sub lines_as_str {
                     and $type .= $1;
             }
 
-            $line= $self->_wrap_and_line_up_cond($type, $cond . $comment);
+            $line = $self->_wrap_and_line_up_cond($type, $cond . $comment);
         }
-        $line_data->{line}= $line;
+        $line_data->{line} = $line;
         if ($post_process_content and $line_data->{type} eq "content") {
             $post_process_content->($self, $line_data);
         }
@@ -1193,12 +1208,12 @@ sub lines_as_str {
 # Text::Wrap::wrap has an odd api, so hide it behind a wrapper
 # sub which sets things up properly.
 sub _my_wrap {
-    my ($head, $rest, $line)= @_;
-    local $Text::Wrap::unexpand= 0;
-    local $Text::Wrap::huge= "overflow";
-    local $Text::Wrap::columns= 78;
+    my ($head, $rest, $line) = @_;
+    local $Text::Wrap::unexpand = 0;
+    local $Text::Wrap::huge     = "overflow";
+    local $Text::Wrap::columns  = 78;
     unless (length $line) { return $head }
-    $line= wrap $head, $rest, $line;
+    $line = wrap $head, $rest, $line;
     return $line;
 }
 
@@ -1209,7 +1224,7 @@ sub _my_wrap {
 # '&&' op, recursively flattening any '&&' nodes that it might
 # contain.
 sub _and_clauses {
-    my ($self, $node)= @_;
+    my ($self, $node) = @_;
 
     my @ret;
     if (@$node < 3 or $node->[0] ne "&&") {
@@ -1224,7 +1239,7 @@ sub _and_clauses {
 # recursively walk the a parse tree, and return the literal
 # terms it contains, ignoring any operators in the optree.
 sub _terms {
-    my ($self, $node)= @_;
+    my ($self, $node) = @_;
     if (@$node == 1) {
         return $self->_pt_as_str($node);
     }
@@ -1250,16 +1265,16 @@ sub _terms {
 # it contains. Thus [['defined(A)'],['defined(B)']] and
 # [['defined(A) && defined(B)']], end up as ['defined(A)','defined(B)']
 sub _flatten_cond {
-    my ($self, $cond_ary)= @_;
+    my ($self, $cond_ary) = @_;
 
-    my $expr= join " && ", map {
+    my $expr = join " && ", map {
         map { "($_)" }
             @$_
     } @$cond_ary;
     return [] unless $expr;
-    my $tree= $self->parse_expr($expr);
+    my $tree = $self->parse_expr($expr);
     my %seen;
-    my @and_clause= grep { !$seen{$_}++ } $self->_and_clauses($tree);
+    my @and_clause = grep { !$seen{$_}++ } $self->_and_clauses($tree);
     return \@and_clause;
 }
 
@@ -1277,26 +1292,26 @@ sub _flatten_cond {
 # functionality. It is coupled with careful control over the order
 # that we add paths and conditions to the tree.
 sub _best_path {
-    my ($self, $tree_node, $cond_array, @path)= @_;
-    my $best= \@path;
-    my $rest= $cond_array;
+    my ($self, $tree_node, $cond_array, @path) = @_;
+    my $best = \@path;
+    my $rest = $cond_array;
     foreach my $cond (@$cond_array) {
         if ($tree_node->{$cond}) {
-            my ($new_best, $new_rest)=
+            my ($new_best, $new_rest) =
                 $self->_best_path($tree_node->{$cond},
                 [ grep $_ ne $cond, @$cond_array ],
                 @path, $cond);
             if (@$new_best > @$best) {
-                ($best, $rest)= ($new_best, $new_rest);
+                ($best, $rest) = ($new_best, $new_rest);
             }
         }
     }
     if (@$best == @path) {
         foreach my $cond (@$cond_array) {
-            my $not_cond= $self->tidy_cond("!($cond)");
+            my $not_cond = $self->tidy_cond("!($cond)");
             if ($tree_node->{$not_cond}) {
-                $best= [ @path, $cond ];
-                $rest= [ grep $_ ne $cond, @$cond_array ];
+                $best = [ @path, $cond ];
+                $rest = [ grep $_ ne $cond, @$cond_array ];
                 last;
             }
         }
@@ -1304,7 +1319,7 @@ sub _best_path {
     return ($best, $rest);
 }
 
-sub HeaderLine::reduce_conds { 
+sub HeaderLine::reduce_conds {
 
     # Reduce the preprocessor conditionals that guard the HeaderLine $self
     # object, given a hash that says the values of certain preprocessor
@@ -1362,18 +1377,21 @@ sub _reduce_conds {
     # Here, the conditions are in an array.  We recurse to handle each
     # element of the array.
     my $return = "";
-    for (my $i = 0; $i < $cond_ref->@*; $i++) {
-        my $cond = $cond_ref->[$i];
-        my $this_return =  _reduce_conds($cond,
-                                         $constraints_pat,
-                                         $constraints_ref,
-                                         ($recursed // 0) + 1  # is recursed
-                                        );
+    for (my $i = 0 ; $i < $cond_ref->@* ; $i++) {
+        my $cond        = $cond_ref->[$i];
+        my $this_return = _reduce_conds(
+            $cond,
+            $constraints_pat,
+            $constraints_ref,
+            ($recursed // 0) + 1    # is recursed
+        );
+
         # Each element is ANDed with the others; so if this is 0, the result
         # will also be 0.
         return $this_return if $this_return eq '0';
 
         if ($return =~ / ^ 1? $ /x) {
+
             # Here, value so far contributes nothing to the final result;
             # replace it with the new one.
             $return = $this_return;
@@ -1416,7 +1434,7 @@ sub reduce_ones_and_zeros {
     if (ref $ref eq 'ARRAY') {
         foreach my $element ($ref->@*) {
             $any_changed |= reduce_ones_and_zeros(\$element)
-                                    if $element =~ / ^ # \s* (?: if | el ) /x;
+                if $element =~ / ^ # \s* (?: if | el ) /x;
         }
 
         return $any_changed;
@@ -1459,6 +1477,7 @@ sub reduce_ones_and_zeros {
         # '^ 1 && foo' -> foo
         # '^ 1 || foo' -> 1     # Works cause || lower precedence than &&
         $changed |= $$ref =~ s/ ^ \s* 1 \s* && \s* //xg;
+
         #$changed |= $$ref =~ s/ ^ \s* 1 \s* \|\| .* /1/xg;
 
         # '(1 && foo' -> (foo
@@ -1472,23 +1491,19 @@ sub reduce_ones_and_zeros {
         # and catches just about everything
 
         # 'defined(foo) && 0' -> 0
-        $changed |= $$ref
-                    =~ s/ (?: ! \s*)? \b defined \s* \(\w+\)
+        $changed |= $$ref =~ s/ (?: ! \s*)? \b defined \s* \(\w+\)
                                             \s* && \s* 0 \b /0/xg;
 
         # 'defined(foo) || 1' -> 1
-        $changed |= $$ref
-                    =~ s/ (?: ! \s*)? \b defined \s* \(\w+\)
+        $changed |= $$ref =~ s/ (?: ! \s*)? \b defined \s* \(\w+\)
                                             \s* \|\| \s* 1 \b /1/xg;
 
         # '0 && defined(foo)'  -> 0
-        $changed |= $$ref
-                    =~ s/ \b 0 \s* && \s* (?: ! \s*)? defined
+        $changed |= $$ref =~ s/ \b 0 \s* && \s* (?: ! \s*)? defined
                                                 \s* \(\w+\) /0/xg;
 
         # '1 || defined(foo)'  -> 1
-        $changed |= $$ref
-                    =~ s/ \b 1 \s* \|\| \s* (?: ! \s*)? defined
+        $changed |= $$ref =~ s/ \b 1 \s* \|\| \s* (?: ! \s*)? defined
                                                 \s* \(\w+\) /1/xg;
         $any_changed |= $changed;
     } while ($changed);
@@ -1516,22 +1531,22 @@ sub reduce_ones_and_zeros {
 # which converts it back into a set of HeaderLine objects.
 #
 sub _build_group_content_tree {
-    my ($self, $lines)= @_;
+    my ($self, $lines) = @_;
     $lines ||= $self->{lines};
-    my $filter= $self->{filter_content};
+    my $filter = $self->{filter_content};
     my %seen_normal;
     foreach my $line_data (@$lines) {
         next if $line_data->{type} ne "content";
         next if $filter and !$filter->($self, $line_data);
-        my $cond_frames= $line_data->{cond};
-        my $cond_frame= $self->_flatten_cond($cond_frames);
-        my $flat_merged= join " && ", map "($_)", @$cond_frame;
+        my $cond_frames = $line_data->{cond};
+        my $cond_frame  = $self->_flatten_cond($cond_frames);
+        my $flat_merged = join " && ", map "($_)", @$cond_frame;
         my $normalized;
         if (@$cond_frame) {
-            $normalized= $self->tidy_cond($flat_merged);
+            $normalized = $self->tidy_cond($flat_merged);
         }
         else {
-            $normalized= $flat_merged;    # empty string
+            $normalized = $flat_merged;    # empty string
         }
         push @{ $seen_normal{$normalized} }, $line_data;
     }
@@ -1545,40 +1560,40 @@ sub _build_group_content_tree {
             push @non_debugging, $key;
         }
     }
-    @non_debugging=
+    @non_debugging =
         sort { length($a) <=> length($b) || $a cmp $b } @non_debugging;
-    @debugging= sort { length($b) <=> length($a) || $a cmp $b } @debugging;
+    @debugging = sort { length($b) <=> length($a) || $a cmp $b } @debugging;
     my %tree;
     foreach my $normal_expr (@non_debugging, @debugging) {
-        my $all_line_data= $seen_normal{$normal_expr};
+        my $all_line_data = $seen_normal{$normal_expr};
 
-        my $cond_frame=
+        my $cond_frame =
             (length $normal_expr)
             ? $self->_flatten_cond([ [$normal_expr] ])
             : [];
-        @$cond_frame= $self->_sort_terms(@$cond_frame);
-        my $node= \%tree;
-        my ($best, $rest)= $self->_best_path($node, $cond_frame);
+        @$cond_frame = $self->_sort_terms(@$cond_frame);
+        my $node = \%tree;
+        my ($best, $rest) = $self->_best_path($node, $cond_frame);
         die sprintf "Woah: %d %d %d", 0 + @$best, 0 + @$rest, 0 + @$cond_frame
             unless @$best + @$rest == @$cond_frame;
 
         foreach my $cond (@$best, @$rest) {
-            $node= $node->{$cond} ||= {};
+            $node = $node->{$cond} ||= {};
         }
         push @{ $node->{''} }, @$all_line_data;
     }
 
     warn $self->dd(\%tree) if $self->{debug};
-    $self->{tree}= \%tree;
+    $self->{tree} = \%tree;
     return \%tree;
 }
 
 sub _recurse_group_content_tree {
-    my ($self, $node, @path)= @_;
+    my ($self, $node, @path) = @_;
 
     my @ret;
-    local $self->{rgct_ret}= \@ret;
-    local $self->{line_by_depth}= [];
+    local $self->{rgct_ret}      = \@ret;
+    local $self->{line_by_depth} = [];
 
     $self->__recurse_group_content_tree($node, @path);
     return \@ret;
@@ -1589,15 +1604,15 @@ sub _recurse_group_content_tree {
 # appropriate sets required to reconstitute an if/elif/elif/else sequence
 # by calling _handle_else().
 sub __recurse_group_content_tree {
-    my ($self, $node, @path)= @_;
-    my $depth= 0 + @path;
-    my $ind= $self->indent_chars($depth);
-    my $ret= $self->{rgct_ret};
+    my ($self, $node, @path) = @_;
+    my $depth = 0 + @path;
+    my $ind   = $self->indent_chars($depth);
+    my $ret   = $self->{rgct_ret};
     if ($node->{''}) {
-        if (my $cb= $self->{post_process_grouped_content}) {
+        if (my $cb = $self->{post_process_grouped_content}) {
             $cb->($self, $node->{''}, \@path);
         }
-        if (my $cb= $self->{post_process_content}) {
+        if (my $cb = $self->{post_process_content}) {
             $cb->($self, $_, \@path) for @{ $node->{''} };
         }
         push @$ret, map {
@@ -1617,23 +1632,23 @@ sub __recurse_group_content_tree {
         map  { [ $_, lc($_) =~ s/[^A-Za-z0-9]+//gr ] } keys %$node
     ) {
         next unless length $expr;    # ignore payload
-        my $not= $self->tidy_cond("!($expr)");
+        my $not = $self->tidy_cond("!($expr)");
         if ($skip{$expr} or ($not !~ /^!/ and $node->{$not})) {
             next;
         }
-        my $kid= $node->{$expr};
+        my $kid = $node->{$expr};
         while (!$node->{$not} and keys(%$kid) == 1 and !$kid->{''}) {
-            my ($kid_key)= keys(%$kid);
-            $expr= $self->tidy_cond("($expr) && ($kid_key)");
-            $kid= $kid->{$kid_key};
-            my $new_not= $self->tidy_cond("!($expr)");
+            my ($kid_key) = keys(%$kid);
+            $expr = $self->tidy_cond("($expr) && ($kid_key)");
+            $kid  = $kid->{$kid_key};
+            my $new_not = $self->tidy_cond("!($expr)");
             if ($node->{$new_not}) {
-                $not= $new_not;
+                $not = $new_not;
                 $skip{$not}++;
             }
         }
-        my $raw= "#${ind}if $expr\n";
-        my $hl= HeaderLine->new(
+        my $raw = "#${ind}if $expr\n";
+        my $hl  = HeaderLine->new(
             type           => "cond",
             sub_type       => "#if",
             raw            => $raw,
@@ -1642,7 +1657,7 @@ sub __recurse_group_content_tree {
             cond           => [ @path, [$expr] ],
             start_line_num => 0 + @$ret,
         );
-        $self->{line_by_depth}[$depth]= 0 + @$ret;
+        $self->{line_by_depth}[$depth] = 0 + @$ret;
         push @$ret, $hl;
         $self->__recurse_group_content_tree($kid, @path, [$expr]);
         if ($node->{$not}) {
@@ -1653,7 +1668,7 @@ sub __recurse_group_content_tree {
 
         # and finally the #endif
 
-        $raw= "#${ind}endif\n";
+        $raw = "#${ind}endif\n";
 
         # we need to extract the condition information from the last line in @ret,
         # as we don't know which condition we are ending here. It could be an elsif
@@ -1663,12 +1678,12 @@ sub __recurse_group_content_tree {
         # BUT if this last line is itself an #endif, then we need to take the second
         # to last line instead, as the endif would have "popped" that frame off the
         # condition stack.
-        my $last_ret= $ret->[-1];
-        my $idx=
+        my $last_ret = $ret->[-1];
+        my $idx =
             ($last_ret->{type} eq "cond" && $last_ret->{sub_type} eq "#endif")
             ? -2
             : -1;
-        my $end_line= HeaderLine->new(
+        my $end_line = HeaderLine->new(
             type           => "cond",
             sub_type       => "#endif",
             raw            => $raw,
@@ -1689,11 +1704,11 @@ sub __recurse_group_content_tree {
 # to deal with if/elif/elif/else chains. Calls back into
 # __recurse_group_content_tree().
 sub _handle_else {
-    my ($self, $not, $kid, $ind, $depth, @path)= @_;
+    my ($self, $not, $kid, $ind, $depth, @path) = @_;
 
     # extract the first 3 keys - from this we can detect
     # which of the three scenarios we have to handle.
-    my ($k1, $k2, $k3)=
+    my ($k1, $k2, $k3) =
         sort { length($a) <=> length($b) || $a cmp $b } keys %$kid;
     my $not_k1;
     if (length($k1) and defined($k2) and !defined($k3)) {
@@ -1701,26 +1716,26 @@ sub _handle_else {
         # if we do not have a payload (length($k1)) and we have exactly
         # two keys (defined($k2) and !defined($k3)) we need to compute
         # the inverse of $k1, which we will use later.
-        $not_k1= $self->tidy_cond("!($k1)");
+        $not_k1 = $self->tidy_cond("!($k1)");
     }
-    my $ret= $self->{rgct_ret};
+    my $ret = $self->{rgct_ret};
     if (length($k1) and !defined($k2)) {
 
         # only one child, no payload -> elsif $k1
         my $sub_expr;
         do {
-            $sub_expr=
-                 !$sub_expr
+            $sub_expr =
+                !defined($sub_expr)
                 ? $k1
                 : $self->tidy_cond("($sub_expr) && ($k1)");
-            $kid= $kid->{$k1};
-            ($k1, $k2)=
+            $kid = $kid->{$k1};
+            ($k1, $k2) =
                 sort { length($a) <=> length($b) || $a cmp $b } keys %$kid;
         } while length($k1) and !defined $k2;
 
-        my $raw= "#${ind}elif $sub_expr\n";
-        push @{ $path[-1] }, $sub_expr;
-        my $hl= HeaderLine->new(
+        my $raw = "#${ind}elif $sub_expr\n";
+        $path[-1] = [ @{ $path[-1] }, $sub_expr ];
+        my $hl = HeaderLine->new(
             type           => "cond",
             sub_type       => "#elif",
             raw            => $raw,
@@ -1730,17 +1745,18 @@ sub _handle_else {
             start_line_num => 0 + @$ret,
             inner_lines    => @$ret - $self->{line_by_depth}[$depth],
         );
-        $self->{line_by_depth}[$depth]= 0 + @$ret;
+        $self->{line_by_depth}[$depth] = 0 + @$ret;
         push @$ret, $hl;
         $self->__recurse_group_content_tree($kid, @path);
     }
     elsif (defined($not_k1) and $not_k1 eq $k2) {
 
         # two children which are complementary, no payload -> elif $k1 else..
-        my $raw= "#${ind}elif $k1\n";
+        my $raw = "#${ind}elif $k1\n";
 
-        push @{ $path[-1] }, $k1;
-        my $hl= HeaderLine->new(
+        my $prior_clauses = $path[-1];
+        $path[-1] = [ @$prior_clauses, $k1 ];
+        my $hl = HeaderLine->new(
             type           => "cond",
             sub_type       => "#elif",
             raw            => $raw,
@@ -1750,16 +1766,16 @@ sub _handle_else {
             start_line_num => 0 + @$ret,
             inner_lines    => @$ret - $self->{line_by_depth}[$depth],
         );
-        $self->{line_by_depth}[$depth]= 0 + @$ret;
+        $self->{line_by_depth}[$depth] = 0 + @$ret;
         push @$ret, $hl;
         $self->__recurse_group_content_tree($kid->{$k1}, @path);
-        $path[-1][-1]= $k2;
+        $path[-1] = [ @$prior_clauses, $k2 ];
         $self->_handle_else($k2, $kid->{$k2}, $ind, $depth, @path);
     }
     else {
         # payload, 3+ children, or 2 which are not complementary -> else
-        my $raw= "#${ind}else\n";
-        my $hl= HeaderLine->new(
+        my $raw = "#${ind}else\n";
+        my $hl  = HeaderLine->new(
             type           => "cond",
             sub_type       => "#else",
             raw            => $raw,
@@ -1769,7 +1785,7 @@ sub _handle_else {
             start_line_num => 0 + @$ret,
             inner_lines    => @$ret - $self->{line_by_depth}[$depth],
         );
-        $self->{line_by_depth}[$depth]= 0 + @$ret;
+        $self->{line_by_depth}[$depth] = 0 + @$ret;
         push @$ret, $hl;
         $self->__recurse_group_content_tree($kid, @path);
     }
@@ -1779,21 +1795,21 @@ sub _handle_else {
 # group the content in lines by the condition that apply to them
 # returns a set of lines representing the new structure
 sub group_content {
-    my ($self, $lines, $filter)= @_;
+    my ($self, $lines, $filter) = @_;
     $lines ||= $self->{lines};
-    local $self->{filter_content}= $filter || $self->{filter_content};
-    my $tree= $self->_build_group_content_tree($lines);
+    local $self->{filter_content} = $filter || $self->{filter_content};
+    my $tree = $self->_build_group_content_tree($lines);
     return $self->_recurse_group_content_tree($tree);
 }
 
 #read a file by name - opens the file and passes the fh into parse_fh().
 sub read_file {
-    my ($self, $file_name, $callback)= @_;
-    $self= $self->new() unless ref $self;
-    local $self->{parse_source}= $file_name;
-    open my $fh, "<", $file_name
+    my ($self, $file_name, $callback) = @_;
+    $self = $self->new() unless ref $self;
+    local $self->{parse_source} = $file_name;
+    open my $fh, "<:crlf", $file_name
         or confess "Failed to open '$file_name' for read: $!";
-    my $lines= $self->parse_fh($fh);
+    my $lines = $self->parse_fh($fh);
     if ($callback) {
         foreach my $line (@$lines) {
             $callback->($self, $line);
@@ -1804,7 +1820,7 @@ sub read_file {
 
 # These are utility methods for the HeaderLine objects.
 sub HeaderLine::new {
-    my ($class, %self)= @_;
+    my ($class, %self) = @_;
     return bless \%self, $class;
 }
 sub HeaderLine::cond        { $_[0]->{cond} }                             # AoA
@@ -1823,14 +1839,14 @@ sub HeaderLine::line_num    { $_[0]->{start_line_num} }
 sub HeaderLine::inner_lines { $_[0]->{inner_lines} }
 sub HeaderLine::n_lines     { $_[0]->{n_lines} }
 sub HeaderLine::embed       { $_[0]->{embed} }
-*HeaderLine::start_line_num= *HeaderLine::line_num;
+*HeaderLine::start_line_num = *HeaderLine::line_num;
 
 # these are methods for EmbedLine objects
-*EmbedLine::new= *HeaderLine::new;
+*EmbedLine::new = *HeaderLine::new;
 sub EmbedLine::flags       { $_[0]->{flags} }
 sub EmbedLine::return_type { $_[0]->{return_type} }
 sub EmbedLine::name        { $_[0]->{name} }
-sub EmbedLine::args        { $_[0]->{args} }          # array ref
+sub EmbedLine::args        { $_[0]->{args} }             # array ref
 sub EmbedLine::line_num    { $_[0]->{start_line_num} }
 
 1;
@@ -1844,8 +1860,8 @@ scripts.
 
 =head1 SYNOPSIS
 
-    my $o= HeaderParser->new();
-    my $lines= $o->parse_fh($fh);
+    my $o = HeaderParser->new();
+    my $lines = $o->parse_fh($fh);
 
 =head1 DESCRIPTION
 
