@@ -29,8 +29,8 @@ use Config;
 # version is sorted by native code point order.  On EBCDIC, \r comes before
 # \n, and 'k' before "K', for example.  So, the tests where there are
 # differences are skipped on EBCDIC.  They are all at the beginning of the
-# array, and a special marker entry is used to delmit the boundary between
-# skipped and not skipped.
+# array, and a special marker entry, 'ebcdic_ok_below_this_marker',
+# is used to delmit the boundary between skipped and not skipped.
 #
 # NOTE:  If the pattern contains (?8) it will be upgraded to UTF-8 after
 #        stripping that
@@ -156,6 +156,9 @@ my @tests = (
     '[aA]' => 'ANYOFM[Aa]',
     '[bB]' => 'ANYOFM[Bb]',
     '[kK]' => 'ANYOFM[Kk]',
+
+     # Maximum range for bbm on ASCII boxes
+    '[\x{100}\x{13F}]' => 'ANYOFHbbm[0100 013F]',
 
     'ebcdic_ok_below_this_marker',
 
@@ -588,6 +591,10 @@ my @tests = (
     '[\x{102}-\x{104}\x{108}-\x{10A}\x{10B}]' => 'ANYOFHbbm[0102-0104 0108-010B]',
     '[\x{103}\x{102}]' => 'EXACTFU_REQ8 <\x{103}>',
     '[\x{104}\x{102}]' => 'ANYOFHbbm[0102 0104]',
+
+     # Maximum range for bbm on EBCDIC boxes
+    '[\x{100}\x{11F}]' => 'ANYOFHbbm[0100 011F]',
+
     '[\x{104}\x{102}\x{103}]' => 'ANYOFRb[0102-0104]',
     '[\x{106}-{INFTY}\x{104}]' => 'ANYOFH[0104 0106-INFTY]',
     '[\x{106}-{INFTY}\x{104}-{INFTY}]' => 'ANYOFH[0104-INFTY]',

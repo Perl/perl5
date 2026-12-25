@@ -88,6 +88,8 @@
 #     undef RExC_parse_advance
 #     undef REXEC_BORROW_STR
 #     undef SURSOLIDUM
+#     undef UTF8_MAX_CONTINUATION_BYTE
+#     undef UTF_MAX_CONTINUATION_BYTE
 #     undef WARN_HELPER_
 #   endif /* !defined(PERL_EXT_RE_BUILD) */
 # endif /* !defined(PERL_CORE) */
