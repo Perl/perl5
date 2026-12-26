@@ -1022,7 +1022,7 @@ Rdp	|OP *	|build_binary_expression				\
 				|I32 operation				\
 				|NN OP *lhs				\
 				|NN OP *rhs
-dp	|OP *	|build_function_invocation				\
+Rdp	|OP *	|build_function_invocation				\
 				|I32 flags				\
 				|NN OP *code				\
 				|NULLOK OP *arguments
@@ -1049,11 +1049,11 @@ Rdp	|OP *	|build_list_slice_kv_array				\
 Rdp	|OP *	|build_list_slice_kv_hash				\
 				|NN OP *target				\
 				|NN OP *selector
-dp	|OP *	|build_method_invocation				\
+Rdp	|OP *	|build_method_invocation				\
 				|NN OP *target				\
 				|NN OP *method				\
 				|NULLOK OP *arguments
-dp	|OP *	|build_method_invocation_arguments			\
+Rdp	|OP *	|build_method_invocation_arguments			\
 				|NN OP *target				\
 				|NULLOK OP *arguments
 Rdp	|OP *	|build_range	|I32 flags				\
