@@ -1505,8 +1505,13 @@ methodname:	METHCALL0
 	;
 
 /* Some kind of subscripted expression */
-subscripted:    gelem subscript_keys[selector]        /* *main::{something} */
-			{ $$ = newBINOP(OP_GELEM, 0, $gelem, scalar($selector)); }
+subscripted
+	:	gelem
+		subscript_keys              [selector]
+		/* *main::{something} */
+			{
+				$$ = newBINOP(OP_GELEM, 0, $gelem, scalar($selector));
+			}
 	|	scalar[array] subscript_index[selector]          /* $array[$element] */
 			{ $$ = build_array_element(oopsAV($array), $selector); }
 	|	subscriptable_reference[array_reference] subscript_index[selector]    /* $ref->[..]; $foo{$bar}[..] */
@@ -2032,8 +2037,12 @@ kvslice	:	hsh
 	;
 
 gelem	:	star
-	|	term ARROW PERLY_STAR
-			{ $$ = newGVREF(0,$term); }
+	|	term
+		ARROW
+		PERLY_STAR
+			{
+				$$ = newGVREF(0,$term);
+			}
 	;
 
 /* Indirect objects */
