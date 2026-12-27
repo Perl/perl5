@@ -129,6 +129,7 @@
 %type <opval> subscript_index
 %type <opval> subscript_keys
 %type <opval> subscriptable_reference
+%type <opval> term_postfixed_arrow_typeglob_element
 
 %type <ival>  startsub startanonsub startanonmethod startformsub
 
@@ -892,6 +893,22 @@ subscriptable_reference
 		}
 	;
 
+term_postfixed_arrow_typeglob_element
+	/* Matches:
+	 * - target->*{selector}
+	 */
+	:	term                        [target]
+		ARROW
+		PERLY_STAR
+		subscript_keys              [selector]
+			{
+				$$ = build_typeglob_element (
+					newGVREF (0, $target),
+					$selector
+				);
+			}
+	;
+
 /* Either a signatured 'sub' or 'method' keyword */
 sigsub_or_method_named
 	:	KW_SUB_named_sig
@@ -1512,6 +1529,8 @@ subscripted
 			{
 				$$ = build_typeglob_element ($target, $selector);
 			}
+	/* - target->*{selector} */
+	|	term_postfixed_arrow_typeglob_element
 	|	scalar[array] subscript_index[selector]          /* $array[$element] */
 			{ $$ = build_array_element(oopsAV($array), $selector); }
 	|	subscriptable_reference[array_reference] subscript_index[selector]    /* $ref->[..]; $foo{$bar}[..] */
@@ -2037,12 +2056,6 @@ kvslice	:	hsh
 	;
 
 gelem	:	star
-	|	term
-		ARROW
-		PERLY_STAR
-			{
-				$$ = newGVREF(0,$term);
-			}
 	;
 
 /* Indirect objects */
