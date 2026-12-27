@@ -3125,10 +3125,10 @@ SKIP:
     }
 
     {   # gh #25206
-        local $::TODO = "GH #25206" if $::IS_EBCDIC;
         my %matches;
 
         # This tests ANYOFHBBM; range is 64 on ASCII; 32 on EBCDIC
+        my $lower = 0x100;
         my $upper = $::IS_EBCDIC ? 0x11f : 0x13f;
 
         # Build a pattern that looks like /[\x{100}\x{101} ... \x{11f}]/
@@ -3138,7 +3138,7 @@ SKIP:
         # each iteration to avoid getting fooled by a systematic bias in the
         # code being tested.
         my $gap = 0;
-        for (my $i = 0x100; $i < $upper; $i += $gap) {
+        for (my $i = $lower; $i < $upper; $i += $gap) {
             $base_pat .= sprintf("\\x{%x}", $i);
             $matches{$i} = 1;
             $gap++;
@@ -3156,7 +3156,7 @@ SKIP:
         my $quantified = qr/\A$base_pat+\z/;
 
         # Test every code point in the range
-        for (my $i = 0x100; $i <= $upper; $i++) {
+        for (my $i = $lower; $i <= $upper; $i++) {
             my $cp = sprintf("\\x%x", $i);
             if ($matches{$i}) {
                 like(chr $i, $pat, "$cp matches, no anchor, no quantifier");
@@ -3171,6 +3171,23 @@ SKIP:
                        "$cp doesn't match, with quantifier");
             }
         }
+
+        # Try to read beyond the bitmap by creating a malformed character
+        # whose continuation byte is above the legal range.  Choose one
+        # outside the 64-bit bitmap.  Reading this would read into the next
+        # node.  $anchored gets an EOS regnode after this, and using +74 will
+        # get to a set bit in its current opcode, so could improperly show a
+        # match without the bounds check preventing that.
+        my $min_continuation_byte;
+        my $malformed = chr $lower;
+        use bytes;
+        $min_continuation_byte = substr $malformed, -1, 1;
+        substr($malformed, -1, 1) = chr(74 + ord($min_continuation_byte));
+        no bytes;
+
+        unlike($malformed, $anchored,
+               "\\x{100} malformed with continuation above legal max"
+             . " using anchored pattern doesn't read outside range");
     }
 
     # gh17490: test recursion check

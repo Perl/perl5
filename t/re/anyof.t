@@ -157,6 +157,9 @@ my @tests = (
     '[bB]' => 'ANYOFM[Bb]',
     '[kK]' => 'ANYOFM[Kk]',
 
+     # Maximum range for bbm on ASCII boxes
+    '[\x{100}\x{13F}]' => 'ANYOFHbbm[0100 013F]',
+
     'ebcdic_ok_below_this_marker',
 
     '(?i:[^:])' => 'NEXACTb[:]',
@@ -588,6 +591,10 @@ my @tests = (
     '[\x{102}-\x{104}\x{108}-\x{10A}\x{10B}]' => 'ANYOFHbbm[0102-0104 0108-010B]',
     '[\x{103}\x{102}]' => 'EXACTFU_REQ8 <\x{103}>',
     '[\x{104}\x{102}]' => 'ANYOFHbbm[0102 0104]',
+
+     # Maximum range for bbm on EBCDIC boxes
+    '[\x{100}\x{11F}]' => 'ANYOFHbbm[0100 011F]',
+
     '[\x{104}\x{102}\x{103}]' => 'ANYOFRb[0102-0104]',
     '[\x{106}-{INFTY}\x{104}]' => 'ANYOFH[0104 0106-INFTY]',
     '[\x{106}-{INFTY}\x{104}-{INFTY}]' => 'ANYOFH[0104-INFTY]',

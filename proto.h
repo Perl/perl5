@@ -15774,7 +15774,7 @@ S_reg_skipcomment(pTHX_ RExC_state_t *pRExC_state, const char *p_start, char **p
 # endif /* !defined(PERL_NO_INLINE_FUNCTIONS) */
 #endif /* defined(PERL_IN_REGCOMP_C) */
 #if defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_REGCOMP_INVLIST_C)
-# define PERL_ARGS_ASSERT_POPULATE_BITMAP_FROM_INVLIST \
+# define PERL_ARGS_ASSERT_POPULATE_FINAL_BYTE_BITMAP_FROM_INVLIST \
      STMT_START { Perl_assert_aTHX; assert(invlist); assert(bitmap);  \
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                \
     } STMT_END
@@ -15786,13 +15786,13 @@ S_reg_skipcomment(pTHX_ RExC_state_t *pRExC_state, const char *p_start, char **p
 
 # if defined(PERL_CORE) || defined(PERL_EXT)
 PERL_CALLCONV void
-Perl_populate_bitmap_from_invlist(pTHX_ SV *invlist, const UV offset, const U8 *bitmap, const Size_t byte_count)
+Perl_populate_final_byte_bitmap_from_invlist(pTHX_ SV *invlist, const U8 *bitmap, const Size_t byte_count)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1)
-        Perl_attribute_nonnull(pTHX_3)
+        Perl_attribute_nonnull(pTHX_2)
         __attribute__visibility__("hidden");
 PERL_CALLCONV void
-Perl_populate_invlist_from_bitmap(pTHX_ const U8 *bitmap, const Size_t bitmap_len, SV **invlist, const UV offset)
+Perl_populate_invlist_from_bitmap(pTHX_ const U8 *bitmap, const Size_t bitmap_len, SV **invlist, U8 first_byte)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1)
         Perl_attribute_nonnull(pTHX_3)

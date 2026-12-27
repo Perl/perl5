@@ -12742,13 +12742,8 @@ S_optimize_regclass(pTHX_
                         /* The 64 bit map can be looked up directly based on
                          * the continuation byte, without needing to convert
                          * to code point */
-                        populate_bitmap_from_invlist(
+                        populate_final_byte_bitmap_from_invlist(
                             cp_list,
-
-                            /* The base code point is from the start byte */
-                            TWO_BYTE_UTF8_TO_NATIVE(low_utf8[0],
-                                                  UTF8_MIN_CONTINUATION_BYTE),
-
                             ((struct regnode_bbm *) REGNODE_p(*ret))->bitmap,
                             REGNODE_BBM_BITMAP_LEN);
                         RExC_emit += NODE_STEP_REGNODE + REGNODE_ARG_LEN(op);
@@ -13870,10 +13865,7 @@ Perl_get_ANYOFHbbm_contents(pTHX_ const regnode * n)
               ((struct regnode_bbm *) n)->bitmap,
               REGNODE_BBM_BITMAP_BIT_COUNT,
               &cp_list,
-
-              /* The base cp is from the start byte plus a zero continuation */
-              TWO_BYTE_UTF8_TO_NATIVE(FIRST_BYTE((struct regnode_bbm *) n),
-                                      UTF8_MIN_CONTINUATION_BYTE));
+              FIRST_BYTE((struct regnode_bbm *) n));
     return cp_list;
 }
 #endif /* PERL_RE_BUILD_AUX */
@@ -14620,6 +14612,11 @@ void
 Perl_init_uniprops(pTHX)
 {
     PERL_ARGS_ASSERT_INIT_UNIPROPS;
+
+    /* This assert is promised by regcomp.h. */
+    assert(withinCOUNT((  UTF8_MAX_CONTINUATION_BYTE + 1
+                        - UTF8_MIN_CONTINUATION_BYTE),
+                       0, REGNODE_BBM_BITMAP_BIT_COUNT));
 
 #  ifdef DEBUGGING
     char * dump_len_string;

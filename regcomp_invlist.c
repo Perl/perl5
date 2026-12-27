@@ -28,12 +28,23 @@
 
 #ifdef PERL_RE_BUILD_AUX
 void
-Perl_populate_bitmap_from_invlist(pTHX_ SV * invlist, const UV offset, const U8 * bitmap, const Size_t byte_count)
+Perl_populate_final_byte_bitmap_from_invlist(pTHX_ SV * invlist, const U8 * bitmap, const Size_t byte_count)
 {
-    PERL_ARGS_ASSERT_POPULATE_BITMAP_FROM_INVLIST;
+    PERL_ARGS_ASSERT_POPULATE_FINAL_BYTE_BITMAP_FROM_INVLIST;
 
-    /* As the name says.  The zeroth bit corresponds to the code point given by
-     * 'offset' */
+    /* This highly specialized function takes an inversion list 'invlist' of
+     * code points, and constructs a bitmap yielding the union of all final
+     * bytes of the UTF-8 representations of them.  The bitmap is placed into
+     * 'bitmap', which has size 'byte_count'.
+     *
+     * For example, on an ASCII platform, if there were three code points, and
+     * the final bytes of them were 0x80, 0x81, and 0xBF, the generated bitmap
+     * would have bits 0, 1, and 63 set, and no others.  The offsets are from
+     * the minimum legal continuation byte, 0x80 in this case.
+     *
+     * There's no point in calling this unless all code points share identical
+     * initial byte sequences, except for the final byte, but no checking is
+     * done for that. */
 
     UV start, end;
 
@@ -41,30 +52,37 @@ Perl_populate_bitmap_from_invlist(pTHX_ SV * invlist, const UV offset, const U8 
 
     invlist_iterinit(invlist);
     while (invlist_iternext(invlist, &start, &end)) {
-        assert(start >= offset);
 
-        for (UV i = start; i <= end; i++) {
-            UV adjusted = i - offset;
+        for (UV this_cp = start; this_cp <= end; this_cp++) {
+            U8 this_utf8[UTF8_MAXBYTES + 1];
+            const Size_t this_byte_count = uv_to_utf8(this_utf8, this_cp)
+                                         - this_utf8;
+            U8 offset = this_utf8[this_byte_count - 1]
+                      - UTF8_MIN_CONTINUATION_BYTE;
 
-            BITMAP_BYTE(bitmap, adjusted) |= BITMAP_BIT(adjusted);
+            BITMAP_BYTE(bitmap, offset) |= BITMAP_BIT(offset);
         }
     }
     invlist_iterfinish(invlist);
 }
 
 void
-Perl_populate_invlist_from_bitmap(pTHX_ const U8 * bitmap, const Size_t bitmap_len, SV ** invlist, const UV offset)
+Perl_populate_invlist_from_bitmap(pTHX_ const U8 * bitmap, const Size_t bitmap_len, SV ** invlist, U8 first_byte)
 {
     PERL_ARGS_ASSERT_POPULATE_INVLIST_FROM_BITMAP;
 
-    /* As the name says.  The zeroth bit corresponds to the code point given by
-     * 'offset' */
+    /* This adds to the inversion list 'invlist' the code points specified by
+     * 'first_byte', and 'bitmap' (which contains 'bitmap_len' bits).  Thus it
+     * only handles code points whose UTF-8 representation has exactly two
+     * bytes, and all have the same first byte.  The bitmap has a bit set for
+     * every code point to add, offset from UTF8_MIN_CONTINUATION_BYTE. */
 
     Size_t i;
 
     for (i = 0; i < bitmap_len; i++) {
         if (BITMAP_TEST(bitmap, i, bitmap_len)) {
-            UV start_cp = i + offset;
+            UV start_cp = TWO_BYTE_UTF8_TO_NATIVE(first_byte,
+                                              i + UTF8_MIN_CONTINUATION_BYTE);
             UV end_cp = start_cp;
 
             /* This apparently extra increment works because if the next bit
