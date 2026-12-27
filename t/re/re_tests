@@ -2648,6 +2648,19 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either 
 /^.*bar\s+long_string/m	\x{100}\nfoo long_string\nbar long_string	y	$-[0]	18
 /^(?{})a.*long_string/m	a\nb long_string\na long_string	y	$&	a long_string
 
+# GH #25367: a lookbehind with 256 possible starting positions was never tried
+(?<=a{0,254})b	aaab	y	$&	b
+(?<=a{0,255})b	aaab	y	$&	b
+(?<=^a{0,255})b	aaab	y	$&	b
+(?<=^a{0,255})b	caaab	n	-	-
+(?<=^a{0,255}?)b	aaab	y	$&	b
+(?<=^a{0,255})b	@{[ 'a' x 255 ]}b	y	$-[0]	255
+(?<=^a{0,255})b	@{[ 'a' x 256 ]}b	n	-	-
+(?<=^\x{100}{0,255})b	\x{100}\x{100}b	y	$&	b
+(?<!a{0,255})b	aaab	n	-	-
+(?<!^a{0,255})b	aaab	n	-	-
+(?<!^a{0,255})b	caaab	y	$&	b
+
 # Keep these lines at the end of the file
 # pat	string	y/n/etc	expr	expected-expr	skip-reason	comment
 # vim: softtabstop=0 noexpandtab
