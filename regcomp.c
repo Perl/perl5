@@ -13868,7 +13868,7 @@ Perl_get_ANYOFHbbm_contents(pTHX_ const regnode * n)
     SV * cp_list = NULL;
     populate_invlist_from_bitmap(
               ((struct regnode_bbm *) n)->bitmap,
-              REGNODE_BBM_BITMAP_LEN * CHARBITS,
+              REGNODE_BBM_BITMAP_BIT_COUNT,
               &cp_list,
 
               /* The base cp is from the start byte plus a zero continuation */
