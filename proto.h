@@ -15786,7 +15786,7 @@ S_reg_skipcomment(pTHX_ RExC_state_t *pRExC_state, const char *p_start, char **p
 
 # if defined(PERL_CORE) || defined(PERL_EXT)
 PERL_CALLCONV void
-Perl_populate_bitmap_from_invlist(pTHX_ SV *invlist, const UV offset, const U8 *bitmap, const Size_t len)
+Perl_populate_bitmap_from_invlist(pTHX_ SV *invlist, const UV offset, const U8 *bitmap, const Size_t byte_count)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1)
         Perl_attribute_nonnull(pTHX_3)

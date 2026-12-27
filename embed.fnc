@@ -6051,7 +6051,7 @@ Ep	|void	|populate_bitmap_from_invlist				\
 				|NN SV *invlist 			\
 				|const UV offset			\
 				|NN const U8 *bitmap			\
-				|const Size_t len
+				|const Size_t byte_count
 Ep	|void	|populate_invlist_from_bitmap				\
 				|NN const U8 *bitmap			\
 				|const Size_t bitmap_len		\

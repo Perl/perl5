@@ -28,7 +28,7 @@
 
 #ifdef PERL_RE_BUILD_AUX
 void
-Perl_populate_bitmap_from_invlist(pTHX_ SV * invlist, const UV offset, const U8 * bitmap, const Size_t len)
+Perl_populate_bitmap_from_invlist(pTHX_ SV * invlist, const UV offset, const U8 * bitmap, const Size_t byte_count)
 {
     PERL_ARGS_ASSERT_POPULATE_BITMAP_FROM_INVLIST;
 
@@ -37,7 +37,7 @@ Perl_populate_bitmap_from_invlist(pTHX_ SV * invlist, const UV offset, const U8 
 
     UV start, end;
 
-    Zero(bitmap, len, U8);
+    Zero(bitmap, byte_count, U8);
 
     invlist_iterinit(invlist);
     while (invlist_iternext(invlist, &start, &end)) {
