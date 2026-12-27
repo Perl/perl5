@@ -64,17 +64,22 @@ Perl_populate_invlist_from_bitmap(pTHX_ const U8 * bitmap, const Size_t bitmap_l
 
     for (i = 0; i < bitmap_len; i++) {
         if (BITMAP_TEST(bitmap, i, bitmap_len)) {
-            int start = i++;
+            UV start_cp = i + offset;
+            UV end_cp = start_cp;
+
+            /* This apparently extra increment works because if the next bit
+             * is not set, the next iteration would skip it anyway.  If it is
+             * set, the code below adds it to the range already started. */
+            i++;
 
             /* Save a little work by adding a range all at once instead of bit
              * by bit */
             while (i < bitmap_len && BITMAP_TEST(bitmap, i, bitmap_len)) {
                 i++;
+                end_cp++;
             }
 
-            *invlist = add_range_to_invlist_(*invlist,
-                                             start + offset,
-                                             i + offset - 1);
+            *invlist = add_range_to_invlist_(*invlist, start_cp, end_cp);
         }
     }
 }
