@@ -145,6 +145,13 @@ XXX Remove this section if F<Porting/corelist-perldelta.pl> did not add any cont
 
 =item *
 
+L<B::Deparse> has been upgraded from version 1.93 to 1.94.
+
+The optimistic code blocks C<(*{ ... })> and C<(**{ ... })> are now deparsed
+correctly.  The opening C<(*{> used to be left out.
+
+=item *
+
 L<re> has been upgraded from version 0.49 to 0.50.
 
 The documentation now mentions the optimistic code blocks.
