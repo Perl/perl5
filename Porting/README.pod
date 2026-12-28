@@ -6,10 +6,10 @@ README.pod - README for the F<Porting/> directory in the Perl 5 core distributio
 
 =head2 F<acknowledgements.pl>
 
-Generates the text which goes in the Acknowledgements section in
-a perldelta. You pass in the previous version and it guesses the next
-version, fetches information from the repository and outputs the
-text.
+Generates the text which goes in the Acknowledgements section in a
+perldelta. You pass in the version being released and it guesses the
+previous version, fetches information from the repository and outputs
+the text.
 
 =head2 F<add-package.pl>
 
