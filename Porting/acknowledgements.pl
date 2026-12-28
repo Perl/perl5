@@ -1,6 +1,6 @@
 #!perl
 
-use v5.20;
+use v5.26;
 use warnings;
 use autodie;
 use Getopt::Long;
@@ -207,9 +207,9 @@ sub sponsors ($from, $until) {
     my $sponsors = LoadFile('Porting/sponsors.yaml');
     my @acknowledged_sponsors;
     for my $sponsor (@$sponsors) {
-        for my $when ( $sponsor->{when}->@* ) {
+        for my $when ( map version::->parse($_), $sponsor->{when}->@* ) {
             push @acknowledged_sponsors, $sponsor
-              if $from <= version::->parse($when) <= $until;
+              if $from <= $when && $when <= $until;
         }
     }
 
