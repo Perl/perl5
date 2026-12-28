@@ -381,6 +381,14 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+A pattern that begins with a repeat and has an optimistic code block as a
+condition no longer misses a match that begins inside the repeat.
+C<< "xaa" =~ /(\w+)(?(*{ $1 eq "aa" })$|z)/ >> did not match, although it did
+with C<(?{ ... })>.  Such a pattern is now tried at every position, so it can
+take longer to fail on a long string.  [GH #25438]
+
+=item *
+
 XXX
 
 =back

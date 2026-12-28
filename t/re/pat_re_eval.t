@@ -1625,15 +1625,11 @@ CODE
             qr/(?s:.*)(?(*{ $-[0] == 1 })$|z)/,
         );
         for my $re (@strict, @optimistic) {
-            local $::TODO = 'an optimistic condition misses a later start'
-                if $re =~ /\(\*\{/;
             is("xaa" =~ $re ? "$-[0]..$+[0]" : 'no match', '1..3', "'xaa' =~ $re");
         }
 
         # A repeat of a single character is skipped by different code.
         for my $re (qr/(a+)(?(?{ $1 eq "aa" })$|z)/, qr/(a+)(?(*{ $1 eq "aa" })$|z)/) {
-            local $::TODO = 'an optimistic condition misses a later start'
-                if $re =~ /\(\*\{/;
             is("aaa" =~ $re ? "$-[0]..$+[0]" : 'no match', '1..3', "'aaa' =~ $re");
         }
     }

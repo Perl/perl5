@@ -1707,6 +1707,7 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     assert(!pRExC_state->runtime_code_qr);
 
     RExC_sawback = false;
+    RExC_saw_optimistic_cond = false;
 
     RExC_seen = 0;
     RExC_have_flattened = false;
@@ -2093,6 +2094,7 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
             goto again;
         }
         else if ((!sawopen || !RExC_sawback) &&
+            !RExC_saw_optimistic_cond &&
             !sawlookahead &&
             (OP(first) == STAR &&
             REGNODE_TYPE(OP(REGNODE_AFTER(first))) == REG_ANY) &&
@@ -2109,6 +2111,7 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
         }
         if (sawplus && !sawminmod && !sawlookahead
             && (!sawopen || !RExC_sawback)
+            && !RExC_saw_optimistic_cond
             && !(RExC_seen & REG_PESSIMIZE_SEEN)) /* May examine pos and $& */
             /* x+ must match at the 1st pos of run of x's */
             RExC_rx->intflags |= PREGf_SKIP;
@@ -4302,6 +4305,12 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
 
                     ret = reg_node(pRExC_state, LOGICAL);
                     LOGICAL_MODE_SET(REGNODE_p(ret), 1);
+
+                    /* The code can choose a branch by where the match began,
+                     * from $1 or $&, so no start can be skipped. The other
+                     * kind of code block turns that off by itself. */
+                    if (RExC_parse[0] == '*' && RExC_parse[1] == '{')
+                        RExC_saw_optimistic_cond = true;
 
                     tail = reg(pRExC_state, 1, &flag, depth+1);
                     RETURN_FAIL_ON_RESTART(flag, flagp);
