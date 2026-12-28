@@ -252,6 +252,8 @@ into, even if that causes the whole match to fail.
    (?[...])          Extended bracketed character class
    (?{ code })       Embedded code, return value becomes $^R
    (??{ code })      Dynamic regex, return value used as regex
+   (*{ code })       Embedded code that does not disable optimisations
+   (**{ code })      Dynamic regex, likewise
    (?N)              Recurse into subpattern number N
    (?-N), (?+N)      Recurse into Nth previous/next subpattern
    (?R), (?0)        Recurse at the beginning of the whole pattern

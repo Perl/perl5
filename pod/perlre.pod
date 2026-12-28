@@ -2211,6 +2211,31 @@ custom build.
 
 The use of this construct disables some optimisations globally in the pattern,
 and the pattern may execute much slower as a consequence.
+Use C<(**{ ... })> for an optimistic form of this construct.
+
+=item C<(**{ I<code> })>
+X<(**{})> X<regex, optimistic postponed>
+
+This is the same as C<(??{ I<code> })>, except that the regex engine
+does not disable any optimisation merely because it is present.  The
+engine still avoids an optimisation where using it could change what the
+pattern matches, since it cannot know what pattern the code will return.
+How often the code is executed, and at which positions, is unspecified
+and may vary from perl release to perl release.  It can be more often or
+less often than for C<(??{ I<code> })>.  In a failing match it may not be
+executed at all.
+
+It gives the same matches as C<(??{ I<code> })> would, provided that the
+pattern that the code returns depends only on the string, the current
+position and what the groups have captured so far, and has none of the
+L</Special Backtracking Control Verbs>.  With such a verb the two forms
+may give different matches.  So they may if the returned pattern also
+depends on where the match attempt started, on how many times code in the
+pattern has run, or on something that the code itself changes.
+
+A start position where the pattern can't match may be skipped without
+running the code.  If the code would have returned a verb there, such as
+C<(*COMMIT)>, that verb has no effect.
 
 =item C<(?I<PARNO>)> C<(?-I<PARNO>)> C<(?+I<PARNO>)> C<(?R)> C<(?0)>
 X<(?PARNO)> X<(?1)> X<(?R)> X<(?0)> X<(?-1)> X<(?+1)> X<(?-PARNO)> X<(?+PARNO)>
@@ -3392,7 +3417,7 @@ else in the whole regular expression.)
 For this grouping operator there is no need to describe the ordering, since
 only whether or not C<"S"> can match is important.
 
-=item C<(??{ I<EXPR> })>, C<(?I<PARNO>)>
+=item C<(??{ I<EXPR> })>, C<(**{ I<EXPR> })>, C<(?I<PARNO>)>
 
 The ordering is the same as for the regular expression which is
 the result of I<EXPR>, or the pattern contained by capture group I<PARNO>.
@@ -3467,7 +3492,8 @@ part of this regular expression needs to be converted explicitly
 =head2 Embedded Code Execution Frequency
 
 The exact rules for how often C<(?{})> and C<(??{})> are executed in a pattern
-are unspecified, and this is even more true of C<(*{})>.
+are unspecified, and this is even more true of C<(*{})>
+and C<(**{})>.
 In the case of a successful match you can assume that they DWIM and
 will be executed in left to right order the appropriate number of times in the
 accepting path of the pattern as would any other meta-pattern. How non-
@@ -3506,6 +3532,11 @@ you can use an "optimistic" codeblock, C<(*{ ... })> as a replacement
 for C<(?{ ... })>, if you do *not* wish to disable these optimisations.
 This may result in the code block being called less often than it might
 have been had they not been optimistic.
+As of 5.45.7 there is likewise C<(**{ ... })>, the optimistic form of
+C<(??{ ... })>.
+It keeps the optimisations that only affect how often the code is
+called.  Those that depend on what the returned pattern can match stay
+disabled, as they are needed for the match to be correct.
 
 =head2 PCRE/Python Support
 

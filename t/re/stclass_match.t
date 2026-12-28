@@ -23,8 +23,9 @@ foreach my ($pat, $thing) (
     '\S+[ab]',       "more than one regnode",
     '(?l)\w',        "locale classes",
     '(?{1})',        "eval",
-    #'(*{1})',        "optimistic eval", # currently panics, see GH#25199
+    '(*{1})',        "optimistic eval",
     '(??{1})',       "logical eval",
+    '(**{1})',       "optimistic logical eval",
     '([ab])',        "capture groups",
     '[ab]+',         "quantifiers",
     '\b[ab]',        "boundary assertions",

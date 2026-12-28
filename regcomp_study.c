@@ -2367,7 +2367,13 @@ Perl_study_chunk(pTHX_
                      * However we must assume this GOSUB is infinite, to
                      * avoid wrongly applying other optimizations in the
                      * enclosing scope - see GH 18096, for example.
+                     *
+                     * The same goes for a postponed pattern in the group, which
+                     * can return a verb.  We don't look into the group, so one
+                     * anywhere in the pattern counts.
                      */
+                    if (data && RExC_saw_postponed)
+                        data->flags |= SF_HAS_EVAL;
                     is_inf = chunk_is_inf = 1;
                     scan = regnext(scan);
                     continue;
@@ -2893,8 +2899,10 @@ Perl_study_chunk(pTHX_
                                                             non optimistic eval is seen
                                                             anywhere.*/
                      /* CURLYM does not preserve the backtracking state of
-                      * control verbs across its separate body matches. */
-                     && !(data->flags & (SF_HAS_PAR|SF_HAS_VERB))
+                      * control verbs across its separate body matches.
+                      * A postponed pattern in a lookaround can have a verb,
+                      * and sets SF_HAS_EVAL even if it is optimistic. */
+                     && !(data->flags & (SF_HAS_PAR|SF_HAS_VERB|SF_HAS_EVAL))
                      /* CURLYM can emulate a capture around its whole body,
                       * but cannot restore captures inside a nested quantifier
                       * when an iteration fails or is backtracked. */
@@ -3695,6 +3703,10 @@ Perl_study_chunk(pTHX_
         }
         else if (OP(scan) == LOGICAL && LOGICAL_MODE(scan) == 2) /* Embedded follows */
         {
+                /* Set for an optimistic block as well, unlike for a (*{ ... }),
+                 * since the pattern that it returns can have a verb. */
+                if (data)
+                    data->flags |= SF_HAS_EVAL;
                 if (flags & SCF_DO_SUBSTR) {
                     scan_commit(pRExC_state, data, minlenp, is_inf);
                     data->cur_is_floating = 1; /* float */

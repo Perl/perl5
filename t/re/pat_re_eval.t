@@ -1703,6 +1703,141 @@ CODE
             PROG
     }
 
+    {
+        # (**{ ... }) is a postponed pattern whose code is optimistic. For
+        # code like this, which goes only by the string, the position and
+        # the captures, it has to match what (??{ ... }) matches. How often
+        # the code runs is unspecified, and is not compared.
+        use re 'eval';
+        our $inner;
+        $inner = qr/b+/;
+        our $nested;
+        $nested = '<(\w+)>(?:[^<>]|(??{ $nested }))*</\1>';
+        my @tests = (
+            # pattern with %s for the block opener, subject
+            [ 'a(%s{ $inner })c',               'xabbc' ],
+            [ 'a(%s{ "b+" })c',                 'xabbc' ],
+            [ 'a(%s{ "z" })c',                  'xabbc' ],
+            [ 'a(%s{ "" })',                    'ba' ],
+            [ '^(?:a+)+(%s{ "" })[bc]$',        'aaaaaaaa' ],
+            [ '^(a+)+(%s{ "" })[bc]$',          'aaaaaab' ],
+            [ 'a+(%s{ "" })\d',                 'aaaac aa7' ],
+            [ '.*(%s{ "b" })c',                 "ab\nabc" ],
+            [ '\d+abc(%s{ "" })def',            '12abcdxx 3abcdeq' ],
+            [ '\d+abc(%s{ "x?" })def',          '12abcxdef' ],
+            [ '.?a(%s{ "(*SKIP)" })b',          'aaabc' ],
+            [ 'ab(%s{ "(*COMMIT)" })x|\w',      'abc' ],
+            [ '(a|b)(%s{ $1 eq "a" ? "x" : "y" })', 'bxay' ],
+            [ '(?:a(%s{ "b" }))+c',             'ababac ababc' ],
+            # A returned verb inside a lookaround acts on the repeat around it.
+            [ '(?:(?=(%s{ "(*PRUNE)a" }))\w)+',      'ab' ],
+            [ '(?:(?=(%s{ "(*COMMIT)a" }))\w)+?b',   'aab' ],
+            [ '(?:(?!(%s{ "(*COMMIT)b" }))\w)+',     'aab' ],
+            [ 'x(?:(?=\w*?(?1))\w)+(?(DEFINE)((%s{ "(*PRUNE)a" })))', 'xab' ],
+            # A returned verb can end the attempt before a lazy .*? has grown.
+            [ '.*?(%s{ "(*PRUNE)b" })',         'ab' ],
+            [ '.*?(%s{ "(*SKIP)" })b',          "ab\nxab" ],
+            [ '(?s).*?(%s{ "(*PRUNE)" })b',     "a\nab" ],
+            [ '(.*?)(%s{ "(*PRUNE)" })b',       'ab' ],
+            [ '.*(%s{ "(*PRUNE)" })b',          'ab' ],
+            [ 'a+(%s{ "(*PRUNE)" })b',          'aab' ],
+            # A later start gives the group another value for the code.
+            [ '(.*)(%s{ quotemeta $1 })$',      'xaa' ],
+            [ '(?<p>.*)(%s{ quotemeta $+{p} })$', 'xaa' ],
+            [ '(?:(.*))(%s{ quotemeta $1 })$',  "ab\nxaa" ],
+            [ '((?s:.)*)(%s{ quotemeta $1 })$', "ab\nxaa" ],
+            [ '(\w+)(%s{ quotemeta $1 })$',     'xaa' ],
+            [ '(?:(\w+))b?(%s{ quotemeta $1 })', 'xabab' ],
+            # A repeated group of fixed width keeps its capture for the code.
+            [ '(\w)+(%s{ quotemeta $1 })',       'abb' ],
+            [ '(\w)+?(%s{ quotemeta $1 })',      'abb' ],
+            [ '(\wb)+(%s{ quotemeta $1 })',      'abcbcb' ],
+            [ '(\wb)+?(%s{ quotemeta $1 })$',    'abcbcb' ],
+            [ '(\w){2,3}(%s{ quotemeta $1 })',   'abcc' ],
+            # How a nested repeat divides the text also changes what the code sees.
+            [ '([ab]+)+(%s{ quotemeta $1 })$',  'baa' ],
+            [ '(%s{ "(?:foo|bar)" })baz',       'foobar barbaz' ],
+            [ '\A(?:(%s{ "a" })|b)*\z',         'abba' ],
+            [ '(%s{ $nested })',                '<a>x<b>y</b></a>' ],
+            [ '(?i)A(%s{ "B" })',               'xab' ],
+            [ 'x(%s{ "\x{100}+" })y',          "x\x{100}\x{100}y" ],
+        );
+        for my $test (@tests) {
+            my ($template, $subject) = @$test;
+            my @result;
+            for my $opener ('??', '**') {
+                my $re = eval 'qr/' . sprintf($template, $opener) . '/';
+                die $@ unless $re;
+                my @all;
+                while ($subject =~ /$re/g) {
+                    push @all, join ':', "$-[0]-$+[0]",
+                        map { defined $-[$_] ? "$-[$_]-$+[$_]" : 'u' } 1 .. $#+;
+                }
+                push @result, "@all";
+            }
+            my $name = sprintf $template, '**';
+            is($result[1], $result[0], "/$name/ matches like (??{ ... })");
+        }
+
+        # It is only optimistic if the optimisations are used.
+        our $runs;
+        my %runs;
+        # The returned pattern never matches, so every start is tried unless an
+        # optimisation skips it.
+        for my $test ([ 'a+(%s{ $runs++; "(?!)" })z', 'starts in a run of a' ],
+                      [ '.*(%s{ $runs++; "(?!)" })z', 'starts after a leading .*' ]) {
+            my ($template, $what) = @$test;
+            for my $form ('??', '**') {
+                my $re = eval 'qr/' . sprintf($template, $form) . '/';
+                die $@ unless $re;
+                $runs = 0;
+                (('a' x 10) . 'z') =~ $re;
+                $runs{$form} = $runs;
+            }
+            cmp_ok($runs{'**'}, '>', 0, "(**{ ... }) runs, $what");
+            cmp_ok($runs{'**'}, '<', $runs{'??'},
+                "(**{ ... }) runs less often than (??{ ... }), $what");
+        }
+
+        # A space after the parenthesis gets the message for "(*".
+        for my $form ('*', '**') {
+            eval "qr/a( ${form}{ 1 })/x";
+            like($@, qr/^In '\(\*\.\.\.\)', the '\(' and '\*' must be adjacent/,
+                "( ${form}{ ... }) under /x");
+        }
+
+        # It stays text where the other code blocks do.
+        ok('ab'    =~ /^a(?#(**{ die )b$/,  '(**{ in a (?#...) comment is text');
+        ok('(**{'  =~ /^[(**{]+$/,           '(**{ in a bracketed class is text');
+        ok('ab'    =~ /^a # (**{ die
+                        b$/x,                '(**{ in a comment under /x is text');
+
+        # It is recognised in a run-time pattern, with the usual rule.
+        fresh_perl_is(<<~'PROG', "abc", {}, 'optimistic postponed pattern in a run-time pattern');
+            use re 'eval';
+            my $pat = 'a(**{ "b" })c';
+            print "zabcz" =~ /$pat/ ? $& : "no match";
+            PROG
+
+        # So is one beside a literal block, or in a qr// inside a pattern.
+        {
+            my $pat = 'b(**{ "c" })';
+            my $qr = qr/c(**{ "d" })/;
+            ok("abcd" =~ /^a$pat(**{ "d" })$/, 'literal and run-time optimistic postponed patterns');
+            ok("abcd" =~ /^ab$qr$/, 'optimistic postponed pattern in an interpolated qr//');
+        }
+
+        fresh_perl_like(<<~'PROG', qr/^Eval-group not allowed at runtime/, {},
+            my $pat = 'a(**{ print "ran"; "b" })c';
+            "abc" =~ /$pat/;
+            PROG
+            'optimistic postponed pattern in a run-time pattern needs use re eval');
+
+        # It is not a condition, any more than (??{ ... }) is.
+        eval 'qr/(?(**{ 1 })a|b)/';
+        like($@, qr/Unknown switch condition/, '(**{ ... }) is not a condition');
+    }
+
     done_testing();
 } # End of sub run_tests
 

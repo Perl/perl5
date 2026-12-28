@@ -3153,7 +3153,7 @@ Perl_get_and_check_backslash_N_name(pTHX_ const char* s,
     stops on:
         @ and $ where it appears to be a var, but not for $ as tail anchor
         \l \L \u \U \Q \E
-        (?{  or  (??{ or (*{
+        (?{  or  (??{ or (*{ or (**{
 
   In transliterations:
     characters are VERY literal, except for - not at the start or end
@@ -3190,7 +3190,7 @@ Perl_get_and_check_backslash_N_name(pTHX_ const char* s,
   The structure of the code is
       while (there's a character to process) {
           handle transliteration ranges
-          skip regexp comments /(?#comment)/ and codes /(?{code})/ ((*{code})/
+          skip regexp comments /(?#comment)/ and codes /(?{code})/, /(*{code})/ etc
           skip #-initiated comments in //x patterns
           check for embedded arrays
           check for embedded scalars
@@ -3713,7 +3713,7 @@ S_scan_const(pTHX_ char *start)
         }
             /* skip for regexp comments /(?#comment)/, except for the last
              * char, which will be done separately.  Stop on (?{..}) and
-             * friends (??{ ... }) or (*{ ... }) */
+             * friends (??{ ... }) or (*{ ... }) or (**{ ... }) */
         else if (*s == '(' && PL_lex_inpat && (s[1] == '?' || s[1] == '*') && !in_charclass) {
             if (s[1] == '?' && s[2] == '#') {
                 if (s_is_utf8) {
@@ -3735,7 +3735,8 @@ S_scan_const(pTHX_ char *start)
                 /* The following should match regcomp.c */
                 ((s[1] == '?' && (s[2] == '{'                        /* (?{ ... })  */
                               || (s[2] == '?' && s[3] == '{'))) ||   /* (??{ ... }) */
-                 (s[1] == '*' && (s[2] == '{' )))                    /* (*{ ... })  */
+                 (s[1] == '*' && (s[2] == '{'                        /* (*{ ... })  */
+                              || (s[2] == '*' && s[3] == '{'))))     /* (**{ ... }) */
             ){
                 break;
             }

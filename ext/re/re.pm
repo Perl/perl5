@@ -4,7 +4,7 @@ package re;
 use strict;
 use warnings;
 
-our $VERSION     = "0.49";
+our $VERSION     = "0.50";
 our @ISA         = qw(Exporter);
 our @EXPORT_OK   = qw{
     is_regexp regexp_pattern
@@ -378,7 +378,8 @@ other transformations.
 
 When C<use re 'eval'> is in effect, a regexp is allowed to contain
 C<(?{ ... })> zero-width assertions and C<(??{ ... })> postponed
-subexpressions that are derived from variable interpolation, rather than
+subexpressions, or their optimistic forms C<(*{ ... })> and
+C<(**{ ... })>, that are derived from variable interpolation, rather than
 appearing literally within the regexp.  That is normally disallowed, since
 it is a
 potential security risk.  Note that this pragma is ignored when the regular
@@ -393,7 +394,8 @@ interpolation.  Thus:
     /foo${pat}bar/
 
 I<is> allowed if $pat is a precompiled regular expression, even
-if $pat contains C<(?{ ... })> assertions or C<(??{ ... })> subexpressions.
+if $pat contains C<(?{ ... })> assertions or C<(??{ ... })> subexpressions,
+or their optimistic forms.
 
 =head2 'strict' mode
 
