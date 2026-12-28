@@ -42,6 +42,10 @@ else {
     $seed = srand;
 }
 
+# Set when a check in test_vianame() fails, since several callers ignore its
+# result.  The seed is then reported at the end of the file.
+my $random_test_failed = 0;
+
 # ---- For the alias extensions
 require "../t/lib/common.pl";
 
@@ -193,6 +197,8 @@ sub test_vianame ($$$) {
         $all_pass &= like(chr($i), qr!^\p{name=/$assembled/}!,
                           "Verify /\\p{name=/$assembled/} matches chr(0x$hex)");
     }
+
+    $random_test_failed = 1 unless $all_pass;
 
     return $all_pass;
 }
@@ -1396,7 +1402,7 @@ is("\N{U+1D0C5}", "\N{BYZANTINE MUSICAL SYMBOL FTHORA SKLIRON CHROMA VASIS}", 'V
     }
 
 
-    unless ($all_pass) {
+    if (! $all_pass || $random_test_failed) {
         diag(<<END
 Not all tests succeeded.  Because testing every single Unicode code
 point would take too long, $0
