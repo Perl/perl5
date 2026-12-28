@@ -426,8 +426,6 @@ SKIP: {
                 is($result, $expected, "/$pattern/l in locale $locale");
 
                 utf8::upgrade($string);
-                local $::TODO = 'looks for \B{...} instead'
-                    if $pattern =~ /^\\b/;
                 $result = $string =~ /$pattern/l ? "$-[0]-$+[0]" : "no match";
                 is($result, $expected, "... on a UTF-8 string");
             }

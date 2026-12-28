@@ -3262,7 +3262,6 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
 
         CHECK_AND_WARN_NON_UTF8_CTYPE_LOCALE_IN_BOUND;
 
-        to_complement = 1;
         goto do_boundu_utf8;
 
       case NBOUNDL_t8_pb:
