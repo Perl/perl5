@@ -968,7 +968,7 @@ Perl_regprop(pTHX_ const regexp *prog, SV *sv, const regnode *o, const regmatch_
         sv_catpvf(sv, "%s]", PL_colors[1]);
 
         if (op == ANYOFHs) {
-            sv_catpvf(sv, " (Leading UTF-8 bytes = %s", 
+            sv_catpvf(sv, " (Leading UTF-8 bytes = %s)",
                 byte_dump_string_((U8 *) ((struct regnode_anyofhs *) o)->string,
                 STR_LEN_U8(o), 1));
         }
