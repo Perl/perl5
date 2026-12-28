@@ -159,17 +159,8 @@ my $wide_sharp_s = uni_to_native("\xDF");
                         }
                         my $desc = "$name, $how, $where, UTF-8 pattern"
                                  . " $pattern_utf8, subject $subject_utf8";
-                        {
-                            local $::TODO = 'GH #25343'
-                                if !$pattern_utf8 && $name ne 'ASCII only';
-                            is(join(" ", display(@missed)), '', "$desc: every word matches");
-                        }
-                        {
-                            local $::TODO = 'GH #25343'
-                                if !$pattern_utf8 && $name eq 'bytes that look like UTF-8'
-                                && ($subject_utf8 || $how !~ /anchored/);
-                            is(join(" ", display(@wrong)), '', "$desc: nothing else does");
-                        }
+                        is(join(" ", display(@missed)), '', "$desc: every word matches");
+                        is(join(" ", display(@wrong)), '', "$desc: nothing else does");
                     }
                 }
             }
