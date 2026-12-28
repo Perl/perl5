@@ -192,6 +192,16 @@ PROG
         my $run = "a" x 400_000;
         ok($run !~ /(?:ab|a|c)[xy]\d/,
            "the start scan is linear when one word is a prefix of another");
+        ok($run !~ /(?:ab|a|c)[xy]\d/i, "... and under /i");
+
+        utf8::upgrade($run);
+        ok($run !~ /(?:ab|a|c)[xy]\d/, "... and with a UTF-8 string");
+        ok($run !~ /(?:ab|a|c)[xy]\d/i, "... and with both");
+
+        # Neither word starts the other here, but one is inside the other.
+        $run = "ab" x 200_000;
+        ok($run !~ /(?:abax|b)[xy]\d/,
+           "the start scan is linear when one word is inside another");
     }
 
     watchdog(0);

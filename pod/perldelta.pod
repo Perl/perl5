@@ -366,10 +366,10 @@ manager will later use a regex to expand these into links.
 
 =item *
 
-A pattern that starts with an alternation of literal words, one of them a
-prefix of another, no longer takes quadratic time to fail on a string such as
-C<"a" x 20_000>, as with C</(?:ab|a|c)[xy]\d/>.  This was a regression in
-Perl 5.42.
+A pattern that starts with an alternation of literal words, one of them
+contained in another, no longer takes quadratic time to fail on a string that
+repeats part of a word, as with C</(?:ab|a|c)[xy]\d/> on C<"a" x 20_000>.
+This was a regression in Perl 5.42.
 
 =item *
 
