@@ -387,6 +387,13 @@ wrong group number, or crashed.
 
 =item *
 
+A condition on a capture group whose number is far too big, as in
+C<(?(2147483648)a|b)> and C<(?(R2147483648)a|b)>, is now false, as it already
+was for C<(?(999)a|b)>.  The first used to die with "panic: grok_atoUV returned
+false", and the second with "Switch condition not recognized".  [GH #25350]
+
+=item *
+
 XXX
 
 =back
