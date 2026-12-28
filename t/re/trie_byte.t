@@ -11,8 +11,6 @@ BEGIN {
 use strict;
 use warnings;
 
-plan tests => 49;
-
 my $trie = qr/(?:ab|ac|ad|ae)/;
 
 ok('ab' =~ $trie, 'ASCII trie matches a native target');
@@ -214,3 +212,5 @@ for my $folded (0, 1) {
            "AC skips preserve match positions: folded=$folded UTF-8=$upgraded");
     }
 }
+
+done_testing();
