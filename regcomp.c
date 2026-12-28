@@ -4242,6 +4242,10 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                     ret = reg_node(pRExC_state, LOGICAL);
                     LOGICAL_MODE_SET(REGNODE_p(ret), 2);
 
+                    /* The pattern it returns may have a \K, which doesn't
+                     * work with in-place substitution. */
+                    RExC_seen |= REG_LOOKBEHIND_SEEN;
+
                     eval = reg2node(pRExC_state, EVAL,
                                        n,
 

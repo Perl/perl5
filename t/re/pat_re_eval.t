@@ -1608,15 +1608,14 @@ CODE
         # of the match, as it does in place, unless it was undone by
         # backtracking.
         use re 'eval';
-        my $todo = '\K in a postponed pattern is lost';
         for my $test (
-            [ 'x(??{ q(a\Kb) })',               'xab',  '2..3', $todo ],
-            [ 'x(??{ qr/a\Kb/ })',              'xab',  '2..3', $todo ],
-            [ '(x)(??{ q((a)\K(b)) })',         'xab',  '2..3', $todo ],
-            [ 'x(??{ q((??{ q(a\Kb) })) })',    'xab',  '2..3', $todo ],
-            [ 'x(?:(??{ q(a\K) }))+b',          'xaab', '3..4', $todo ],
-            [ 'x(?:(??{ q(a\K) }))+ab',         'xaab', '2..4', $todo ],
-            [ 'x(?>(??{ q(a\Kb) }))',           'xab',  '2..3', $todo ],
+            [ 'x(??{ q(a\Kb) })',               'xab',  '2..3' ],
+            [ 'x(??{ qr/a\Kb/ })',              'xab',  '2..3' ],
+            [ '(x)(??{ q((a)\K(b)) })',         'xab',  '2..3' ],
+            [ 'x(??{ q((??{ q(a\Kb) })) })',    'xab',  '2..3' ],
+            [ 'x(?:(??{ q(a\K) }))+b',          'xaab', '3..4' ],
+            [ 'x(?:(??{ q(a\K) }))+ab',         'xaab', '2..4' ],
+            [ 'x(?>(??{ q(a\Kb) }))',           'xab',  '2..3' ],
             [ 'x\K(??{ q(ab) })',               'xab',  '1..3' ],
             [ 'x(??{ q(a\Kb) })z|xab',          'xab',  '0..3' ],
             [ 'x(??{ q(a\Kb|a) })b',            'xab',  '0..3' ],
@@ -1626,29 +1625,28 @@ CODE
             [ 'x(?>(??{ q(a\Kb) }))z|xab',     'xab',  '0..3' ],
             [ 'x(??{ q(a\K) })++z|xab',        'xab',  '0..3' ],
             [ 'x(??{ q((?>a\K)z|ab) })',       'xab',  '0..3' ],
-            [ 'x(?1)(?(DEFINE)((??{ q(a\Kb) })))',         'xab', '2..3', $todo ],
+            [ 'x(?1)(?(DEFINE)((??{ q(a\Kb) })))',         'xab', '2..3' ],
             [ 'x(?:(?1)z|ab)(?(DEFINE)((??{ q(a\Kb) })))', 'xab', '0..3' ],
 
             # but not from inside a lookahead
             [ 'x(?=(??{ q(a\Kb) }))ab',         'xab',  '0..3' ],
             [ 'x(?!(??{ q(a\Kc) }))ab',         'xab',  '0..3' ],
             [ 'x(?(?=(??{ q(a\Kb) }))ab|z)',    'xab',  '0..3' ],
-            [ 'x(?=(??{ q(a\Kb) }))(??{ q(a\Kb) })', 'xab', '2..3', $todo ],
+            [ 'x(?=(??{ q(a\Kb) }))(??{ q(a\Kb) })', 'xab', '2..3' ],
         ) {
-            my ($pat, $subject, $want, $why) = @$test;
+            my ($pat, $subject, $want) = @$test;
             my $got = $subject =~ /$pat/ ? "$-[0]..$+[0]" : 'no match';
-            local $::TODO = $why;
             is($got, $want, "'$subject' =~ /$pat/");
         }
-
-        local $::TODO = $todo;
 
         (my $subst = 'xabxab') =~ s/x(??{ 'a\K' })/-/g;
         is($subst, 'xa-bxa-b', 's///g with \K in a postponed pattern');
 
         # What is replaced is shorter than the shortest match, so this can't
-        # be done in place.
-        $subst = 'x' x 80;
+        # be done in place. The string is built in steps because one that is
+        # copy-on-write never is.
+        $subst = '';
+        $subst .= 'x' for 1 .. 80;
         $subst =~ s/x(??{ 'x\K' })/y/;
         is($subst, 'xxy' . 'x' x 78, 's/// with \K at the end of a postponed pattern');
 
@@ -1659,7 +1657,6 @@ CODE
     {
         # The start of the match is known in a postponed pattern.
         use re 'eval';
-        local $::TODO = 'a postponed pattern does not know the start of the match';
         our @match = ();
         "zxab" =~ /x(??{ '(?{ push @match, $& })a\K(?{ push @match, $& })b' })(?{ push @match, $& })/;
         is("@match", 'x  b', '$& in code blocks around a \K in a postponed pattern');

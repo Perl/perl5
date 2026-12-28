@@ -1024,6 +1024,8 @@ typedef struct regmatch_state {
             U32         close_paren;    /* which close bracket is our end (+1) */
             regnode     *B;             /* the node following us  */
             char        *prev_recurse_locinput;
+            SSize_t     keep_start;     /* start of the match in the pattern
+                                           of B before A returned */
         } eval;
 
         struct {
@@ -1033,6 +1035,7 @@ typedef struct regmatch_state {
             I32     logical;    /* saved copy of 'logical' var */
             CHECKPOINT lastcp;  /* capture state before a negative assertion */
             U8      count;      /* number of beginning positions */
+            bool    prev_in_lookaround; /* what surrounds this one */
             SSize_t keep_start; /* start of the match before the group */
             char    *start;
             char    *end;
