@@ -1409,8 +1409,11 @@ point would take too long, $0
 tests a random subset every run.  In order to reproduce this failure exactly,
 the same seed must be used.  Save this seed!!: $seed
 
-Setting the environment variable PERL_TEST_CHARNAMES_SEED with
+Which names are tested also depends on PERL_RUN_SLOW_TESTS.  Setting the
+environment variables PERL_TEST_CHARNAMES_SEED to
 $seed
+and PERL_RUN_SLOW_TESTS to
+$run_slow_tests
 when running this test will cause it to run exactly as it did here.
 END
         );
