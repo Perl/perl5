@@ -1603,6 +1603,41 @@ CODE
         }
     }
 
+    {
+        # The code of a condition can decide the match by where it began, so
+        # a pattern with a leading repeat has to be tried at every start.
+        my @strict = (
+            qr/(\w+)(?(?{ $1 eq "aa" })$|z)/,
+            qr/(.*)(?(?{ $1 eq "aa" })$|z)/,
+            qr/(?:(\w+))(?(?{ $1 eq "aa" })$|z)/,
+            qr/((?s:.)*)(?(?{ $1 eq "aa" })$|z)/,
+            qr/\w+(?(?{ $& eq "aa" })$|z)/,
+            qr/.*(?(?{ $& eq "aa" })$|z)/,
+            qr/(?s:.*)(?(?{ $-[0] == 1 })$|z)/,
+        );
+        my @optimistic = (
+            qr/(\w+)(?(*{ $1 eq "aa" })$|z)/,
+            qr/(.*)(?(*{ $1 eq "aa" })$|z)/,
+            qr/(?:(\w+))(?(*{ $1 eq "aa" })$|z)/,
+            qr/((?s:.)*)(?(*{ $1 eq "aa" })$|z)/,
+            qr/\w+(?(*{ $& eq "aa" })$|z)/,
+            qr/.*(?(*{ $& eq "aa" })$|z)/,
+            qr/(?s:.*)(?(*{ $-[0] == 1 })$|z)/,
+        );
+        for my $re (@strict, @optimistic) {
+            local $::TODO = 'an optimistic condition misses a later start'
+                if $re =~ /\(\*\{/;
+            is("xaa" =~ $re ? "$-[0]..$+[0]" : 'no match', '1..3', "'xaa' =~ $re");
+        }
+
+        # A repeat of a single character is skipped by different code.
+        for my $re (qr/(a+)(?(?{ $1 eq "aa" })$|z)/, qr/(a+)(?(*{ $1 eq "aa" })$|z)/) {
+            local $::TODO = 'an optimistic condition misses a later start'
+                if $re =~ /\(\*\{/;
+            is("aaa" =~ $re ? "$-[0]..$+[0]" : 'no match', '1..3', "'aaa' =~ $re");
+        }
+    }
+
     # Open bugs in code blocks. Each is marked TODO until it is fixed.
 
     {
