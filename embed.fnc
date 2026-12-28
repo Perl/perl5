@@ -1059,6 +1059,7 @@ Rdp	|OP *	|build_method_invocation_arguments			\
 Rdp	|OP *	|build_range	|I32 flags				\
 				|NN OP *lhs				\
 				|NN OP *rhs
+Rdp	|OP *	|build_typeglob |NN OP *target
 Rdp	|OP *	|build_typeglob_element 				\
 				|NN OP *target				\
 				|NN OP *selector
