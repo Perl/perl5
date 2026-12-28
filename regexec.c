@@ -3638,6 +3638,8 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
             const char *real_start = s;
 #endif
             STRLEN maxlen = trie->maxlen;
+            /* The most octets of the target that one word can cover. */
+            const STRLEN reach = maxlen * (utf8_target ? UTF8_MAXBYTES : 1);
 #ifndef DEBUGGING
             const U32 root_base = aho->states[1].trans.base;
 #endif
@@ -3711,6 +3713,12 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                 /* Index of the next slot in the character-position ring.
                  * Keep it below maxlen so writes need no runtime division. */
                 STRLEN pointpos = 0;
+
+                /* A scan that stopped early can leave octets of a
+                 * character it had begun. They belong to the old
+                 * position, not to this start. */
+                octet_scan = NULL;
+                octets_remaining = 0;
 
                 while (state && (foldlen || octets_remaining
                                  || uc < (U8*)strend)) {
@@ -3898,6 +3906,14 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                             break;
                         if (!state) state = 1;
                     }
+                    /* The scan goes on after a word is found, since a
+                     * longer word that began earlier may still finish.
+                     * Such a word ends within one word's reach of the
+                     * start already found. Without this limit a set
+                     * such as "ab" and "a" reads a whole run of "a"
+                     * again for every start in it. */
+                    else if (leftmost && (STRLEN)(uc - leftmost) > reach)
+                        break;
                 }
                 if ( aho->states[ state ].wordnum ) {
                     const U32 word = aho->states[state].wordnum;
