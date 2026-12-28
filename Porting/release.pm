@@ -159,6 +159,13 @@ The full version number.
 
 (This method is used for stringification.)
 
+=head2 as_number
+
+The full version number, as a zero-padded float, without the RC component.
+(This is similar to C<$]>.)
+
+(This method is used for numification.)
+
 =head2 type
 
 The release type.

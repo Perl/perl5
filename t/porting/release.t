@@ -12,12 +12,13 @@ use strict;
 use lib './';
 use Porting::release;
 
-# type
+# expected attributes per version
 my %test = (
     '5.26.0' => {
         revision    => 5,
         version     => 26,
         subversion  => 0,
+        as_number   => '5.026000',
         type        => 'BLEAD-FINAL',
         previous    => '5.24.0',
         next        => '5.27.0',
@@ -30,6 +31,7 @@ my %test = (
         subversion  => 0,
         rc          => 1,
         without_rc  => '5.26.0',
+        as_number   => '5.026000',
         type        => 'RC',
         previous    => '5.24.0',
         next        => '5.26.0',
@@ -40,6 +42,7 @@ my %test = (
         revision    => 5,
         version     => 26,
         subversion  => 1,
+        as_number   => '5.026001',
         type        => 'MAINT',
         previous    => '5.26.0',
         next        => '5.26.2',
@@ -50,6 +53,7 @@ my %test = (
         revision    => 5,
         version     => 27,
         subversion  => 0,
+        as_number   => '5.027000',
         type        => 'BLEAD-POINT',
         previous    => '5.26.0',
         next        => '5.27.1',
@@ -60,6 +64,7 @@ my %test = (
         revision    => 5,
         version     => 27,
         subversion  => 1,
+        as_number   => '5.027001',
         type        => 'BLEAD-POINT',
         previous    => '5.27.0',
         next        => '5.27.2',
@@ -72,6 +77,7 @@ my %test = (
         subversion  => 0,
         rc          => 0,
         without_rc  => '5.46.0',
+        as_number   => '5.046000',
         type        => 'RC',
         previous    => '5.44.0',
         next        => '5.46.0',
@@ -87,6 +93,7 @@ for my $v ( sort keys %test ) {
     is( $rel->as_string, $v, "v$v -> $v" );
     $rel = Porting::release->new($v);
     is( $rel,             $v,               "$v -> $v" );
+    is( $rel->as_number,  $t->{as_number},  "$v -> $t->{as_number}" );
     is( $rel->revision,   $t->{revision},   "$v revision $t->{revision}" );
     is( $rel->version,    $t->{version},    "$v version $t->{version}" );
     is( $rel->subversion, $t->{subversion}, "$v subversion $t->{subversion}" );
