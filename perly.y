@@ -1545,11 +1545,24 @@ subscripted
 			}
 	/* - target->*{selector} */
 	|	term_postfixed_arrow_typeglob_element
-	|	scalar[array] subscript_index[selector]          /* $array[$element] */
-			{ $$ = build_array_element(oopsAV($array), $selector); }
-	|	subscriptable_reference[array_reference] subscript_index[selector]    /* $ref->[..]; $foo{$bar}[..] */
-			{ $$ = build_array_element(
-			      ref(newAVREF($array_reference), OP_RV2AV), $selector); }
+	|	scalar                      [array]
+		subscript_index             [selector]
+		/* $array[$element] */
+			{
+				$$ = build_array_element (
+					oopsAV ($array),
+					$selector
+				);
+			}
+	|	subscriptable_reference     [array_reference]
+		subscript_index             [selector]
+		/* $ref->[..]; $foo{$bar}[..] */
+			{
+				$$ = build_array_element (
+					ref (newAVREF ($array_reference), OP_RV2AV),
+					$selector
+				);
+			}
 	|	scalar[hash] subscript_keys[selector]    /* $foo{bar();} */
 			{ $$ = build_hash_element(oopsHV($hash), $selector); }
 	|	subscriptable_reference[hash_reference] subscript_keys[selector] /* $foo->[bar]->{baz;} */
