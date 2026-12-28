@@ -15,8 +15,6 @@ use strict;
 BEGIN { require "../../t/test.pl"; }
 my $out = runperl(progfile => "t/lexical_debug.pl", stderr => 1 );
 
-print "1..19\n";
-
 # Each pattern will produce an EXACT node with a specific string in 
 # it, so we will look for that. We can't just look for the string
 # alone as the string being matched against contains all of them.
@@ -63,3 +61,19 @@ like($native, qr/TRIE: Char:0x$a\s+.* - good ->/,
 unlike($native, qr/TRIE: Octet:/,
     'native trace reports characters rather than individual UTF octets');
 like($native, qr/matched: 1 0 0/, 'traced matches give the expected results');
+
+# With a branch reset the debug output looks up the number of a group in a
+# table. A condition can name a group that the pattern doesn't have, and that
+# has no entry there. The last pattern has one that does.
+for my $test ([ '(?|(a)|(b))(?(999)x|y)',        qr/GROUPP999 / ],
+              [ '(?|(a)|(b))(?(2147483646)x|y)', qr/GROUPP2147483646 / ],
+              [ '(?|(?<n>a)|(?<n>b))(?(2147483646)x|y)', qr/GROUPP2147483646 / ],
+              [ '(?|(a)|(b))(?(1)x|y)',          qr/GROUPP1 / ]) {
+    my ($pattern, $want) = @$test;
+    local $::TODO = 'reads past the table of group numbers'
+        if $pattern =~ /\d{3}/;
+    like(runperl(prog => "use re q(debug); qr/$pattern/", stderr => 1), $want,
+        "debug output of /$pattern/");
+}
+
+done_testing();
