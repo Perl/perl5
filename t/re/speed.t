@@ -24,8 +24,6 @@ use Config;
 skip_all('no re module') unless defined &DynaLoader::boot_DynaLoader;
 skip_all_without_unicode_tables();
 
-plan tests => 62;  #** update watchdog timeouts proportionally when adding tests
-
 use strict;
 use warnings;
 use 5.010;
@@ -42,6 +40,7 @@ run_tests() unless caller;
 sub run_tests {
 
 
+    # Update the timeouts proportionally when adding tests.
     watchdog((($::running_as_thread && $::running_as_thread) ? 150 : 225));
 
     {
@@ -185,6 +184,7 @@ PROG
     }
 
     watchdog(0);
+    done_testing();
 
 } # End of sub run_tests
 
