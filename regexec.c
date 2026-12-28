@@ -10955,6 +10955,7 @@ NULL
 
           do_ifmatch:
             ST.me = scan;
+            ST.keep_start = RXp_OFFS_START(rex, 0);
             ST.logical = logical;
             logical = 0; /* XXX: reset state of logical once it has been saved into ST */
 
@@ -11012,6 +11013,17 @@ NULL
             scan = ST.me + SUBPATTERN_CONTINUE_OFFSET(ST.me);
             if (scan == ST.me)
                 scan = NULL;
+
+            if (OP(ST.me) == SUSPEND
+                && RXp_OFFS_START(rex, 0) != ST.keep_start)
+            {
+                /* A \K in the group moved the start. The state that would
+                 * undo it went with the group, so push another. */
+                const SSize_t keep_start = ST.keep_start;
+                st->u.keeper.offset = keep_start;
+                PUSH_STATE_GOTO(KEEPS_next, scan, locinput, loceol,
+                                script_run_begin);
+            }
             continue; /* execute B */
         }
 
