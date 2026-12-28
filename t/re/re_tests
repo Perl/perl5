@@ -1693,8 +1693,8 @@ a(.)\4294967298	ab\o{42}94967298	ya	$1	b	\d not converted to native; \o{} is
 /(?aia:s)/	S	y	$&	S
 
 # U+FB05 and U+FB06 have the same fold, but that matters only under /i
-/[\x{FB05}]/aa	\x{FB05}	yT	$&	\x{FB05}
-/[\x{FB05}]/aa	\x{FB06}	nT	-	-
+/[\x{FB05}]/aa	\x{FB05}	y	$&	\x{FB05}
+/[\x{FB05}]/aa	\x{FB06}	n	-	-
 /[\x{FB06}]/aa	\x{FB06}	y	$&	\x{FB06}
 /[\x{FB06}]/aa	\x{FB05}	n	-	-
 /[\x{FB05}]/iaa	\x{FB05}	y	$&	\x{FB05}

@@ -12442,19 +12442,6 @@ S_optimize_regclass(pTHX_
                     SvREFCNT_dec(cp_list);
                     REQUIRE_UTF8(flagp);
                 }
-
-                /* This is a kludge to the special casing issues with this
-                 * ligature under /aa.  FB05 should fold to FB06, but the call
-                 * above to to_uni_fold_flags_() didn't find this, as it
-                 * didn't use the /aa restriction in order to not miss other
-                 * folds that would be affected.  This is the only instance
-                 * likely to ever be a problem in all of Unicode.  So special
-                 * case it. */
-                if (   value == LATIN_SMALL_LIGATURE_LONG_S_T
-                    && ASCII_FOLD_RESTRICTED)
-                {
-                    value = LATIN_SMALL_LIGATURE_ST;
-                }
             }
 
             len = (UTF) ? UVCHR_SKIP(value) : 1;

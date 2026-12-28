@@ -381,6 +381,13 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+A bracketed class with only U+FB05 LATIN SMALL LIGATURE LONG S T in it matched
+U+FB06 LATIN SMALL LIGATURE ST, and not U+FB05, under C</aa> without C</i>.
+This was a regression in 5.32.  C<\p{name=LATIN SMALL LIGATURE LONG S T}> did
+the same, with C</i> as well.
+
+=item *
+
 XXX
 
 =back
