@@ -17,7 +17,6 @@ use Test::More;
 }
 
 {# An invalid mode is rejected before the file that is open is closed
-     local $TODO = "the check for an invalid mode matches every string";
      for my $mode ('bogus', 'x>y', '>>>', '<+', '<9x', '>&', '>&=', '<&') {
 	 cacheout '>', "foo_2arg";
 	 eval { cacheout $mode, "foo_2arg" };
@@ -29,7 +28,6 @@ use Test::More;
 }
 
 {# open() takes these for STDIN and STDOUT, and ignores the file name
-     local $TODO = "the check for an invalid mode matches every string";
      for my $mode ('<-', '>-') {
 	 eval { cacheout $mode, "foo_2arg" };
 	 like($@, qr/^Invalid mode for cacheout/, "mode '$mode' is rejected");
@@ -38,7 +36,6 @@ use Test::More;
 }
 
 {# A mode that is false but defined is invalid, as it is for open()
-     local $TODO = "a false mode is taken as the default";
      for my $mode ('', '0') {
 	 open my $fh, '>', "foo_false" or die "Can't create foo_false: $!";
 	 print $fh "data\n";

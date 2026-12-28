@@ -1,6 +1,6 @@
 package FileCache;
 
-our $VERSION = '1.10';
+our $VERSION = '1.11';
 
 =head1 NAME
 
@@ -45,8 +45,14 @@ return value and manipulate EXPR as the filehandle directly if you prefer.
 
 The 2-argument form of cacheout will use the supplied mode for the initial
 and subsequent openings. Most valid modes for 3-argument C<open> are supported
-namely; C<< '>' >>, C<< '+>' >>, C<< '<' >>, C<< '<+' >>, C<<< '>>' >>>,
-C< '|-' > and C< '-|' >
+namely; C<< '>' >>, C<< '+>' >>, C<< '<' >>, C<< '+<' >>, C<<< '>>' >>>,
+C<<< '+>>' >>>, C< '|-' > and C< '-|' >
+
+The mode may be followed by PerlIO layers, as in C<< '<:encoding(UTF-8)' >>.
+The names of the layers are not checked until the file is opened. If MODE is
+undefined the file is opened as in the 1-argument form. Any other mode is an
+error, including C<< '<-' >>, C<< '>-' >> and the modes that duplicate a file
+handle, such as C<<< '>&' >>>.
 
 To pass supplemental arguments to a program opened with C< '|-' > or C< '-|' >
 append them to the command string as you would system EXPR.
@@ -154,8 +160,9 @@ sub cacheout {
 
     ($mode, $file) = @_;
     ($file, $mode) = ($mode, $file) if $narg == 1;
-    croak "Invalid mode for cacheout" if $mode &&
-      ( $mode !~ /^\s*(?:>>|\+?>|\+?<|\|\-|)|\-\|\s*$/ );
+    # As in open(), the colon before the first layer is optional.
+    croak "Invalid mode for cacheout" if defined $mode &&
+      ( $mode !~ /^\s*(?:\+?>>|\+?[<>]|\|-|-\|)\s*(?:[:A-Za-z_].*)?$/s );
 
     # Mode changed?
     if( $isopen{$file} && ($mode||'>') ne $isopen{$file}->[1] ){
