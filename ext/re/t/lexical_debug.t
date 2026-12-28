@@ -70,8 +70,6 @@ for my $test ([ '(?|(a)|(b))(?(999)x|y)',        qr/GROUPP999 / ],
               [ '(?|(?<n>a)|(?<n>b))(?(2147483646)x|y)', qr/GROUPP2147483646 / ],
               [ '(?|(a)|(b))(?(1)x|y)',          qr/GROUPP1 / ]) {
     my ($pattern, $want) = @$test;
-    local $::TODO = 'reads past the table of group numbers'
-        if $pattern =~ /\d{3}/;
     like(runperl(prog => "use re q(debug); qr/$pattern/", stderr => 1), $want,
         "debug output of /$pattern/");
 }

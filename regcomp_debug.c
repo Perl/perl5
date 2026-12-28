@@ -664,7 +664,8 @@ Perl_regprop(pTHX_ const regexp *prog, SV *sv, const regnode *o, const regmatch_
         if ( name_list ) {
             if ( k != REF || (op < REFN)) {
                 UV logical_parno = parno;
-                if (prog->parno_to_logical)
+                /* a condition can name a group that isn't there */
+                if (prog->parno_to_logical && parno <= RXp_NPARENS(prog))
                     logical_parno = prog->parno_to_logical[parno];
 
                 sv_catpvf(sv, "%" UVuf, (UV)logical_parno);     /* Parenth number */
@@ -698,7 +699,7 @@ Perl_regprop(pTHX_ const regexp *prog, SV *sv, const regnode *o, const regmatch_
             }
         } else if (parno > 0) {
             UV logical_parno = parno;
-            if (prog->parno_to_logical)
+            if (prog->parno_to_logical && parno <= RXp_NPARENS(prog))
                 logical_parno = prog->parno_to_logical[parno];
 
             sv_catpvf(sv, "%" UVuf, (UV)logical_parno);     /* Parenth number */

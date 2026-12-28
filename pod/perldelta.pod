@@ -381,6 +381,12 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+The debug output of a pattern with a branch reset and a condition on a capture
+group that the pattern does not have, as in C<(?|(a)|(b))(?(999)x|y)>, showed a
+wrong group number, or crashed.
+
+=item *
+
 XXX
 
 =back
