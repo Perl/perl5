@@ -206,6 +206,9 @@ my @death =
 
 
  '/x**/' => 'Nested quantifiers {#} m/x**{#}/',
+ 'no warnings "regexp"; /x{3,1}*/' => 'Nested quantifiers {#} m/x{3,1}*{#}/',
+ 'no warnings "regexp"; /x{3,1}?+/' => 'Nested quantifiers {#} m/x{3,1}?+{#}/',
+ 'no warnings "regexp"; /x{3,1}?{2}/' => 'Nested quantifiers {#} m/x{3,1}?{{#}2}/',
 
  '/x[/' => 'Unmatched [ {#} m/x[{#}/',
 
@@ -589,6 +592,8 @@ my @warning = (
     'm/(?[[:word]])\x{100}/' => "Assuming NOT a POSIX class since there is no terminating ':' {#} m/(?[[:word{#}]])\\x{100}/",
     "m'\\y\\x{100}'"     => 'Unrecognized escape \y passed through {#} m/\y{#}\x{100}/',
     '/x{3,1}/'   => 'Quantifier {n,m} with n > m can\'t match {#} m/x{3,1}{#}/',
+    '/x{3,1}?/'  => 'Quantifier {n,m} with n > m can\'t match {#} m/x{3,1}{#}?/',
+    '/x{3,1}+/'  => 'Quantifier {n,m} with n > m can\'t match {#} m/x{3,1}{#}+/',
     '/\08/' => 'Non-octal character \'8\' terminates \0 early.  Resolved as "\0008" {#} m/\08{#}/',
 
     '/\018/' => 'Non-octal character \'8\' terminates \0 early.  Resolved as "\0018" {#} m/\018{#}/',
