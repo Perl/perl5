@@ -90,13 +90,15 @@ print "$wrapped\n\n";
 if ( my @sponsors = sponsors( $base_version, $version->as_string ) ) {
     my $sponsors = join ",\n",
       map $no_pod
-      ? "$_->{name} ($_->{url})"
+      ? "$_->{name} <$_->{url}>"
       : "L<$_->{name}|$_->{url}>",
       @sponsors;
+    my $pcdf_link = '<https://perlfoundation.org/perl-core-development-fund.html>';
+    $pcdf_link = "L$pcdf_link" unless $no_pod;
     $text =
 "The Perl Core Development Fund, managed by the Perl and Raku Foundation,
 financially supports the work of several core developers.
-https://perlfoundation.org/perl-core-development-fund.html
+$pcdf_link
 
 During the development cycle leading up to Perl $cycle_target, the following
 organizations each contributed the equivalent of one or more months of
