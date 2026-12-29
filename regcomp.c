@@ -5245,7 +5245,15 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
                 ckWARNreg(RExC_parse, "Quantifier {n,m} with n > m can't match");
                 NEXT_OFF_set(REGNODE_p(orig_emit),
                              REGNODE_ARG_LEN(OPFAIL) + NODE_STEP_REGNODE);
-                return ret;
+
+                /* Skip a greediness modifier, which changes nothing here.
+                 * Without one, a second {...} is taken as literal text. */
+                if (*RExC_parse == '?' || *RExC_parse == '+')
+                    nextchar(pRExC_state);
+                else if (*RExC_parse == '{')
+                    return ret;
+
+                goto forbid_extra_quantifiers;
             }
             else if (min == max && *RExC_parse == '?') {
                 ckWARN2reg(RExC_parse + 1,
@@ -5388,7 +5396,7 @@ S_regpiece(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
         }
     }
 
-    /* Forbid extra quantifiers */
+  forbid_extra_quantifiers:
     if (isQUANTIFIER(RExC_parse, RExC_end)) {
         RExC_parse_inc_by(1);
         vFAIL("Nested quantifiers");

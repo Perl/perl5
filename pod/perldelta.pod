@@ -381,6 +381,14 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+A quantifier whose minimum is above its maximum, as in C<x{3,1}>, never
+matches and gives a warning.  Its lazy and possessive forms, C<x{3,1}?> and
+C<x{3,1}+>, now do the same.  They used to die with "Quantifier follows
+nothing".  A further C<*>, C<+> or C<?>, as in C<x{3,1}*> or C<x{3,1}?+>, is
+still an error, but is now reported as "Nested quantifiers".  [GH #25437]
+
+=item *
+
 XXX
 
 =back
