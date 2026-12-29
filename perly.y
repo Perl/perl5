@@ -1914,11 +1914,11 @@ term[product]	:	termbinop
 	|	term_postfixed_arrow_list_slice_array
 	|	kvslice subscript_index[selector]                 /* array key/value slice */
 			{ $$ = build_list_slice_kv_array($kvslice, $selector); }
-	|	sliceme
+	/* @hash{@keys} */
+	|	sliceme                     [target]
 		subscript_keys              [selector]
-		/* @hash{@keys} */
 			{
-				$$ = build_list_slice_hash($sliceme, $selector);
+				$$ = build_list_slice_hash($target, $selector);
 			}
 	|	kvslice subscript_keys[selector]                 /* %hash{@keys} */
 			{ $$ = build_list_slice_kv_hash($kvslice, $selector); }
