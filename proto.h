@@ -15949,6 +15949,14 @@ S_invlist_trim(SV *invlist)
 # endif /* !defined(PERL_NO_INLINE_FUNCTIONS) */
 #endif /* defined(PERL_IN_REGCOMP_INVLIST_C) && !defined(PERL_EXT_RE_BUILD) */
 #if defined(PERL_IN_REGCOMP_STUDY_C)
+# define PERL_ARGS_ASSERT_COMMIT_COMMON_TAIL    \
+     STMT_START { Perl_assert_aTHX; assert(pRExC_state); assert(data);  \
+                  assert(minlenp); assert(tail);                        \
+                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                  \
+    } STMT_END
+
+# define PERL_ARGS_ASSERT_COMMON_TAIL
+
 # define PERL_ARGS_ASSERT_GET_ANYOF_CP_LIST_FOR_SSC \
      STMT_START { Perl_assert_aTHX; assert(pRExC_state); assert(node);  \
                   PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                  \
@@ -16022,6 +16030,15 @@ S_invlist_trim(SV *invlist)
     } STMT_END
 
 # if defined(PERL_CORE) || defined(PERL_EXT)
+static void
+S_commit_common_tail(pTHX_ const RExC_state_t *pRExC_state, scan_data_t *data, SSize_t *minlenp, const regnode *tail)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2)
+        Perl_attribute_nonnull(pTHX_3)
+        Perl_attribute_nonnull(pTHX_4);
+static const regnode *
+S_common_tail(const regnode *common, const regnode *tail);
 static SV *
 S_get_ANYOF_cp_list_for_ssc(pTHX_ const RExC_state_t *pRExC_state, const regnode_charclass * const node)
         Perl_attribute_nonnull_aTHX

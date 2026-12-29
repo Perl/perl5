@@ -2184,6 +2184,8 @@
 #   endif /*  defined(PERL_IN_REGCOMP_INVLIST_C) &&
              !defined(PERL_EXT_RE_BUILD) */
 #   if defined(PERL_IN_REGCOMP_STUDY_C)
+#     define commit_common_tail(a,b,c,d)        S_commit_common_tail(aTHX_ a,b,c,d)
+#     define common_tail                        S_common_tail
 #     define get_ANYOF_cp_list_for_ssc(a,b)     S_get_ANYOF_cp_list_for_ssc(aTHX_ a,b)
 #     define make_exactf_invlist(a,b)           S_make_exactf_invlist(aTHX_ a,b)
 #     define rck_elide_nothing(a)               S_rck_elide_nothing(aTHX_ a)

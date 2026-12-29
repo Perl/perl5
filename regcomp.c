@@ -1995,19 +1995,11 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
         RExC_rx->intflags |= PREGf_NAUGHTY;
     scan = RExC_rxi->program + 1;		/* First BRANCH. */
 
-    /* testing for BRANCH here tells us whether there is "must appear"
-       data in the pattern. If there is then we can use it for optimisations */
-    if (!(RExC_seen & REG_TOP_LEVEL_BRANCHES_SEEN)) { /*  Only one top-level choice.
-                                                  */
-        SSize_t fake_deltap;
-        STRLEN longest_length[2];
-        regnode_ssc ch_class; /* pointed to by data */
-        int stclass_flag;
-        SSize_t last_close = 0; /* pointed to by data */
-        regnode *first= scan;
-        regnode *first_next= regnext(first);
-        regnode *last_close_op= NULL;
-        int i;
+    /* A leading anchor or quantifier in one alternative need not
+     * apply to the others. */
+    if (!(RExC_seen & REG_TOP_LEVEL_BRANCHES_SEEN)) {
+        regnode *first = scan;
+        regnode *first_next = regnext(first);
 
         /*
          * Skip introductions and multiplicators >= 1
@@ -2125,7 +2117,18 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
             re_printf("first at %td\n", first - scan + 1)
         );
 #endif
+    }
 
+    /* Even top-level alternatives can share a fixed substring. */
+    {
+        SSize_t fake_deltap;
+        STRLEN longest_length[2];
+        regnode_ssc ch_class;
+        int stclass_flag;
+        SSize_t last_close = 0;
+        regnode *last_close_op = NULL;
+        regnode *first = scan;
+        int i;
 
         /*
         * If there's something expensive in the r.e., find the
@@ -2147,7 +2150,6 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
         SAVEFREESV(data.substrs[0].str);
         SAVEFREESV(data.substrs[1].str);
         SAVEFREESV(data.last_found);
-        first = scan;
         if (!RExC_rxi->regstclass) {
             ssc_init(pRExC_state, &ch_class);
             data.start_class = &ch_class;
@@ -2158,10 +2160,7 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
         data.last_close_opp = &last_close_op;
 
         DEBUG_RExC_seen();
-        /*
-         * MAIN ENTRY FOR study_chunk() FOR m/PATTERN/
-         * (NO top level branches)
-         */
+        /* Main entry for study_chunk(). */
         minlen = study_chunk(pRExC_state, &first, &minlen, &fake_deltap,
                              scan + RExC_size, /* Up to end */
             &data, -1, 0, NULL,
@@ -2273,65 +2272,6 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
         if ( (STRLEN)minlen < longest_length[0] )
             minlen = longest_length[0];
         */
-    }
-    else {
-        /* Several toplevels. Best we can is to set minlen. */
-        SSize_t fake_deltap;
-        regnode_ssc ch_class;
-        SSize_t last_close = 0;
-        regnode *last_close_op = NULL;
-
-        DEBUG_PARSE_r(re_printf("\nMulti Top Level\n"));
-
-        scan = RExC_rxi->program + 1;
-        ssc_init(pRExC_state, &ch_class);
-        data.start_class = &ch_class;
-        data.last_closep = &last_close;
-        data.last_close_opp = &last_close_op;
-
-        DEBUG_RExC_seen();
-        /*
-         * MAIN ENTRY FOR study_chunk() FOR m/P1|P2|.../
-         * (patterns WITH top level branches)
-         */
-        minlen = study_chunk(pRExC_state,
-            &scan, &minlen, &fake_deltap, scan + RExC_size, &data, -1, 0, NULL,
-            SCF_DO_STCLASS_AND|SCF_WHILEM_VISITED_POS|(restudied
-                                                      ? SCF_TRIE_DOING_RESTUDY
-                                                      : 0),
-            0, true);
-        /* search for "restudy" in this file for a detailed explanation
-         * of 'restudied' and SCF_TRIE_DOING_RESTUDY */
-
-        CHECK_RESTUDY_GOTO_butfirst(NOOP);
-
-        RExC_rx->check_substr = NULL;
-        RExC_rx->check_utf8 = NULL;
-        RExC_rx->substrs->data[0].substr      = NULL;
-        RExC_rx->substrs->data[0].utf8_substr = NULL;
-        RExC_rx->substrs->data[1].substr      = NULL;
-        RExC_rx->substrs->data[1].utf8_substr = NULL;
-
-        if (! (ANYOF_FLAGS(data.start_class) & SSC_MATCHES_EMPTY_STRING)
-            && is_ssc_worth_it(pRExC_state, data.start_class))
-        {
-            const U32 n = reg_add_data(pRExC_state, STR_WITH_LEN("f"));
-
-            ssc_finalize(pRExC_state, data.start_class);
-
-            Newx(RExC_rxi->data->data[n], 1, regnode_ssc);
-            StructCopy(data.start_class,
-                       (regnode_ssc*)RExC_rxi->data->data[n],
-                       regnode_ssc);
-            RExC_rxi->regstclass = (regnode*)RExC_rxi->data->data[n];
-            RExC_rx->intflags &= ~PREGf_SKIP;	/* Used in find_byclass(). */
-            DEBUG_COMPILE_r({ SV* sv = sv_newmortal();
-                      regprop(RExC_rx, sv, (regnode*)data.start_class, NULL, pRExC_state);
-                      re_printf(
-                                    "synthetic stclass \"%s\".\n",
-                                    SvPVX_const(sv));});
-            data.start_class = NULL;
-        }
     }
 
     if (RExC_seen & REG_UNBOUNDED_QUANTIFIER_SEEN) {
