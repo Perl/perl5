@@ -381,6 +381,21 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+A C<\K> in a pattern returned by C<(??{ ... })> now sets the start of C<$&>, as
+it does when the pattern is written in place.  It used to be lost when the
+returned pattern ended, so that C<"xab" =~ /x(??{ 'a\Kb' })/> matched all of
+C<"xab"> rather than C<"b">.  It has no effect inside a lookahead.  A code
+block in the returned pattern now sees the whole of C<$&>.  [GH #25303]
+
+=item *
+
+A C<\K> in an atomic group or a possessive repeat no longer moves the start of
+C<$&> when matching gives up the group and goes on to something else.  For
+example, C<< "xab" =~ /x(?>a\Kb)z|xab/ >> matched C<"b">, not C<"xab">.
+[GH #25439]
+
+=item *
+
 XXX
 
 =back

@@ -7701,6 +7701,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
     U8 * script_run_begin = NULL;
     char *match_end= NULL; /* where a match MUST end to be considered successful */
     bool is_accepted = false; /* have we hit an ACCEPT opcode? */
+    bool in_lookaround = false; /* are we in the body of a lookaround? */
     re_fold_t folder = NULL;  /* used by various EXACTish regops */
     const U8 * fold_array = NULL; /* used by various EXACTish regops */
 
@@ -9538,6 +9539,10 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                 RXp_SUBCOFFSET(re) = RXp_SUBCOFFSET(rex);
                 RXp_LASTPAREN(re) = 0;
                 RXp_LASTCLOSEPAREN(re) = 0;
+
+                /* The match still begins where it did. */
+                RXp_OFFSp(re)[0].start = RXp_OFFS_START(rex, 0);
+
                 regexp_internal *rei = RXi_GET(re);
                 DEBUG_EXECUTE_r(
                     debug_start_match(re_sv, utf8_target, locinput,
@@ -9631,8 +9636,13 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             regcppop(rex, &maxopenparen);
             sayNO;
 
-        case EVAL_postponed_A_fail: /* unsuccessfully ran A in (??{A})B */
         case EVAL_postponed_B_fail: /* unsuccessfully ran B in (??{A})B */
+            /* rex is still the pattern of B. Undo what a \K in A did to it.
+             * The start that A itself has is right for going back into A. */
+            if (ST.prev_rex != rex_sv)
+                RXp_OFFSp(rex)[0].start = ST.keep_start;
+            /* FALLTHROUGH */
+        case EVAL_postponed_A_fail: /* unsuccessfully ran A in (??{A})B */
             /* note: this is called twice; first after popping B, then A */
 
             SET_RECURSE_LOCINPUT("EVAL_postponed_A/B_fail[before]",
@@ -10824,6 +10834,7 @@ NULL
                 is_accepted = false;
                 SET_RECURSE_LOCINPUT("FAKE-END[before]", CUR_EVAL.prev_recurse_locinput);
                 st->u.eval.prev_rex = rex_sv;		/* inner */
+                const SSize_t match_start = RXp_OFFS_START(rex, 0);
 
                 /* Save *all* the positions. */
                 st->u.eval.cp = regcppush(rex, 0, maxopenparen);
@@ -10832,6 +10843,13 @@ NULL
                 S_set_reg_curpm(aTHX_ rex_sv, reginfo);
                 rex = ReANY(rex_sv);
                 rexi = RXi_GET(rex);
+
+                /* A \K in A moves the start for the pattern around it too,
+                 * but not out of a lookaround. For a subpattern call that is
+                 * the same pattern, and this changes nothing. */
+                st->u.eval.keep_start = RXp_OFFS_START(rex, 0);
+                if (!in_lookaround)
+                    RXp_OFFSp(rex)[0].start = match_start;
 
                 st->u.eval.prev_curlyx = cur_curlyx;
                 cur_curlyx = CUR_EVAL.prev_curlyx;
@@ -10955,6 +10973,10 @@ NULL
 
           do_ifmatch:
             ST.me = scan;
+            ST.keep_start = RXp_OFFS_START(rex, 0);
+            ST.prev_in_lookaround = in_lookaround;
+            if (OP(scan) != SUSPEND)
+                in_lookaround = true;
             ST.logical = logical;
             logical = 0; /* XXX: reset state of logical once it has been saved into ST */
 
@@ -10981,6 +11003,7 @@ NULL
         case IFMATCH_A: /* body of (?...A) succeeded */
             matched = true;
           ifmatch_done:
+            in_lookaround = ST.prev_in_lookaround;
             if (!ST.wanted && rex->nparens) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex, &maxopenparen);
@@ -11012,6 +11035,17 @@ NULL
             scan = ST.me + SUBPATTERN_CONTINUE_OFFSET(ST.me);
             if (scan == ST.me)
                 scan = NULL;
+
+            if (OP(ST.me) == SUSPEND
+                && RXp_OFFS_START(rex, 0) != ST.keep_start)
+            {
+                /* A \K in the group moved the start. The state that would
+                 * undo it went with the group, so push another. */
+                const SSize_t keep_start = ST.keep_start;
+                st->u.keeper.offset = keep_start;
+                PUSH_STATE_GOTO(KEEPS_next, scan, locinput, loceol,
+                                script_run_begin);
+            }
             continue; /* execute B */
         }
 

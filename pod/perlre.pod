@@ -1870,8 +1870,9 @@ C<"ss">.  Your lookbehind assertion could contain 127 Sharp S
 characters under C</i>, but adding a 128th would generate a compilation
 error, as that could match 256 C<"s"> characters in a row.
 
-The use of C<\K> inside of another lookaround assertion
-is allowed, but the behaviour is currently not well defined.
+Writing C<\K> inside of another lookaround assertion is an error.  If a
+C<(??{ I<code> })> inside a lookahead returns a pattern with a C<\K>, that
+C<\K> has no effect.
 
 For various reasons C<\K> may be significantly more efficient than the
 equivalent C<< (?<=...) >> construct, and it is especially useful in
@@ -2186,6 +2187,14 @@ I<etc>., to refer to the enclosing pattern's capture groups.)  Thus, although
     ('a' x 100)=~/(??{'(.)' x 100})/
 
 I<will> match, it will I<not> set C<$1> on exit.
+
+A C<\K> in the inner pattern does act on the whole match, as it would if the
+inner pattern were written in place:
+
+    "xab" =~ /x(??{ 'a\Kb' })/;
+    print $&; # prints "b";
+
+It has no effect if the postponed subexpression is inside a lookahead.
 
 The following pattern matches a parenthesized group:
 
