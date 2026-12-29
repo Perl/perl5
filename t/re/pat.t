@@ -3634,45 +3634,42 @@ PROG
             sub yn { print \$_[0] ? "y" : "n" }
             PROG
 
-        {
-            local $::TODO = "Turkish case pairs are used without /l";
-            fresh_perl_is($prelude . <<~'PROG', "nnnnnnyy", {},
-                yn("\x{131}" =~ /\p{Lu}/);
-                yn("\x{130}" =~ /\p{Ll}/);
-                yn("\x{131}" =~ /[I\x{100}]/);
-                yn("\x{130}" =~ /[i\x{100}]/);
-                yn("\x{131}" =~ /[I\x{100}]/i);
-                yn("\x{130}" =~ /[i\x{100}]/i);
-                yn("\x{131}" =~ /[^I\x{100}]/);
-                yn("\x{130}" =~ /[^i\x{100}]/);
-                PROG
-                "Turkish case pairs don't apply to a class without /l");
+        fresh_perl_is($prelude . <<~'PROG', "nnnnnnyy", {},
+            yn("\x{131}" =~ /\p{Lu}/);
+            yn("\x{130}" =~ /\p{Ll}/);
+            yn("\x{131}" =~ /[I\x{100}]/);
+            yn("\x{130}" =~ /[i\x{100}]/);
+            yn("\x{131}" =~ /[I\x{100}]/i);
+            yn("\x{130}" =~ /[i\x{100}]/i);
+            yn("\x{131}" =~ /[^I\x{100}]/);
+            yn("\x{130}" =~ /[^i\x{100}]/);
+            PROG
+            "Turkish case pairs don't apply to a class without /l");
 
-            fresh_perl_is($prelude . <<~'PROG', "nn", {},
-                my ($upper, $lower);
-                BEGIN { $upper = qr/\p{IsUpper}/; $lower = qr/\p{IsLower}/ }
-                sub IsUpper { "0130\n2603\n" }
-                sub IsLower { "0131\n2603\n" }
-                yn("i" =~ $upper);
-                yn("I" =~ $lower);
-                PROG
-                "... nor to a property defined after the pattern");
+        fresh_perl_is($prelude . <<~'PROG', "nn", {},
+            my ($upper, $lower);
+            BEGIN { $upper = qr/\p{IsUpper}/; $lower = qr/\p{IsLower}/ }
+            sub IsUpper { "0130\n2603\n" }
+            sub IsLower { "0131\n2603\n" }
+            yn("i" =~ $upper);
+            yn("I" =~ $lower);
+            PROG
+            "... nor to a property defined after the pattern");
 
-            # Properties are not folded, and an extended class is folded without
-            # the Turkish rules when it is compiled.
-            fresh_perl_is($prelude . <<~'PROG', "nnnn", {},
-                use locale;
-                my ($upper, $lower);
-                BEGIN { $upper = qr/\p{IsUpper}/i; $lower = qr/\p{IsLower}/i }
-                sub IsUpper { "0130\n2603\n" }
-                sub IsLower { "0131\n2603\n" }
-                yn("i" =~ $upper);
-                yn("I" =~ $lower);
-                yn("\x{130}" =~ /(?[ [i\x{100}] ])/i);
-                yn("\x{131}" =~ /(?[ [I\x{100}] ])/i);
-                PROG
-                "... nor to such a property or an extended class under /il");
-        }
+        # Properties are not folded, and an extended class is folded without
+        # the Turkish rules when it is compiled.
+        fresh_perl_is($prelude . <<~'PROG', "nnnn", {},
+            use locale;
+            my ($upper, $lower);
+            BEGIN { $upper = qr/\p{IsUpper}/i; $lower = qr/\p{IsLower}/i }
+            sub IsUpper { "0130\n2603\n" }
+            sub IsLower { "0131\n2603\n" }
+            yn("i" =~ $upper);
+            yn("I" =~ $lower);
+            yn("\x{130}" =~ /(?[ [i\x{100}] ])/i);
+            yn("\x{131}" =~ /(?[ [I\x{100}] ])/i);
+            PROG
+            "... nor to such a property or an extended class under /il");
 
         fresh_perl_is($prelude . <<~'PROG', "yyyynnnn", {},
             use locale;
