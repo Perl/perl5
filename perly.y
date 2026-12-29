@@ -1932,8 +1932,8 @@ term[product]	:	termbinop
 	|	kvslice                     [target]
 		subscript_index             [selector]
 			{
-                $$ = build_list_slice_kv_array ($target, $selector);
-            }
+				$$ = build_list_slice_kv_array ($target, $selector);
+			}
 	/* @hash{@keys} */
 	|	ary                         [target]
 		subscript_keys              [selector]
