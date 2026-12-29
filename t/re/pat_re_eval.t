@@ -1608,7 +1608,6 @@ CODE
 
     {
         use re 'eval';
-        local $::TODO = 'an escaped "#" hides a code block';
         my $runs = 0;
         my $pat = '\#(?{ $runs++ })b';
         ok(eval { "a#b" =~ /$pat/x }, 'run-time code block after an escaped "#" under /x')

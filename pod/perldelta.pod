@@ -381,6 +381,13 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+An escaped C<#> under C</x> no longer hides a code block after it in a pattern
+with single quotes as delimiters, as in C<qr'\#(?{1})'x>, or in a pattern built
+at run time under C<use re 'eval'>.  Such a pattern died with "Eval-group not
+allowed at runtime".  This was a regression in Perl 5.18.
+
+=item *
+
 XXX
 
 =back

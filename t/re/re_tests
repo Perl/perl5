@@ -2013,9 +2013,9 @@ A+(*PRUNE)BC(?{})	AAABC	y	$&	AAABC
 # gets to the check for a comment with its backslashes still in place.
 /\#(?{})/x	a#b	y	$&	#
 /\#(??{'b'})/x	a#b	y	$&	#b
-'\#(?{})'x	a#b	Ty	$&	#
-'\#(??{"b"})'x	a#b	Ty	$&	#b
-'\\\#(?{})'x	a\\#b	Ty	$-[0]:$+[0]	1:3
+'\#(?{})'x	a#b	y	$&	#
+'\#(??{"b"})'x	a#b	y	$&	#b
+'\\\#(?{})'x	a\\#b	y	$-[0]:$+[0]	1:3
 '\\# (?{'x	a\\#b	y	$-[0]:$+[0]	1:2
 
 # RT #119069: PCRE regression test: no segfault
