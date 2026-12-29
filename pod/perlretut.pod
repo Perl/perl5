@@ -802,9 +802,9 @@ match).
 
 Closely associated with the matching variables C<$1>, C<$2>, ... are
 the I<backreferences> C<\g1>, C<\g2>,...  Backreferences are simply
-matching variables that can be used I<inside> a regexp.  This is a
-really nice feature; what matches later in a regexp is made to depend on
-what matched earlier in the regexp.  Suppose we wanted to look
+matching variables that can be used I<inside> a regexp.  They let
+you match the same text that a group has already captured during
+the current match.  Suppose we wanted to look
 for doubled words in a text, like "the the".  The following regexp finds
 all 3-letter doubles with a space in between:
 
@@ -870,11 +870,12 @@ using relative backreferences:
 
 Perl 5.10 also introduced named capture groups and named backreferences.
 To attach a name to a capturing group, you write either
-C<< (?<name>...) >> or C<< (?'name'...) >>.  The backreference may
-then be written as C<\g{name}>.  It is permissible to attach the
-same name to more than one group, but then only the leftmost one of the
-eponymous set can be referenced.  Outside of the pattern a named
-capture group is accessible through the C<%+> hash.
+C<< (?<name>...) >> or C<< (?'name'...) >>.  You can refer to the
+capture with C<\g{name}>, even if the group appears later in the
+pattern.  If several groups share a name, the backreference uses
+the leftmost one with a defined value.  If none has a defined value,
+the backreference fails.  Outside the pattern you can access the
+named captures through the C<%+> hash.
 
 Assuming that we have to match calendar dates which may be given in one
 of the three formats yyyy-mm-dd, mm/dd/yyyy or dd.mm.yyyy, we can write
@@ -2503,7 +2504,7 @@ matched, otherwise the I<no-regexp> will be matched.
 
 The I<condition> can have several forms.  The first form is simply an
 integer in parentheses C<(I<integer>)>.  It is true if the corresponding
-backreference C<\I<integer>> matched earlier in the regexp.  The same
+capture group has a defined value at this point in the match.  The same
 thing can be done with a name associated with a capture group, written
 as C<<< (E<lt>I<name>E<gt>) >>> or C<< ('I<name>') >>.  The second form is a bare
 zero-width assertion C<(?...)>, either a lookahead, a lookbehind, or a
@@ -2513,9 +2514,9 @@ a recursion (C<(R)>) or is being called from some capturing group,
 referenced either by number (C<(R1)>, C<(R2)>,...) or by name
 (C<(R&I<name>)>).
 
-The integer or name form of the C<condition> allows us to choose,
-with more flexibility, what to match based on what matched earlier in the
-regexp. This searches for words of the form C<"$x$x"> or C<"$x$y$y$x">:
+The integer or name form of the C<condition> lets us choose what
+to match based on which groups have matched so far.  This searches
+for words of the form C<"$x$x"> or C<"$x$y$y$x">:
 
     % simple_grep '^(\w+)(\w+)?(?(2)\g2\g1|\g1)$' /usr/dict/words
     beriberi
