@@ -1928,11 +1928,11 @@ term[product]	:	termbinop
 				$$ = build_list_slice_array($target, $selector);
 			}
 	|	term_postfixed_arrow_list_slice_array
-	|	kvslice
+	/* array key/value slice */
+	|	kvslice                     [target]
 		subscript_index             [selector]
-		/* array key/value slice */
 			{
-                $$ = build_list_slice_kv_array ($kvslice, $selector);
+                $$ = build_list_slice_kv_array ($target, $selector);
             }
 	/* @hash{@keys} */
 	|	ary                         [target]
@@ -2226,11 +2226,11 @@ star	:	PERLY_STAR indirob
 	;
 
 kvslice	:	hsh
-	|	term
+	|	term                        [target]
 		ARROW
 		PERLY_PERCENT_SIGN
 			{
-				$$ = newHVREF ($term);
+				$$ = newHVREF ($target);
 			}
 	;
 
