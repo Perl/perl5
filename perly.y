@@ -1608,19 +1608,19 @@ subscripted
 				);
 			}
 	|	term_postfixed_arrow_array_element
-	|	scalar                      [hash]
+	/* $foo{bar();} */
+	|	scalar                      [target]
 		subscript_keys              [selector]
-		/* $foo{bar();} */
 			{
-				OP * const hashop = oopsHV($hash);
-				$$ = build_hash_element(hashop, $selector);
+				OP * const target = oopsHV($target);
+				$$ = build_hash_element(target, $selector);
 			}
-	|	subscriptable_reference     [hash_reference]
+	/* $foo->[bar]->{baz;} */
+	|	subscriptable_reference     [target]
 		subscript_keys              [selector]
-		/* $foo->[bar]->{baz;} */
 			{
-				OP * const hashop = ref(newHVREF($hash_reference), OP_RV2HV);
-				$$ = build_hash_element(hashop, $selector);
+				OP * const target = ref(newHVREF($target), OP_RV2HV);
+				$$ = newBINOP(OP_HELEM, 0, target, $selector);
 			}
 	/* $subref->(@args); $foo->{bar}(@args) */
 	/* $subref->(); $foo->{bar}() */
