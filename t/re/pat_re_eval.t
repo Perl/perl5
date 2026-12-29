@@ -1603,6 +1603,19 @@ CODE
         }
     }
 
+    # A pattern built at run time is compiled again as a single-quoted
+    # pattern. An escaped "#" in it does not start a comment under /x.
+
+    {
+        use re 'eval';
+        local $::TODO = 'an escaped "#" hides a code block';
+        my $runs = 0;
+        my $pat = '\#(?{ $runs++ })b';
+        ok(eval { "a#b" =~ /$pat/x }, 'run-time code block after an escaped "#" under /x')
+            or diag($@);
+        is($runs, 1, '... and the block runs');
+    }
+
     # Open bugs in code blocks. Each is marked TODO until it is fixed.
 
     {
