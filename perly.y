@@ -1620,7 +1620,7 @@ subscripted
 		subscript_keys              [selector]
 			{
 				OP * const target = ref(newHVREF($target), OP_RV2HV);
-				$$ = newBINOP(OP_HELEM, 0, target, $selector);
+				$$ = build_hash_element (target, $selector);
 			}
 	/* $subref->(@args); $foo->{bar}(@args) */
 	/* $subref->(); $foo->{bar}() */
