@@ -1007,6 +1007,7 @@
 #   define boot_core_builtin()                  Perl_boot_core_builtin(aTHX)
 #   define boot_core_mro()                      Perl_boot_core_mro(aTHX)
 #   define build_array_element(a,b)             Perl_build_array_element(aTHX_ a,b)
+#   define build_array_length(a)                Perl_build_array_length(aTHX_ a)
 #   define build_binary_expression(a,b,c)       Perl_build_binary_expression(aTHX_ a,b,c)
 #   define build_function_invocation(a,b,c)     Perl_build_function_invocation(aTHX_ a,b,c)
 #   define build_hash_element(a,b)              Perl_build_hash_element(aTHX_ a,b)

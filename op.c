@@ -4932,6 +4932,39 @@ Perl_build_array_element(pTHX_ OP *target, OP *selector)
 }
 
 /*
+=for apidoc build_array_length
+
+Returns a C<OP *> representing OP_AV2ARYLEN.
+
+Designed to handle syntax:
+- C<< $#array >>
+- C<< $#{ array } >>
+- C<< $arrayref->$#* >>
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_array_length (pTHX_ OP *array)
+{
+    PERL_ARGS_ASSERT_BUILD_ARRAY_LENGTH;
+
+    /* Collected actions from:
+     * arylen:
+     *   { $$ = newAVREF($indirob); }
+     *   { $$ = newAVREF($term); }
+     * term:
+     * { $$ = newUNOP(OP_AV2ARYLEN, 0, ref($arylen, OP_AV2ARYLEN));}
+     */
+
+    array = ref (newAVREF (array), OP_AV2ARYLEN);
+
+    return newUNOP (OP_AV2ARYLEN, 0, array);
+}
+
+/*
 =for apidoc build_binary_expression
 
 Builds a binary expression, applying scalar context to the operands from
