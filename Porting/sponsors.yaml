@@ -6,3 +6,7 @@
   url: https://geizhals.at/
   when:
     - 5.45.6
+- name: SUSE
+  url: https://www.suse.com/
+  when:
+    - 5.45.7
