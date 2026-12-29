@@ -1608,11 +1608,20 @@ subscripted
 				);
 			}
 	|	term_postfixed_arrow_array_element
-	|	scalar[hash] subscript_keys[selector]    /* $foo{bar();} */
-			{ $$ = build_hash_element(oopsHV($hash), $selector); }
-	|	subscriptable_reference[hash_reference] subscript_keys[selector] /* $foo->[bar]->{baz;} */
-			{ $$ = build_hash_element(
-			      ref(newHVREF($hash_reference), OP_RV2HV), $selector); }
+	|	scalar                      [hash]
+		subscript_keys              [selector]
+		/* $foo{bar();} */
+			{
+				OP * const hashop = oopsHV($hash);
+				$$ = build_hash_element(hashop, $selector);
+			}
+	|	subscriptable_reference     [hash_reference]
+		subscript_keys              [selector]
+		/* $foo->[bar]->{baz;} */
+			{
+				OP * const hashop = ref(newHVREF($hash_reference), OP_RV2HV);
+				$$ = build_hash_element(hashop, $selector);
+			}
 	/* $subref->(@args); $foo->{bar}(@args) */
 	/* $subref->(); $foo->{bar}() */
 	|	subscriptable_reference     [code_reference]
