@@ -1888,8 +1888,12 @@ term[product]	:	termbinop
 	|	term_postfixed_arrow_typeglob_postderef %prec PERLY_PAREN_OPEN
 	|       subscripted
 			{ $$ = $subscripted; }
-	|	sliceme subscript_index[selector]                     /* array slice */
-			{ $$ = build_list_slice_array($sliceme, $selector); }
+	|	sliceme
+		subscript_index             [selector]
+		/* array slice */
+			{
+				$$ = build_list_slice_array($sliceme, $selector);
+			}
 	|	kvslice subscript_index[selector]                 /* array key/value slice */
 			{ $$ = build_list_slice_kv_array($kvslice, $selector); }
 	|	sliceme subscript_keys[selector]                 /* @hash{@keys} */
@@ -2179,8 +2183,12 @@ star	:	PERLY_STAR indirob
 	;
 
 sliceme	:	ary
-	|	term ARROW PERLY_SNAIL
-			{ $$ = newAVREF($term); }
+	|	term
+		ARROW
+		PERLY_SNAIL
+			{
+				$$ = newAVREF($term);
+			}
 	;
 
 kvslice	:	hsh
