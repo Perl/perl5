@@ -64,6 +64,55 @@ S_unwind_scan_frames(pTHX_ void *p)
     } while (f);
 }
 
+/* In /^(X+)+$/ a greedy PLUS takes the entire run in the first
+ * iteration.  Splitting the run cannot help the end anchor match.
+ * Keep OPEN and CLOSE so the capture still spans the whole run.
+ * A continuation such as \1 could require a different partition. */
+static void
+S_collapse_nested_plus(pTHX_ regnode *bol)
+{
+    PERL_ARGS_ASSERT_COLLAPSE_NESTED_PLUS;
+
+    regnode * const outer = regnext(bol);
+    if (!outer || OP(outer) != CURLYX
+        || CURLY_MIN_REPEAT(outer) != 1
+        || CURLY_MAX_REPEAT(outer) != REG_INFTY)
+        return;
+
+    regnode * const body = REGNODE_AFTER_type(outer, tregnode_CURLYX);
+    const bool capture = OP(body) == OPEN;
+    regnode * const plus = capture ? regnext(body) : body;
+    if (!plus || OP(plus) != PLUS)
+        return;
+
+    regnode * const tail = regnext(plus);
+    if (!tail || (capture && OP(tail) != CLOSE))
+        return;
+    regnode * const last = capture ? tail : plus;
+    regnode * const loop = regnext(last);
+    regnode * const exit = regnext(outer);
+    if (!loop || OP(loop) != WHILEM || REGNODE_AFTER(loop) != exit
+        || OP(exit) != NOTHING)
+        return;
+
+    regnode * const anchor = regnext(exit);
+    if (!anchor || REGNODE_TYPE(OP(anchor)) != EOL
+        || body - bol > U16_MAX || anchor - last > U16_MAX
+        || !regnext(anchor) || OP(regnext(anchor)) != END)
+        return;
+
+    NEXT_OFF_set(bol, body - bol);
+    NEXT_OFF_set(last, anchor - last);
+    for (regnode *n = outer; n < body; n++) {
+        OP(n) = OPTIMIZED;
+        NEXT_OFF_set(n, 0);
+    }
+    for (regnode *n = loop; n <= exit; n++) {
+        OP(n) = OPTIMIZED;
+        NEXT_OFF_set(n, 0);
+    }
+}
+
 /* Follow the next-chain of the current node and optimize away
    all the NOTHINGs from it.
  */
@@ -1750,6 +1799,9 @@ Perl_study_chunk(pTHX_
            away all the NOTHINGs from it.
          */
         rck_elide_nothing(scan);
+        if (mutate_ok && REGNODE_TYPE(OP(scan)) == BOL
+            && scan == RExC_rxi->program + 1)
+            collapse_nested_plus(scan);
 
         /* The principal pseudo-switch.  Cannot be a switch, since we look into
          * several different things.  */

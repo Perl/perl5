@@ -89,6 +89,13 @@ There may well be none in a stable release.
 
 =item *
 
+Perl can reject a match against C</^(a+)+$/> by checking the ends of
+the string.  If both ends match, Perl can scan the run of C<a>s once
+without trying different ways to split it between iterations.
+[GH #25292]
+
+=item *
+
 XXX
 
 =back
