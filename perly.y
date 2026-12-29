@@ -1545,21 +1545,21 @@ subscripted
 			}
 	/* - target->*{selector} */
 	|	term_postfixed_arrow_typeglob_element
-	|	scalar                      [array]
+	/* $array[$element] */
+	|	scalar                      [target]
 		subscript_index             [selector]
-		/* $array[$element] */
 			{
 				$$ = build_array_element (
-					oopsAV ($array),
+					oopsAV ($target),
 					$selector
 				);
 			}
-	|	subscriptable_reference     [array_reference]
+	/* $ref->[..]; $foo{$bar}[..] */
+	|	subscriptable_reference     [target]
 		subscript_index             [selector]
-		/* $ref->[..]; $foo{$bar}[..] */
 			{
 				$$ = build_array_element (
-					ref (newAVREF ($array_reference), OP_RV2AV),
+					ref (newAVREF ($target), OP_RV2AV),
 					$selector
 				);
 			}
