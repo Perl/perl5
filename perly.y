@@ -1959,8 +1959,12 @@ term[product]	:	termbinop
 				$$ = build_list_slice_hash($target, $selector);
 			}
 	|	term_postfixed_arrow_list_slice_hash
-	|	kvslice subscript_keys[selector]                 /* %hash{@keys} */
-			{ $$ = build_list_slice_kv_hash($kvslice, $selector); }
+	|	kvslice
+		subscript_keys              [selector]
+		/* %hash{@keys} */
+			{
+				$$ = build_list_slice_kv_hash ($kvslice, $selector);
+			}
 	|	THING	%prec PERLY_PAREN_OPEN
 			{ $$ = $THING; }
 	|	/* &foo; */
