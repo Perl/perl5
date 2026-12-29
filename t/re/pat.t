@@ -3623,7 +3623,6 @@ PROG
     }
 
     {   # The property has no characters yet when the pattern is compiled.
-        local $::TODO = "a POSIX class hides the property";
         fresh_perl_is(<<~'PROG', "yyyyn", {},
             my ($digit, $not_ascii, $inverted);
             BEGIN {
@@ -3645,23 +3644,20 @@ PROG
         # [:^ascii:] contains U+017F, but not "s".
         skip "No UTF-8 locale", 1 unless defined $utf8_locale;
 
-        {
-            local $::TODO = "[:^ascii:] hides the folds of other characters";
-            fresh_perl_is(<<~"PROG", "yyyynnn", {},
-                use POSIX ();
-                POSIX::setlocale(POSIX::LC_CTYPE(), '$utf8_locale') or die;
-                sub yn { print \$_[0] ? "y" : "n" }
-                yn("s" =~ /[[:^ascii:]\\x{17F}]/il);
-                yn("k" =~ /[[:^ascii:]\\x{212A}]/il);
-                yn("K" =~ /[[:^ascii:]\\x{212A}]/il);
-                yn("t" =~ /[^[:^ascii:]\\x{17F}]/il);
-                yn("s" =~ /[^[:^ascii:]\\x{17F}]/il);
-                yn("s" =~ /[[:^ascii:]]/il);
-                POSIX::setlocale(POSIX::LC_CTYPE(), 'C') or die;
-                yn("s" =~ /[[:^ascii:]\\x{17F}]/il);
-                PROG
-                "[:^ascii:] keeps the folds of other characters under /il");
-        }
+        fresh_perl_is(<<~"PROG", "yyyynnn", {},
+            use POSIX ();
+            POSIX::setlocale(POSIX::LC_CTYPE(), '$utf8_locale') or die;
+            sub yn { print \$_[0] ? "y" : "n" }
+            yn("s" =~ /[[:^ascii:]\\x{17F}]/il);
+            yn("k" =~ /[[:^ascii:]\\x{212A}]/il);
+            yn("K" =~ /[[:^ascii:]\\x{212A}]/il);
+            yn("t" =~ /[^[:^ascii:]\\x{17F}]/il);
+            yn("s" =~ /[^[:^ascii:]\\x{17F}]/il);
+            yn("s" =~ /[[:^ascii:]]/il);
+            POSIX::setlocale(POSIX::LC_CTYPE(), 'C') or die;
+            yn("s" =~ /[[:^ascii:]\\x{17F}]/il);
+            PROG
+            "[:^ascii:] keeps the folds of other characters under /il");
     }
 
     {   # GH 16250

@@ -381,6 +381,14 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+A character class under C<use locale> no longer loses a user-defined property
+that is defined after the pattern is compiled, if a single POSIX class covers
+everything else in it, as in C</[\d\p{IsFoo}]/l>.  Also,
+C</[[:^ascii:]\x{17F}]/il> matches "s" again in a UTF-8 locale.  Both were
+regressions in Perl 5.30.
+
+=item *
+
 XXX
 
 =back
