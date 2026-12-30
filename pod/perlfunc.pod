@@ -8498,7 +8498,9 @@ interpretation as the last successful match.
 
 If PATTERN is C</^/>, then it is treated as if it used the
 L<multiline modifier|perlreref/OPERATORS> (C</^/m>), since it
-isn't much use otherwise.
+isn't much use otherwise.  Empty groups beside the caret, as in
+C</(?:)^/>, do not change this.  Use C</\A/> to match only at the start
+of the string.
 
 C<E<sol>m> and any of the other pattern modifiers valid for C<qr>
 (summarized in L<perlop/qrE<sol>STRINGE<sol>msixpodualn>) may be

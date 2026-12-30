@@ -1420,7 +1420,8 @@ ARGp_SET_inline(struct regnode *node, SV *ptr) {
 #define REG_CUTGROUP_SEEN                   0x00000100
 #define REG_RUN_ON_COMMENT_SEEN             0x00000200
 #define REG_UNFOLDED_MULTI_SEEN             0x00000400
-/* spare */
+/* a '|', or a lookaround with nothing in it, which can leave a NOTHING */
+#define REG_BRANCH_OR_EMPTY_LA_SEEN         0x00000800
 #define REG_UNBOUNDED_QUANTIFIER_SEEN       0x00001000
 #define REG_PESSIMIZE_SEEN                  0x00002000
 

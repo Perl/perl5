@@ -2500,7 +2500,17 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
         U8 fop = OP(first);
         regnode *next = NULL;
         U8 nop = 0;
-        if (fop == NOTHING || fop == MBOL || fop == SBOL || fop == PLUS) {
+        /* /^/ with empty groups beside it is still /^/.  This skips the ones
+         * before it, as in /(?:)^/.  For the ones after it, as in /^(?:)/, use
+         * regnext() below and not REGNODE_AFTER(), as study_chunk() has already
+         * linked the caret past them.  An empty lookaround, or a group
+         * with only empty branches, is a NOTHING too.  Only empty groups are
+         * meant here, so skip nothing if the pattern has one of the others. */
+        const regnode *bol = first;
+        const bool skip_empty = !(RExC_seen & REG_BRANCH_OR_EMPTY_LA_SEEN);
+        while (skip_empty && OP(bol) == NOTHING)
+            bol = regnext(bol);
+        if (fop == NOTHING || fop == PLUS) {
             next = REGNODE_AFTER(first);
             nop = OP(next);
         }
@@ -2509,8 +2519,10 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
          */
         if (REGNODE_TYPE(fop) == NOTHING && nop == END)
             RExC_rx->extflags |= RXf_NULL;
-        else if ((fop == MBOL || (fop == SBOL && !SBOL_IS_ABSOLUTE(first))) && nop == END)
-            /* when fop is SBOL first->flags will be true only when it was
+        else if (   (   OP(bol) == MBOL
+                     || (OP(bol) == SBOL && !SBOL_IS_ABSOLUTE(bol)))
+                 && OP(skip_empty ? regnext(bol) : REGNODE_AFTER(bol)) == END)
+            /* when bol is SBOL bol->flags will be true only when it was
              * produced by parsing /\A/, and not when parsing /^/. This is
              * very important for the split code as there we want to
              * treat /^/ as /^/m, but we do not want to treat /\A/ as /^/m.
@@ -3067,7 +3079,8 @@ S_handle_named_backref(pTHX_ RExC_state_t *pRExC_state,
  *
  * Assuming it does not throw an exception increments RExC_seen_zerolen.
  *
- * If the construct is empty generates a NOTHING op and returns its
+ * If the construct is empty generates a NOTHING op, turns on
+ * REG_BRANCH_OR_EMPTY_LA_SEEN in RExC_seen, and returns the op's
  * regnode_offset, which the caller would then return to its caller.
  *
  * If the construct is not empty sets RExC_in_lookaround, and turns
@@ -3095,6 +3108,7 @@ S_reg_la_NOTHING(pTHX_ RExC_state_t *pRExC_state, U32 flags,
 
     if (*RExC_parse == ')') {
         regnode_offset ret = reg_node(pRExC_state, NOTHING);
+        RExC_seen |= REG_BRANCH_OR_EMPTY_LA_SEEN;
         nextchar(pRExC_state);
         return ret;
     }
@@ -3776,6 +3790,7 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                         /* Note: NOTHING is zerolen, so increment here */
                         RExC_seen_zerolen++;
                         ret = reg_node(pRExC_state, NOTHING);
+                        RExC_seen |= REG_BRANCH_OR_EMPTY_LA_SEEN;
                         nextchar(pRExC_state);
                         return ret;
                     }
@@ -4609,6 +4624,7 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
         FAIL2("panic: regbranch returned failure, flags: %#" UVxf, (UV) flags);
     }
     if (*RExC_parse == '|') {
+        RExC_seen |= REG_BRANCH_OR_EMPTY_LA_SEEN;
         if (RExC_use_BRANCHJ) {
             reginsert(pRExC_state, BRANCHJ, br, depth+1);
             BRANCH_CAPTURE_FLOOR_SET(REGNODE_p(br), npar_before_regbranch);

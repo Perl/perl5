@@ -203,7 +203,6 @@ is($_, "ab\ncd\nef\n","check that split /\A/ is NOT treated as split /^/m");
 {
     # An empty group matches nothing, so it doesn't change what /^/ means.
     my $empty = qr//;
-    local $::TODO = "(?:) turns off the special case";
     for my $test (['(?:)^',     qr/(?:)^/],
                   ['^(?:)',     qr/^(?:)/],
                   ['(?:)^(?:)', qr/(?:)^(?:)/],
@@ -217,11 +216,18 @@ is($_, "ab\ncd\nef\n","check that split /\A/ is NOT treated as split /^/m");
     }
 }
 
-# These are not the same as /^/.
+# These do not become /^/m.
 for my $test (['(?:)\A', qr/(?:)\A/],
               ['\A(?:)', qr/\A(?:)/],
               ['(?:)^c', qr/(?:)^c/],
-              ['^(?:)$', qr/^(?:)$/])
+              ['^(?:)$', qr/^(?:)$/],
+              # these match where /^/ does, but have no special case
+              ['(?=)^',  qr/(?=)^/],
+              ['^(?=)',  qr/^(?=)/],
+              ['(?<=)^', qr/(?<=)^/],
+              ['(*pla:)^', qr/(*pla:)^/],
+              ['(?:|)^', qr/(?:|)^/],
+              ['^(?:|)', qr/^(?:|)/])
 {
     my ($name, $pattern) = @$test;
     is(join(':', split $pattern, "ab\ncd\nef\n"), "ab\ncd\nef\n",
