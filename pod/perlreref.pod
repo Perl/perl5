@@ -178,7 +178,7 @@ POSIX character classes and their Unicode and Perl equivalents:
  word    PosixWord        XPosixWord    \w       'alnum' + Unicode marks
                                                     + connectors, like
                                                     '_' (Perl extension)
- xdigit  ASCII_Hex_Digit  XPosixDigit            Hexadecimal digit,
+ xdigit  ASCII_Hex_Digit  XPosixXDigit           Hexadecimal digit,
                                                     ASCII-range is
                                                     [0-9A-Fa-f]
 
@@ -264,7 +264,7 @@ into, even if that causes the whole match to fail.
                      (?!pat)   negative lookahead; also (*nla:pat)
                                (*negative_lookahead:pat)
                      (?<=pat)  lookbehind; also (*plb:pat)
-                               (*lookbehind:pat)
+                               (*positive_lookbehind:pat)
                      (?<!pat)  negative lookbehind; also (*nlb:pat)
                                (*negative_lookbehind:pat)
                      (N)       subpattern N has matched something

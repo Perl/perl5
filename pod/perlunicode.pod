@@ -1042,7 +1042,7 @@ There are also certain operations that are illegal.  You can't nest
 C<\p{...}> and C<\P{...}> calls within a wildcard subpattern, and C<\G>
 doesn't make sense, so is also prohibited.
 
-And the C<*> quantifier (or its equivalent C<(0,}>) is illegal.
+And the C<*> quantifier (or its equivalent C<{0,}>) is illegal.
 
 This feature is not available when the left-hand side is prefixed by
 C<Is_>, nor for any form that is marked as "Discouraged" in
