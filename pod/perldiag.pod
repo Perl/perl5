@@ -2544,12 +2544,6 @@ example by interpolating a string into the pattern.  Perl disallows
 this by default because an untrusted pattern could contain executable
 code.  See L<perlre/(?{ code })> and L<re/'eval' mode>.
 
-=item Eval-group not allowed, use re 'eval' in regex m/%s/
-
-(F) A regular expression contained the C<(?{ ... })> zero-width
-assertion, but that construct is only allowed when the C<use re 'eval'>
-pragma is in effect.  See L<perlre/(?{ code })>.
-
 =item EVAL without pos change exceeded limit in regex; marked by
 S<<-- HERE> in m/%s/
 
@@ -3439,17 +3433,6 @@ indicated one isn't.  See L<charnames/CUSTOM ALIASES>.
 (W printf) Perl does not understand the given format conversion.  See
 L<perlfunc/sprintf>.
 
-=item Invalid escape in the specified encoding in regex; marked by
-S<<-- HERE> in m/%s/
-
-(W regexp)(F) The numeric escape (for example C<\xHH>) of value < 256
-didn't correspond to a single character through the conversion
-from the encoding specified by the encoding pragma.
-The escape was replaced with REPLACEMENT CHARACTER (U+FFFD)
-instead, except within S<C<(?[   ])>>, where it is a fatal error.
-The S<<-- HERE> shows whereabouts in the regular expression the
-escape was discovered.
-
 =item Invalid hexadecimal number in \N{U+...}
 
 =item Invalid hexadecimal number in \N{U+...} in regex; marked by
@@ -3577,6 +3560,10 @@ an arbitrary reference was blessed into the "version" class.
 =item In '(*VERB...)', the '(' and '*' must be adjacent in regex;
 marked by S<<-- HERE> in m/%s/
 
+(F) The two-character sequence C<"(*"> in this context in a regular
+expression pattern should be an indivisible token, with nothing
+intervening between the C<"("> and the C<"*">, but you separated them.
+
 =item Inverting a character class which contains a multi-character
 sequence is illegal in regex; marked by <-- HERE in m/%s/
 
@@ -3590,10 +3577,6 @@ not just a single one, and it is illegal to try to take the complement
 of a sequence.  (Mathematically it would mean any sequence of characters
 from 0 to infinity in length that weren't these two in a row, and that
 is likely not of any real use.)
-
-(F) The two-character sequence C<"(*"> in this context in a regular
-expression pattern should be an indivisible token, with nothing
-intervening between the C<"("> and the C<"*">, but you separated them.
 
 =item ioctl is not implemented
 
@@ -4804,9 +4787,9 @@ names on your system.
 
 =item No Unicode property value wildcard matches:
 
-(W regexp) You specified a wildcard for a Unicode property value, but
-there is no property value in the current Unicode release that matches
-it.  Check your spelling.
+(F) You specified a wildcard for a Unicode property value, but there is
+no property value in the current Unicode release that matches it.  Check
+your spelling.
 
 =item Not a CODE reference
 
@@ -6650,9 +6633,9 @@ are automatically rebound to the current values of such lexical subs.
 =item Substitution loop
 
 (P) The substitution was looping infinitely.  (Obviously, a substitution
-shouldn't iterate more times than there are characters of input, which
-is what happened.)  See the discussion of substitution in
-L<perlop/"Regexp Quote-Like Operators">.
+shouldn't iterate more than about twice as many times as there are
+characters of input, which is what happened.)  See the discussion of
+substitution in L<perlop/"Regexp Quote-Like Operators">.
 
 =item Substitution pattern not terminated
 
@@ -7918,11 +7901,11 @@ C<\L> or C<\Q> preceding it.
 (W regexp) You specified something like these:
 
  qr/a{3}?/
- qr/b{1,1}+/
+ qr/b{1,1}?/
 
-The C<"?"> and C<"+"> don't have any effect, as they modify whether to
-match more or fewer when there is a choice, and by specifying to match
-exactly a given number, there is no room left for a choice.
+The C<"?"> doesn't have any effect, as it modifies whether to match more
+or fewer when there is a choice, and by specifying to match exactly a
+given number, there is no room left for a choice.
 
 =item Useless use of %s in scalar context
 
@@ -8154,6 +8137,15 @@ See L<perlunicode/Wildcards in Property Values>.
 it already went past any symlink you are presumably trying to look for.
 The operation returned C<undef>.  Use a filename instead.
 
+=item Use of literal vertical space in [] is deprecated under /xx in
+regex; marked by S<<-- HERE> in m/%s/
+
+(D deprecated) A bracketed character class in a pattern compiled with
+C</xx> contains a literal newline or other vertical space character.  It
+is part of the class now, but it is ignored under
+S<C<use feature 'enhanced_xx'>>.  If you want to match it, write it as an
+escape, such as C<\n>.  See L<perlre/E<sol>x and  E<sol>xx>.
+
 =item Use of non-ASCII character 0x%X illegal when 'use source::encoding "ascii"' is in effect
 
 (F) This pragma forbids non-ASCII characters within its scope.
@@ -8217,6 +8209,14 @@ L<non-character code points|perlunicode/Noncharacter code points>, nor
 L<code points that are above the legal Unicode
 maximum|perlunicode/Beyond Unicode code points>, those can be delimiters,
 and their use is legal.
+
+=item Use of unescaped '#' in [] is deprecated under /xx in regex; marked
+by S<<-- HERE> in m/%s/
+
+(D deprecated) A bracketed character class in a pattern compiled with
+C</xx> contains a C<"#">.  It matches a C<"#"> now, but it starts a
+comment under S<C<use feature 'enhanced_xx'>>.  Write it as C<\#>.  See
+L<perlre/E<sol>x and  E<sol>xx>.
 
 =item Use of uninitialized value%s
 
@@ -8397,11 +8397,10 @@ whose scope has ended.
 retained in this document as a convenience for people using an earlier
 Perl version.
 
-In Perl 5.30 and earlier, lookbehind is allowed
-only for subexpressions whose length is fixed and
-known at compile time.  For positive lookbehind, you can use the C<\K>
-regex construct as a way to get the equivalent functionality.  See
-L<(?<=pattern) and \K in perlre|perlre/\K>.
+Before Perl 5.30, lookbehind was allowed only for subexpressions whose
+length was fixed and known at compile time.  For positive lookbehind, you
+can use the C<\K> regex construct as a way to get similar functionality.
+See L<(?<=pattern) and \K in perlre|perlre/\K>.
 
 Starting in Perl 5.18, there are non-obvious Unicode rules under C</i>
 that can match variably, but which you might not think could.  For
@@ -8502,12 +8501,6 @@ with alpha parts.
 S<<-- HERE> in m/%s/
 
 (F) You used a verb pattern that requires an argument.  Supply an
-argument or check that you are using the right verb.
-
-=item Verb pattern '%s' may not have an argument in regex; marked by
-S<<-- HERE> in m/%s/
-
-(F) You used a verb pattern that is not allowed an argument.  Remove the
 argument or check that you are using the right verb.
 
 =item Version control conflict marker
@@ -8652,13 +8645,14 @@ in are not legal in this encoding.  For example
 
 if you try to read in the a-diaereses Latin-1 as UTF-8.
 
-=item \x{%X} is a \w char that isn't valid in a name "%s"
+=item \x{%X} is a \w char that isn't valid in a name; marked by
+S<<-- HERE> after %s<-- HERE %s
 
 (F) There are fewer than 200 characters in Unicode that you might expect
 to be able to appear in an identifier or other name, but are actually
-illegal.  Perl encountered one of them when parsing the name given by
-the C<%s>.  Its Unicode code point is shown.  You'll need to choose a
-different name.
+illegal.  Perl encountered one of them when parsing the name shown, just
+before the last S<<-- HERE>.  Its Unicode code point is shown.  You'll
+need to choose a different name.
 
 Most of the illegal ones involve a character enclosed in some shape,
 such as CIRCLED LATIN CAPITAL LETTER M.  But others are because of

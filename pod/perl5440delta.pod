@@ -667,7 +667,7 @@ result of embedding a large number as the repeat count for an item.
 =item *
 
 L<\x{%X} is a \w char that isn't valid in a name "%s"
-|perldiag/\x{%X} is a \w char that isn't valid in a name "%s">
+|perldiag/\x{%X} is a \w char that isn't valid in a name; marked by <-- HERE after %s<-- HERE %s>
 
 In most cases where this message now appears, an error would have
 occurred anyway, but the text would not have been helpful in finding the
