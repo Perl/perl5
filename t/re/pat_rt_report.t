@@ -1497,30 +1497,27 @@ EOP
         # \l and \u change only the first character after them.  They have no
         # effect on a later \N{NAME}, which keeps its \N{U+...} form, so it is
         # still valid in (?[ ]), where a bare character is a syntax error.
-        {
-            local $::TODO = '\l and \u stay in effect until \E';
-            $check->(@$_) for
-                [ '^\ufoo(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "Fooa", "Foox",
-                  '\N{NAME} in (?[ ]) after a finished \u' ],
-                [ '^\lFOO(?[ \N{U+61} + [b] ])$', "fOOa", "fOOx",
-                  '\N{U+...} in (?[ ]) after a finished \l' ],
-                [ '^\ufoo$empty(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "Fooa",
-                  "Foox", '... with a variable between' ],
-                [ '^\ufoo(?[ $not\N{LATIN SMALL LETTER A} ])$', "Foox", "Fooa",
-                  '... with a variable in the (?[ ])' ],
-                [ '^\ufoo\Ux\E(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "FooXa",
-                  "FooXx", '... with \U...\E between' ],
-                [ '^\ufoo\Qx\E(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "Fooxa",
-                  "Fooxx", '... with \Q...\E between' ],
-                [ '^\ufoo\lBAR(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "FoobARa",
-                  "FoobARx", '... with both \u and \l' ];
+        $check->(@$_) for
+            [ '^\ufoo(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "Fooa", "Foox",
+              '\N{NAME} in (?[ ]) after a finished \u' ],
+            [ '^\lFOO(?[ \N{U+61} + [b] ])$', "fOOa", "fOOx",
+              '\N{U+...} in (?[ ]) after a finished \l' ],
+            [ '^\ufoo$empty(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "Fooa",
+              "Foox", '... with a variable between' ],
+            [ '^\ufoo(?[ $not\N{LATIN SMALL LETTER A} ])$', "Foox", "Fooa",
+              '... with a variable in the (?[ ])' ],
+            [ '^\ufoo\Ux\E(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "FooXa",
+              "FooXx", '... with \U...\E between' ],
+            [ '^\ufoo\Qx\E(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "Fooxa",
+              "Fooxx", '... with \Q...\E between' ],
+            [ '^\ufoo\lBAR(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "FoobARa",
+              "FoobARx", '... with both \u and \l' ];
 
-            is(eval q{ qr/\ufoo\N{FULL STOP}/ }, '(?^:Foo\N{U+2E})',
-                'GH #25233 - \N{NAME} after a finished \u keeps the \N{U+...} form');
-            is(eval q{ qr/\u\N{LATIN SMALL LETTER A}\N{LATIN SMALL LETTER B}/ },
-                '(?^u:A\N{U+62})',
-                'GH #25233 - \u changes only the first of two \N{NAME}');
-        }
+        is(eval q{ qr/\ufoo\N{FULL STOP}/ }, '(?^:Foo\N{U+2E})',
+            'GH #25233 - \N{NAME} after a finished \u keeps the \N{U+...} form');
+        is(eval q{ qr/\u\N{LATIN SMALL LETTER A}\N{LATIN SMALL LETTER B}/ },
+            '(?^u:A\N{U+62})',
+            'GH #25233 - \u changes only the first of two \N{NAME}');
 
         # These are still affected by a case modifier
         $check->(@$_) for

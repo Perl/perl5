@@ -3414,7 +3414,8 @@ of the character.  If C<\Q> would quote that character, it is quoted, so
 it still matches literally.  A C<\N{...}> that names several characters
 keeps the intermediate form there, so that a quantifier or a bracketed
 character class still treats it as one unit.  Its case is not changed,
-and under C<\L> or C<\F> it is not supported.
+and under C<\L> or C<\F> it is not supported.  C<\l> and C<\u> affect a
+C<\N{...}> only if there is no literal text between them.
 
 However any other combinations of C<\> followed by a character
 are not substituted but only skipped, in order to parse them

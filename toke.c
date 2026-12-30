@@ -3247,13 +3247,8 @@ S_scan_const(pTHX_ char *start)
      * form that is only meaningful to the regex compiler. */
     const bool in_quotemeta = PL_lex_inpat && PL_lex_casemods
                 && memchr(PL_lex_casestack, 'Q', PL_lex_casemods);
-
-    /* Any other case modifier in a pattern changes the case of the text
-     * this returns, so a named single character has to become the
-     * character there too.  Without a \Q to quote it, it is quoted here
-     * the way quotemeta() would quote it, so that it stays a literal in
-     * the pattern. */
-    const bool in_casemod = PL_lex_inpat && PL_lex_casemods && ! in_quotemeta;
+    bool in_casemod = FALSE;            /* does another case modifier apply to
+                                           the current \N{}? */
 
     const bool s_is_utf8 = cBOOL(UTF);  /* Is the source string assumed to be
                                            UTF8?  But, this can show as true
@@ -4094,6 +4089,18 @@ S_scan_const(pTHX_ char *start)
                 }
 
                 /* Here it looks like a named character */
+
+                /* A case modifier other than \Q changes the case of the text
+                 * this returns, so a named single character in a pattern has
+                 * to become the character there too.  Without a \Q to quote
+                 * it, it is quoted here the way quotemeta() would quote it, so
+                 * that it stays a literal in the pattern.  \l and \u only
+                 * matter if nothing comes before this in the output. */
+                in_casemod = PL_lex_inpat && ! in_quotemeta
+                    && (   strpbrk(PL_lex_casestack, "LUF")
+                        || (   d == SvPVX_const(sv)
+                            && strpbrk(PL_lex_casestack, "lu")));
+
                 while (s < rbrace && isBLANK(*s)) {
                     s++;
                 }
@@ -4605,6 +4612,17 @@ S_scan_const(pTHX_ char *start)
     } /* while loop to process each character */
 
     PL_parser->lex_in_charclass = in_charclass;
+
+    /* \l and \u stay on the stack until \E or the end, but they are finished
+     * once there is some text for them.  Blank them, so that they don't affect
+     * a later \N{}.  The entries have to stay, as each one stands for an open
+     * parenthesis that yyl_interpcasemod() still has to close. */
+    if (PL_lex_inpat && d > SvPVX_const(sv)) {
+        for (char * mod = PL_lex_casestack; *mod; mod++) {
+            if (*mod == 'l' || *mod == 'u')
+                *mod = ' ';
+        }
+    }
 
     {
         const STRLEN off = d - SvPVX(sv);
