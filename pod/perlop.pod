@@ -1868,7 +1868,7 @@ C<\L>, C<\U>, C<\F>, and C<\Q> can stack, in which case you need one
 C<\E> for each.  For example:
 
     say "This \Qquoting \ubusiness \Uhere isn't\E done yet,\E is it?";
-    This quoting Business HERE ISN'T done yet, is it?
+    This quoting\ Business\ HERE\ ISN\'T\ done\ yet\, is it?
 
 If a S<C<use locale>> form that includes C<LC_CTYPE> is in effect (see
 L<perllocale>), the case map used by C<\l>, C<\L>, C<\u>, and C<\U> is
@@ -2147,7 +2147,7 @@ normalized version of the original pattern, but this may change).
 For example,
 
     $rex = qr/my.STRING/is;
-    print $rex;                 # prints (?si-xm:my.STRING)
+    print $rex;                 # prints (?^si:my.STRING)
     s/$rex/foo/;
 
 is equivalent to
@@ -2400,15 +2400,14 @@ match.
 =item C<\G I<assertion>>
 
 You can intermix C<m//g> matches with C<m/\G.../g>, where C<\G> is a
-zero-width assertion that matches the exact position where the
-previous C<m//g>, if any, left off.  Without the C</g> modifier, the
-C<\G> assertion still anchors at C<pos()> as it was at the start of
-the operation (see L<perlfunc/pos>), but the match is of course only
-attempted once.  Using C<\G> without C</g> on a target string that has
-not previously had a C</g> match applied to it is the same as using
-the C<\A> assertion to match the beginning of the string.  Note also
-that, currently, C<\G> is only properly supported when anchored at the
-very beginning of the pattern.
+zero-width assertion that matches the exact position where the previous
+C<m//g>, if any, left off.  Without the C</g> modifier, the C<\G>
+assertion still anchors at C<pos()> as it was at the start of the
+operation (see L<perlfunc/pos>), but the match is of course only
+attempted once.  Using C<\G> without C</g> on a target string whose
+C<pos()> is not defined is the same as using the C<\A> assertion to match
+the beginning of the string.  Note also that, currently, C<\G> is only
+properly supported when anchored at the very beginning of the pattern.
 
 Examples:
 
