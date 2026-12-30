@@ -2750,6 +2750,9 @@ a(?<=(*:A)a)((*:B)x|)	ab	y	$::REGMARK	A	-	mark in a true lookbehind
 \A(*:A)(?:(?:(?>(*:B)a)(?=(*:C)b)b)*(*THEN)c|ababx)	ababx	y	$&-$::REGMARK	ababx-A	-	(*THEN) cut back past repeated atomic groups and lookaheads
 \A(*:A)(?:(?>(*:B)a)(?=(*:C)b)b)*x	ababx	y	$&-$::REGMARK	ababx-C	-	marks in repeated atomic groups and lookaheads
 \A(*:A)(?:(?>(*:B)a)(?=(*:C)b)b)*+(*PRUNE)x	ababx	y	$&-$::REGMARK	ababx-C	-	marks in a possessive group before (*PRUNE)
+\A(?>(*:M)a)(?!b(*PRUNE)x)b	ab	y	$&-$::REGMARK	ab-M	-	(*PRUNE) in a negative lookahead after an atomic group that set a mark
+\A(?=(*:M)a)(?!a(*COMMIT)x)ab	ab	y	$&-$::REGMARK	ab-M	-	(*COMMIT) in a negative lookahead after a lookahead that set a mark
+\A(?>(*:M)a)(?!b(*THEN)x)b	ab	y	$&-$::REGMARK	ab-M	-	(*THEN) in a negative lookahead after an atomic group that set a mark
 
 
 # GH #17427: retry a floating substring search at successive line starts
