@@ -50,7 +50,10 @@
 # handles; in 5.12 this means just \N{NAME} and \N{U+...}.
 #
 # Set PERL_REGEXP_TEST_START and PERL_REGEXP_TEST_END to run a range of input
-# lines while keeping the original test numbering.
+# lines while keeping the original test numbering.  alpha_assertions.t adds
+# tests after the input lines.  To include one of those, set only
+# PERL_REGEXP_TEST_START, to the original test number given in its name.  The
+# added tests are numbered differently then.
 #
 # Note that columns 2,3 and 5 are all enclosed in double quotes and then
 # evalled; so something like a\"\x{100}$1 has length 3+length($1).
@@ -111,7 +114,7 @@ close $TESTS;
 
 my $test_num = 0;
 my $first_test = $ENV{PERL_REGEXP_TEST_START} // 1;
-my $last_test = $ENV{PERL_REGEXP_TEST_END} // scalar @tests;
+my $last_test = $ENV{PERL_REGEXP_TEST_END};
 
 # Some scenarios add extra tests to those just read in.  For those where there
 # is a character set translation, the added test will already have been
@@ -153,7 +156,9 @@ $::normalize_pat = $::normalize_pat; # silence warning
 TEST:
 foreach (@tests) {
     $test_num++;
-    if ($test_num < $first_test || $test_num > $last_test) {
+    if (   $test_num < $first_test
+        || (defined $last_test && $test_num > $last_test))
+    {
         print "ok $test_num # skipped outside requested test range\n";
         next;
     }
@@ -241,9 +246,10 @@ foreach (@tests) {
             $reason = "Pattern doesn't contain assertions";
         }
         elsif ($comment !~ $expanded_text_re) {
-            my $expanded_pat = $pat;
-
+            # This one has no long name
             $pat =~ s/\( \? > /(*atomic:/xg;
+
+            my $expanded_pat = $pat;
 
             if ($pat =~ s/\( \? = /(*pla:/xg) {
                 $expanded_pat =~ s//(*positive_lookahead:/g;
@@ -261,7 +267,7 @@ foreach (@tests) {
                 $comment .= " $expanded_text $test_num";
                 push @tests, join "\t", $expanded_pat,
                                         $subject // "",
-                                        $result // "",
+                                        ($result // "") . ($todo ? "T" : ""),
                                         $repl // "",
                                         $expect // "",
                                         $reason // "",
