@@ -232,6 +232,19 @@ now explains that the restriction applies by default and refers to L<perlre>.
 
 [L<GH #9893|https://github.com/Perl/perl5/issues/9893>]
 
+=item *
+
+L<Can't locate object method "%s" via package "%s" (perhaps you forgot to load it?)|perldiag/"Can't locate object method "%s" via package "%s" (perhaps you forgot to load it?)">
+
+This error message no longer mentions the package name twice.
+
+=item *
+
+L<While trying to resolve method call %s-E<gt>%s() can not locate package "%s" yet it is mentioned in
+@%s::ISA (perhaps you forgot to load it?)|perldiag/"While trying to resolve method call %s-E<gt>%s() can not locate package "%s" yet it is mentioned in @%s::ISA (perhaps you forgot to load it?")>
+
+This error message no longer mentions the package name twice.
+
 =back
 
 =head1 Configuration and Compilation
