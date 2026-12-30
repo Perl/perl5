@@ -2042,6 +2042,10 @@ xay(?<!x(*PRUNE)qy|ay)	xay	y	$&	xay	-	(*PRUNE) in a variable-length negative loo
 xay(?<!x(*SKIP)qy|ay)	xay	y	$&	xay	-	(*SKIP) in a variable-length negative lookbehind
 xay(?<!x(*COMMIT)qy|ay)	xay	y	$&	xay	-	(*COMMIT) in a variable-length negative lookbehind
 xay(?<=x(*PRUNE)qy|ay)	xay	n	-	-	-	(*PRUNE) in a variable-length positive lookbehind still acts
+xay(?<!x(*THEN)qy|ay)	xay	n	-	-	-	(*THEN) in a variable-length negative lookbehind, trie
+xay(?<=x(*THEN)qy|ay)	xay	y	$&	xay	-	(*THEN) in a variable-length positive lookbehind, trie
+xay(?<!x(*THEN)qy|[ab]y)	xay	n	-	-	-	(*THEN) in a variable-length negative lookbehind
+xay(?<=x(*THEN)qy|[ab]y)	xay	y	$&	xay	-	(*THEN) in a variable-length positive lookbehind
 
 # A (*SKIP:NAME) whose (*MARK:NAME) lies outside the assertion leaves the
 # assertion, as in PCRE2, and the next attempt starts at the mark.
@@ -2775,6 +2779,8 @@ a(?<=(*:A)a)((*:B)x|)	ab	y	$::REGMARK	A	-	mark in a true lookbehind
 \A(?>(*:M)a)(?!b(*PRUNE)x)b	ab	y	$&-$::REGMARK	ab-M	-	(*PRUNE) in a negative lookahead after an atomic group that set a mark
 \A(?=(*:M)a)(?!a(*COMMIT)x)ab	ab	y	$&-$::REGMARK	ab-M	-	(*COMMIT) in a negative lookahead after a lookahead that set a mark
 \A(?>(*:M)a)(?!b(*THEN)x)b	ab	y	$&-$::REGMARK	ab-M	-	(*THEN) in a negative lookahead after an atomic group that set a mark
+\A(*:R)(?:a(*THEN:Q)z|ac)b	acb	y	$&-$::REGMARK	acb-R	-	(*THEN:NAME) in a failed word of a trie
+\A(?:a(*THEN:Q)z|a(*:R)c)b	acb	y	$&-$::REGMARK	acb-R	-	mark in the next word of a trie after (*THEN:NAME)
 
 
 # GH #17427: retry a floating substring search at successive line starts
