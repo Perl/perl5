@@ -1387,6 +1387,152 @@ EOP
             'a code block inside a class after interpolation is literal');
     }
 
+    {
+        # GH #25233: in a pattern the lexer turns \N{...} into the
+        # \N{U+...} form for the regex compiler.  \L, \U, \F, \l and \u
+        # then changed the case of that text rather than of the
+        # character, so \U\N{LATIN SMALL LETTER A} matched "a" and
+        # \L\N{COLON} failed to compile.  The patterns are compiled at
+        # run time, since some of them fail to compile without the fix.
+        #
+        # Each test is the pattern, a string it must match, a string it
+        # must not match (or undef), a description, and any flags.
+        my $check = sub {
+            my ($pat, $match, $no_match, $name, $flags) = @_;
+            $flags //= "";
+
+            my ($empty, $not) = ("", "!");
+            my $qr = eval "qr/$pat/$flags";
+            my $ok = defined $qr && $match =~ $qr
+                     && (! defined $no_match || $no_match !~ $qr);
+            ok($ok, "GH #25233 - $name")
+                or diag(defined $qr ? "qr is $qr" : "\$@ = $@");
+        };
+
+        {
+            # The case modifier applies to the named character
+            $check->(@$_) for
+                [ '^\U\N{LATIN SMALL LETTER A}$', "A", "a", '\U\N{NAME}' ],
+                [ '^\L\N{LATIN CAPITAL LETTER A}$', "a", "A", '\L\N{NAME}' ],
+                [ '^\F\N{LATIN CAPITAL LETTER SHARP S}$', "ss", undef,
+                  '\F\N{NAME}' ],
+                [ '^\u\N{LATIN SMALL LETTER A}b$', "Ab", "ab", '\u\N{NAME}' ],
+                [ '^\l\N{LATIN CAPITAL LETTER A}B$', "aB", "AB",
+                  '\l\N{NAME}' ],
+                [ '^\U\N{U+61}$', "A", "a", '\U\N{U+...}' ],
+                [ '^[\U\N{LATIN SMALL LETTER A}]$', "A", "a",
+                  '\U\N{NAME} in a bracketed class' ];
+
+            # \L\N{COLON} used to fail to compile
+            $check->('^\L\N{COLON}$', ":", undef, '\L\N{COLON} compiles');
+
+            # The character is quoted where quotemeta() would quote it
+            is(eval q{ qr/\U\N{FULL STOP}/ }, '(?^u:\.)',
+                'GH #25233 - qr// stringification of \U\N{FULL STOP}');
+
+            # A qr constant handler gets the quoted character
+            my @seen;
+            eval q{
+                BEGIN {
+                    require overload;
+                    overload::constant(qr => sub { push @seen, $_[1]; $_[1] });
+                }
+                qr/\U\N{FULL STOP}/;
+                1;
+            } or diag("\$@ = $@");
+            is(join("|", @seen), '\\.',
+                'GH #25233 - a qr constant handler gets the quoted character');
+
+            # As in a string, \U warns about a code point above Unicode
+            warning_like(sub { eval q{ use warnings; qr/\U\N{U+110000}/ } },
+                qr/^Operation "uc" returns its argument for non-Unicode code point 0x110000 /,
+                'GH #25233 - \U\N{U+110000} warns as in a string');
+        }
+
+        # Regression guards: these pass with and without the fix.  A
+        # character without case keeps working, as its \N{U+...} text
+        # survives the case change.  An empty string would match if /x
+        # dropped the whitespace.  Under \u the quoting backslash comes
+        # first, which ucfirst() leaves alone.
+        $check->(@$_) for
+            [ '^\U\N{FULL STOP}$', ".", "x",
+              'a metacharacter under \U is literal (regression guard)' ],
+            [ '^\u\N{FULL STOP}x$', ".x", "xx",
+              'a metacharacter under \u is literal (regression guard)' ],
+            [ '^\U\N{SPACE}$', " ", "",
+              '\N{SPACE} under \U and /x (regression guard)', 'x' ],
+            [ '^\U\N{U+2028}$', "\x{2028}", "",
+              '\N{U+2028} under \U and /x (regression guard)', 'x' ],
+            [ '^\U\Q\N{FULL STOP}\E\E$', ".", "x",
+              '\N{FULL STOP} under \U and \Q is quoted once'
+              . ' (regression guard)' ],
+
+            # Characters special in a bracketed class
+            [ '^[\U\N{FULL STOP}]$', ".", "x",
+              'a metacharacter under \U in a class is literal'
+              . ' (regression guard)' ],
+            [ '^[a\U\N{HYPHEN-MINUS}z]$', "-", "b",
+              '\N{HYPHEN-MINUS} under \U in a class is not a range'
+              . ' (regression guard)' ],
+            [ '^[\U\N{CIRCUMFLEX ACCENT}a]$', "^", "b",
+              '\N{CIRCUMFLEX ACCENT} under \U does not negate a class'
+              . ' (regression guard)' ],
+            [ '^[\U\N{RIGHT SQUARE BRACKET}a]$', "]", "b",
+              '\N{RIGHT SQUARE BRACKET} under \U does not end a class'
+              . ' (regression guard)' ],
+
+            # A \N{} of several characters keeps its \N{U+...} form,
+            # which the regex compiler treats as one unit for a
+            # quantifier or a bracketed class.  Its case is not changed.
+            [ '^\U\N{U+61.62}+$', "abab", "abb",
+              'a quantifier after a dotted \N{U+...} under \U covers all'
+              . ' of it (regression guard)' ],
+            [ '^[\U\N{U+61.62}]$', "ab", "a",
+              'a dotted \N{U+...} under \U in a class matches as a'
+              . ' sequence (regression guard)' ],
+            [ '^\U\N{U+61.2E.62}$', "a.b", "axb",
+              'a metacharacter in a dotted \N{U+...} under \U is literal'
+              . ' (regression guard)' ];
+
+        # \l and \u change only the first character after them.  They have no
+        # effect on a later \N{NAME}, which keeps its \N{U+...} form, so it is
+        # still valid in (?[ ]), where a bare character is a syntax error.
+        $check->(@$_) for
+            [ '^\ufoo(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "Fooa", "Foox",
+              '\N{NAME} in (?[ ]) after a finished \u' ],
+            [ '^\lFOO(?[ \N{U+61} + [b] ])$', "fOOa", "fOOx",
+              '\N{U+...} in (?[ ]) after a finished \l' ],
+            [ '^\ufoo$empty(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "Fooa",
+              "Foox", '... with a variable between' ],
+            [ '^\ufoo(?[ $not\N{LATIN SMALL LETTER A} ])$', "Foox", "Fooa",
+              '... with a variable in the (?[ ])' ],
+            [ '^\ufoo\Ux\E(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "FooXa",
+              "FooXx", '... with \U...\E between' ],
+            [ '^\ufoo\Qx\E(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "Fooxa",
+              "Fooxx", '... with \Q...\E between' ],
+            [ '^\ufoo\lBAR(?[ \N{LATIN SMALL LETTER A} + [b] ])$', "FoobARa",
+              "FoobARx", '... with both \u and \l' ];
+
+        is(eval q{ qr/\ufoo\N{FULL STOP}/ }, '(?^:Foo\N{U+2E})',
+            'GH #25233 - \N{NAME} after a finished \u keeps the \N{U+...} form');
+        is(eval q{ qr/\u\N{LATIN SMALL LETTER A}\N{LATIN SMALL LETTER B}/ },
+            '(?^u:A\N{U+62})',
+            'GH #25233 - \u changes only the first of two \N{NAME}');
+
+        # These are still affected by a case modifier
+        $check->(@$_) for
+            [ '^\ufoo\U\N{LATIN SMALL LETTER A}$', "FooA", "Fooa",
+              '\U\N{NAME} after a finished \u' ],
+            [ '^\u\Lfoo\N{LATIN CAPITAL LETTER A}$', "Fooa", "FooA",
+              '\N{NAME} under \u\L' ],
+            [ '^\ufoo\u\N{LATIN SMALL LETTER A}$', "FooA", "Fooa",
+              '\u\N{NAME} after a finished \u' ],
+            [ '^\u$empty\N{LATIN SMALL LETTER A}$', "A", "a",
+              '\N{NAME} after \u and an empty variable' ],
+            [ '^[\u\N{LATIN SMALL LETTER A}\N{LATIN SMALL LETTER B}]$', "A",
+              "B", '\u\N{NAME} in a bracketed class' ];
+    }
+
     done_testing();
 } # End of sub run_tests
 
