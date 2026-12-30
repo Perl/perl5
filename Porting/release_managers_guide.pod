@@ -902,6 +902,18 @@ For a MAINT release use something like this instead:
 Ideally, also fill in a summary of the major changes to each module for which
 an entry has been added by F<corelist-perldelta.pl>.
 
+Look for changes to pod/* to itemize in the "Changes to Existing Documentation" section:
+
+ $ git log -p --reverse --stat --pretty=fuller 5.X.(Y-1)..HEAD pod/
+
+"Diagnostics" changes go into their own section:
+
+  $ git diff 5.X.(Y-1)..HEAD pod/perldiag.pod
+
+Look for changes to "Configuration and Compilation" with:
+
+  $ git diff 5.X.(Y-1)..HEAD Configure installman installperl
+
 You should add pod links for GitHub issue references thusly:
 
  $ perl -gpi -e 's{(?<!<)\b(?:GH|github)\s*#(\d+)}{L<GH #$1|https://github.com/Perl/perl5/issues/$1>}ig' pod/perldelta.pod
