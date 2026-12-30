@@ -235,7 +235,7 @@ foreach (@tests) {
         $testname .= " - $comment" if $comment;
     }
     if (! $skip && $alpha_assertions) {
-        my $assertions_re = qr/ (?: \Q(?\E (?: > | <? [=>] ) ) /x;
+        my $assertions_re = qr/ (?: \Q(?\E (?: > | <? [=!] ) ) /x;
         if ($pat !~ $assertions_re && $comment !~ $expanded_text_re) {
             $skip++;
             $reason = "Pattern doesn't contain assertions";
