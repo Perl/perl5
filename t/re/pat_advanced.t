@@ -1353,6 +1353,35 @@ sub run_tests {
     }
 
     {
+        # After a failed match, $REGERROR is the name of the last verb that
+        # ran. (*THEN) and (*ACCEPT) must record their name as they run, as
+        # the other verbs do, since the group they are in may discard their
+        # state when it succeeds.
+        local $REGERROR;
+        for my $verb (qw(PRUNE MARK COMMIT THEN ACCEPT)) {
+            my $late = $verb eq 'THEN' || $verb eq 'ACCEPT';
+            for my $test (["^(?>a(*$verb:last))[bd]",               $late],
+                          ["^(?=a(*$verb:last))a[bd]",              $late],
+                          ["^(?!a(*$verb:last))a",                  $late],
+                          ["^a(*PRUNE:first)(?>c(*$verb:last))[d]", $late],
+                          ["^a(*THEN:first)(?>c(*$verb:last))[d]",  1]) {
+                my ($pat, $todo) = @$test;
+                unlike("acb", qr/$pat/, "/$pat/ does not match");
+                local $::TODO = 'the name is lost' if $todo;
+                is($REGERROR, 'last', "/$pat/ sets \$REGERROR");
+            }
+        }
+
+        for my $pat ('^a(*THEN:first)c(*MARK:last)[d]',
+                     '^(?:a(*THEN:first)c(*MARK:last)[d]|ac)[d]',
+                     '^a(*THEN:first)(*FAIL:last)') {
+            local $::TODO = 'the name is lost';
+            "acb" =~ /$pat/;
+            is($REGERROR, 'last', "/$pat/ sets \$REGERROR");
+        }
+    }
+
+    {
         #Mindnumbingly simple test of (*THEN)
         for ("ABC","BAX") {
             ok /A (*THEN) X | B (*THEN) C/x, "Simple (*THEN) test";
