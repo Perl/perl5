@@ -3186,7 +3186,8 @@ be set. If another branch in the inner parentheses was matched, such as in the
 string 'ACDE', then the C<"D"> and C<"E"> would have to be matched as well.
 
 You can provide an argument, which will be available in the var
-C<$REGMARK> after the match completes.
+C<$REGMARK> after the match completes, or in C<$REGERROR> if the match
+fails later on.
 
 =back
 

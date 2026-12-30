@@ -9734,7 +9734,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
         case ACCEPT:  /*  (*ACCEPT)  */
             is_accepted = true;
             if (VERB_HAS_ARG(scan))
-                sv_yes_mark = MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ]);
+                sv_yes_mark = sv_commit = MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ]);
             utmp = ACCEPT_CLOSE_TO_CAPTURE(scan);
 
             if ( utmp ) {
@@ -10261,7 +10261,7 @@ NULL
                 ? MUTABLE_SV(rexi->data->data[ VERB_ARG_DATA_SLOT( scan ) ])
                 : NULL;
             if (st->u.mark.mark_name)
-                sv_yes_mark = st->u.mark.mark_name;
+                sv_yes_mark = sv_commit = st->u.mark.mark_name;
             PUSH_STATE_GOTO(CUTGROUP_next, next, locinput, loceol,
                             script_run_begin);
             NOT_REACHED; /* NOTREACHED */
@@ -10270,8 +10270,6 @@ NULL
             do_cutgroup = 1;
             no_final = 1;
             sv_yes_mark = st->u.mark.prev_yes_mark;
-            if (st->u.mark.mark_name)
-                sv_commit = st->u.mark.mark_name;
             sayNO;
             NOT_REACHED; /* NOTREACHED */
 

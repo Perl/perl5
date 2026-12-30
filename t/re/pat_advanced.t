@@ -1359,15 +1359,12 @@ sub run_tests {
         # state when it succeeds.
         local $REGERROR;
         for my $verb (qw(PRUNE MARK COMMIT THEN ACCEPT)) {
-            my $late = $verb eq 'THEN' || $verb eq 'ACCEPT';
-            for my $test (["^(?>a(*$verb:last))[bd]",               $late],
-                          ["^(?=a(*$verb:last))a[bd]",              $late],
-                          ["^(?!a(*$verb:last))a",                  $late],
-                          ["^a(*PRUNE:first)(?>c(*$verb:last))[d]", $late],
-                          ["^a(*THEN:first)(?>c(*$verb:last))[d]",  1]) {
-                my ($pat, $todo) = @$test;
+            for my $pat ("^(?>a(*$verb:last))[bd]",
+                         "^(?=a(*$verb:last))a[bd]",
+                         "^(?!a(*$verb:last))a",
+                         "^a(*PRUNE:first)(?>c(*$verb:last))[d]",
+                         "^a(*THEN:first)(?>c(*$verb:last))[d]") {
                 unlike("acb", qr/$pat/, "/$pat/ does not match");
-                local $::TODO = 'the name is lost' if $todo;
                 is($REGERROR, 'last', "/$pat/ sets \$REGERROR");
             }
         }
@@ -1375,7 +1372,6 @@ sub run_tests {
         for my $pat ('^a(*THEN:first)c(*MARK:last)[d]',
                      '^(?:a(*THEN:first)c(*MARK:last)[d]|ac)[d]',
                      '^a(*THEN:first)(*FAIL:last)') {
-            local $::TODO = 'the name is lost';
             "acb" =~ /$pat/;
             is($REGERROR, 'last', "/$pat/ sets \$REGERROR");
         }

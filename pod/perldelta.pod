@@ -379,6 +379,13 @@ attempt that recorded one.  [GH #16630]
 
 =item *
 
+After a failed match, C<$REGERROR> could miss the name of a C<(*THEN:NAME)>
+or C<(*ACCEPT:NAME)> in an atomic group or a lookaround, and could hold the
+name of a C<(*THEN:NAME)> when another named verb had run after it.  Both
+now record their name when they run, as C<(*PRUNE:NAME)> does.  [GH #25274]
+
+=item *
+
 After a successful match, C<$REGMARK> could be set to 1, or to the name
 of a mark that was not on the successful path.  It now names the last
 mark on the path that matched.  A mark inside an atomic group or a
