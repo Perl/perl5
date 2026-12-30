@@ -200,6 +200,34 @@ is($_, "ab\n:cd\n:ef\n","check that split /^/ is treated as split /^/m");
 $_ = join ':', split /\A/, "ab\ncd\nef\n";
 is($_, "ab\ncd\nef\n","check that split /\A/ is NOT treated as split /^/m");
 
+{
+    # An empty group matches nothing, so it doesn't change what /^/ means.
+    my $empty = qr//;
+    local $::TODO = "(?:) turns off the special case";
+    for my $test (['(?:)^',     qr/(?:)^/],
+                  ['^(?:)',     qr/^(?:)/],
+                  ['(?:)^(?:)', qr/(?:)^(?:)/],
+                  ['(?:)(?:)^(?:)(?:)', qr/(?:)(?:)^(?:)(?:)/],
+                  ['$empty^',   qr/$empty^/],
+                  ['^$empty',   qr/^$empty/])
+    {
+        my ($name, $pattern) = @$test;
+        is(join(':', split $pattern, "ab\ncd\nef\n"), "ab\n:cd\n:ef\n",
+           "split /$name/ is treated as split /^/m");
+    }
+}
+
+# These are not the same as /^/.
+for my $test (['(?:)\A', qr/(?:)\A/],
+              ['\A(?:)', qr/\A(?:)/],
+              ['(?:)^c', qr/(?:)^c/],
+              ['^(?:)$', qr/^(?:)$/])
+{
+    my ($name, $pattern) = @$test;
+    is(join(':', split $pattern, "ab\ncd\nef\n"), "ab\ncd\nef\n",
+       "split /$name/ is NOT treated as split /^/m");
+}
+
 # see if @a = @b = split(...) optimization works
 @list1 = @list2 = split ('p',"a p b c p");
 ok(@list1 == @list2 &&
