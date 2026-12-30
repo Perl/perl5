@@ -1800,6 +1800,15 @@ a(*MARK:cut)a(*SKIP:cut)bc	aaabc	y	$&	aabc	-	named skip resumes at mark
 (a(*COMMIT)b){0}a(?1)|aac	aac	n	-	-	-	GH #16629: commit in a called {0} group
 (?(DEFINE)(a(*COMMIT)b))a(?1)|aac	aac	n	-	-	-	GH #18897: commit in a called DEFINE group
 (a(*COMMIT)b){0}a(?1)|aac	xaab	y	$&	aab	-	GH #16629: successful call path
+x(?:(?=\w*?(?1))\w)+(?(DEFINE)((*PRUNE)a))	xab	Tn	-	-	-	called PRUNE in a repeated lookahead
+x(?:(?=\w*?(?1))\w)+(?(DEFINE)((*SKIP)a))	xab	Tn	-	-	-	called SKIP in a repeated lookahead
+x(?:(?=\w*?(?1))\w)+(?(DEFINE)((*COMMIT)a))	xab	Tn	-	-	-	called COMMIT in a repeated lookahead
+x(?:(?=\w*?(?&v))\w){1,3}(?(DEFINE)(?<v>(*THEN)a))	xab	Tn	-	-	-	called THEN in a repeated lookahead
+x(?:(?=\w*?((*PRUNE)a))\w)+	xab	n	-	-	-	PRUNE written in a repeated lookahead
+x(?=\w*?(?1))\wzz(?(DEFINE)((*COMMIT)a))	xbxazz	Tn	-	-	-	literal after a called COMMIT
+x(?=\w*?((*COMMIT)a))\wzz	xbxazz	n	-	-	-	literal after a COMMIT in a lookahead
+x(?=\w*?(?1))\wzz(?(DEFINE)(a))	xbxazz	y	$-[0]-$+[0]	2-6	-	literal after a call without a verb
+x(?:(?=\w*?(?1))\w)+(?(DEFINE)(a))	xab	y	$-[0]-$+[0]	0-2	-	a repeat of a call without a verb
 
 # Word boundaries after (*SKIP).
 \b(?:\w+=(*SKIP)(*F)|admin)\b	admin	y	$&	admin	-	bare deny word
