@@ -58,6 +58,8 @@
 #   undef SvVMAGICAL_off
 #   undef SvVMAGICAL_on
 #   undef UNI_DISPLAY_TR_
+#   undef UTF8_MAX_CONTINUATION_BYTE
+#   undef UTF_MAX_CONTINUATION_BYTE
 #   if !defined(PERL_EXT)
 #     undef DEBUG_ONLY
 #     undef GV_CACHE_ONLY
