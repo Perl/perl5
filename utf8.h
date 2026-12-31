@@ -346,7 +346,7 @@ UTF-EBCDIC on an EBCDIC platform:
     uv_to_utf8(encoded, sharp_s);
 
 Most Perl character-handling functions already use native-Unicode code points.
-For example, C<valid_utf8_to_uv> returns the native-Unicode code point that
+For example, C<utf8_to_uv_or_die> returns the native-Unicode code point that
 C<uv_to_utf8> expects.  Passing that result through C<UNI_TO_NATIVE> would
 treat the native-Unicode value as a standard Unicode number, possibly changing
 the character on EBCDIC platforms.  Such a mistake has no effect on ASCII
