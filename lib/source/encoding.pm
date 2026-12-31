@@ -9,6 +9,7 @@ our $ascii_hint_bits = 0x00000010;
 sub import {
     unimport();     # Get rid of any 'use utf8'
     my (undef, $arg) = @_;
+    die 'Too many arguments for source::encoding' if @_ > 2;
     if ($arg eq 'utf8') {
         require utf8;
         utf8->import;
@@ -23,6 +24,7 @@ sub import {
 }
 
 sub unimport {
+    die 'Too many arguments for source::encoding' if @_ > 1;
     $^H &= ~$ascii_hint_bits;
     utf8->unimport;
 }
@@ -62,7 +64,7 @@ remainder of its scope.  The meaning of non-ASCII characters is then
 undefined.
 
 S<C<use source::encoding 'ascii'>> is automatically enabled within the
-lexical scope of a S<C<use v5.41.0>> or higher.
+lexical scope of a S<C<use v5.40.0>> or higher.
 
 =head1 SEE ALSO
 
