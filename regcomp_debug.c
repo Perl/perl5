@@ -627,18 +627,20 @@ Perl_regprop(pTHX_ const regexp *prog, SV *sv, const regnode *o, const regmatch_
                 (UV)TRIE_ALPHABET_SIZE);
           }
         });
-        if (trie->before_paren || trie->after_paren)
-            sv_catpvf(sv, " (buf:%" IVdf "/%" IVdf ")",
-                    (IV)trie->before_paren,(IV)trie->after_paren);
     } else if (k == CURLY) {
         U32 lo = CURLY_MIN_REPEAT(o), hi = CURLY_MAX_REPEAT(o);
-        if (CURLY_HAS_CAPTURES(o))
-            sv_catpvf(sv, "<%d:%d>", CURLY_FIRST_CAPTURE(o),
-                                   CURLY_LAST_CAPTURE(o));
-        if (op == CURLYM || op == CURLYN)
+        if (op == CURLYM || op == CURLYN) {
             sv_catpvf(sv, "[%d]", CURLY_CAPTURE_PARENS(o));
-        else if (op == CURLYX)
-            sv_catpvf(sv, "[%d]", CURLYX_CAPTURE_FLOOR(o));
+            if (CURLYNM_FLAGS(o) & CURLYNM_CLEAR_CAPTURE_MODE)
+                sv_catpvs(sv, "<clear>");
+        }
+        else {
+            if (CURLY_HAS_CAPTURES(o))
+                sv_catpvf(sv, "<%d:%d>", CURLY_FIRST_CAPTURE(o),
+                                       CURLY_LAST_CAPTURE(o));
+            if (op == CURLYX)
+                sv_catpvf(sv, "[%d]", CURLYX_CAPTURE_FLOOR(o));
+        }
         sv_catpvf(sv, "{%u,", (unsigned) lo);
         if (hi == REG_INFTY)
             sv_catpvs(sv, "INFTY");

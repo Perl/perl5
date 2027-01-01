@@ -1106,6 +1106,18 @@ sub run_tests {
     }
 
     {
+        # GH #25081: an atomic group inside a lookbehind must restore the
+        # lookbehind's end, not a value left in the reused state slot by
+        # an earlier match. A fresh process gives a known earlier match.
+        fresh_perl_is(<<'PROG', "match\n", {},
+my $s = "ab";
+$s =~ /(?<=a(?=b))b/;
+print(($s =~ /(?<=(?>b))/) ? "match\n" : "no match\n");
+PROG
+            'GH #25081: atomic group in a lookbehind after an earlier match');
+    }
+
+    {
         my $message = "REG_INFTY tests";
         # Tests which depend on REG_INFTY
 
@@ -3637,6 +3649,272 @@ PROG
         my $c = "c" x 150000;
         print "ok" if "1a" =~ /^(?:(?:\da|$b)|$c)/;
         PROG
+    }
+
+    {
+        # A //g match that fails keeps the captures of the previous match
+        # of the same pattern, including $+ and $^N. The postfix loop
+        # keeps that match in scope.
+        my $s = "bbz";
+        1 while $s =~ /(?:(?<x>a)|(?<x>b))(?!z)/g;
+        is(join("/", map { $_ // "-" } $&, $2, $+, $^N, $+{x}, $-[2]),
+           "b/b/b/b/b/0", 'failed //g match keeps the previous captures');
+    }
+
+    {
+        # Cross several slabs of backtracking states. On each fooxybc
+        # the first branch captures x and y before failing. The second
+        # branch needs both values from the preceding foobca.
+        my $subject = 'foobcafooxybc' x 256;
+        for my $limit (65536, -1) {
+            local ${^RE_TRIE_MAXBUF} = $limit;
+            my $rx = qr/\A(?:foo(.)(.)a|foo..\1\2|bar)+\z(?#trie limit $limit)/;
+            is($subject =~ $rx ? "$1$2" : 'no match', 'bc',
+               "restore repeated captures across slabs, trie limit $limit");
+        }
+    }
+
+    {
+        # The suffix records which of A, B and C have a value. A semicolon
+        # ends the middle iteration and a colon ends the outer one. X skips
+        # the inner repeat altogether, so only an enclosing clear capture
+        # mode can clear the previous values there.
+        my @modes = ('?:', '*retain_capture_mode:', '*clear_capture_mode:');
+        my @suffix = qw(DFH DFI DGH DGI EFH EFI EGH EGI);
+        my $check = '(?(1)D|E)(?(2)F|G)(?(3)H|I)';
+        for my $outer (@modes) {
+            for my $middle (@modes) {
+                for my $inner (@modes) {
+                    my $rx = qr/\A
+                        ($outer
+                            ($middle (?: ($inner (?:(A)|(B)|(C)) )+ | X )
+                                $check ;
+                            )+ :
+                        )+
+                        \z/x;
+
+                    my $clear_outer = $outer eq '*clear_capture_mode:';
+                    my $clear_middle = $middle eq '?:' ? $clear_outer
+                                       : $middle eq '*clear_capture_mode:';
+                    my $clear_inner = $inner eq '?:' ? $clear_middle
+                                      : $inner eq '*clear_capture_mode:';
+                    my $new_block = $clear_outer || $clear_middle;
+
+                    for my $case (
+                        ['AB',       $clear_inner ? 'EFI' : 'DFI'],
+                        ['ABC',      $clear_inner ? 'EGH' : 'DFH'],
+                        ['CBA',      $clear_inner ? 'DGI' : 'DFH'],
+                        ['ADGI;X',   $clear_middle ? 'EGI' : 'DGI'],
+                        ['ADGI;:X',  $new_block ? 'EGI' : 'DGI'],
+                        ['ADGI;B',   $clear_middle || $clear_inner ? 'EFI' : 'DFI'],
+                        ['ADGI;:B',  $new_block || $clear_inner ? 'EFI' : 'DFI'],
+                    ) {
+                        my ($prefix, $want) = @$case;
+                        my @got = grep { "$prefix$_;:" =~ $rx } @suffix;
+                        is("@got", $want, "$outer $middle $inner after $prefix");
+                    }
+                }
+            }
+        }
+
+        # A subpattern call uses the mode at the definition. The repeat
+        # after the call still uses the caller's mode.
+        for my $def (@modes) {
+            for my $call (@modes) {
+                my $rx = qr/\A
+                    (?(DEFINE) ($def (?<target> (?:x(1)|b(?(2)Y|N))+ )))
+                    ($call (?&target) (?:z(2)|c(?(3)Y|N))+ )
+                    \z/x;
+                my $first = $def eq '*clear_capture_mode:' ? 'N' : 'Y';
+                my $last = $call eq '*clear_capture_mode:' ? 'N' : 'Y';
+                my @got = grep { /$rx/ } qw(x1bYz2cY x1bYz2cN x1bNz2cY x1bNz2cN);
+                is("@got", "x1b${first}z2c$last", "definition $def called from $call");
+            }
+        }
+    }
+
+    SKIP: {
+        skip "no re-debug under miniperl" if is_miniperl;
+        # The debug dump marks a CURLYN or CURLYM in clear capture mode.
+        my $dump = qr/ CURLYN\[1\]<clear>\{1,INFTY\} .*
+                       CURLYM\[1\]\{1,INFTY\} .*
+                       CURLYM\[1\]<clear>\{1,INFTY\} /sx;
+        fresh_perl_like(<<'PROG', $dump,
+use re qw(Debug DUMP);
+qr/\A(*clear_capture_mode:(a))+\z/;
+qr/\A(ab)+\z/;
+qr/\A(*clear_capture_mode:(ab))+\z/;
+PROG
+            {}, 'debug dump marks CURLYN and CURLYM in clear capture mode');
+    }
+
+    {
+        # In clear capture mode an iteration starts with its capture
+        # unset, so $^N falls back to the capture closed before it.
+        my @seen;
+        "xaabb" =~ m{\A(x)(*clear_capture_mode:((*{push @seen, $^N // "-"})..){2})\z};
+        is("@seen", "x x", '$^N in a clear capture mode CURLYM');
+        @seen = ();
+        "xaabb" =~ m{\A(x)(*clear_capture_mode:((?{push @seen, $^N // "-"})..){2})\z};
+        is("@seen", "x x", '... and in the general loop');
+    }
+
+    {
+        # A CURLYM sets its capture once, before the rest of the pattern,
+        # unless something in the pattern can read it while the body
+        # repeats. These bodies read the previous iteration's value.
+        my $seen = '';
+        ok("aaa" =~ m{^(a(*{ $seen .= defined $1 ? $1 : "u" }))+}
+               && $seen eq "uaa",
+           'a code block in a fixed-width repeat sees the last iteration');
+        ok("aabb" =~ /^((?(1)b|a)[ab])+$/ && $1 eq "bb",
+           'a conditional in a fixed-width repeat sees the last iteration');
+        ok("abb" !~ /^((?!\1)[ab])+$/ && "aba" =~ /^((?!\1)[ab])+$/,
+           'a backreference in a lookahead in the repeat sees it too');
+        ok("ababab" =~ /^(ab)+$/ && $1 eq "ab" && $-[1] == 4,
+           'a fixed-width repeat sets its capture from the last iteration');
+        ok("abab" =~ /^(ab)+ab$/ && $-[1] == 0,
+           'same after backtracking an iteration');
+    }
+
+    {
+        # Undoing captures across a deferred pattern and nested matches
+        my $spans = sub {
+            my ($subject, $rx) = @_;
+            return 'no match' unless $subject =~ $rx;
+            return join ' ', map { defined $-[$_] ? "$-[$_]..$+[$_]" : '-' }
+                             0 .. $#+;
+        };
+
+        # A deferred pattern in an assertion must give back its captures
+        # the same way as the same pattern written inline.
+        for my $subject (qw(ab abab aabab abba bab abcab)) {
+            is($spans->($subject, qr/\A(?:(?!(??{ '(b)(a)' }))([ab]))+\z/),
+               $spans->($subject, qr/\A(?:(?!(?:b)(?:a))([ab]))+\z/),
+               "deferred pattern in a negative lookahead on $subject");
+            is($spans->($subject, qr/\A(?:(?=(??{ '(a)(b)' }))([ab])|(b))+\z/),
+               $spans->($subject, qr/\A(?:(?=(?:a)(?:b))([ab])|(b))+\z/),
+               "deferred pattern in a positive lookahead on $subject");
+            is($spans->($subject, qr/\A(?:(?>(??{ '(a)(b)?' }))(a)|(a)|(b))+\z/),
+               $spans->($subject, qr/\A(?:(?>(?:a)(?:b)?)(a)|(a)|(b))+\z/),
+               "deferred pattern in an atomic group on $subject");
+        }
+
+        # Matches run from code blocks keep their captures apart from
+        # those of the outer match.
+        for my $subject (qw(ab abab aabb abcab), 'ab' x 50) {
+            is($spans->($subject, qr/\A(?:(a)(?{ "xy" =~ m{(.)(?:(.)|z)+} })
+                                      |(b)(?{ ("pq" x 30) =~ m{\A(?:(p)|(q))+\z} })
+                                      |ab)+\z/x),
+               $spans->($subject, qr/\A(?:(a)|(b)|ab)+\z/),
+               "nested matches inside a repeat on $subject");
+        }
+
+        # Die from a nested match after the outer match has written more
+        # captures than fit on the C stack, then match again.
+        my $subject = 'ab' x 100;
+        my $seen = 0;
+        my $ok = eval {
+            $subject =~ /\A(?:(a)|(b)(?{
+                "x" =~ m{(x)(?{ die "boom\n" if ++$seen > 40 })}
+            }))+\z/x;
+            1;
+        };
+        is($ok ? 'lived' : $@, "boom\n", 'die inside a nested match');
+        is($spans->($subject, qr/\A(?:(a)|(b))+\z/), '0..200 198..199 199..200',
+           'the next match after the die is unaffected');
+    }
+
+    {
+        # A repeated branch reset leaves several of a number's captures
+        # set. The number refers to the one set last.
+        my @list = "ab" =~ /\A(?|(a)|(b))+\z/;
+        is("@list", "b", 'list context returns the alias set last');
+
+        "ab" =~ /\A(?|(a)|(b))+\z/;
+        is("@{^CAPTURE}", "b", '@{^CAPTURE} gives the alias set last');
+
+        "ab" =~ /\A(?|(?<x>a)|(?<x>b))+\z/;
+        is(join(",", @{$-{x}}), "b", '%- lists a shared number once');
+
+        "b" =~ /(?|(?<x>a)|(b))/;
+        is(join(",", @{$-{x}}), "b", '%- includes an unnamed alternative');
+
+        "b" =~ /(?|(?<x>a)|(?<y>b))/;
+        is(join(",", sort keys %+), "x,y", 'both aliases appear in %+');
+        is(join(",", @{$-{x}}, @{$-{y}}), "b,b", 'both aliases appear in %-');
+
+        "ac" =~ /(?|(a)(?<x>b)|(?<x>a)(c))/;
+        is($+{x}, "c", '%+ follows the first occurrence of the name');
+        is(join(",", @{$-{x}}), "c,a", '%- lists logical numbers in pattern order');
+
+        "cd" =~ /(?|(?<x>a)(?<x>b)|(?<x>c)(?<x>d))/;
+        is(join(",", @{$-{x}}), "c,d", '%- skips nonadjacent aliases');
+
+        "b" =~ /(?<x>a)?(?|(?<x>b)|(?<x>c))/;
+        is(join(",", map { $_ // "undef" } @{$-{x}}), "undef,b",
+           '%- keeps a slot for each unset number');
+
+        # A read-only subject that cannot be shared is matched in place,
+        # and %+ then checks a name without fetching its text.
+        my $ro = "b" x 12;
+        substr($ro, 0, 1) = "b";
+        Internals::SvREADONLY($ro, 1);
+        $ro =~ /(?|(?<x>a)|(b))/g;
+        is(join("/", $+{x} // "-", 0 + exists $+{x}, keys %+), "b/1/x",
+           'exists in %+ follows a name to a capture without one');
+
+        (my $subst = "ab ba") =~ s/(?|(a)|(b))+/<$1>/g;
+        is($subst, "<b> <a>", 's///g sees the alias set last');
+    }
+
+    {
+        # A deferred pattern starts with none of its captures set, even
+        # when the pattern was matched before, so a capture that a repeat
+        # skips is unset.
+        my $qr = qr{(a)?(b)(?(1)Y|N)};
+        "abY" =~ $qr;
+        for my $rx (qr/\A(??{ $qr })\z/,
+                    qr/\A(??{ '(a)?(b)(?(1)Y|N)' })\z/,
+                    qr/\A(??{ qr{(?<n>a)?(b)(?(<n>)Y|N)} })\z/)
+        {
+            ok("bN" =~ $rx, "skipped capture of a deferred pattern is unset");
+            ok("bY" !~ $rx, "... so the condition on it is false");
+            ok("abY" =~ $rx, "... and a set one is true");
+        }
+        ok("b" !~ /\A(??{ qr{(a)?(b)\1} })\z/,
+           'backreference to a skipped capture of a deferred pattern fails');
+    }
+
+    {
+        # A substitution whose replacement runs the same substitution
+        # again keeps the captures of its own match.
+        my $subst;
+        $subst = sub {
+            my ($s, $rx) = @_;
+            $s =~ s{$rx}{$subst->("a", $rx) if $& eq "b"; "x"}ge;
+            return join "/", map { $_ // "-" } $1, $+, $^N, $-[1], $+[1];
+        };
+        for my $rx (qr/(?:(a)|(b))+/, qr/(?|(a)|(b))+/) {
+            is($subst->("b", $rx), $rx =~ /\?\|/ ? "b/b/b/0/1" : "-/b/b/-/-",
+               "recursive s///e keeps its own captures: $rx");
+        }
+    }
+
+    SKIP: {
+        skip "no threads", 1 unless $Config{useithreads} && !is_miniperl();
+        fresh_perl_is(<<'PROG', "ab:ab:ab", {},
+use threads;
+sub capture {
+    # Grow the trail past the stack buffer so the next match reuses it.
+    ("ab" x 100) =~ /\A(?:(a)|(b))+\z/ or die "match failed";
+    return "$1$2";
+}
+my $before = capture();
+my $child = threads->create(\&capture)->join;
+print join ":", $before, $child, capture();
+PROG
+            'each thread keeps its own capture trail');
     }
 
     done_testing();

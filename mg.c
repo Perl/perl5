@@ -1328,6 +1328,26 @@ Perl_mg_freeext(pTHX_ SV *sv, int how, const MGVTBL *vtbl)
 
 #include <signal.h>
 
+/* After a branch reset group repeats, the highest numbered capture
+ * can belong to an earlier alternative than the last physical buffer. */
+static I32
+S_last_logical_capture(const REGEXP *rx)
+{
+    PERL_ARGS_ASSERT_LAST_LOGICAL_CAPTURE;
+    I32 p = RX_LASTPAREN(rx);
+    const I32 * const map = RX_PARNO_TO_LOGICAL(rx);
+    while (p > 0 && !RX_OFFS_VALID(rx,p))
+        p--;
+    if (!map)
+        return p;
+    I32 highest = 0;
+    for (; p > highest; p--) {
+        if (map[p] > highest && RX_OFFS_VALID(rx,p))
+            highest = map[p];
+    }
+    return highest;
+}
+
 U32
 Perl_magic_regdata_cnt(pTHX_ SV *sv, MAGIC *mg)
 {
@@ -1343,13 +1363,7 @@ Perl_magic_regdata_cnt(pTHX_ SV *sv, MAGIC *mg)
                 /* return the number possible */
                 return RX_LOGICAL_NPARENS(rx) ? RX_LOGICAL_NPARENS(rx) : RX_NPARENS(rx);
             } else {   /* @- @^CAPTURE  @{^CAPTURE} */
-                I32 paren = RX_LASTPAREN(rx);
-
-                /* return the last filled */
-                while ( paren >= 0 && !RX_OFFS_VALID(rx,paren) )
-                    paren--;
-                if (paren && RX_PARNO_TO_LOGICAL(rx))
-                    paren = RX_PARNO_TO_LOGICAL(rx)[paren];
+                I32 paren = last_logical_capture(rx);
                 if (n == '-') {
                     /* @- */
                     return (U32)paren;
@@ -1481,11 +1495,12 @@ Perl_magic_regdatum_get(pTHX_ SV *sv, MAGIC *mg)
             return 0;
         }
         if (paren <= (I32)logical_nparens) {
-            I32 true_paren = RX_LOGICAL_TO_PARNO(rx)
-                             ? RX_LOGICAL_TO_PARNO(rx)[paren]
-                             : paren;
-            do {
-                if (((s = RX_OFFS_START(rx,true_paren)) != -1) &&
+            const I32 true_paren = (paren && RX_LOGICAL_TO_PARNO(rx))
+                                   ? reg_logical_capture(ReANY(rx), paren)
+                                   : paren;
+            {
+                if ((true_paren || !paren) &&
+                    ((s = RX_OFFS_START(rx,true_paren)) != -1) &&
                     ((t = RX_OFFS_END(rx,true_paren)) != -1))
                 {
                     SSize_t i;
@@ -1547,11 +1562,7 @@ Perl_magic_regdatum_get(pTHX_ SV *sv, MAGIC *mg)
                     sv_setuv(sv, i);
                     return 0;
                 }
-                if (RX_PARNO_TO_LOGICAL_NEXT(rx))
-                    true_paren = RX_PARNO_TO_LOGICAL_NEXT(rx)[true_paren];
-                else
-                    break;
-            } while (true_paren);
+            }
         }
     }
     sv_set_undef(sv);
@@ -1992,13 +2003,9 @@ Perl_magic_get(pTHX_ SV *sv, MAGIC *mg)
         break;
     case '+':                   /* $+ */
         if (PL_curpm && (rx = PM_GETRE(PL_curpm))) {
-            paren = RX_LASTPAREN(rx);
-            if (paren) {
-                I32 *parno_to_logical = RX_PARNO_TO_LOGICAL(rx);
-                if (parno_to_logical)
-                    paren = parno_to_logical[paren];
+            paren = last_logical_capture(rx);
+            if (paren)
                 goto do_numbuf_fetch;
-            }
         }
         goto set_undef;
     case '\016':		/* $^N */

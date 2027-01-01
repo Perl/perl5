@@ -17428,6 +17428,8 @@ perl_clone_using(PerlInterpreter *proto_perl, UV flags,
 
     /* RE engine related */
     PL_regmatch_slab	= NULL;
+    PL_regmatch_trail	= NULL;
+    PL_regmatch_trail_size = 0;
     PL_reg_curpm	= NULL;
     PL_re_superlinear_cache_delay = proto_perl->Ire_superlinear_cache_delay;
 

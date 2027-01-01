@@ -489,9 +489,17 @@ for this so that Perl doesn't have to do a FETCH and run C<length> on
 the result, since the length is (in Perl's case) known from an offset
 stored in C<< rx->offs >>, this is much more efficient:
 
-    I32 s1  = rx->offs[paren].start;
-    I32 s2  = rx->offs[paren].end;
-    I32 len = t1 - s1;
+    I32 buf = paren;
+    if (paren > 0)
+        buf = reg_logical_capture(ReANY(rx), paren);
+    SSize_t len = RX_OFFS_END(rx, buf) - RX_OFFS_START(rx, buf);
+
+A positive C<paren> is a capture number.  In a pattern with a branch
+reset group several buffers share a number, so the example first finds
+the buffer that the number refers to, as described under
+C<logical_to_parno> below.  A complete callback also handles a C<buf> of
+0 from C<reg_logical_capture()>, which means the capture is not set, and
+the negative values of C<paren> for C<${^PREMATCH}> and C<${^POSTMATCH}>.
 
 This is a little bit more complex in the case of UTF-8, see what
 C<Perl_reg_numbered_buff_length> does with
@@ -849,6 +857,18 @@ The following table gives an example of how this works.
 Also note that the 0th element of any of these arrays is not used as it
 represents the "entire pattern".
 
+When these arrays are set, the core engine keeps more entries in
+C<offs> after the physical capture buffers, which record the buffer of
+each logical number that was set most recently.  A repeated branch reset
+can leave several physical buffers of one logical number set, and the
+number refers to that one.  These entries are private to the engine.
+Use C<RX_OFFS_COUNT()> to size a copy of C<offs>, and use
+L<perlapi/reg_logical_capture> and L<perlapi/reg_named_capture> rather
+than indexing C<offs> with a capture number, to find the buffer that a
+number or a name refers to.  An engine that sets these arrays itself
+must allocate C<RX_OFFS_COUNT()> entries for C<offs> and initialize
+the extra entries to zero.
+
 =head2 C<lastparen>, and C<lastcloseparen>
 
 These fields are used to keep track of: which was the highest paren to
@@ -874,8 +894,9 @@ matched which correspond to the C<$&> and C<$1>, C<$2> etc. captures, the
 C<regexp_paren_pair> struct is defined as follows:
 
     typedef struct regexp_paren_pair {
-        I32 start;
-        I32 end;
+        SSize_t start;
+        SSize_t end;
+        SSize_t start_tmp;  /* used during a match, not part of the API */
     } regexp_paren_pair;
 
 =for apidoc Ayh||regexp_paren_pair

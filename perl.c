@@ -1580,6 +1580,9 @@ perl_destruct(pTHXx)
         PL_regmatch_slab = PL_regmatch_slab->next;
         Safefree(s);
     }
+    Safefree(PL_regmatch_trail);
+    PL_regmatch_trail = NULL;
+    PL_regmatch_trail_size = 0;
 
     /* As the absolutely last thing, free the non-arena SV for mess() */
 

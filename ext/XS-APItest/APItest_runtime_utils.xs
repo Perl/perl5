@@ -71,6 +71,53 @@ CODE:
 OUTPUT:
     RETVAL
 
+ # match prog against all of sv and return RX_OFFS_COUNT(), then the
+ # text of each capture number, found with reg_logical_capture(), and
+ # last the text of the capture that name refers to, found with
+ # reg_named_capture(); undef for a capture that is not set
+
+void
+capture_api(SV *prog, SV *sv, SV *name)
+PPCODE:
+    {
+        STRLEN len;
+        char *strbeg;
+        REGEXP *rx;
+        regexp *r;
+        HE *he;
+        I32 logical;
+        I32 paren;
+
+        if (SvROK(prog))
+            prog = SvRV(prog);
+        rx = (REGEXP *)prog;
+        r = ReANY(rx);
+        strbeg = SvPV(sv, len);
+        if (!CALLREGEXEC(rx, strbeg, strbeg + len, strbeg, 0, sv, NULL, 0))
+            XSRETURN_EMPTY;
+
+        mXPUSHu(RX_OFFS_COUNT(rx));
+        for (logical = 1; logical <= (I32)RX_LOGICAL_NPARENS(rx); logical++) {
+            paren = reg_logical_capture(r, logical);
+            if (paren)
+                mXPUSHp(strbeg + RX_OFFS_START(rx, paren),
+                        RX_OFFS_END(rx, paren) - RX_OFFS_START(rx, paren));
+            else
+                XPUSHs(&PL_sv_undef);
+        }
+
+        he = RXp_PAREN_NAMES(r)
+             ? hv_fetch_ent(RXp_PAREN_NAMES(r), name, 0, 0) : NULL;
+        paren = he ? reg_named_capture(r, (I32 *)SvPVX(HeVAL(he)),
+                                       (I32)SvIVX(HeVAL(he)))
+                   : 0;
+        if (paren)
+            mXPUSHp(strbeg + RX_OFFS_START(rx, paren),
+                    RX_OFFS_END(rx, paren) - RX_OFFS_START(rx, paren));
+        else
+            XPUSHs(&PL_sv_undef);
+    }
+
 void
 lexical_import(SV *name, CV *cv)
     CODE:

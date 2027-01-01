@@ -1133,6 +1133,11 @@ PERLVARI(I, load_mathoms, shutdown_proc_t, PERL_LOAD_MATHOMS_HOOK)
  * See its description in perlvar for the meanings of its value. */
 PERLVARI(I, re_superlinear_cache_delay, IV, 0)
 
+/* A heap capture trail kept from an earlier match, for the next match to
+ * start with, and its number of entries; see S_trail_grow in regexec.c */
+PERLVARI(I, regmatch_trail, struct regmatch_trail *, NULL)
+PERLVARI(I, regmatch_trail_size, U32, 0)
+
 /* If you are adding a U8 or U16, check to see if there are 'Space' comments
  * above on where there are gaps which currently will be structure padding.  */
 
