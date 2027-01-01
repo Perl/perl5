@@ -3384,6 +3384,25 @@ S_flatten_inner_branches(pTHX_ RExC_state_t *pRExC_state, regnode *first_outer_b
     }
 }
 
+/* Read the group number at p, in (?(N)...) or (?(RN)...), and set *pe to the
+ * end of it. No pattern can have nearly as many groups as I32_MAX. So a number
+ * that is too big for an I32 is that of a group that isn't there, and any other
+ * such number will do. The one returned leaves room to add 1 to it. */
+static I32
+S_condition_group(const char *p, const char *e, const char **pe)
+{
+    UV val;
+
+    *pe = e;
+    if (grok_atoUV(p, &val, pe) && val < I32_MAX)
+        return (I32)val;
+
+    while (p < e && isDIGIT(*p))
+        p++;
+    *pe = p;
+    return I32_MAX - 1;
+}
+
 /* Below are the main parsing routines.
  *
  * S_reg()      parses a whole pattern or subpattern.  It itself handles things
@@ -4355,15 +4374,9 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                         RExC_parse_inc_by(1);
                     }
                     else if (inRANGE(RExC_parse[0], '1', '9')) {
-                        UV uv;
-                        endptr = RExC_end;
-                        if (grok_atoUV(RExC_parse, &uv, &endptr)
-                            && uv <= I32_MAX
-                        ) {
-                            parno = (I32)uv + 1;
-                            RExC_parse_set((char*)endptr);
-                        }
-                        /* else "Switch condition not recognized" below */
+                        parno = S_condition_group(RExC_parse, RExC_end,
+                                                  &endptr) + 1;
+                        RExC_parse_set((char*)endptr);
                     } else if (RExC_parse[0] == '&') {
                         SV *sv_dat;
                         RExC_parse_inc_by(1);
@@ -4378,17 +4391,8 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                 else if (inRANGE(RExC_parse[0], '1', '9')) {
                     /* (?(1)...) */
                     char c;
-                    UV uv;
-                    endptr = RExC_end;
-                    if (grok_atoUV(RExC_parse, &uv, &endptr)
-                        && uv <= I32_MAX
-                    ) {
-                        parno = (I32)uv;
-                        RExC_parse_set((char*)endptr);
-                    }
-                    else {
-                        vFAIL("panic: grok_atoUV returned false");
-                    }
+                    parno = S_condition_group(RExC_parse, RExC_end, &endptr);
+                    RExC_parse_set((char*)endptr);
                     ret = reg1node(pRExC_state, GROUPP, parno);
 
                  insert_if_check_paren:
