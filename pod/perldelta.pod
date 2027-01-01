@@ -381,6 +381,13 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+A C</g> match could start before C<pos()> by skipping C<\G> in an
+alternative or a quantified group. A match from that earlier position
+now has to use C<\G>.
+[GH #25307]
+
+=item *
+
 XXX
 
 =back

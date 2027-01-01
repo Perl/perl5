@@ -848,6 +848,7 @@ typedef struct {
     REGEXP *prog;        /* the regex being executed */
     const char * strbeg; /* real start of string */
     char *strend;        /* one byte beyond last char of match string */
+    const char *search_start; /* caller's starting position */
     char *till;          /* matches shorter than this fail (see minlen arg) */
     SV *sv;              /* the SV string currently being matched */
     char *ganch;         /* position of \G anchor */
@@ -908,6 +909,7 @@ typedef I32 CHECKPOINT;
 
 typedef struct regmatch_state {
     int resume_state;		/* where to jump to on return */
+    bool matched_gpos;          /* the path used \G before this choice */
     char *locinput;		/* where to backtrack in string on failure */
     char *loceol;
     U8 *sr0;                    /* position of start of script run, or NULL */
@@ -1091,6 +1093,7 @@ typedef struct regmatch_state {
             CHECKPOINT  lastcp;     /* see note above "struct branchlike" */
             I32         alen;       /* length of first-matched A string */
             I32         count;
+            I32         first_gpos_count; /* first A to satisfy \G, or zero */
             bool        minmod;
             regnode     *A, *B;     /* the nodes corresponding to /A*B/  */
             regnode     *me;        /* the curlym node */

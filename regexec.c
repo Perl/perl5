@@ -4208,8 +4208,8 @@ S_re_stclass_match(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     regmatch_info *const reginfo = &reginfo_buf;
 
 #if defined(DEBUGGING) || defined(PERL_POISON)
-    /* Struct members: till, ganch, info_aux, info_aux_eval, and warned
-     * are all untouched by S_find_byclass. cutpoint is pertinent to
+    /* Struct members: search_start, till, ganch, info_aux, info_aux_eval,
+     * and warned are all untouched by S_find_byclass. cutpoint is pertinent to
      * PREGf_SKIP cases, which do not reach this function.
      *
      * Poison to help flag any future changes that require additional
@@ -4354,6 +4354,7 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     );
 
     startpos = stringarg;
+    reginfo->search_start = stringarg;
 
     /* set these early as they may be used by the HOP macros below */
     reginfo->strbeg = strbeg;
@@ -7701,6 +7702,12 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
     U8 * script_run_begin = NULL;
     char *match_end= NULL; /* where a match MUST end to be considered successful */
     bool is_accepted = false; /* have we hit an ACCEPT opcode? */
+    /* Only \G justifies trying a candidate before the caller's start. */
+    const bool can_require_gpos = (rex->intflags & PREGf_GPOS_SEEN)
+                                  && reginfo->search_start > reginfo->strbeg;
+    const bool require_gpos = can_require_gpos
+                              && startpos < reginfo->search_start;
+    bool matched_gpos = false;
     re_fold_t folder = NULL;  /* used by various EXACTish regops */
     const U8 * fold_array = NULL; /* used by various EXACTish regops */
 
@@ -7776,8 +7783,10 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
             sayNO;
 
         case GPOS: /*  \G  */
-            if (locinput == reginfo->ganch)
+            if (locinput == reginfo->ganch) {
+                matched_gpos = true;
                 break;
+            }
             sayNO;
 
         case KEEPS: /*   \K  */
@@ -9975,6 +9984,8 @@ NULL
                 assert(reginfo->info_aux->slc);
                 struct slc_cache_item *item =
                                 &reginfo->info_aux->slc[WHILEM_CACHE_SLOT(scan)-1];
+                const STRLEN bitmap_size =
+                    (reginfo->strend - reginfo->strbeg) / 8 + 1;
 
                 if (item->slc_bitmap) {
                     /* Cache is live */
@@ -9984,6 +9995,10 @@ NULL
                     offset = locinput - reginfo->strbeg;
                     mask   = 1 << (offset % 8);
                     bytep  = &item->slc_bitmap[offset/8];
+                    /* A failure while \G is required applies only to
+                     * paths that still need to reach it. */
+                    if (require_gpos && !matched_gpos)
+                        bytep += bitmap_size;
 
                     if (*bytep & mask) {
                         /* We have already failed at this position */
@@ -10010,10 +10025,9 @@ NULL
                     );
 
                     if (!--item->slc_countdown) {
-                        /* countdown finished: alloc and use the cache:
-                         * 1 bit per string byte */
+                        /* Allow one bit per position for each cache state. */
                         Newxz(item->slc_bitmap,
-                              ((reginfo->strend - reginfo->strbeg + 1) + 7)/8,
+                              bitmap_size * (can_require_gpos ? 2 : 1),
                               U8);
 
                         DEBUG_EXECUTE_r( re_exec_indentf(
@@ -10304,6 +10318,7 @@ NULL
             ST.B = next;
             ST.alen = 0;
             ST.count = 0;
+            ST.first_gpos_count = 0;
             ST.minmod = minmod;
             minmod = 0;
             ST.Binfo.count = -1;
@@ -10324,6 +10339,8 @@ NULL
 
         case CURLYM_A: /* we've just matched an A */
             ST.count++;
+            if (matched_gpos && !st->matched_gpos)
+                ST.first_gpos_count = ST.count;
             /* after first match, determine A's length: u.curlym.alen */
             if (ST.count == 1) {
                 if (reginfo->is_utf8_target) {
@@ -10458,6 +10475,8 @@ NULL
             /* backtrack one A */
             if (ST.count == CURLY_MIN_REPEAT(ST.me))
                 sayNO;
+            if (ST.count == ST.first_gpos_count)
+                matched_gpos = false;
             ST.count--;
             SET_locinput(HOPc(locinput, -ST.alen));
             goto curlym_do_B; /* try to match B */
@@ -10867,6 +10886,21 @@ NULL
 
                 sayNO_SILENT;		/* Cannot match: too short. */
             }
+            if (require_gpos && !matched_gpos) {
+                if (is_accepted) {
+                    /* ACCEPT can finish an assertion before the outer
+                     * pattern has had a chance to reach \G. */
+                    regmatch_state *frame = yes_state;
+                    while (frame && frame->resume_state != IFMATCH_A)
+                        frame = frame->u.yes.prev_yes_state;
+                    if (frame)
+                        sayYES;
+
+                    is_accepted = false;
+                    sv_yes_mark = mark_state ? mark_state->u.mark.mark_name : NULL;
+                }
+                sayNO_SILENT;
+            }
             sayYES;			/* Success! */
 
         case LOOKBEHIND_END: /* validate that *lookbehind* UNLESSM/IFMATCH
@@ -10981,6 +11015,8 @@ NULL
         case IFMATCH_A: /* body of (?...A) succeeded */
             matched = true;
           ifmatch_done:
+            if (!ST.wanted)
+                matched_gpos = st->matched_gpos;
             if (!ST.wanted && rex->nparens) {
                 REGCP_UNWIND(ST.lastcp);
                 regcppop(rex, &maxopenparen);
@@ -11208,6 +11244,7 @@ NULL
                 DEBUG_STATE_pp(1, "")
             });
             depth++;
+            st->matched_gpos = matched_gpos;
             st->locinput = locinput;
             st->loceol = loceol;
             st->sr0 = script_run_begin;
@@ -11266,6 +11303,7 @@ NULL
         PL_regmatch_state = st;
 
         if (no_final) {
+            matched_gpos = st->matched_gpos;
             locinput = st->locinput;
             loceol = st->loceol;
             script_run_begin = st->sr0;
@@ -11319,6 +11357,7 @@ NULL
             st = SLAB_LAST(PL_regmatch_slab);
         }
         PL_regmatch_state = st;
+        matched_gpos = st->matched_gpos;
         locinput = st->locinput;
         loceol = st->loceol;
         script_run_begin = st->sr0;

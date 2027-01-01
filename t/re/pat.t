@@ -3639,6 +3639,72 @@ PROG
         PROG
     }
 
+    {
+        my $spans = sub {
+            my ($subject, $re, $start) = @_;
+            pos($subject) = $start;
+            my @got;
+            while ($subject =~ /$re/g) {
+                push @got, "$-[0]-$+[0]";
+                last if @got == 6;
+            }
+            return "@got";
+        };
+        is($spans->('xxx', qr/x|cc\G/, 1), '1-2 2-3',
+           'a branch without \G starts at pos or later');
+        my $plain = 'xay';
+        pos($plain) = 2;
+        ok($plain =~ /x|\Gy/, 'a plain match can use an earlier branch');
+        is($-[0], 0, 'pos does not set the search start of a plain match');
+        pos($plain) = 2;
+        $plain =~ s/x|\Gy/_/;
+        is($plain, '_ay', 'pos does not set the start of a substitution');
+        $plain = 'xayx';
+        pos($plain) = 2;
+        $plain =~ s/x|\Gy/_/g;
+        is($plain, '_ay_', 'global substitution starts at the beginning');
+
+        is($spans->('xxxxx', qr/(?:.\G)?xxx/, 0), '0-3',
+           'backtracking through an optional group gives up its \G');
+        is($spans->('xxy', qr/(?:x\G)*xy/, 2), '',
+           'backtracking through a repeated group gives up its \G');
+        is($spans->('xx', qr/(?:.\G)*x/, 1), '0-2',
+           'a retained repetition still satisfies \G');
+        is($spans->('xxx', qr/x\G(?:xx)*xx/, 1), '0-3',
+           'backtracking through a repeat keeps an earlier \G');
+
+        {
+            local ${^RE_SUPERLINEAR_CACHE_DELAY} = 1;
+            is($spans->('xaaab', qr/(?:x|x\G)(?:a|aa)*b/, 1), '0-5',
+               'a cached failure without \G does not reject a path with \G');
+        }
+
+        is($spans->('xxx', qr/.\Gz|x/, 1), '1-2 2-3',
+           'a failed branch does not let a later branch start before pos');
+        is($spans->('xxx', qr/x(*ACCEPT)|cc\G/, 1), '1-2 2-3',
+           'ACCEPT cannot return an earlier match without \G');
+        my $subject = 'xxx';
+        local $::REGMARK;
+        pos($subject) = 1;
+        ok($subject =~ /x(*ACCEPT:skipped)|.\G/g,
+           'a later alternative can match before pos through \G');
+        is($::REGMARK, 1, 'a rejected ACCEPT does not leave its mark');
+        is($spans->('xxx', qr/(?=x(*ACCEPT))x\G/, 1), '0-1',
+           'ACCEPT in a lookahead can finish before the outer path reaches \G');
+        is($spans->('xxx', qr/(?!x(*ACCEPT))x\G/, 1), '',
+           'ACCEPT can make a negative lookahead fail before the outer \G');
+        is($spans->('xxx', qr/(?=.\G)z|x/, 1), '1-2 2-3',
+           'a failed branch does not retain \G from a successful lookahead');
+        is($spans->('xxx', qr/(?(?!.\G)z|x)/, 1), '',
+           'a failed negative condition does not retain \G');
+        # The fixed \G offset counts this match as zero progress because
+        # it ends at the old pos(). The next /g match must end farther along.
+        is($spans->('ABC', qr/(.\G)/, 1), '0-1',
+           'a branch using \G can start before pos');
+        is($spans->("\x{100}aa", qr/.|c\G/, 1), '1-2 2-3',
+           'a branch without \G starts at pos in a UTF-8 string');
+    }
+
     done_testing();
 } # End of sub run_tests
 
