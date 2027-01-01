@@ -2363,7 +2363,15 @@ Perl_study_chunk(pTHX_
                      * However we must assume this GOSUB is infinite, to
                      * avoid wrongly applying other optimizations in the
                      * enclosing scope - see GH 18096, for example.
+                     *
+                     * We do not look for a verb in the group either. If the
+                     * pattern has any verb, assume that this group has one.
+                     * Otherwise a repeat around the call may become a CURLYM,
+                     * and a literal after it may be used as a search hint.
+                     * (*FAIL) and (*ACCEPT) count too, which is only slower.
                      */
+                    if (data && (RExC_seen & REG_VERBARG_SEEN))
+                        data->flags |= SF_HAS_VERB;
                     is_inf = chunk_is_inf = 1;
                     scan = regnext(scan);
                     continue;
