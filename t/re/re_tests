@@ -2605,6 +2605,8 @@ a+X(*COMMIT)j	aXaXj	n	-	-	-	PLUS skip after (*COMMIT) [ASCII]
 # where you insert your new tests which will greatly reduce the chance of
 # rebase conflicts with other PR's. Don't just add new ones at the bottom. If
 # everyone does that we conflict.
+# Porting/re-tests.pl can do this for you: its group command starts a new
+# section at a random boundary.
 #
 # Be aware that the test infra counts blank lines and comment lines as a passing
 # test. Thus the test number corresponds to the line in the file.

@@ -70,6 +70,7 @@ Porting/merge_manifest
 Porting/mksample
 Porting/newtests-perldelta.pl
 Porting/perlhist_calculate.pl
+Porting/re-tests.pl
 Porting/sort_perldiag.pl
 Porting/sync-with-cpan
 Porting/updateAUTHORS.pl

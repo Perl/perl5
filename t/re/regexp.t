@@ -2,8 +2,7 @@
 
 # The tests are in a separate file 't/re/re_tests'.
 # Each line in that file is a separate test.
-# There are five columns, separated by tabs.
-# An optional sixth column is used to give a reason, only when skipping tests
+# There are at least five columns, separated by tabs, and up to seven.
 #
 # Column 1 contains the pattern, optionally enclosed in '' :: or //.
 # Modifiers can be put after the closing delimiter.  '' will automatically be
@@ -57,6 +56,9 @@
 #
 # \x... and \o{...} constants are automatically converted to the native
 # character set if necessary.  \[0-7] constants aren't
+#
+# Porting/re-tests.pl finds, adds and edits tests by column, sets and
+# clears the T flag, checks the file's format and runs single tests.
 
 my ($file, $iters, $TESTS);
 BEGIN {
