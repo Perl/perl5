@@ -1,5 +1,5 @@
 /* dl_win32.xs
- * 
+ *
  * Platform:	Win32 (Windows NT/Windows 95)
  * Author:	Wei-Yuen Tan (wyt@hip.com)
  * Created:	A warm day in June, 1995
@@ -52,7 +52,7 @@ OS_Error_String(pTHX)
     SV ** l_dl_error_svp = &dl_error_sv;
     SV * l_dl_error_sv;
     if (!*l_dl_error_svp)
-	*l_dl_error_svp = newSVpvs("");
+        *l_dl_error_svp = newSVpvs("");
     l_dl_error_sv = *l_dl_error_svp;
     PerlProc_GetOSError(l_dl_error_sv,err);
     return SvPV(l_dl_error_sv,len);
@@ -64,7 +64,7 @@ dl_private_init(pTHX)
     (void)dl_generic_private_init(aTHX);
 }
 
-/* 
+/*
     This function assumes the list staticlinkmodules
     will be formed from package names with '::' replaced
     with '/'. Thus Win32::OLE is in the list as Win32/OLE
@@ -84,29 +84,29 @@ dl_static_linked(char *filename)
     /* change all the '\\' to '/' */
     my_strlcpy(szBuffer, filename, sizeof(szBuffer));
     for(ptr = szBuffer; ptr = strchr(ptr, '\\'); ++ptr)
-	*ptr = '/';
+        *ptr = '/';
 
     /* delete the file name */
     ptr = strrchr(szBuffer, '/');
     if(ptr != NULL)
-	*ptr = '\0';
+        *ptr = '\0';
 
     /* remove leading lib path */
     ptr = strstr(szBuffer, subStr);
     if(ptr != NULL)
-	ptr += sizeof(subStr)-1;
+        ptr += sizeof(subStr)-1;
     else
-	ptr = szBuffer;
+        ptr = szBuffer;
 
     for (p = staticlinkmodules; *p;p++) {
-	if (hptr = strstr(ptr, *p)) {
-	    /* found substring, need more detailed check if module name match */
-	    if (hptr==ptr) {
-		return strEQ(ptr, *p);
-	    }
-	    if (hptr[strlen(*p)] == 0)
-		return hptr[-1]=='/';
-	}
+        if (hptr = strstr(ptr, *p)) {
+            /* found substring, need more detailed check if module name match */
+            if (hptr==ptr) {
+                return strEQ(ptr, *p);
+            }
+            if (hptr[strlen(*p)] == 0)
+                return hptr[-1]=='/';
+        }
     };
     return 0;
 }
@@ -129,19 +129,19 @@ dl_load_file(filename,flags=0)
     PERL_UNUSED_VAR(flags);
     DLDEBUG(1,PerlIO_printf(Perl_debug_log,"dl_load_file(%s):\n", filename));
     if (dl_static_linked(filename) == 0) {
-	retv = PerlProc_DynaLoad(filename);
+        retv = PerlProc_DynaLoad(filename);
     }
     else
-	retv = (void*) Win_GetModuleHandle(NULL);
+        retv = (void*) Win_GetModuleHandle(NULL);
     DLDEBUG(2,PerlIO_printf(Perl_debug_log," libref=%x\n", retv));
 
     if (retv == NULL) {
-	SaveError(aTHX_ "load_file:%s",
-		  OS_Error_String(aTHX)) ;
-	retsv = &PL_sv_undef;
+        SaveError(aTHX_ "load_file:%s",
+                  OS_Error_String(aTHX)) ;
+        retsv = &PL_sv_undef;
     }
     else
-	retsv = sv_2mortal(newSViv((IV)retv));
+        retsv = sv_2mortal(newSViv((IV)retv));
     ST(0) = retsv;
   }
 
@@ -166,14 +166,14 @@ dl_find_symbol(libhandle, symbolname, ign_err=0)
     void *retv;
     CODE:
     DLDEBUG(2,PerlIO_printf(Perl_debug_log,"dl_find_symbol(handle=%x, symbol=%s)\n",
-		      libhandle, symbolname));
+                      libhandle, symbolname));
     retv = (void*) GetProcAddress((HINSTANCE) libhandle, symbolname);
     DLDEBUG(2,PerlIO_printf(Perl_debug_log,"  symbolref = %x\n", retv));
     ST(0) = sv_newmortal();
     if (retv == NULL) {
         if (!ign_err) SaveError(aTHX_ "find_symbol:%s", OS_Error_String(aTHX));
     } else
-	sv_setiv( ST(0), (IV)retv);
+        sv_setiv( ST(0), (IV)retv);
 
 
 void
@@ -187,14 +187,14 @@ dl_undef_symbols()
 void
 dl_install_xsub(perl_name, symref, filename="$Package")
     char *		perl_name
-    void *		symref 
+    void *		symref
     const char *	filename
     CODE:
     DLDEBUG(2,PerlIO_printf(Perl_debug_log,"dl_install_xsub(name=%s, symref=%x)\n",
-		      perl_name, symref));
+                      perl_name, symref));
     ST(0) = sv_2mortal(newRV((SV*)newXS(perl_name,
-					(void(*)(pTHX_ CV *))symref,
-					filename)));
+                                        (void(*)(pTHX_ CV *))symref,
+                                        filename)));
 
 
 SV *
@@ -215,7 +215,7 @@ CLONE(...)
     PERL_UNUSED_VAR(items);
 
     /* MY_CXT_CLONE just does a memcpy on the whole structure, so to avoid
-     * using Perl variables that belong to another thread, we create our 
+     * using Perl variables that belong to another thread, we create our
      * own for this thread.
      */
     MY_CXT.x_dl_last_error = newSVpvs("");

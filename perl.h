@@ -8124,26 +8124,26 @@ typedef struct am_table_short AMTS;
 #  define PERL_LCr_LOCK(m)                      NOOP
 #  define PERL_LCr_UNLOCK(m)                    NOOP
 
-#  define PERL_LCx_LOCK(m)                      LOCALE_LOCK_(0)
-#  define PERL_LCx_UNLOCK(m)                    LOCALE_UNLOCK_
+#  define PERL_LCx_LOCK(m)                      PERL_GENx_LOCK
+#  define PERL_LCx_UNLOCK(m)                    PERL_GENx_UNLOCK
 
 #  define PERL_GENr_LOCK                        LOCALE_READ_LOCK
 #  define PERL_GENr_UNLOCK                      LOCALE_READ_UNLOCK
 
-#  define PERL_GENx_LOCK                        PERL_LCx_LOCK(0)
-#  define PERL_GENx_UNLOCK                      PERL_LCx_UNLOCK(0)
+#  define PERL_GENx_LOCK                        LOCALE_LOCK_(0)
+#  define PERL_GENx_UNLOCK                      LOCALE_UNLOCK_
 
 #  define PERL_ENVr_LCr_LOCK(m)                 PERL_ENVr_LOCK
 #  define PERL_ENVr_LCr_UNLOCK(m)               PERL_ENVr_UNLOCK
 
-#  define PERL_ENVr_LCx_LOCK(m)                 PERL_ENVr_LOCK
-#  define PERL_ENVr_LCx_UNLOCK(m)               PERL_ENVr_UNLOCK
+#  define PERL_ENVr_LCx_LOCK(m)                 PERL_GENx_ENVr_LOCK
+#  define PERL_ENVr_LCx_UNLOCK(m)               PERL_GENx_ENVr_UNLOCK
 
 #  define PERL_ENVx_LCr_LOCK(m)                 PERL_ENVx_LOCK
 #  define PERL_ENVx_LCr_UNLOCK(m)               PERL_ENVx_UNLOCK
 
-#  define PERL_ENVx_LCx_LOCK(m)                 PERL_ENVx_LOCK
-#  define PERL_ENVx_LCx_UNLOCK(m)               PERL_ENVx_UNLOCK
+#  define PERL_ENVx_LCx_LOCK(m)                 PERL_GENx_ENVx_LOCK
+#  define PERL_ENVx_LCx_UNLOCK(m)               PERL_GENx_ENVx_UNLOCK
 
 #  define PERL_GENr_LCr_LOCK(m)                 PERL_GENr_LOCK
 #  define PERL_GENr_LCr_UNLOCK(m)               PERL_GENr_UNLOCK
@@ -8194,14 +8194,14 @@ typedef struct am_table_short AMTS;
 #  define PERL_GENr_ENVr_LCr_LOCK(m)            PERL_GENr_ENVr_LOCK
 #  define PERL_GENr_ENVr_LCr_UNLOCK(m)          PERL_GENr_ENVr_UNLOCK
 
-#  define PERL_GENr_ENVr_LCx_LOCK(m)            PERL_GENr_ENVr_LOCK
-#  define PERL_GENr_ENVr_LCx_UNLOCK(m)          PERL_GENr_ENVr_UNLOCK
+#  define PERL_GENr_ENVr_LCx_LOCK(m)            PERL_GENx_ENVr_LOCK
+#  define PERL_GENr_ENVr_LCx_UNLOCK(m)          PERL_GENx_ENVr_UNLOCK
 
 #  define PERL_GENr_ENVx_LCr_LOCK(m)            PERL_GENr_ENVx_LOCK
 #  define PERL_GENr_ENVx_LCr_UNLOCK(m)          PERL_GENr_ENVx_UNLOCK
 
-#  define PERL_GENr_ENVx_LCx_LOCK(m)            PERL_GENr_ENVx_LOCK
-#  define PERL_GENr_ENVx_LCx_UNLOCK(m)          PERL_GENr_ENVx_UNLOCK
+#  define PERL_GENr_ENVx_LCx_LOCK(m)            PERL_GENx_ENVx_LOCK
+#  define PERL_GENr_ENVx_LCx_UNLOCK(m)          PERL_GENx_ENVx_UNLOCK
 
 #  define PERL_GENx_ENVr_LCr_LOCK(m)            PERL_GENx_ENVr_LOCK
 #  define PERL_GENx_ENVr_LCr_UNLOCK(m)          PERL_GENx_ENVr_UNLOCK

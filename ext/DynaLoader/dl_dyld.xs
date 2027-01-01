@@ -76,29 +76,29 @@ static void TranslateError
     unsigned int index;
     static char *OFIErrorStrings[] =
     {
-	"%s(%d): Object Image Load Failure\n",
-	"%s(%d): Object Image Load Success\n",
-	"%s(%d): Not a recognisable object file\n",
-	"%s(%d): No valid architecture\n",
-	"%s(%d): Object image has an invalid format\n",
-	"%s(%d): Invalid access (permissions?)\n",
-	"%s(%d): Unknown error code from NSCreateObjectFileImageFromFile\n",
+        "%s(%d): Object Image Load Failure\n",
+        "%s(%d): Object Image Load Success\n",
+        "%s(%d): Not a recognisable object file\n",
+        "%s(%d): No valid architecture\n",
+        "%s(%d): Object image has an invalid format\n",
+        "%s(%d): Invalid access (permissions?)\n",
+        "%s(%d): Unknown error code from NSCreateObjectFileImageFromFile\n",
     };
 #define NUM_OFI_ERRORS (sizeof(OFIErrorStrings) / sizeof(OFIErrorStrings[0]))
 
     switch (type)
     {
     case OFImage:
-	index = number;
-	if (index > NUM_OFI_ERRORS - 1)
-	    index = NUM_OFI_ERRORS - 1;
-	error = Perl_form_nocontext(OFIErrorStrings[index], path, number);
-	break;
+        index = number;
+        if (index > NUM_OFI_ERRORS - 1)
+            index = NUM_OFI_ERRORS - 1;
+        error = Perl_form_nocontext(OFIErrorStrings[index], path, number);
+        break;
 
     default:
-	error = Perl_form_nocontext("%s(%d): Totally unknown error type %d\n",
-		     path, number, type);
-	break;
+        error = Perl_form_nocontext("%s(%d): Totally unknown error type %d\n",
+                     path, number, type);
+        break;
     }
     sv_setpv(MY_CXT.x_dl_last_error, error);
 }
@@ -111,13 +111,13 @@ static char *dlopen(char *path)
 
     dyld_result = NSCreateObjectFileImageFromFile(path, &ofile);
     if (dyld_result != NSObjectFileImageSuccess)
-	TranslateError(path, OFImage, dyld_result);
+        TranslateError(path, OFImage, dyld_result);
     else
     {
-    	// NSLinkModule will cause the run to abort on any link errors
-	// not very friendly but the error recovery functionality is limited.
-	handle = NSLinkModule(ofile, path, TRUE);
-	NSDestroyObjectFileImage(ofile);
+        // NSLinkModule will cause the run to abort on any link errors
+        // not very friendly but the error recovery functionality is limited.
+        handle = NSLinkModule(ofile, path, TRUE);
+        NSDestroyObjectFileImage(ofile);
     }
 
     return handle;
@@ -129,9 +129,9 @@ dlsym(void *handle, char *symbol)
     void *addr;
 
     if (NSIsSymbolNameDefined(symbol))
-	addr = NSAddressOfSymbol(NSLookupAndBindSymbol(symbol));
+        addr = NSAddressOfSymbol(NSLookupAndBindSymbol(symbol));
     else
-    	addr = NULL;
+        addr = NULL;
 
     return addr;
 }
@@ -161,14 +161,14 @@ dl_load_file(filename, flags=0)
     CODE:
     DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dl_load_file(%s,%x):\n", filename,flags));
     if (flags & 0x01)
-	Perl_warn(aTHX_ "Can't make loaded symbols global on this platform while loading %s",filename);
+        Perl_warn(aTHX_ "Can't make loaded symbols global on this platform while loading %s",filename);
     RETVAL = dlopen(filename);
     DLDEBUG(2,PerlIO_printf(Perl_debug_log, " libref=%x\n", RETVAL));
     ST(0) = newSV_type_mortal(SVt_IV);
     if (RETVAL == NULL)
-	SaveError(aTHX_ "%s",dlerror()) ;
+        SaveError(aTHX_ "%s",dlerror()) ;
     else
-	sv_setiv( ST(0), PTR2IV(RETVAL) );
+        sv_setiv( ST(0), PTR2IV(RETVAL) );
 
 
 void *
@@ -179,17 +179,17 @@ dl_find_symbol(libhandle, symbolname, ign_err=0)
     CODE:
     symbolname = Perl_form_nocontext("_%s", symbolname);
     DLDEBUG(2, PerlIO_printf(Perl_debug_log,
-			     "dl_find_symbol(handle=%lx, symbol=%s)\n",
-			     (unsigned long) libhandle, symbolname));
+                             "dl_find_symbol(handle=%lx, symbol=%s)\n",
+                             (unsigned long) libhandle, symbolname));
     RETVAL = dlsym(libhandle, symbolname);
     DLDEBUG(2, PerlIO_printf(Perl_debug_log,
-			     "  symbolref = %lx\n", (unsigned long) RETVAL));
+                             "  symbolref = %lx\n", (unsigned long) RETVAL));
     ST(0) = newSV_type_mortal(SVt_IV);
     if (RETVAL == NULL) {
         if (!ign_err)
-	    SaveError(aTHX_ "%s",dlerror()) ;
+            SaveError(aTHX_ "%s",dlerror()) ;
     } else
-	sv_setiv( ST(0), PTR2IV(RETVAL) );
+        sv_setiv( ST(0), PTR2IV(RETVAL) );
 
 
 void
@@ -207,11 +207,11 @@ dl_install_xsub(perl_name, symref, filename="$Package")
     const char *	filename
     CODE:
     DLDEBUG(2,PerlIO_printf(Perl_debug_log, "dl_install_xsub(name=%s, symref=%x)\n",
-	    perl_name, symref));
+            perl_name, symref));
     ST(0) = sv_2mortal(newRV((SV*)newXS_flags(perl_name,
-					      (void(*)(pTHX_ CV *))symref,
-					      filename, NULL,
-					      XS_DYNAMIC_FILENAME)));
+                                              (void(*)(pTHX_ CV *))symref,
+                                              filename, NULL,
+                                              XS_DYNAMIC_FILENAME)));
 
 
 SV *
@@ -232,7 +232,7 @@ CLONE(...)
     PERL_UNUSED_VAR(items);
 
     /* MY_CXT_CLONE just does a memcpy on the whole structure, so to avoid
-     * using Perl variables that belong to another thread, we create our 
+     * using Perl variables that belong to another thread, we create our
      * own for this thread.
      */
     MY_CXT.x_dl_last_error = newSVpvs("");

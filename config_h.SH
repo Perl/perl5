@@ -3628,6 +3628,12 @@ sed <<!GROK!THIS! >$CONFIG_H -e 's!^#undef\(.*/\)\*!/\*#define\1 \*!' -e 's!^#un
  */
 #$d_truncl HAS_TRUNCL		/**/
 
+/* HAS_TTYNAME:
+ *	This symbol, if defined, indicates that the ttyname routine
+ *	is available
+ */
+#$d_ttyname HAS_TTYNAME	/**/
+
 /* U32_ALIGNMENT_REQUIRED:
  *	This symbol, if defined, indicates that you must access
  *	character data through U32-aligned pointers.

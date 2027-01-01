@@ -2440,30 +2440,32 @@ Perl_my_setenv(pTHX_ const char *nam, const char *val)
 #  endif
 
 #  if defined(HAS_SETENV) && defined(HAS_UNSETENV)
-        ENV_LOCK;
         if (val == NULL) {
+            PERL_UNSETENV_LOCK;
             unsetenv(nam);
+            PERL_UNSETENV_UNLOCK;
         } else {
+            PERL_SETENV_LOCK;
             setenv(nam, val, 1);
+            PERL_SETENV_UNLOCK;
         }
-        ENV_UNLOCK;
 
 #  elif defined(HAS_UNSETENV)
 
         if (val == NULL) {
             if (environ) {  /* old glibc can crash with null environ */
-                ENV_LOCK;
+                PERL_UNSETENV_LOCK;
                 unsetenv(nam);
-                ENV_UNLOCK;
+                PERL_UNSETENV_UNLOCK;
             }
         } else {
             const Size_t nlen = strlen(nam);
             const Size_t vlen = strlen(val);
             char * const new_env = S_env_alloc(NULL, nlen, vlen, 2, 1);
             my_setenv_format(new_env, nam, nlen, val, vlen);
-            ENV_LOCK;
+            PERL_PUTENV_LOCK;
             putenv(new_env);
-            ENV_UNLOCK;
+            PERL_PUTENV_UNLOCK;
         }
 
 #  else /* ! HAS_UNSETENV */
@@ -2477,9 +2479,9 @@ Perl_my_setenv(pTHX_ const char *nam, const char *val)
         /* all that work just for this */
         my_setenv_format(new_env, nam, nlen, val, vlen);
 #    ifndef WIN32
-        ENV_LOCK;
+        PERL_PUTENV_LOCK;
         putenv(new_env);
-        ENV_UNLOCK;
+        PERL_PUTENV_UNLOCK;
 #    else
         PerlEnv_putenv(new_env);
         safesysfree(new_env);
@@ -3758,7 +3760,9 @@ Perl_my_fflush_all(pTHX)
 #   ifdef PERL_FFLUSH_ALL_FOPEN_MAX
     open_max = PERL_FFLUSH_ALL_FOPEN_MAX;
 #   elif defined(HAS_SYSCONF) && defined(_SC_OPEN_MAX)
+    PERL_SYSCONF_LOCK;
     open_max = sysconf(_SC_OPEN_MAX);
+    PERL_SYSCONF_UNLOCK;
 #   elif defined(FOPEN_MAX)
     open_max = FOPEN_MAX;
 #   elif defined(OPEN_MAX)
@@ -5431,9 +5435,9 @@ Perl_my_clearenv(pTHX)
         return;
 #      endif /* USE_ITHREADS */
 #      if defined(HAS_CLEARENV)
-    ENV_LOCK;
+    PERL_CLEARENV_LOCK;
     clearenv();
-    ENV_UNLOCK;
+    PERL_CLEARENV_UNLOCK;
 #      elif defined(HAS_UNSETENV)
     int bsiz = 80; /* Most envvar names will be shorter than this. */
     char *buf = (char*)safesysmalloc(bsiz);

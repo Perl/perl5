@@ -29,6 +29,12 @@ my @locales = find_locales('LC_NUMERIC');
 skip_all("no locales available") unless @locales;
 note("locales available: @locales");
 
+my %incompatible_locales;
+find_locales('LC_ALL', \%incompatible_locales);
+my @unsupported_locales = sort
+                          grep { $incompatible_locales{$_} =~ /unsupported/i }
+                          keys %incompatible_locales;
+
 my $debug = 0;
 my $switches = "";
 if (defined $ARGV[0] && $ARGV[0] ne "") {
@@ -47,8 +53,9 @@ delete local @ENV{'LANGUAGE', 'LANG', (grep /^LC_[A-Z]+$/, keys %ENV)};
 # 'debug'
 delete local $ENV{'PERL_DEBUG_LOCALE_INIT'} unless $debug;
 
-my $has_ctype = grep { $_ eq "LC_CTYPE" } platform_locale_categories();
-my $has_time = grep { $_ eq "LC_TIME" } platform_locale_categories();
+my $has_ctype   = grep { $_ eq "LC_CTYPE" }   platform_locale_categories();
+my $has_time    = grep { $_ eq "LC_TIME" }    platform_locale_categories();
+my $has_numeric = grep { $_ eq "LC_NUMERIC" } platform_locale_categories();
 
 SKIP: {
     skip("LC_CTYPE not available on the system", 1 ) unless $has_ctype;
@@ -76,6 +83,7 @@ EOF
 }
 
 SKIP: { # GH #23307
+
     skip("LC_TIME not available on the system", 1 ) unless $has_time;
     my $test_case = "\x{430}\x{431}\x{432}";
     my $bytes = $test_case;
@@ -92,6 +100,44 @@ SKIP: { # GH #23307
 EOF
         qr/^$bytes /, { wide_chars => 1 },
         "strftime in single-byte locale with non-ASCII chars works");
+}
+
+SKIP: {
+    my @time_calls = (
+                        'POSIX::asctime( 0, 30, 10, 12, 11, 95)',
+                        'POSIX::ctime($str)',
+                        'POSIX::mktime( 0, 30, 10, 12, 11, 95)',
+                        'POSIX::strftime("%c", 0, 0, 0, 18, 11, 87)',
+                        'POSIX::tzname()',
+                        'POSIX::tzset()',
+                     );
+    undef @time_calls unless $has_time;
+
+    my @numeric_calls = (
+                            'POSIX::strtod($str)',
+                            'POSIX::strtold($str)',
+                        );
+    undef @numeric_calls unless $has_numeric;
+
+    skip "No unsupported locales found on this system",
+         @time_calls + @numeric_calls unless @unsupported_locales;
+
+    for my $call (@time_calls, @numeric_calls) {
+        fresh_perl_like(<<~EOT,
+                use warnings;
+                use POSIX qw(locale_h);
+                if (! setlocale(LC_ALL, "$unsupported_locales[0]")) {
+                    print "Could not change locale\\n";
+                    exit;
+                }
+
+                my \$str;
+                use locale;
+                my \$result = $call;
+            EOT
+        qr/is unsupported, and may hang or crash the interpreter/, {},
+        "Calling '$call' on an unsupported locale warns");
+    }
 }
 
 my $non_C_locale;

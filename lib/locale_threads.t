@@ -1039,10 +1039,16 @@ SKIP: {
                        'use I18N::Langinfo qw(langinfo RADIXCHAR THOUSEP);'
                      . ' no warnings "uninitialized";'
                      . ' join "|",  map { langinfo($_) } RADIXCHAR, THOUSEP;');
+            add_trials('LC_NUMERIC', 'my $out = POSIX::nan()')
+                                              if $Config{'d_nan'} eq 'define';
 
             # Use a variable to avoid runtime bugs being hidden by constant
             # folding
             add_trials('LC_NUMERIC', 'my $in = 4.2; sprintf("%g", $in)');
+            add_trials('LC_NUMERIC', 'my $in = "-4"; POSIX::strtol($in)')
+                                           if $Config{'d_strtol'} eq 'define';
+            add_trials('LC_NUMERIC', 'my $in = "4"; POSIX::strtoul($in)')
+                                          if $Config{'d_strtoul'} eq 'define';
             next;
         }
 
@@ -1070,6 +1076,7 @@ SKIP: {
                         MON_8,MON_9,MON_10,MON_11,MON_12,
                         D_FMT,D_T_FMT,T_FMT;
                 END_OF_CODE
+            add_trials('LC_TIME', 'my $in = 0; POSIX::ctime($in)');
             next;
         }
     } # End of creating test cases.

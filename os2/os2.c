@@ -5046,14 +5046,14 @@ my_tmpnam (char *str)
     char *p = PerlEnv_getenv("TMP"), *tpath;
 
     if (!p) p = PerlEnv_getenv("TEMP");
-    ENV_READ_LOCK;
+    PERL_TEMPNAM_LOCK;
     tpath = tempnam(p, "pltmp");
     if (str && tpath) {
         strcpy(str, tpath);
-        ENV_READ_UNLOCK;
+        PERL_TEMPNAM_UNLOCK;
         return str;
     }
-    ENV_READ_UNLOCK;
+    PERL_TEMPNAM_UNLOCK;
     return tpath;
 }
 

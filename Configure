@@ -931,6 +931,7 @@ d_towupper=''
 d_trunc=''
 d_truncate=''
 d_truncl=''
+d_ttyname=''
 d_ttyname_r=''
 ttyname_r_proto=''
 d_tzname=''
@@ -20461,6 +20462,10 @@ eval $inlibc
 set truncate d_truncate
 eval $inlibc
 
+: see if ttyname exists
+set ttyname d_ttyname
+eval $inlibc
+
 : see if ttyname_r exists
 set ttyname_r d_ttyname_r
 eval $inlibc
@@ -25729,6 +25734,7 @@ d_towupper='$d_towupper'
 d_trunc='$d_trunc'
 d_truncate='$d_truncate'
 d_truncl='$d_truncl'
+d_ttyname='$d_ttyname'
 d_ttyname_r='$d_ttyname_r'
 d_tzname='$d_tzname'
 d_u32align='$d_u32align'

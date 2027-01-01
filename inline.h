@@ -324,9 +324,9 @@ S_PerlEnv_putenv(pTHX_ char * str)
 {
     PERL_ARGS_ASSERT_PERLENV_PUTENV;
 
-    ENV_LOCK;
+    PERL_PUTENV_LOCK;
     bool retval = putenv(str);
-    ENV_UNLOCK;
+    PERL_PUTENV_UNLOCK;
 
     return retval;
 }

@@ -50,6 +50,10 @@ cccdlflags=' '
 lddlflags=' --shared'
 test -z "$ld" && ld='g++'
 
+# Cygwin's stdio.h doesn't make cuserid() visible with -D_GNU_SOURCE, unlike
+# Linux.
+d_cuserid='undef'
+
 case "$osvers" in
     # Configure gets these wrong if the IPC server isn't yet running:
     # only use for 1.5.7 and onwards

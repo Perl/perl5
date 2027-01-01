@@ -3,9 +3,9 @@
 # These tests are in a separate file, because they use fresh_perl_is()
 # from test.pl.
 
-# The mb* functions use the "underlying locale" that is not affected by
-# the Perl one.  So we run the tests in a separate "fresh_perl" process
-# with the correct LC_CTYPE set in the environment.
+# The functions here can hang or use the "underlying locale" that is not
+# affected by the Perl one.  So we run the tests in a separate "fresh_perl"
+# process with the correct LC_CTYPE set in the environment.
 
 use Config;
 BEGIN {
@@ -21,7 +21,7 @@ BEGIN {
 
 my $utf8_locale = find_utf8_ctype_locale();
 
-plan tests => 13;
+plan tests => 14;
 
 use POSIX qw();
 
@@ -145,4 +145,26 @@ SKIP: {
       {}, 'wctomb() works on UTF-8 characters');
 
   }
+}
+
+SKIP: {
+    skip "requires threaded perl", 1 unless $Config{useithreads};
+    watchdog(15);   # Fail safe don't hang
+
+    fresh_perl_is <<~'EOT', "Finished", {}, "Doesn't hang if platform has no ttyname()";
+        use v5.44;
+        use POSIX qw(ttyname);
+        use threads;
+        alarm(10);
+
+        my $t = threads->new(
+            sub {
+                eval { ttyname(1); };
+            });
+        eval { ttyname(1); };
+        sleep 2;
+
+        $t->join;
+        print "Finished\n";
+        EOT
 }
