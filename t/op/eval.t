@@ -6,7 +6,7 @@ BEGIN {
     set_up_inc('../lib');
 }
 
-plan(tests => 173);
+plan(tests => 177);
 
 eval 'pass();';
 
@@ -803,6 +803,20 @@ pass("eval in freed package does not crash");
             "No segfault inside sort: $sort_line");
     }
 }
+
+{
+    local $TODO = "GH #25330";
+    foreach my $line (
+        'use constant INIT => 5; my $x = \*{"main::INIT"}; print q(ok)',
+        'BEGIN { $main::{INIT} = \5 } my $x = \*{"main::INIT"}; print q(ok);',
+    ) {
+        fresh_perl_is($line . ' print "ok";', "A-ok", {}, "No segfault: $line");
+        my $sort_line= 'my @x= sort { ' . $line . ' } 1,2;';
+        fresh_perl_is($sort_line . ' print "ok";', "A-ok", {},
+            "No segfault inside sort: $sort_line");
+    }
+}
+
 {
     # test that all of these cases behave the same
     for my $fragment ('bar', '1+;', '1+;' x 11, 's/', ']') {
