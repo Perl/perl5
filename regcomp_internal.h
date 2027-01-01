@@ -766,6 +766,9 @@ static const scan_data_t zero_scan_data = {
                                           Search for "restudy" in this file
                                           to find a detailed explanation. */
 #define SCF_IN_DEFINE          0x20000
+#define SCF_GPOS_IN_CHOICE     0x40000 /* Inside an alternative or variable repeat */
+#define SCF_GPOS_HAS_PREFIX    0x80000 /* An enclosing chunk may have consumed input */
+#define SCF_GPOS_IN_LOOKBEHIND 0x100000 /* The assertion may start before its caller */
 
 
 

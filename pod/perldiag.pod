@@ -5838,6 +5838,13 @@ list operators.  (The old open was a little of both.)  You must put
 parentheses around the filehandle, or use the new "or" operator instead
 of "||".
 
+=item Prefixed \G is not allowed in an alternation or variable repeat in regex m/%s/
+
+(F) A path through an alternation or variable repeat can consume text
+before reaching C<\G>. Such a path can cause the engine to start before
+the requested position, where a different branch can skip the assertion.
+See L<perlre> for the use of C<\G> in global matching.
+
 =item Premature end of script headers
 
 See L</500 Server error>.
