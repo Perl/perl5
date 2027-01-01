@@ -2819,6 +2819,17 @@ EOF_DEBUG_OUT
     }
 
 
+    {
+        # A property with only U+FB05 in it.  This isn't in re_tests, as the
+        # fatal warnings there turn off the optimization that it is about.
+        my $name = '\p{name=LATIN SMALL LIGATURE LONG S T}';
+        for my $modifiers ('aa', 'iaa') {
+            my $re = qr/(?$modifiers:$name)/;
+            like("\x{FB05}", $re, "$name matches its character under /$modifiers");
+            unlike("\x{FB06}", $re, "$name doesn't match U+FB06 under /$modifiers");
+        }
+    }
+
     # !!! NOTE that tests that aren't at all likely to crash perl should go
     # a ways above, above these last ones.  There's a comment there that, like
     # this comment, contains the word 'NOTE'
