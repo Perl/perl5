@@ -969,8 +969,7 @@ X<goto>
 
 Although not for the faint of heart, Perl does support a C<goto>
 statement.  There are three forms: C<goto>-LABEL, C<goto>-EXPR, and
-C<goto>-&NAME.  A loop's LABEL is not actually a valid target for
-a C<goto>; it's just the name of the loop.
+C<goto>-&NAME.
 
 The C<goto>-LABEL form finds the statement labeled with LABEL and resumes
 execution there.  It may not be used to go into any construct that
