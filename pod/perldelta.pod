@@ -89,6 +89,12 @@ There may well be none in a stable release.
 
 =item *
 
+The regular expression compiler now grows the compiled pattern in
+larger chunks and reuses space left over from earlier nodes.  This
+reduces the number of reallocations during compilation.  [GH #23359]
+
+=item *
+
 XXX
 
 =back
