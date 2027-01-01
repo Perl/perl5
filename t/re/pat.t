@@ -3622,6 +3622,44 @@ PROG
         PROG
     }
 
+    {   # The property has no characters yet when the pattern is compiled.
+        fresh_perl_is(<<~'PROG', "yyyyn", {},
+            my ($digit, $not_ascii, $inverted);
+            BEGIN {
+                $digit     = qr/[\d\p{IsFoo}]/l;
+                $not_ascii = qr/[[:^ascii:]\p{IsFoo}]/l;
+                $inverted  = qr/[^\d\p{IsFoo}]/l;
+            }
+            sub IsFoo { sprintf "%x\n100\n", ord "a" }
+            print $_ ? "y" : "n"
+                for scalar("a" =~ $digit),     scalar("\x{100}" =~ $digit),
+                    scalar("a" =~ $not_ascii), scalar("b" =~ $inverted),
+                    scalar("a" =~ $inverted);
+            PROG
+            "a property defined later is kept beside a POSIX class under /l");
+    }
+
+    SKIP:
+    {   # Under /il the "s" that U+017F folds to is known only at run time.
+        # [:^ascii:] contains U+017F, but not "s".
+        skip "No UTF-8 locale", 1 unless defined $utf8_locale;
+
+        fresh_perl_is(<<~"PROG", "yyyynnn", {},
+            use POSIX ();
+            POSIX::setlocale(POSIX::LC_CTYPE(), '$utf8_locale') or die;
+            sub yn { print \$_[0] ? "y" : "n" }
+            yn("s" =~ /[[:^ascii:]\\x{17F}]/il);
+            yn("k" =~ /[[:^ascii:]\\x{212A}]/il);
+            yn("K" =~ /[[:^ascii:]\\x{212A}]/il);
+            yn("t" =~ /[^[:^ascii:]\\x{17F}]/il);
+            yn("s" =~ /[^[:^ascii:]\\x{17F}]/il);
+            yn("s" =~ /[[:^ascii:]]/il);
+            POSIX::setlocale(POSIX::LC_CTYPE(), 'C') or die;
+            yn("s" =~ /[[:^ascii:]\\x{17F}]/il);
+            PROG
+            "[:^ascii:] keeps the folds of other characters under /il");
+    }
+
     {   # GH 16250
         fresh_perl_is(<<~'PROG', "undef:de567\nundef:de567", {}, "content in capture buffer");
         "abcde5678" =~ / b (*pla:.*(*plb:(*plb:(.{4}))? (.{5})).$)/x;

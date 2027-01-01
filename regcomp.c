@@ -12045,8 +12045,12 @@ S_optimize_regclass(pTHX_
          * a node will not match anything in the Latin1 range, as that is not
          * determinable until runtime, but will match whatever the class does
          * outside that range.  (Note that some classes won't match anything
-         * outside the range, like [:ascii:]) */
+         * outside the range, like [:ascii:]).  That doesn't work if
+         * 'cp_list' isn't the whole class: some characters may match only in
+         * a UTF-8 locale, and a user-defined property may be yet unknown. */
         if (   isSINGLE_BIT_SET(posixl)
+            && ! only_utf8_locale_list
+            && ! (has_runtime_dependency & HAS_USER_DEFINED_PROPERTY)
             && (partial_cp_count == 0 || lowest_cp > 255))
         {
             U8 classnum;

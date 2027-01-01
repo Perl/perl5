@@ -204,6 +204,9 @@ my @tests = (
     '(?l)[[:ascii:]]' => 'POSIXL[:ascii:]',
     '(?l)[[:^ascii:]]' => 'NPOSIXL[:ascii:]',
     '(?l)[[:^ascii:]\x{2C2}]' => 'NPOSIXL[:ascii:]',
+    '(?i)(?l)[[:^ascii:]\x{17F}]' => 'ANYOFPOSIXL{i}[[:^ascii:]{utf8 locale}'
+                              . (($::IS_ASCII) ? 'Ss' : 'sS')
+                              . '][0100-INFTY]',
     '[[:ascii:][:^ascii:]]' => 'SANY',
     '[^[:ascii:][:^ascii:]]' => 'OPFAIL',
     '(?l)[[:ascii:][:^ascii:]]' => 'SANY',
@@ -486,6 +489,8 @@ my @tests = (
     '[^a\x{100}\p{IsMyRuntimeProperty}]' => 'ANYOF[^a{+main::IsMyRuntimeProperty}0100]',
     '[^\p{All}\p{IsMyRuntimeProperty}]' => 'OPFAIL',
     '[\p{All}\p{IsMyRuntimeProperty}]' => 'SANY',
+    '(?l)[[:ascii:]\p{IsMyRuntimeProperty}]' => 'ANYOFPOSIXL[[:ascii:]][+main::IsMyRuntimeProperty]',
+    '(?l)[[:^ascii:]\p{IsMyRuntimeProperty}]' => 'ANYOFPOSIXL[[:^ascii:]][+main::IsMyRuntimeProperty][0100-INFTY]',
 
     '[\x{00}-{HIGHEST_CP}]' => 'ANYOF[\x00-\xFF][0100-HIGHEST_CP]',
     '[\x{00}-{INFTY}]' => 'SANY',
