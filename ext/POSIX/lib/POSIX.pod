@@ -1119,10 +1119,6 @@ in Perl v5.22.
 
 See also L</ceil>, L</floor>, L</trunc>.
 
-Owing to an oversight, this is not currently exported by default, or as part of
-the C<:math_h_c99> export tag; importing it must therefore be done by explicit
-name.
-
 =item C<malloc>
 
 Not implemented.  C<malloc()> is C-specific.  Perl does memory management transparently.
