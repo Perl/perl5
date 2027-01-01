@@ -3,9 +3,9 @@ use Data::Dumper;
 $Data::Dumper::Sortkeys = 1;
 
 # Regenerate (overwriting only if changed):
-
+#
 #    perl_lock_definitions.h
-
+#
 # Also accepts the standard regen_lib -q and -v args.
 
 # This script is normally invoked from regen.pl.

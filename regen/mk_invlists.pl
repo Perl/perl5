@@ -39,7 +39,18 @@ sub stack_trace {
 
 print "Starting mk_invlists...\n" if DEBUG;
 
-# This program outputs charclass_invlists.inc, which contains various inversion
+# Regenerate (overwriting only if changed):
+#
+#    charclass_invlists.inc
+#    lib/unicore/uni_keywords.pl
+#    regexp_constants.h
+#    uni_keywords.h
+#
+# from regen/mk_invlists.pl, lib/unicore/mktables, lib/Unicode/UCD.pm,
+#      regen/charset_translations.pl, regen/mk_PL_charclass.pl
+#      and files named in lib/unicore/mktables.lst
+
+# charclass_invlists.inc contains various inversion
 # lists in the form of C arrays that are to be used as-is for inversion lists.
 # Thus, the lists it contains are essentially pre-compiled, and need only a
 # light-weight fast wrapper to make them usable at run-time.

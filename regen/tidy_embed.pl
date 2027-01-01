@@ -3,6 +3,10 @@ use HeaderParser;
 use strict;
 use warnings;
 
+# Sort (overwriting only if changed):
+#
+#    embed.fnc
+
 my $parser= HeaderParser->new(
         pre_process_content => sub {
             my ($self,$line_data)= @_;
