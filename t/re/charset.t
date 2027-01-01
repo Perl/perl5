@@ -398,4 +398,20 @@ foreach my $charset (@charsets) {
     } # End of utf8 upgraded or not
 }
 
+{
+    # A later property forces Unicode rules even for an earlier /d escape.
+    my $word = chr utf8::unicode_to_native(0xe9);
+    my $space = chr utf8::unicode_to_native(0xa0);
+    ok($word =~ /^\W$/d, 'byte e acute is not a word character under /d');
+    ok($word =~ /^\w\p{L}?$/d, 'a later property makes \w use Unicode rules');
+    ok($word !~ /^\W\p{L}?$/d, 'a later property makes \W use Unicode rules');
+    ok($space =~ /^\S$/d, 'byte no-break space is not whitespace under /d');
+    ok($space =~ /^\s\p{L}?$/d, 'a later property makes \s use Unicode rules');
+    ok($space !~ /^\S\p{L}?$/d, 'a later property makes \S use Unicode rules');
+
+    my $two = chr utf8::unicode_to_native(0xb2);
+    ok($two !~ /^\d\p{L}?$/d, 'superscript two is not a decimal digit');
+    ok($two =~ /^\D\p{L}?$/d, 'superscript two still matches \D');
+}
+
 plan(curr_test() - 1);

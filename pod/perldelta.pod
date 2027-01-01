@@ -89,6 +89,12 @@ There may well be none in a stable release.
 
 =item *
 
+Under C</d>, Perl now compiles C<\w>, C<\s>, C<\d> and their complements
+outside bracketed character classes directly, without building temporary
+character sets.
+
+=item *
+
 XXX
 
 =back
