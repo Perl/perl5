@@ -1,7 +1,7 @@
 use warnings;
 use strict;
 
-use Test::More tests => 16;
+use Test::More;
 
 BEGIN { $^H |= 0x20000; }
 
@@ -100,4 +100,12 @@ eval q{
 is $@, "";
 is $t, "azbycz";
 
-1;
+ok(!eval q{
+        use XS::APItest qw(blockasexpr);
+        $t .= blockasexpr { $unknown_variable };
+        1;
+        }, 'blockasexpr fails to compile with strict failure');
+like($@, qr/^Global symbol "\$unknown_variable" requires explicit package name /,
+    'exception from blockasexpr');
+
+done_testing;
