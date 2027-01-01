@@ -898,10 +898,12 @@ S_has_runtime_code(pTHX_ RExC_state_t * const pRExC_state,
         }
         /* TODO ideally should handle [..], (#..), /#.../x to reduce false
          * positives here */
-        if (pat[s] == '(' && s+2 <= plen && pat[s+1] == '?' &&
-            (pat[s+2] == '{'
-                || (s + 2 <= plen && pat[s+2] == '?' && pat[s+3] == '{'))
-        )
+        if (pat[s] == '(' && s+2 < plen && (
+            (pat[s+1] == '?' && (pat[s+2] == '{'
+                || (s+3 < plen && pat[s+2] == '?' && pat[s+3] == '{')))
+           || (pat[s+1] == '*' && (pat[s+2] == '{'
+                || (s+3 < plen && pat[s+2] == '*' && pat[s+3] == '{')))
+        ) )
             return 1;
     }
     return 0;
@@ -981,9 +983,14 @@ S_compile_runtime_code(pTHX_ RExC_state_t * const pRExC_state,
                  * and
                  *     /(?(?{xyz}))/
                  *     /(?(?=====))/
+                 * and
+                 *     /(*{xyz})/
+                 *     /(**{xyz})/
+                 *     /(?=====)/
+                 *     /(?======)/
                 */
                 assert(pat[s]   == '(');
-                assert(pat[s+1] == '?');
+                assert(pat[s+1] == '?' || pat[s+1] == '*');
                 *p++ = '(';
                 *p++ = '?';
                 s += 2;
@@ -1707,6 +1714,7 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
     assert(!pRExC_state->runtime_code_qr);
 
     RExC_sawback = false;
+    RExC_saw_postponed = false;
 
     RExC_seen = 0;
     RExC_have_flattened = false;
@@ -2096,7 +2104,12 @@ Perl_re_op_compile(pTHX_ SV ** const patternp, int pat_count,
             !sawlookahead &&
             (OP(first) == STAR &&
             REGNODE_TYPE(OP(REGNODE_AFTER(first))) == REG_ANY) &&
-            !(RExC_rx->intflags & PREGf_ANCH) && !(RExC_seen & REG_PESSIMIZE_SEEN))
+            !(RExC_rx->intflags & PREGf_ANCH) && !(RExC_seen & REG_PESSIMIZE_SEEN)
+            /* The pattern that a (**{ ... }) returns can have a verb, which
+             * can end the attempt before a lazy .*? has tried to take the
+             * rest of the line. A greedy one first tries all that an attempt
+             * from later in the line would, and in the same order. */
+            && !(sawminmod && RExC_saw_postponed))
         {
             /* turn .* into ^.* with an implied $*=1 */
             const int type =
@@ -3518,9 +3531,18 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
             goto parse_rest;
         }
         else if ( *RExC_parse == '*') { /* (*VERB:ARG), (*construct:...) */
-            if (RExC_parse[1] == '{') { /* (*{ ... }) optimistic EVAL */
-                fake_eval = '{';
-                goto handle_qmark;
+            /* With space after the '(' these are errors like any other '(*',
+             * and get the message for it below */
+            if (!has_intervening_patws) {
+                if (RExC_parse[1] == '{') { /* (*{ ... }) optimistic EVAL */
+                    fake_eval = '{';
+                    goto handle_qmark;
+                }
+                /* (**{ ... }) optimistic postponed pattern */
+                if (RExC_parse[1] == '*' && RExC_parse[2] == '{') {
+                    fake_eval = '?';
+                    goto handle_qmark;
+                }
             }
 
             char *start_verb = RExC_parse + 1;
@@ -4239,6 +4261,11 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
 
                 if (is_logical) {
                     regnode_offset eval;
+
+                    /* The code can read $1 and return a pattern for it, which
+                     * is a backreference written in Perl. */
+                    RExC_sawback = true;
+                    RExC_saw_postponed = true;
                     ret = reg_node(pRExC_state, LOGICAL);
                     LOGICAL_MODE_SET(REGNODE_p(ret), 2);
 

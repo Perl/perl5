@@ -7,7 +7,7 @@
 # This is based on the module of the same name by Malcolm Beattie,
 # but essentially none of his code remains.
 
-package B::Deparse 1.93;
+package B::Deparse 1.94;
 use strict;
 use builtin qw( true false );
 use Carp;
@@ -5849,7 +5849,9 @@ sub re_uninterp {
           )
 
           (                       # $3
-            ( \(\?\??\{$bal\}\)   # $4  (skip over (?{}) and (??{}) blocks)
+            ( \((?:\?\??|\*\*?)\{$bal\}\)
+                                  # $4  (skip over (?{}), (??{}),
+                                  #     (*{}) and (**{}) blocks)
             | \#[^\n]*            #     (skip over comments)
             )
           | [\$\@]
@@ -6756,7 +6758,7 @@ sub code_list {
 				$scope, 0);
 	    # next op is the source code of the block
 	    $op = $op->sibling;
-	    $re .= ($self->const_sv($op)->PV =~ m|^(\(\?\??\{)|)[0];
+	    $re .= ($self->const_sv($op)->PV =~ m{^(\((?:\?\??|\*\*?)\{)})[0];
 	    my $multiline = $block =~ /\n/;
 	    $re .= $multiline ? "\n\t" : ' ';
 	    $re .= $block;

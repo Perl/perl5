@@ -27,6 +27,20 @@ here, but most should go in the L</Performance Enhancements> section.
 
 [ List each enhancement as a =head2 entry ]
 
+=head2 Optimistic postponed patterns, C<(**{ ... })>
+
+C<(**{ I<code> })> is to C<(??{ I<code> })> what C<(*{ I<code> })> is to
+C<(?{ I<code> })>: the regex engine does not disable an optimisation
+merely because it is present, so how often the code runs is unspecified.
+Optimisations that depend on what the returned pattern can match are
+still disabled.  If the returned pattern has a backtracking verb such as
+C<(*COMMIT)>, the two forms may give different matches.
+See L<perlre/C<(**{ I<code> })>>.
+
+A construct of this name was present in Perl 5.37.8 only.  It was
+described as never disabling any optimisation, which a postponed
+pattern cannot promise, and was removed before 5.38.0.
+
 =head1 Security
 
 XXX Any security-related notices go here. In particular, any security
@@ -44,6 +58,12 @@ XXX For a release on a stable branch, this section aspires to be:
     report. See L</Reporting Bugs> below.
 
 [ List each incompatible change as a =head2 entry ]
+
+=head2 C<(**{> in a pattern comment can be taken for code
+
+Like the start of the other code blocks, C<(**{> is now taken for code in a
+comment that is only a comment because of an inline C<(?x: ... )>.  A pattern
+with that text in such a comment may no longer compile.
 
 =head1 Deprecations
 
@@ -122,6 +142,19 @@ XXX Remove this section if F<Porting/corelist-perldelta.pl> did not add any cont
 =head2 Updated Modules and Pragmata
 
 =over 4
+
+=item *
+
+L<B::Deparse> has been upgraded from version 1.93 to 1.94.
+
+The optimistic code blocks C<(*{ ... })> and C<(**{ ... })> are now deparsed
+correctly.  The opening C<(*{> used to be left out.
+
+=item *
+
+L<re> has been upgraded from version 0.49 to 0.50.
+
+The documentation now mentions the optimistic code blocks.
 
 =item *
 
@@ -378,6 +411,14 @@ does compiling a named sequence in a bracketed class, as in
 C<[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]>, or a pattern that
 dies after one of these or after a multi-character fold in a bracketed
 class, such as C<[\x{DF}]> under C</i>.
+
+=item *
+
+Interpolating the regex code evaluation syntax C<(*{...})> under
+C<use re 'eval'> could cause a panic, when that wouldn't occur with the
+near equivalent C<(?{...})>. This has been the case since C<(*{...})>
+was introduced back in v5.38.0.
+[GH #25199]
 
 =item *
 
