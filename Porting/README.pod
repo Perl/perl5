@@ -149,6 +149,11 @@ List of test files to ignore/skip for deparse tests.
 
 The charter of the Perl Documentation Team
 
+=head2 F<ebcdic/ebcdic-perl>, F<ebcdic/libc.c>, F<ebcdic/newline.c>
+
+Build a F<miniperl> which uses EBCDIC, on Linux, and run tests with it.  The
+documentation is in F<ebcdic-perl>.
+
 =head2 F<epigraphs.pod>
 
 List of Perl release epigraphs.

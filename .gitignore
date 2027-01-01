@@ -9,6 +9,9 @@ git_version.h
 # ignore bug*.pl
 bug*.pl
 
+# made by Porting/ebcdic/ebcdic-perl
+/ebcdic-build/
+
 # Exists during ./Configure
 /UU
 /host
