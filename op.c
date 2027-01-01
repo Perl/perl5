@@ -4932,6 +4932,39 @@ Perl_build_array_element(pTHX_ OP *target, OP *selector)
 }
 
 /*
+=for apidoc build_array_length
+
+Returns a C<OP *> representing OP_AV2ARYLEN.
+
+Designed to handle syntax:
+- C<< $#array >>
+- C<< $#{ array } >>
+- C<< $arrayref->$#* >>
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_array_length (pTHX_ OP *array)
+{
+    PERL_ARGS_ASSERT_BUILD_ARRAY_LENGTH;
+
+    /* Collected actions from:
+     * arylen:
+     *   { $$ = newAVREF($indirob); }
+     *   { $$ = newAVREF($term); }
+     * term:
+     * { $$ = newUNOP(OP_AV2ARYLEN, 0, ref($arylen, OP_AV2ARYLEN));}
+     */
+
+    array = ref (newAVREF (array), OP_AV2ARYLEN);
+
+    return newUNOP (OP_AV2ARYLEN, 0, array);
+}
+
+/*
 =for apidoc build_binary_expression
 
 Builds a binary expression, applying scalar context to the operands from
@@ -5226,6 +5259,52 @@ Perl_build_range(pTHX_ I32 flags, OP *lhs, OP *rhs)
     lhs = scalar(lhs);
     rhs = scalar(rhs);
     return newRANGE(flags, lhs, rhs);
+}
+
+/*
+=for apidoc build_typeglob
+
+Returns a C<OP *> representing typeglob dereference.
+
+Designed to handle syntax:
+- C<< *target >>
+- C<< *{ target } >>
+- C<< $target->** >>
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_typeglob (pTHX_ OP *target)
+{
+    PERL_ARGS_ASSERT_BUILD_TYPEGLOB;
+
+    return newGVREF (0, target);
+}
+
+/*
+=for apidoc build_typeglob_element
+
+    build_typeglob_element ($target, $selector);
+
+Build C<OP *> matching grammar:
+
+    *target:: {selector}
+    target->$* {selector}
+
+Available since: v5.46
+
+=cut
+*/
+
+OP*
+Perl_build_typeglob_element (pTHX_ OP *target, OP *selector)
+{
+    PERL_ARGS_ASSERT_BUILD_TYPEGLOB_ELEMENT;
+
+    return newBINOP (OP_GELEM, 0, target, scalar (selector));
 }
 
 /*

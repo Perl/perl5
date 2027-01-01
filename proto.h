@@ -572,6 +572,17 @@ Perl_build_array_element(pTHX_ OP *target, OP *selector)
     } STMT_END
 
 PERL_CALLCONV OP *
+Perl_build_array_length(pTHX_ OP *array)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        __attribute__warn_unused_result__
+        __attribute__visibility__("hidden");
+#define PERL_ARGS_ASSERT_BUILD_ARRAY_LENGTH     \
+    STMT_START { Perl_assert_aTHX; assert(array);      \
+                 PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
+PERL_CALLCONV OP *
 Perl_build_binary_expression(pTHX_ I32 operation, OP *lhs, OP *rhs)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_2)
@@ -587,6 +598,7 @@ PERL_CALLCONV OP *
 Perl_build_function_invocation(pTHX_ I32 flags, OP *code, OP *arguments)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_2)
+        __attribute__warn_unused_result__
         __attribute__visibility__("hidden");
 #define PERL_ARGS_ASSERT_BUILD_FUNCTION_INVOCATION \
     STMT_START { Perl_assert_aTHX; assert(code);       \
@@ -682,6 +694,7 @@ Perl_build_method_invocation(pTHX_ OP *target, OP *method, OP *arguments)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1)
         Perl_attribute_nonnull(pTHX_2)
+        __attribute__warn_unused_result__
         __attribute__visibility__("hidden");
 #define PERL_ARGS_ASSERT_BUILD_METHOD_INVOCATION \
     STMT_START { Perl_assert_aTHX; assert(target); assert(method);  \
@@ -692,6 +705,7 @@ PERL_CALLCONV OP *
 Perl_build_method_invocation_arguments(pTHX_ OP *target, OP *arguments)
         Perl_attribute_nonnull_aTHX
         Perl_attribute_nonnull(pTHX_1)
+        __attribute__warn_unused_result__
         __attribute__visibility__("hidden");
 #define PERL_ARGS_ASSERT_BUILD_METHOD_INVOCATION_ARGUMENTS \
     STMT_START { Perl_assert_aTHX; assert(target);          \
@@ -708,6 +722,29 @@ Perl_build_range(pTHX_ I32 flags, OP *lhs, OP *rhs)
 #define PERL_ARGS_ASSERT_BUILD_RANGE            \
     STMT_START { Perl_assert_aTHX; assert(lhs); assert(rhs);  \
                  PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;         \
+    } STMT_END
+
+PERL_CALLCONV OP *
+Perl_build_typeglob(pTHX_ OP *target)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        __attribute__warn_unused_result__
+        __attribute__visibility__("hidden");
+#define PERL_ARGS_ASSERT_BUILD_TYPEGLOB         \
+    STMT_START { Perl_assert_aTHX; assert(target);     \
+                 PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;  \
+    } STMT_END
+
+PERL_CALLCONV OP *
+Perl_build_typeglob_element(pTHX_ OP *target, OP *selector)
+        Perl_attribute_nonnull_aTHX
+        Perl_attribute_nonnull(pTHX_1)
+        Perl_attribute_nonnull(pTHX_2)
+        __attribute__warn_unused_result__
+        __attribute__visibility__("hidden");
+#define PERL_ARGS_ASSERT_BUILD_TYPEGLOB_ELEMENT \
+    STMT_START { Perl_assert_aTHX; assert(target); assert(selector);  \
+                 PERL_UNUSED_CONTEXT_FOR_ARGS_ASSERT;                 \
     } STMT_END
 
 PERL_CALLCONV const char *
