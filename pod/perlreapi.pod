@@ -236,8 +236,9 @@ C<split " "> under the Perl engine.
 Tells the split operator to split the target string on newlines
 (C<\n>) without invoking the regex engine.
 
-Perl's engine sets this if the pattern is C</^/> (C<plen == 1 && *exp
-== '^'>), even under C</^/s>; see L<split|perlfunc>.  Of course a
+Perl's engine sets this if the pattern is C</^/>, even under C</^/s> or
+with empty groups beside the caret, as in C</(?:)^/>; see
+L<split|perlfunc>.  Of course a
 different regex engine might want to use the same optimizations
 with a different syntax.
 

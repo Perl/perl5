@@ -381,6 +381,13 @@ class, such as C<[\x{DF}]> under C</i>.
 
 =item *
 
+C<split> now treats C</^/> as C</^/m> also if there is an empty group beside the
+caret, as in C</(?:)^/>, or in C</$prefix^/> if C<$prefix> holds C<qr//>.
+C</^(?:)/> was treated like this from Perl 5.22 to 5.32.  Use C</\A/> to match
+only at the start of the string.  [GH #25452]
+
+=item *
+
 XXX
 
 =back
