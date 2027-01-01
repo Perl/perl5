@@ -12701,21 +12701,27 @@ S_optimize_regclass(pTHX_
             U8 high_utf8[UTF8_MAXBYTES+1];
             Size_t high_len = uv_to_utf8(high_utf8, highest_cp) - high_utf8;
 
-            /* If the lowest and highest are the same, we can get an exact
-             * first byte instead of just a minimum or even a sequence of
-             * exact leading bytes.  We signal these with different regnodes
-             * */
+            /* And, if the first byte is the same for all matching code
+             * points, we can rule out any string that doesn't start with that
+             * byte */
             if (low_utf8[0] == high_utf8[0]) {
-                Size_t len = find_first_differing_byte_pos(low_utf8,
-                                                           high_utf8,
-                                                   MIN(low_len, high_len));
-                if (len == 1) {
+                Size_t initial_same_count =
+                        find_first_differing_byte_pos(low_utf8,
+                                                      high_utf8,
+                                                      MIN(low_len, high_len));
+
+                /* We use a more compact regnode for the case where only the
+                 * first byte is the same. */
+                if (initial_same_count == 1) {
 
                     /* No need to convert to I8 for EBCDIC as this is an exact
                      * match */
                     *anyof_flags = low_utf8[0];
 
-                    if (high_len == 2) {
+                    if (high_len != 2) {
+                        op = ANYOFHb;
+                    }
+                    else {
                         /* If the elements matched all have a 2-byte UTF-8
                          * representation, with the first byte being the same,
                          * we can use a compact, fast regnode. capable of
@@ -12733,35 +12739,30 @@ S_optimize_regclass(pTHX_
                         FIRST_BYTE((struct regnode_bbm *) REGNODE_p(*ret)) =
                                                                 low_utf8[0],
 
-                        /* The 64 bit (or 32 on EBCCDIC) map can be looked up
-                         * directly based on the continuation byte, without
-                         * needing to convert to code point */
-                        populate_bitmap_from_invlist(
+                        /* The 64 bit map can be looked up directly based on
+                         * the continuation byte, without needing to convert
+                         * to code point */
+                        populate_final_byte_bitmap_from_invlist(
                             cp_list,
-
-                            /* The base code point is from the start byte */
-                            TWO_BYTE_UTF8_TO_NATIVE(low_utf8[0],
-                                                  UTF8_MIN_CONTINUATION_BYTE),
-
                             ((struct regnode_bbm *) REGNODE_p(*ret))->bitmap,
                             REGNODE_BBM_BITMAP_LEN);
                         RExC_emit += NODE_STEP_REGNODE + REGNODE_ARG_LEN(op);
                         return op;
                     }
-                    else {
-                        op = ANYOFHb;
-                    }
                 }
                 else {
+                    /* Here, more than one initial byte is always the same.
+                     * What we do is to store those bytes in a string. */
                     op = ANYOFHs;
                     *ret = REGNODE_GUTS(pRExC_state, op,
-                                       REGNODE_ARG_LEN(op) + STR_SZ(len));
+                                          REGNODE_ARG_LEN(op)
+                                        + STR_SZ(initial_same_count));
                     FILL_NODE(*ret, op);
                     STR_LEN_U8((struct regnode_anyofhs *) REGNODE_p(*ret))
-                                                                    = len;
+                                                        = initial_same_count;
                     Copy(low_utf8,  /* Add the common bytes */
                     ((struct regnode_anyofhs *) REGNODE_p(*ret))->string,
-                       len, U8);
+                       initial_same_count, U8);
                     RExC_emit = REGNODE_OFFSET(REGNODE_AFTER_varies(REGNODE_p(*ret)));
                     set_ANYOF_arg(pRExC_state, REGNODE_p(*ret), cp_list,
                                               NULL, only_utf8_locale_list);
@@ -13862,12 +13863,9 @@ Perl_get_ANYOFHbbm_contents(pTHX_ const regnode * n)
     SV * cp_list = NULL;
     populate_invlist_from_bitmap(
               ((struct regnode_bbm *) n)->bitmap,
-              REGNODE_BBM_BITMAP_LEN * CHARBITS,
+              REGNODE_BBM_BITMAP_BIT_COUNT,
               &cp_list,
-
-              /* The base cp is from the start byte plus a zero continuation */
-              TWO_BYTE_UTF8_TO_NATIVE(FIRST_BYTE((struct regnode_bbm *) n),
-                                      UTF8_MIN_CONTINUATION_BYTE));
+              FIRST_BYTE((struct regnode_bbm *) n));
     return cp_list;
 }
 #endif /* PERL_RE_BUILD_AUX */
@@ -14614,6 +14612,11 @@ void
 Perl_init_uniprops(pTHX)
 {
     PERL_ARGS_ASSERT_INIT_UNIPROPS;
+
+    /* This assert is promised by regcomp.h. */
+    assert(withinCOUNT((  UTF8_MAX_CONTINUATION_BYTE + 1
+                        - UTF8_MIN_CONTINUATION_BYTE),
+                       0, REGNODE_BBM_BITMAP_BIT_COUNT));
 
 #  ifdef DEBUGGING
     char * dump_len_string;

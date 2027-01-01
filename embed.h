@@ -58,6 +58,8 @@
 #   undef SvVMAGICAL_off
 #   undef SvVMAGICAL_on
 #   undef UNI_DISPLAY_TR_
+#   undef UTF8_MAX_CONTINUATION_BYTE
+#   undef UTF_MAX_CONTINUATION_BYTE
 #   if !defined(PERL_EXT)
 #     undef DEBUG_ONLY
 #     undef GV_CACHE_ONLY
@@ -2148,7 +2150,7 @@
 #     endif
 #   endif /* defined(PERL_IN_REGCOMP_C) */
 #   if defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_REGCOMP_INVLIST_C)
-#     define populate_bitmap_from_invlist(a,b,c,d) Perl_populate_bitmap_from_invlist(aTHX_ a,b,c,d)
+#     define populate_final_byte_bitmap_from_invlist(a,b,c) Perl_populate_final_byte_bitmap_from_invlist(aTHX_ a,b,c)
 #     define populate_invlist_from_bitmap(a,b,c,d) Perl_populate_invlist_from_bitmap(aTHX_ a,b,c,d)
 #   endif
 #   if defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_REGEXEC_C) || \

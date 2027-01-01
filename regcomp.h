@@ -332,9 +332,40 @@ struct regnode_3 {
     union regnode_arg arg3;
 };
 
-#define REGNODE_BBM_BITMAP_LEN                                                  \
-                      /* 6 info bits requires 64 bits; 5 => 32 */               \
-                    ((1 << (UTF_CONTINUATION_BYTE_INFO_BITS)) / CHARBITS)
+/* This node has a bitmap with enough bits to represent all possible
+ * continuation bytes, offset from the lowest such one.  There are 256 possible
+ * 8-bit bytes.  Continuation bytes are the lowest so-many ones that aren't
+ * UTF-8 invariants, and start bytes are the highest 64 bytes that aren't
+ * invariants.  This is true for both ASCII and EBCDIC platforms; the
+ * difference being that 'so-many' is 64 contiguous bytes on ASCII, and 32
+ * non-contiguous ones on EBCDIC.
+ *
+ * On ASCII, invariants are the lowest 128 bytes, so the continuations are the
+ * next 64, that is 0x80..0xBF.  These will fit in an array of
+ *  ((64 + CHARBITS -1) / CHARBITS) bytes.
+ *
+ * On EBCDIC, there are only 32 continuations, but they are non-contiguous.
+ * Yet the range from the minimum one to the maximum is almost certainly to
+ * also be at most 64.  This is definitely true by inspection for the code
+ * pages that perl currently supports.  That the lowest 65 bytes are invariants
+ * in all EBCDIC code pages means the lowest continuation byte must be 65.  The
+ * 64 start bytes are higher than any continuation, so the highest continuation
+ * has to be less than 256 - 64 = 192, or at most 191.  But any invariants
+ * mixed in with the range of start bytes push the lowest start byte down
+ * correspondingly.  The 36 invariants A-Z and 0-9 are all above 191, so push
+ * the maximum down to 155.  And except for a few Japanese code pages, the
+ * characters j-z push it down another 17 to 138.  This is the worst case
+ * (except for the Japanese ones).  But, if the code page has at least one
+ * other invariant above 138, it pushes the maximum down to 137, which is 'i',
+ * and that invariant plus the 8 more a-h, push the max down to 128, which is
+ * 63 away from the minimum of 65.  Almost all code pages have such a high
+ * invariant, often at least 0xFF, named EO (eight ones).
+ *
+ * To make sure that this continues to work if perl is extended to support
+ * other EBCDIC code pages, an assert() is added to Perl_init_uniprops() */
+#define REGNODE_BBM_BITMAP_BIT_COUNT  64
+#define REGNODE_BBM_BITMAP_LEN                                              \
+                ((REGNODE_BBM_BITMAP_BIT_COUNT + CHARBITS - 1) / CHARBITS)
 
 /* Used for matching any two-byte UTF-8 character whose start byte is known.
  * The array is a bitmap capable of representing any possible continuation
@@ -1332,7 +1363,8 @@ ARGp_SET_inline(struct regnode *node, SV *ptr) {
 
 #define BITMAP_BYTE(p, c)	(( (U8*) (p)) [ ( ( (UV) (c)) >> 3) ] )
 #define BITMAP_BIT(c)	        (1U << ((c) & 7))
-#define BITMAP_TEST(p, c)	(BITMAP_BYTE(p, c) & BITMAP_BIT((U8)(c)))
+#define BITMAP_TEST(p, c, l)  (   withinCOUNT((c), 0, (l) - 1)              \
+                               && (BITMAP_BYTE(p, c) & BITMAP_BIT((U8)(c))))
 
 #define ANYOF_FLAGS(p)          (FLAGS(p))
 

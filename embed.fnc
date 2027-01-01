@@ -6047,16 +6047,15 @@ ES	|void	|dump_regex_sets_structures				\
 # endif
 #endif /* defined(PERL_IN_REGCOMP_C) */
 #if defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_REGCOMP_INVLIST_C)
-Ep	|void	|populate_bitmap_from_invlist				\
+Ep	|void	|populate_final_byte_bitmap_from_invlist		\
 				|NN SV *invlist 			\
-				|const UV offset			\
 				|NN const U8 *bitmap			\
-				|const Size_t len
+				|const Size_t byte_count
 Ep	|void	|populate_invlist_from_bitmap				\
 				|NN const U8 *bitmap			\
 				|const Size_t bitmap_len		\
 				|NN SV **invlist			\
-				|const UV offset
+				|U8 first_byte
 #endif
 #if defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_REGEXEC_C) || \
     defined(PERL_IN_TOKE_C)

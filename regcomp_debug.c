@@ -968,7 +968,7 @@ Perl_regprop(pTHX_ const regexp *prog, SV *sv, const regnode *o, const regmatch_
         sv_catpvf(sv, "%s]", PL_colors[1]);
 
         if (op == ANYOFHs) {
-            sv_catpvf(sv, " (Leading UTF-8 bytes = %s", 
+            sv_catpvf(sv, " (Leading UTF-8 bytes = %s)",
                 byte_dump_string_((U8 *) ((struct regnode_anyofhs *) o)->string,
                 STR_LEN_U8(o), 1));
         }
@@ -1550,10 +1550,10 @@ S_put_charclass_bitmap_innards(pTHX_ SV *sv,
     /* Accumulate the bit map into the unconditional match list */
     if (bitmap) {
         for (i = 0; i < NUM_ANYOF_CODE_POINTS; i++) {
-            if (BITMAP_TEST(bitmap, i)) {
+            if (BITMAP_TEST(bitmap, i, NUM_ANYOF_CODE_POINTS)) {
                 int start = i++;
                 for (;
-                     i < NUM_ANYOF_CODE_POINTS && BITMAP_TEST(bitmap, i);
+                     BITMAP_TEST(bitmap, i, NUM_ANYOF_CODE_POINTS);
                      i++)
                 { /* empty */ }
                 invlist = add_range_to_invlist_(invlist, start, i-1);
