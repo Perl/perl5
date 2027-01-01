@@ -52,6 +52,8 @@ S_study_add_repeat(const SSize_t base, const SSize_t width, const SSize_t count)
     return base + width * count;
 }
 
+#define STUDY_ADD_LENGTH(base, width) study_add_repeat((base), (width), 1)
+
 static void
 S_unwind_scan_frames(pTHX_ void *p)
 {
@@ -1910,19 +1912,13 @@ Perl_study_chunk(pTHX_
                     min1 = 0;
                 if (flags & SCF_DO_SUBSTR) {
                     data->pos_min += min1;
-                    if (data->pos_delta >= OPTIMIZE_INFTY - (max1 - min1))
-                        data->pos_delta = OPTIMIZE_INFTY;
-                    else
-                        data->pos_delta += max1 - min1;
+                    data->pos_delta = STUDY_ADD_LENGTH(data->pos_delta,
+                                                       max1 - min1);
                     if (max1 != min1 || is_inf)
                         data->cur_is_floating = 1;
                 }
                 min += min1;
-                if (delta == OPTIMIZE_INFTY
-                 || OPTIMIZE_INFTY - delta - (max1 - min1) < 0)
-                    delta = OPTIMIZE_INFTY;
-                else
-                    delta += max1 - min1;
+                delta = STUDY_ADD_LENGTH(delta, max1 - min1);
                 if (flags & SCF_DO_STCLASS_OR) {
                     ssc_or(pRExC_state, data->start_class, (regnode_charclass*) &accum);
                     if (min1) {
@@ -3813,17 +3809,13 @@ Perl_study_chunk(pTHX_
             }
             if (flags & SCF_DO_SUBSTR) {
                 data->pos_min += min1;
-                data->pos_delta += max1 - min1;
+                data->pos_delta = STUDY_ADD_LENGTH(data->pos_delta,
+                                                   max1 - min1);
                 if (max1 != min1 || is_inf)
                     data->cur_is_floating = 1; /* float */
             }
             min += min1;
-            if (delta != OPTIMIZE_INFTY) {
-                if (OPTIMIZE_INFTY - (max1 - min1) >= delta)
-                    delta += max1 - min1;
-                else
-                    delta = OPTIMIZE_INFTY;
-            }
+            delta = STUDY_ADD_LENGTH(delta, max1 - min1);
             if (flags & SCF_DO_STCLASS_OR) {
                 ssc_or(pRExC_state, data->start_class, (regnode_charclass *) &accum);
                 if (min1) {
@@ -3854,9 +3846,10 @@ Perl_study_chunk(pTHX_
         else if (REGNODE_TYPE(OP(scan)) == TRIE) {
             reg_trie_data *trie = (reg_trie_data*)RExC_rxi->data->data[ TRIE_DATA_SLOT(scan) ];
             U8 *bang = NULL;
+            const SSize_t width_range = trie->maxlen - trie->minlen;
 
             min += trie->minlen;
-            delta += (trie->maxlen - trie->minlen);
+            delta = STUDY_ADD_LENGTH(delta, width_range);
             /* The trie consumes encoded octets, while the start class built
              * during the pre-trie branch study describes source characters.
              * Do not retain that class as a shared filter for a UTF-8 octet
@@ -3870,7 +3863,7 @@ Perl_study_chunk(pTHX_
                 /* Cannot expect anything... */
                 scan_commit(pRExC_state, data, minlenp, is_inf);
                 data->pos_min += trie->minlen;
-                data->pos_delta += (trie->maxlen - trie->minlen);
+                data->pos_delta = STUDY_ADD_LENGTH(data->pos_delta, width_range);
                 if (trie->maxlen != trie->minlen)
                     data->cur_is_floating = 1; /* float */
             }
