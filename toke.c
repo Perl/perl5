@@ -3746,8 +3746,17 @@ S_scan_const(pTHX_ char *start)
                  && !in_charclass
                  && ((PMOP*)PL_lex_inpat)->op_pmflags & RXf_PMf_EXTENDED)
         {
-            while (s < send && *s != '\n')
-                *d++ = *s++;
+            /* An escaped '#' is a literal.  Only a single-quoted pattern gets
+             * here with one, as elsewhere the backslash takes the next
+             * character with it. */
+            char *s1 = s-1;
+            int esc = 0;
+            while (s1 >= start && *s1-- == '\\')
+                esc = !esc;
+            if (!esc) {
+                while (s < send && *s != '\n')
+                    *d++ = *s++;
+            }
         }
             /* no further processing of single-quoted regex */
         else if (PL_lex_inpat && SvIVX(PL_linestr) == '\'')
