@@ -43,6 +43,15 @@ in deprecation warnings.
 
 Category: "deprecated::unicode_property_name"
 
+=head2 Perl 5.50
+
+=head3 Constructing optree fragments using C<OP_ARG*>-style ops
+
+XS code that attempts to construct older-style signature handling ops using
+the C<OP_ARGELEM>, C<OP_ARGDEFELEM> and C<OP_ARGCHECK> ops will no longer be
+supported. XS modules that make use of these should be updated to use the
+newer API around the C<subsignature_start()> and related functions.
+
 =head2 Perl 5.46
 
 =head3 Changing C<use VERSION> while another C<use VERSION> is in scope
