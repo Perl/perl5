@@ -2,7 +2,7 @@ package source::encoding;
 
 use v5.40;
 
-our $VERSION = '0.01';
+our $VERSION = '0.02';
 
 our $ascii_hint_bits = 0x00000010;
 
