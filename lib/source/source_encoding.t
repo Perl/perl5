@@ -29,6 +29,14 @@ fresh_perl_like(<<~'EOT',
                 qr/Use of non-ASCII character 0x[[:xdigit:]]{2} illegal/,
                 { }, "Fails on non-ASCII input when ASCII is required");
 
+fresh_perl_like("use source::encoding 'ascii', 'utf8';",
+                qr/Too many arguments for source::encoding/,
+                { }, "Fails on more than one argument to 'use source::encoding'");
+
+fresh_perl_like("no source::encoding 'ascii';",
+                qr/Too many arguments for source::encoding/,
+                { }, "Fails on more than zero arguments to 'no source::encoding'");
+
 if (fresh_perl_like(<<~'EOT',
                  use v5.41.0;
                  my $var = "¶";

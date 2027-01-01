@@ -2,13 +2,14 @@ package source::encoding;
 
 use v5.40;
 
-our $VERSION = '0.01';
+our $VERSION = '0.02';
 
 our $ascii_hint_bits = 0x00000010;
 
 sub import {
     unimport();     # Get rid of any 'use utf8'
     my (undef, $arg) = @_;
+    die 'Too many arguments for source::encoding' if @_ > 2;
     if ($arg eq 'utf8') {
         require utf8;
         utf8->import;
@@ -23,6 +24,7 @@ sub import {
 }
 
 sub unimport {
+    die 'Too many arguments for source::encoding' if @_ > 1;
     $^H &= ~$ascii_hint_bits;
     utf8->unimport;
 }
