@@ -2,7 +2,7 @@ package Filter::Simple;
 
 use Text::Balanced ':ALL';
 
-our $VERSION = '0.97';
+our $VERSION = '0.98';
 
 use Filter::Util::Call;
 use Carp;
@@ -229,6 +229,7 @@ sub gen_filter_import {
 
 sub gen_filter_unimport {
     my ($class) = @_;
+    my $prev_unimport = *{$class."::unimport"}{CODE};
     return sub {
         filter_del();
         goto &$prev_unimport if $prev_unimport;
