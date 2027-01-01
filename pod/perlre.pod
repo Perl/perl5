@@ -2883,9 +2883,11 @@ also don't cause a script run to not match.  But like other scripts, all
 digits in a run must come from the same set of 10.
 
 This construct is non-capturing.  You can add parentheses to I<pattern>
-to capture, if desired.  You will have to do this if you plan to use
-L</(*ACCEPT) (*ACCEPT:arg)> and not have it bypass the script run
-checking.
+to capture, if desired.
+
+If L</(*ACCEPT) (*ACCEPT:arg)> ends the match inside a script run, what
+the run has matched up to that point must still be a script run, or the
+match backtracks.  Unlike Perl, PCRE2 skips the check in this case.
 
 The C<Script_Extensions> property as modified by UTS 39
 (L<https://unicode.org/reports/tr39/>) is used as the basis for this
@@ -3167,6 +3169,12 @@ the point at which the C<(*ACCEPT)> pattern was encountered, regardless of
 whether there is actually more to match in the string. When inside of a
 nested pattern, such as recursion, or in a subpattern dynamically generated
 via C<(??{})>, only the innermost pattern is ended immediately.
+
+Inside a L<script run|/Script Runs>, the text the script run has matched so
+far is checked when C<(*ACCEPT)> ends the match, as it would be at the end of
+the script run, and the match backtracks if the check fails.  This does not
+apply to a script run outside the recursion or C<(??{})> pattern that
+C<(*ACCEPT)> ends; that run is checked at its own end as usual.
 
 If the C<(*ACCEPT)> is inside of capturing groups then the groups are
 marked as ended at the point at which the C<(*ACCEPT)> was encountered.
