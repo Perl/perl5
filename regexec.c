@@ -9509,7 +9509,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
                     /* if we got here, it should be an engine which
                      * supports compiling code blocks and stuff */
                     assert(rex->engine && rex->engine->op_comp);
-                    assert(!(EVAL_NODE_FLAGS(scan) & ~RXf_PMf_COMPILETIME));
+                    assert(!(EVAL_COMPILE_FLAGS(scan) & ~RXf_PMf_COMPILETIME));
                     re_sv = rex->engine->op_comp(aTHX_ &ret, 1, NULL,
                                 rex->engine, NULL, NULL,
                                 /* copy /msixn etc to inner pattern */
