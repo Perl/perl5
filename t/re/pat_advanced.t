@@ -2417,6 +2417,39 @@ EOF
            '... and after one in a bracketed class');
     }
 
+    {   # A pattern this long is compiled with BRANCHJ and LONGJMP.  Empty
+        # alternations in it must still match the empty string.
+        my $big = 'x' x 300000;
+
+        ok "${big}y" =~ /^$big(?:|)y\z/, 'empty alternation, long pattern';
+        ok "${big}z" !~ /^$big(?:|)y\z/,
+            'empty alternation, long pattern, no match';
+        ok "${big}y" =~ /^$big(?>|)y\z/,
+            'empty atomic alternation, long pattern';
+        ok "${big}y" =~ /^$big(?:(?:|)|)y\z/,
+            'nested empty alternation, long pattern';
+        ok "${big}y" =~ /^$big(?:|)*y\z/,
+            'quantified empty alternation, long pattern';
+
+        ok "${big}y" =~ /^$big(|)y\z/, 'empty capture alternation, long pattern';
+        is $1, "", '... captures the empty string';
+        is "@-", "0 300000", '... at the right offset';
+
+        ok "${big}ay" =~ /^$big(?:|a)y\z/,
+            'alternation with an empty branch, long pattern';
+
+        # Too many empty branches for the 16-bit link of the NOTHING that
+        # would replace them, so the capture keeps them.
+        my $alt = '|' x 20000;
+        ok "${big}y" =~ /^$big($alt)y\z/,
+            'many empty branches in a capture, long pattern';
+        is "@-", "0 300000", '... capturing the empty string';
+        ok "${big}z" !~ /^$big($alt)y\z/,
+            'many empty branches in a capture, long pattern, no match';
+        ok "${big}y" =~ /^$big(?:$alt)y\z/,
+            'many empty branches, long pattern';
+    }
+
 
     # !!! NOTE!  Keep the following tests last -- they may crash perl
 
