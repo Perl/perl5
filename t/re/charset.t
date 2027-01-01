@@ -398,4 +398,40 @@ foreach my $charset (@charsets) {
     } # End of utf8 upgraded or not
 }
 
+SKIP: {
+    # A pattern under /l that starts with a \b{...} or \B{...}
+    my @cases = (
+        [ '\b{gcb}\w+', " cd",   "1-3" ],
+        [ '\b{lb}\w+',  " cd",   "1-3" ],
+        [ '\b{sb}\w+',  "? Cd", "2-4" ],
+        [ '\b{wb}\w+',  " cd",   "1-3" ],
+        [ '\B{gcb}\n',  "a\r\n", "2-3" ],
+        [ '\B{lb}\w+',  " cd",   "2-3" ],
+        [ '\B{sb}\w+',  "? Cd", "3-4" ],
+        [ '\B{wb}\w+',  " cd",   "2-3" ],
+    );
+
+    skip('no locales', 1) if is_miniperl() || ! $locales_ok;
+
+    my $original = POSIX::setlocale(&POSIX::LC_CTYPE);
+    for my $locale ("C", $utf8_locale) {
+        SKIP: {
+            skip('no UTF-8 locale', 2 * @cases) unless defined $locale;
+            skip("can't set the locale to $locale", 2 * @cases)
+                unless POSIX::setlocale(&POSIX::LC_CTYPE, $locale);
+
+            for my $case (@cases) {
+                my ($pattern, $string, $expected) = @$case;
+                my $result = $string =~ /$pattern/l ? "$-[0]-$+[0]" : "no match";
+                is($result, $expected, "/$pattern/l in locale $locale");
+
+                utf8::upgrade($string);
+                $result = $string =~ /$pattern/l ? "$-[0]-$+[0]" : "no match";
+                is($result, $expected, "... on a UTF-8 string");
+            }
+        }
+    }
+    POSIX::setlocale(&POSIX::LC_CTYPE, $original);
+}
+
 plan(curr_test() - 1);
