@@ -1424,8 +1424,9 @@ times, and don't give anything up. C<a*+> is short for C<a{0,}+>.
 
 =item *
 
-C<a{n}+> means: match exactly C<n> times.  It is just there for
-notational consistency.
+C<a{n}+> means: match exactly C<n> times, and don't give anything up.  It
+differs from C<a{n}> if what is repeated can match in more than one way,
+as in C<(?:a|ab){2}+>.
 
 =back
 

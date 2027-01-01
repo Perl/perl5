@@ -212,13 +212,31 @@ XXX L<message|perldiag/"message">
 
 =head2 Changes to Existing Diagnostics
 
-XXX Changes (i.e. rewording) of diagnostic messages go here
-
 =over 4
 
 =item *
 
-XXX Describe change here
+L<perldiag> now has entries for
+L<Use of literal vertical space in [] is deprecated under E<sol>xx|perldiag/"Use of literal vertical space in [] is deprecated under /xx in regex; marked by <-- HERE in m/%s/">
+and
+L<Use of unescaped '#' in [] is deprecated under E<sol>xx|perldiag/"Use of unescaped '#' in [] is deprecated under /xx in regex; marked by <-- HERE in m/%s/">.
+
+=item *
+
+L<No Unicode property value wildcard matches:|perldiag/"No Unicode property value wildcard matches:">
+is now listed as the fatal error that it is, not as a warning.
+
+=item *
+
+The heading of the entry for
+L<\x{%X} is a \w char that isn't valid in a name|perldiag/"\x{%X} is a \w char that isn't valid in a name; marked by <-- HERE after %s<-- HERE %s">
+now matches the message.
+
+=item *
+
+Three messages that perl no longer produces have been removed from
+L<perldiag>: "Eval-group not allowed, use re 'eval'", "Invalid escape in the
+specified encoding" and "Verb pattern '%s' may not have an argument".
 
 =back
 

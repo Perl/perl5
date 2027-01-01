@@ -787,10 +787,10 @@ inseparable.  That means that
  "\x0D\x0A" =~ /^\R\x0A$/   # No match
 
 fails, because the C<\R> matches the entire string, and won't backtrack
-to match just the C<"\x0D">.)  Since
-C<\R> can match a sequence of more than one character, it cannot be put
-inside a bracketed character class; C</[\R]/> is an error; use C<\v>
-instead.  C<\R> was introduced in perl 5.10.0.
+to match just the C<"\x0D">.)  Since C<\R> can match a sequence of more
+than one character, it cannot be put inside a bracketed character class;
+C</[\R]/> matches just an C<"R">, with a warning; use C<\v> instead.
+C<\R> was introduced in perl 5.10.0.
 
 Note that this does not respect any locale that might be in effect; it
 matches according to the platform's native character set.
@@ -823,7 +823,7 @@ Mnemonic: eI<X>tended Unicode character.
 =head4 Examples
 
  $str =~ s/foo\Kbar/baz/g; # Change any 'bar' following a 'foo' to 'baz'
- $str =~ s/(.)\K\g1//g;    # Delete duplicated characters.
+ $str =~ s/(.)\K\g1+//g;   # Delete duplicated characters.
 
  "\n"   =~ /^\R$/;         # Match, \n   is a generic newline.
  "\r"   =~ /^\R$/;         # Match, \r   is a generic newline.
