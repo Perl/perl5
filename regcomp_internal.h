@@ -57,6 +57,7 @@ struct RExC_state_t {
     regnode_offset emit;                /* Code-emit pointer */
     I32         naughty;                /* How bad is this pattern? */
     bool        sawback;                /* Did we see \1, ...? */
+    bool        saw_optimistic_cond;    /* Did we see (?(*{...})...)? */
 
     bool        utf8;           /* whether the pattern is utf8 or not */
     bool        orig_utf8;      /* whether the pattern was originally in utf8 */
@@ -215,6 +216,7 @@ struct RExC_state_t {
 #define RExC_emit       (pRExC_state->emit)
 #define RExC_emit_start (pRExC_state->emit_start)
 #define RExC_sawback    (pRExC_state->sawback)
+#define RExC_saw_optimistic_cond (pRExC_state->saw_optimistic_cond)
 #define RExC_seen       (pRExC_state->seen)
 #define RExC_size       (pRExC_state->size)
 #define RExC_maxlen        (pRExC_state->maxlen)

@@ -2143,15 +2143,24 @@ keep track of the number of nested parentheses. For example:
 The use of this construct disables some optimisations globally in the
 pattern, and the pattern may execute much slower as a consequence.
 Use a C<*> instead of the C<?> block to create an optimistic form of
-this construct. C<(*{ ... })> should not disable any optimisations.
+this construct. C<(*{ ... })> should not disable any optimisations, except
+when it is used as a condition.
 
 =item C<(*{ I<code> })>
 X<(*{})> X<regex, optimistic code>
 
 This is *exactly* the same as C<(?{ I<code> })> with the exception
-that it does not disable B<any> optimisations at all in the regex engine.
+that it does not disable any optimisations in the regex engine, except as
+described below.
 How often it is executed may vary from perl release to perl release.
 In a failing match it may not even be executed at all.
+
+There is one optimisation that it can disable.  Perl can often tell that a
+pattern which begins with a repeat, such as C<\w+> or C<.*>, need not be
+tried again further on in the text that the repeat matched.  When the block
+is the condition of a C<(?(I<condition>)I<yes-pattern>|I<no-pattern>)>, its
+result can depend on where the match began, so this optimisation is not used.
+Such a pattern can take much longer to fail on a long string.
 
 =item C<(??{ I<code> })>
 X<(??{})>
@@ -2375,6 +2384,9 @@ of the pattern. Consider using C<(*{ I<CODE> })>
 
 Treats the return value of the code block as the condition.
 Full syntax: C<< (?(*{ I<CODE> })I<then>|I<else>) >>
+
+This disables fewer optimisations than C<(?{ I<CODE> })>.  See
+L</C<(*{ I<code> })>> for the one that it does disable.
 
 =item C<(R)>
 
@@ -3501,11 +3513,12 @@ example:
 will output "o" twice.
 
 For historical and consistency reasons the use of normal code blocks
-anywhere in a pattern will disable certain optimisations. As of 5.37.7
+anywhere in a pattern will disable certain optimisations. As of 5.37.8
 you can use an "optimistic" codeblock, C<(*{ ... })> as a replacement
 for C<(?{ ... })>, if you do *not* wish to disable these optimisations.
 This may result in the code block being called less often than it might
-have been had they not been optimistic.
+have been had they not been optimistic.  A block that is used as a condition
+does disable one of them, see L</C<(*{ I<code> })>>.
 
 =head2 PCRE/Python Support
 
