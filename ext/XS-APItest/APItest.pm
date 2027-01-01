@@ -84,6 +84,10 @@ if ($WARNINGS_ON_BOOTSTRAP) {
 } else {
     # More CHECK and INIT blocks that could warn:
     local $^W;
+    # Turn off lexical warnings as well, because when XS::APItest is
+    # statically linked, XSLoader::load() does goto &bootstrap, which
+    # then runs under the warnings of this file instead of XSLoader's.
+    no warnings 'void';
     XSLoader::load();
 }
 
