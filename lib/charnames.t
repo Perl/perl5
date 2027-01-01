@@ -28,6 +28,24 @@ BEGIN {
 
 our $local_tests = 'no_plan';
 
+# Seed the random choices before the first of them is made, so that the seed
+# reported on failure reproduces the whole run.  test_vianame() makes random
+# choices, and is called long before the randomly selected names are tested.
+my $seed;
+if (defined $ENV{PERL_TEST_CHARNAMES_SEED}) {
+    $seed = srand($ENV{PERL_TEST_CHARNAMES_SEED});
+    if ($seed != $ENV{PERL_TEST_CHARNAMES_SEED}) {
+        die "srand returned '$seed' instead of '$ENV{PERL_TEST_CHARNAMES_SEED}'";
+    };
+}
+else {
+    $seed = srand;
+}
+
+# Set when a check in test_vianame() fails, since several callers ignore its
+# result.  The seed is then reported at the end of the file.
+my $random_test_failed = 0;
+
 # ---- For the alias extensions
 require "../t/lib/common.pl";
 
@@ -179,6 +197,8 @@ sub test_vianame ($$$) {
         $all_pass &= like(chr($i), qr!^\p{name=/$assembled/}!,
                           "Verify /\\p{name=/$assembled/} matches chr(0x$hex)");
     }
+
+    $random_test_failed = 1 unless $all_pass;
 
     return $all_pass;
 }
@@ -1059,18 +1079,6 @@ is("\N{U+1D0C5}", "\N{BYZANTINE MUSICAL SYMBOL FTHORA SKLIRON CHROMA VASIS}", 'V
     # subset.  For now, don't test with \N{}, to avoid filling the internal
     # cache at compile time; use vianame
 
-    # For randomized tests below.
-    my $seed;
-    if (defined $ENV{PERL_TEST_CHARNAMES_SEED}) {
-        $seed = srand($ENV{PERL_TEST_CHARNAMES_SEED});
-        if ($seed != $ENV{PERL_TEST_CHARNAMES_SEED}) {
-            die "srand returned '$seed' instead of '$ENV{PERL_TEST_CHARNAMES_SEED}'";
-        };
-    }
-    else {
-        $seed = srand;
-    }
-
     # We will look at the data grouped in "blocks" of the following
     # size.
     my $block_size_bits = 8;   # above 16 is not sensible
@@ -1394,15 +1402,18 @@ is("\N{U+1D0C5}", "\N{BYZANTINE MUSICAL SYMBOL FTHORA SKLIRON CHROMA VASIS}", 'V
     }
 
 
-    unless ($all_pass) {
+    if (! $all_pass || $random_test_failed) {
         diag(<<END
 Not all tests succeeded.  Because testing every single Unicode code
 point would take too long, $0
 tests a random subset every run.  In order to reproduce this failure exactly,
 the same seed must be used.  Save this seed!!: $seed
 
-Setting the environment variable PERL_TEST_CHARNAMES_SEED with
+Which names are tested also depends on PERL_RUN_SLOW_TESTS.  Setting the
+environment variables PERL_TEST_CHARNAMES_SEED to
 $seed
+and PERL_RUN_SLOW_TESTS to
+$run_slow_tests
 when running this test will cause it to run exactly as it did here.
 END
         );
