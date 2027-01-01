@@ -6,12 +6,11 @@ BEGIN {
     require './test.pl';
     require './charset_tools.pl';
     set_up_inc('../lib');
+    require './loc_tools.pl';
 }
 
 use strict;
 use warnings;
-
-plan tests => 49;
 
 my $trie = qr/(?:ab|ac|ad|ae)/;
 
@@ -93,6 +92,84 @@ my $angstrom = uni_to_native("\xC5");
 my $e_acute = uni_to_native("\xE9");
 my $kelvin = chr 0x212A;
 my $wide_sharp_s = uni_to_native("\xDF");
+
+# A locale literal that is not folded is stored in the encoding of the
+# pattern, like any other. The trie is run by different code when the match
+# is anchored and when the start has to be searched for.
+{
+    my $e_grave = uni_to_native("\xE8");
+    my $y_diaeresis = uni_to_native("\xFF");
+    my $lower = uni_to_native("\xE5");
+    my $two_bytes = byte_utf8a_to_utf8n("\xC3\xA9");
+    my $two_bytes_too = byte_utf8a_to_utf8n("\xC3\xA8");
+
+    # The words, then strings that none of them match.
+    my @cases = (
+        [ 'two characters',     [$angstrom, $e_acute],        [$lower, 'x'] ],
+        [ 'highest character',  [$angstrom, $y_diaeresis],    [$lower, 'x'] ],
+        [ 'bytes that look like UTF-8',
+                                [$two_bytes, $two_bytes_too], [$e_acute, $e_grave] ],
+        [ 'ASCII and not',      ['abc', $e_acute],            ['abd', $lower] ],
+        [ 'mixed words',        ["a${e_acute}b", "a${e_grave}b"],
+                                                              ['ab', "a${lower}b"] ],
+        [ 'ASCII only',         ['abc', 'abd'],               ['abe', $e_acute] ],
+    );
+
+    my @locales = ('');
+    if (locales_enabled('LC_CTYPE')) {
+        my $utf8_locale = find_utf8_ctype_locale();
+        push @locales, 'C', grep { defined } $utf8_locale;
+    }
+
+    # Some locales are reported as not fully supported.
+    no warnings 'locale';
+
+    for my $locale (@locales) {
+        my $old_locale;
+        if ($locale ne '') {
+            $old_locale = POSIX::setlocale(&POSIX::LC_CTYPE);
+            POSIX::setlocale(&POSIX::LC_CTYPE, $locale);
+        }
+        my $where = $locale eq '' ? 'initial locale' : "locale $locale";
+
+        for my $case (@cases) {
+            my ($name, $words, $others) = @$case;
+            for my $pattern_utf8 (0, 1) {
+                my $source = join '|', @$words;
+                utf8::upgrade($source) if $pattern_utf8;
+                my @patterns = (
+                    [ '/l',                   qr/$source/l ],
+                    [ 'anchored /l',          qr/\A(?:$source)/l ],
+                    [ 'use locale',           do { use locale; qr/$source/ } ],
+                    [ 'anchored, use locale', do { use locale; qr/\A(?:$source)/ } ],
+                );
+                for my $subject_utf8 (0, 1) {
+                    for my $pattern (@patterns) {
+                        my ($how, $re) = @$pattern;
+                        my (@missed, @wrong);
+                        for my $word (@$words) {
+                            utf8::upgrade(my $subject = $word);
+                            utf8::downgrade($subject) unless $subject_utf8;
+                            push @missed, $word unless $subject =~ $re;
+                        }
+                        for my $other (@$others) {
+                            utf8::upgrade(my $subject = $other);
+                            utf8::downgrade($subject) unless $subject_utf8;
+                            push @wrong, $other if $subject =~ $re;
+                        }
+                        my $desc = "$name, $how, $where, UTF-8 pattern"
+                                 . " $pattern_utf8, subject $subject_utf8";
+                        is(join(" ", display(@missed)), '', "$desc: every word matches");
+                        is(join(" ", display(@wrong)), '', "$desc: nothing else does");
+                    }
+                }
+            }
+        }
+
+        POSIX::setlocale(&POSIX::LC_CTYPE, $old_locale) if defined $old_locale;
+    }
+}
+
 my $utf8_prefix = qr/(?:\Q$omega\Ex|\Q$omega\Ey)/u;
 my $han_country = $han . $country;
 my $wide_codepoints = qr/(?:\Q$omega\Emega|\Q$mu\Eicro|\Q$grinning\Eface|\Q$han_country\E|cafe)/u;
@@ -214,3 +291,5 @@ for my $folded (0, 1) {
            "AC skips preserve match positions: folded=$folded UTF-8=$upgraded");
     }
 }
+
+done_testing();
