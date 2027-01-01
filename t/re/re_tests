@@ -2619,6 +2619,14 @@ ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	abdefg12	y	$&	abdefg12	-	ACCEPT 
 ab(?:c(*ACCEPT)|defg)(?:\d\d(*ACCEPT)|xy)zzzzzz	ab	n	-	-	-	too short for either ACCEPT
 
 
+# GH #25390: breaks before a full stop that is followed by a ZERO WIDTH JOINER
+\b{wb}	a.\x{200D}b	y	$-[0]	0	-	ZWJ is ignored 
+a\B{wb}\.\x{200D}b	a.\x{200D}b	y	$&	a.\x{200D}b	-	no word break between a and . with ZWJ
+a\B{wb}\.\x{200D}b	1.\x{200D}2	n	-	-	-	control: letters vs digits
+1\B{wb}\.\x{200D}2	1.\x{200D}2	y	$&	1.\x{200D}2	-	no word break between digits with ZWJ
+\x{5D0}\x{22}\x{200D}\x{5D0}	\x{5D0}\x{22}\x{200D}\x{5D0}	y	$&	\x{5D0}\x{22}\x{200D}\x{5D0}	-	no word break between hebrew and ZWJ
+
+
 # Subpattern calls must account for multi-character folds in target groups.
 /(?1)(ss)/iu	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	forward call matches ss against sharp s
 /(ss)(?1)/iu	\x{DF}\x{DF}	y	$&	\x{DF}\x{DF}	-	backward call matches ss against sharp s
