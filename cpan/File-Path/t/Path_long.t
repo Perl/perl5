@@ -15,6 +15,7 @@ $! = 0;
 -d $long;
 plan skip_all => 'over-long paths do not fail with ENAMETOOLONG here'
     unless $!{ENAMETOOLONG};
+my $expected_msg = "$!";
 # Above means all tests are skipped on MSWin32.
 
 make_path($tmp_base);
@@ -45,10 +46,10 @@ remove_tree($tmp_base);
 
     # $err is a reference to an array of hash references
     # The array contains only one element: a reference to a hash
-    # whose key should be '$long' and whose value (at least on Linux) should be
-    # 'File name too long'
+    # whose key should be '$long' and whose value should match the OS
+    # ENAMETOOLONG message (e.g. 'File name too long' on glibc,
+    # 'Filename too long' on musl).
 
-    my $expected_msg = 'File name too long';
     is( scalar @{$err}, 1, 'Recorded one error for an over-long path');
     my $error_ref = $err->[0];
     is(ref $error_ref, 'HASH', 'That one error is a hash reference');
