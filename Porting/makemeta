@@ -79,6 +79,7 @@ my $distmeta = {
     'license' => [
       'https://dev.perl.org/licenses/'
     ],
+    'x_security_contact' =>'mailto:perl-security@perl.org',
   },
 };
 
